@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MathBoard — математична дошка v89</title>
+<title>MathBoard — математична дошка v90</title>
 <script id="mb72-pako">
 /* Bundled pako 1.0.11, license:
 (The MIT License)
@@ -1117,9 +1117,10 @@ function prj(it,mh){var y=(it.yaw!==undefined?it.yaw:30)*DR,p=(it.pit!==undefine
  var fv=mh.F.map(function(f){var a=P[f[0]],b2=P[f[1]],c2=P[f[2]],ux=b2.x3-a.x3,uy=b2.y3-a.y3,uz=b2.z-a.z,vx=c2.x3-a.x3,vy=c2.y3-a.y3,vz=c2.z-a.z,nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,sx=0,sy=0,sz=0;
   f.forEach(function(i){sx+=P[i].x3;sy+=P[i].y3;sz+=P[i].z});if(nx*sx+ny*sy+nz*sz<0){nx=-nx;ny=-ny;nz=-nz}var L=Math.hypot(nx,ny,nz)||1;return{nz:nz/L,n:[nx/L,ny/L,nz/L]}});
  return{P:P,fv:fv}}
+function mb90Front(f){return !!f&&f.nz>1e-9}
 function sSet(c,list,dash){c.setLineDash(dash?[7,5]:[]);c.beginPath();list.forEach(function(s){c.moveTo(s[0].x,s[0].y);c.lineTo(s[1].x,s[1].y)});c.stroke();c.setLineDash([])}
 function sAux(c,p,q,col,dash){c.save();c.strokeStyle=col;c.lineWidth=2;c.setLineDash(dash?[6,4]:[]);c.beginPath();c.moveTo(p.x,p.y);c.lineTo(q.x,q.y);c.stroke();c.restore()}
-function drawMesh(c,it){var mh=mesh(it),r=prj(it,mh),P=r.P,vf=r.fv.map(function(f){return f.nz>.02}),em={},vis=[],hid=[],A=it.aux||{},X=mh.X;
+function drawMesh(c,it){var mh=mesh(it),r=prj(it,mh),P=r.P,vf=r.fv.map(function(f){return mb90Front(f)}),em={},vis=[],hid=[],A=it.aux||{},X=mh.X;
  mh.F.forEach(function(f,fi){for(var k=0;k<f.length;k++){var a=f[k],b=f[(k+1)%f.length],key=Math.min(a,b)+'_'+Math.max(a,b);if(!em[key])em[key]={a:a,b:b,v:false};em[key].v=em[key].v||vf[fi]}});
  Object.keys(em).forEach(function(k){var e=em[k];(e.v?vis:hid).push([P[e.a],P[e.b]])});sSet(c,hid,true);sSet(c,vis,false);if(it.vl)vLabs(c,it,mh,P);
  if(X.bd){if(A.diag)sAux(c,P[X.bg[0]],P[X.bg[1]],'#e8890c',false);if(A.dg)sAux(c,P[X.bd[0]],P[X.bd[1]],'#d92d20',false);return}
@@ -1149,13 +1150,13 @@ function drawSolid(c,it){if(it.type==='sph'||it.type==='cyl'||it.type==='cone'||
 function facesOf(it){var out=[];
  if(PK[it.type]){out.push({i:0,poly:verts(it),vis:true});return out}
  if(it.type==='cyl'||it.type==='fcone'){var g=curvG(it),pl=[];for(var k=0;k<48;k++){var a=k*Math.PI/24;pl.push({x:g.cx+g.rx*g.ts*Math.cos(a),y:g.ty+g.ry*g.ts*Math.sin(a)})}out.push({i:0,poly:pl,vis:true});return out}
- if(S3[it.type]&&it.type!=='sph'&&it.type!=='cone'){var mh=mesh(it),r=prj(it,mh);mh.F.forEach(function(f,i){out.push({i:i,poly:f.map(function(q){var p=r.P[q];return{x:p.x,y:p.y,m:[p.x3,p.y3,p.z]}}),vis:r.fv[i].nz>.02})})}
+ if(S3[it.type]&&it.type!=='sph'&&it.type!=='cone'){var mh=mesh(it),r=prj(it,mh);mh.F.forEach(function(f,i){out.push({i:i,poly:f.map(function(q){var p=r.P[q];return{x:p.x,y:p.y,m:[p.x3,p.y3,p.z]}}),vis:mb90Front(r.fv[i])})})}
  return out}
 // v80: named polyhedral faces, inspection and face-local drawing.
 var mb80FacePreview=null;
 function mb80Poly(it){return !!it&&['pyr','fpyr','prism','cube','cuboid'].includes(it.type)}
 function mb80Name(it,m,i){if(m.X.bd)return 'ABCD'[i%4]+(i>=4?'₁':'');let n=m.X.B.length;if(i<n)return 'ABCDEFGH'[i];if(i===m.X.apex)return 'S';return 'ABCDEFGH'[i-n]+'₁'}
-function mb80Faces(it){if(!mb80Poly(it))return [];let m=mesh(it),r=prj(it,m);return m.F.map((f,i)=>({i,name:(it.type==='pyr'&&i>0?[f.at(-1),...f.slice(0,-1)]:f).map(j=>mb80Name(it,m,j)).join(''),role:i===0?'Основа':(m.X.sideStart===2&&i===1?'Верхня основа':m.X.bd&&i===1?'Верхня грань':'Бічна грань'),vis:r.fv[i].nz>.02,poly:f.map(j=>r.P[j]),normal:r.fv[i].n}))}
+function mb80Faces(it){if(!mb80Poly(it))return [];let m=mesh(it),r=prj(it,m);return m.F.map((f,i)=>({i,name:(it.type==='pyr'&&i>0?[f.at(-1),...f.slice(0,-1)]:f).map(j=>mb80Name(it,m,j)).join(''),role:i===0?'Основа':(m.X.sideStart===2&&i===1?'Верхня основа':m.X.bd&&i===1?'Верхня грань':'Бічна грань'),vis:mb90Front(r.fv[i]),poly:f.map(j=>r.P[j]),normal:r.fv[i].n}))}
 function mb80Valid(ref){return !!ref&&items.includes(ref.s)&&!layerHidden(ref.s)&&!mb65Locked(ref.s)}
 function mb80Visible(ref){return mb80Valid(ref)&&(!mb80Poly(ref.s)||!!mb80Faces(ref.s)[ref.i]?.vis)}
 function mb80Turn(it,i){if(!mb80Valid({s:it})||sel!==it)return false;let face=mb80Faces(it)[i];if(!face)return false;let n=unrot3(vp(it),face.normal),horizontal=Math.hypot(n[0],n[2]);commitHist();if(horizontal>1e-8)it.yaw=(Math.atan2(-n[0],n[2])/DR+360)%360;it.pit=Math.atan2(n[1],horizontal)/DR;redo=[];window.loadFig?.(it);draw();commitHist();window.mathboardRefreshPageStrip?.();return true}
@@ -1193,17 +1194,27 @@ function mb18InkBounds(it){
 }
 function mb18Overlap(a,b){return a[0]<=b[2]&&a[2]>=b[0]&&a[1]<=b[3]&&a[3]>=b[1]}
 // v89: keep geometric face constructions attached and distinguish hidden lines visually.
+function mb90FaceGeometry(it){return it.type==='seg'||(it.type==='line'&&it.face&&it.m0&&it.infinite!==true)}
+// For legacy solid-level segments, find actual supporting faces in 3D (not screen overlap).
+function mb90SupportingFaces(it){const s=it.src?.s;if(it.type!=='seg'||!mb80Poly(s)||it.src.f>=0||!it.e?.every(e=>e.k==='3'))return null;
+ const m=mesh(s),r=prj(s,m),v=vp(s),ends=it.e.map(e=>rot3(v,M3(s,e)));
+ return m.F.map((f,i)=>{const a=r.P[f[0]],n=r.fv[i].n;return ends.every(p=>Math.abs(n[0]*(p[0]-a.x3)+n[1]*(p[1]-a.y3)+n[2]*(p[2]-a.z))<1e-7)?i:-1}).filter(i=>i>=0).map(i=>mb90Front(r.fv[i]));
+}
 function mb89FaceRenderMode(it){
  const ref=it?.face||(it?.type==='seg'&&it.src?.f>=0?{s:it.src.s,i:it.src.f}:null);
- if(!ref||!mb80Poly(ref.s))return 'normal';
+ if(!ref||!mb80Poly(ref.s)){
+  if(it?.type==='seg'&&mb80Poly(it.src?.s)){const s=it.src.s;if(!items.includes(s)||layerHidden(s))return 'none';const fs=mb90SupportingFaces(it);if(fs?.length)return fs.some(Boolean)?'solid':s.mb89HiddenGeometry!==false?'dash':'none';}
+  return 'normal';
+ }
  if(!items.includes(ref.s)||layerHidden(ref.s))return 'none';
  const face=mb80Faces(ref.s)[ref.i];if(!face)return 'none';
- if(face.vis)return 'normal';
- return ref.s.mb89HiddenGeometry!==false&&(it.type==='seg'||it.type==='line'&&it.face&&it.m0&&it.infinite!==true)?'dash':'none';
+ if(face.vis)return mb90FaceGeometry(it)?'solid':'normal';
+ return ref.s.mb89HiddenGeometry!==false&&mb90FaceGeometry(it)?'dash':'none';
 }
 function drawItemF(c,it){
  const mode89=mb89FaceRenderMode(it);if(mode89==='none')return;
- if(mode89==='dash'){c.save();try{mb18RawDrawItemF(c,Object.assign({},it,{dash:true}));}finally{c.restore()}return;}
+ // Always override saved dash for geometry on a spatial face, without altering the saved object.
+ if(mode89==='dash'||mode89==='solid'){c.save();try{mb18RawDrawItemF(c,Object.assign({},it,{dash:mode89==='dash'}));}finally{c.restore()}return;}
  if(it?.mb18v14Label===true&&!mb18v17NamesVisible())return;
  if(it.type==='eraser')return;
  if(it.type!=='pen'&&it.type!=='marker')return mb18RawDrawItemF(c,it);
@@ -10381,7 +10392,7 @@ function mb52SquareFrame(a,b,foot,end){
  const h=Math.max(D,L*.16),length=h/Math.sqrt(3),start={x:a.x+dx*.5,y:a.y+dy*.5};
  return {foot,end,u,n,h,length,start,sourceA:a,sourceB:b};
 }
-function mb18v26Plan(o){let p=plan(o),base=p.objects.filter(q=>q!==o),steps=[],all=[],point=(q)=>q&&Number.isFinite(q.x)&&Number.isFinite(q.y),same=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)<1e-6;
+function mb18v26Plan(o,includeExtras=true){let p=plan(o),base=p.objects.filter(q=>q!==o),steps=[],all=[],point=(q)=>q&&Number.isFinite(q.x)&&Number.isFinite(q.y),same=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)<1e-6;
  function add(tool,note,action){if(action){if(action.kind==='point')all.push(action.p);if(action.kind==='line')all.push(action.a,action.b);if(action.kind==='arc')all.push(action.c)}steps.push({tool,note,action,shown:base.slice(),marks:all.slice()})}
  function dot(q,note,label){if(!point(q)||steps.some(s=>s.action?.kind==='point'&&same(s.action.p,q)))return;add('Олівець',note||'Позначаємо точку.',{kind:'point',p:q,label})}
  function line(a,b,note,tool='Лінійка та олівець',guide=false){if(!point(a)||!point(b)||same(a,b))return;add(tool,note,{kind:'line',a,b,guide,tool})}
@@ -10435,7 +10446,7 @@ function mb18v26Plan(o){let p=plan(o),base=p.objects.filter(q=>q!==o),steps=[],a
  else{for(let i=0;i<n;i++)mark(i,'Позначаємо задану вершину '+name(i)+'. Її положення має бути задане умовою або координатами.');sides();}
  }
  else if(o.type==='pyr'){
- let m=mesh(o),r=prj(o,m),X=m.X,B=X.B,P=r.P,N=B.length,name=j=>mb80Name(o,m,j),seen=(a,b)=>m.F.some((f,i)=>r.fv[i].nz>.02&&f.some((v,k)=>v===a&&f[(k+1)%f.length]===b||v===b&&f[(k+1)%f.length]===a));
+ let m=mesh(o),r=prj(o,m),X=m.X,B=X.B,P=r.P,N=B.length,name=j=>mb80Name(o,m,j),seen=(a,b)=>m.F.some((f,i)=>mb90Front(r.fv[i])&&f.some((v,k)=>v===a&&f[(k+1)%f.length]===b||v===b&&f[(k+1)%f.length]===a));
  p.title='Правильна '+({3:'трикутна',4:'чотирикутна',5:'п’ятикутна',6:'шестикутна',7:'семикутна',8:'восьмикутна'}[N]||'многокутна')+' піраміда';
  if(N===4){
   let front=0,besty=-Infinity;for(let k=0;k<4;k++){let a=P[B[k]],b=P[B[(k+1)%4]],avg=(a.y+b.y)/2;if(avg>besty){besty=avg;front=k}}
@@ -10496,7 +10507,54 @@ function mb18v26Plan(o){let p=plan(o),base=p.objects.filter(q=>q!==o),steps=[],a
  else if(g.segments?.length){for(let q of anchors)dot(q,'Позначаємо задану точку.');for(let seg of g.segments)line(seg.a,seg.b,'Прикладаємо лінійку та проводимо дотичну.')}
  else if(g.vertex&&g.p1&&g.p2){add('Транспортир','Прикладаємо транспортир та визначаємо кут.',{kind:'angle',v:g.vertex,a:g.p1,b:g.p2})}
  }}
- if(!steps.length)return p;steps.push({tool:'Готово',note:'Побудову завершено. На полотні залишено початкове креслення.',shown:p.objects.slice(),marks:[],action:null});return {...p,steps,visual:true};}
+ if(!steps.length)return includeExtras?mb90DemoExtras(p):p;steps.push({tool:'Готово',note:'Побудову завершено. На полотні залишено початкове креслення.',shown:p.objects.slice(),marks:[],action:null});let result={...p,steps,visual:true};return includeExtras?mb90DemoExtras(result):result;}
+// v90: replay dependent geometric objects in dependency order, without mutating the lesson.
+function mb90DemoExtras(p){
+ const page=new Set(items),root=p.target,initial=new Set(p.objects),known=new Set(initial),pending=items.filter(q=>!initial.has(q)&&!layerHidden(q)&&(q.type==='seg'||q.type==='geo-construction'||q.face&&['line','circle','angle','arrow'].includes(q.type)));
+ const ordered=[];let changed=true;while(changed){changed=false;for(let q of pending){if(known.has(q))continue;const refs=[...mbGroupRefs(q,page)];if(!refs.some(r=>r===root||ordered.includes(r)))continue;if(refs.some(r=>pending.includes(r)&&!known.has(r)))continue;ordered.push(q);known.add(q);changed=true;}}
+ if(!ordered.length)return p;
+ const done=new Set(initial),out=p.steps.slice(0,-1),all=new Set(initial),finalNote='Побудову завершено. На полотні залишено початкове креслення.';
+ const names={med:'Медіана',alt:'Висота',bis:'Бісектриса',mid:'Середня лінія',diag:'Діагональ',rad:'Радіус',apo:'Апофема',diam:'Діаметр',gen:'Твірна',dg:'Просторова діагональ',chord:'Хорда'};
+ function given(q,seen=new Set()){if(seen.has(q)||done.has(q)||ordered.includes(q)||!page.has(q)||layerHidden(q))return;seen.add(q);for(const r of mbGroupRefs(q,page))given(r,seen);done.add(q);all.add(q);}
+ function append(tool,note,action=null,start=out.length,marks=[]){out.push({tool,note,action,shown:[...done],marks,paintStart:start})}
+ append('Вихідна фігура','Основну фігуру побудовано. Переходимо до додаткових побудов.');
+ for(const q of ordered){
+  for(const r of mbGroupRefs(q,page))given(r);
+  const mode=mb89FaceRenderMode(q);if(mode==='none')continue;
+  const start=out.length,style={color:q.color||root.color||'#172033',width:q.size||2,dashed:mode==='dash'||mode==='normal'&&!!q.dash};
+  if(q.type==='seg'){
+   const ends=segPts(q);if(!ends||!ends.every(v=>Number.isFinite(v.x)&&Number.isFinite(v.y)))continue;
+   const [a,b]=ends,src=q.src?.s,fi=q.src?.f,face=fi>=0&&mb80Poly(src)?mb80Faces(src)[fi]:null,loc=face?' на грані '+face.name:'',name=names[q.kind]||'Відрізок';
+   let V=fi>=0?facePoly({s:src,i:fi}):PK[src?.type]?verts(src):null,idx=q.mb959Index;
+   if(V?.length===3&&!Number.isInteger(idx))idx=V.findIndex(v=>Math.hypot(v.x-a.x,v.y-a.y)<1e-5);
+   if(V?.length===3&&idx>=0&&idx<3&&['med','alt','bis'].includes(q.kind)){
+    const u=V[(idx+1)%3],v=V[(idx+2)%3];
+    if(q.kind==='med')append('Лінійка та олівець','Медіана'+loc+': знаходимо середину протилежної сторони.',{kind:'measure-mid',a:u,b:v,p:b,...style},start,[u,v,b]);
+    else if(q.kind==='alt'){
+     let g=!face&&mb52SquareFrame(u,v,b,a);if(g){append('Косинець','Висота: суміщаємо катет косинця з протилежною стороною або її продовженням.',{kind:'perp-square',phase:'align',geom:g,slide:true,...style},start,[u,v,b]);append('Косинець','Пересуваємо косинець до положення, у якому другий катет проходить через вершину.',{kind:'perp-square',phase:'slide',geom:g,...style},start,[a,b]);}
+     append('Олівець','Висота'+loc+': визначаємо основу перпендикуляра'+(face?' у площині грані (на рисунку показана проєкція).':'.'),{kind:'point',p:b,...style},start,[b]);
+    }else{
+     if(!face){const ang=t=>Math.atan2(t.y-a.y,t.x-a.x),r=Math.min(Math.hypot(u.x-a.x,u.y-a.y),Math.hypot(v.x-a.x,v.y-a.y))*.45,d=Math.atan2(Math.sin(ang(v)-ang(u)),Math.cos(ang(v)-ang(u)));if(r>1e-6&&Math.abs(d)>1e-6){let e={x:a.x+r*Math.cos(ang(u)),y:a.y+r*Math.sin(ang(u))},f={x:a.x+r*Math.cos(ang(v)),y:a.y+r*Math.sin(ang(v))},rr=Math.hypot(f.x-e.x,f.y-e.y)*.75,mid={x:(e.x+f.x)/2,y:(e.y+f.y)/2},h=Math.sqrt(Math.max(0,rr*rr-Math.hypot(f.x-e.x,f.y-e.y)**2/4)),dir=ang(u)+d/2,j={x:mid.x+h*Math.cos(dir),y:mid.y+h*Math.sin(dir)};append('Циркуль','Бісектриса: проводимо дугу з вершини до обох сторін кута.',{kind:'arc',c:a,r,start:ang(u),sweep:d,guide:true},start,[e,f]);for(const k of [e,f])append('Циркуль','Однаковим розхилом проводимо допоміжну дугу.',{kind:'arc',c:k,r:rr,start:Math.atan2(j.y-k.y,j.x-k.x)-.45,sweep:.9,guide:true},start,[k,j]);append('Олівець','Позначаємо перетин дуг, через який проходить бісектриса.',{kind:'point',p:j},start,[j]);}}
+     append('Олівець','Бісектриса'+loc+': визначаємо точку перетину бісектриси з протилежною стороною'+(face?' у площині грані.':'.'),{kind:'point',p:b,...style},start,[b]);
+    }
+   }else if(q.kind==='mid'){append('Олівець','Середня лінія'+loc+': позначаємо середини двох сторін.',{kind:'point',p:a,...style},start,[a]);append('Олівець','Позначаємо другу середину.',{kind:'point',p:b,...style},start,[b]);}
+   append('Лінійка та олівець',name+loc+': проводимо відрізок між визначеними точками.'+(style.dashed?' Невидиму лінію показуємо пунктиром.':''),{kind:'line',a,b,...style},start,[a,b]);
+  }else if(q.type==='geo-construction'&&eligible(q)){
+   let sub;try{sub=mb18v26Plan(q,false)}catch{continue}
+   for(const r of sub.objects)if(r!==q)given(r);
+   if(sub.visual){for(const st of sub.steps.slice(0,-1)){const action=st.action?{...st.action,...style}:null;append(st.tool,st.note,action,start,st.marks)}}
+   else{for(const st of sub.steps.slice(0,-1))append(st.tool,st.note,null,start,st.marks)}
+  }else if(q.face&&q.a&&q.b&&['line','arrow','circle'].includes(q.type)){
+   let T=tMat(q),P=v=>T?{x:T[0]*v.x+T[2]*v.y+T[4],y:T[1]*v.x+T[3]*v.y+T[5]}:v;
+   if(q.type==='circle'){append('Вихідні дані','Додаємо коло, побудоване на вибраній грані. На кресленні показана його проєкція.');}
+   else{let a=P(q.a),b=P(q.b);append('Лінійка та олівець','Проводимо доданий відрізок на грані.',{kind:'line',a,b,...style},start,[a,b]);}
+  }else if(q.face&&q.type==='angle'){append('Транспортир','Показуємо доданий кут у площині грані.');}
+  else continue;
+  done.add(q);all.add(q);append('Готово','Додаткову побудову завершено.');
+ }
+ if(done.size===initial.size)return p;
+ append('Готово',finalNote);return {...p,objects:[...all],steps:out,visual:true};
+}
 // v33 — readable instrument frames and constructions of regular polygons.
 function mb18v33Frame(a,b){let flip=(b.x<a.x-1e-8)||(Math.abs(b.x-a.x)<=1e-8&&b.y<a.y);let start=flip?b:a,end=flip?a:b,angle=Math.atan2(end.y-start.y,end.x-start.x);return {start,end,angle,flip};}
 function mb18v26Paint(c,p,i,progress,px,py,z,w,h){let project=q=>({x:px+q.x*z,y:py+q.y*z}),mix=(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t}),clamp=t=>Math.max(0,Math.min(1,t)),smooth=t=>{t=clamp(t);return t*t*(3-2*t)},ink=p.target.color||'#172033';
@@ -10527,13 +10585,13 @@ function mb18v26Paint(c,p,i,progress,px,py,z,w,h){let project=q=>({x:px+q.x*z,y:
   let r=Math.min(12,L*.2,H*.2),v1=P(r,0),v2=P(r,r),v3=P(0,r);path(v1,v2,'#286a7b',1);path(v2,v3,'#286a7b',1);let tick=Math.max(3,3.78*z);for(let j=1;j<=Math.min(500,Math.floor(H/tick));j++){let y=j*tick,x=Math.min(j%10===0?12:5,L*(1-y/H)*.7);if(x>1)path(P(0,y),P(x,y),'#398898',1);if(j%10===0&&L*(1-y/H)>23){let q=P(18,y);c.fillStyle='#24536a';c.font='10px sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(String(j/10),q.x,q.y)}}c.restore();
   if(phase==='draw')pencil(mix(F,E,smooth((t-.12)/.82)),1,.55);
  }
- let mb55DemoBoxes=[];function paint(a,t,tool){if(!a)return;let k=a.kind;
+ let mb55DemoBoxes=[];function paint(a,t,tool){if(!a)return;let k=a.kind;ink=a.color||p.target.color||'#172033';
  if(k==='perp-square'){perpendicularSquare(a,t,tool);return}
  if(k==='given-triangle'){c.save();c.setLineDash([5,4]);for(let j=0;j<3;j++)path(project(a.V[j]),project(a.V[(j+1)%3]),'#8493a9',1.7);c.restore();return}
  if(k==='measure-mid'){let q=project(a.p),u=project(a.a),v=project(a.b);if(tool)ruler(u,v,t,false);if(t>.55){c.fillStyle=ink;c.beginPath();c.arc(q.x,q.y,3.5,0,2*Math.PI);c.fill()}if(tool&&t>.35)pencil(q,1,.55);return}
- if(k==='right-square'){if(!tool)return;let v=project(a.v),u=project(a.a),b=project(a.b),L=Math.min(150,Math.max(28,Math.min(Math.hypot(u.x-v.x,u.y-v.y),Math.hypot(b.x-v.x,b.y-v.y))*.8)),du=Math.hypot(u.x-v.x,u.y-v.y)||1,dv=Math.hypot(b.x-v.x,b.y-v.y)||1,e={x:(u.x-v.x)/du,y:(u.y-v.y)/du},f={x:(b.x-v.x)/dv,y:(b.y-v.y)/dv},P=(x,y)=>({x:v.x+x*e.x+y*f.x,y:v.y+x*e.y+y*f.y});c.save();c.globalAlpha=.85;c.fillStyle='#aee4ed';c.strokeStyle='#398898';c.lineWidth=1.3;let q=P(L,0),r=P(0,L);c.beginPath();c.moveTo(v.x,v.y);c.lineTo(q.x,q.y);c.lineTo(r.x,r.y);c.closePath();c.fill();c.stroke();let m=P(L*.11,L*.11),n=P(L*.66,L*.11),j=P(L*.11,L*.66);c.beginPath();c.moveTo(m.x,m.y);c.lineTo(n.x,n.y);c.lineTo(j.x,j.y);c.closePath();c.stroke();for(let x=8;x<L-5;x+=8)path(P(x,0),P(x,Math.min(8,(L-x)*.6)),'#398898',1);c.restore();return}if(k==='parallel-tools'){parallelTools(a,t,tool);return}if(k==='point'){let q=project(a.p);if(t>.45){c.fillStyle=ink;c.beginPath();c.arc(q.x,q.y,3.8,0,2*Math.PI);c.fill();if(a.label){c.save();let V=PK[p.target.type]?verts(p.target).map(project):[],vi=V.findIndex(v=>Math.hypot(v.x-q.x,v.y-q.y)<.01),d=vi>=0?mb48VertexDir(V,vi):{x:.707,y:-.707},angle=Math.atan2(d.y,d.x),box=null;c.font='600 16px "Segoe UI",Arial,sans-serif';let bw=c.measureText(a.label).width+8,bh=24;for(let r=12;r<=74&&!box;r+=3)for(let a0 of [0,15,-15,30,-30,45,-45,60,-60,90,-90]){let a1=angle+a0*Math.PI/180,x=q.x+Math.cos(a1)*r,y=q.y+Math.sin(a1)*r,B={x:x-bw/2,y:y-bh/2,w:bw,h:bh};if(B.x<2||B.y<2||B.x+bw>w-2||B.y+bh>h-2||V.some(v=>Math.abs(v.x-x)<bw/2+5&&Math.abs(v.y-y)<bh/2+5)||vi>=0&&!mb48OutsideBox(B,V,Math.max(3,(p.target.size||2)*z/2+2))||mb55DemoBoxes.some(b=>B.x<b.x+b.w&&B.x+B.w>b.x&&B.y<b.y+b.h&&B.y+B.h>b.y))continue;box=B;break}if(box){mb55DemoBoxes.push(box);c.textAlign='center';c.textBaseline='middle';c.fillText(a.label,box.x+bw/2,box.y+bh/2)}c.restore()}}if(tool)pencil({x:q.x,y:q.y-22*(1-smooth(t/.45))},1,.55)}else if(k==='line'){let u=project(a.a),v=project(a.b),f=smooth((t-.3)/.62),q=mix(u,v,f);c.save();if(a.guide)c.setLineDash([5,5]);if(f>0)path(u,q,a.guide?'#8493a9':ink,Math.max(1.6,(p.target.size||2)*z));c.restore();if(tool){ruler(u,v,t,false);pencil(q,1,.55)}}else if(k==='arc'){let q=project(a.c),r=a.r*z,f=smooth((t-.22)/.72),ang=a.start+a.sweep*f,tip={x:q.x+r*Math.cos(ang),y:q.y+r*Math.sin(ang)};c.save();c.strokeStyle=a.guide?'#8b96a6':ink;c.lineWidth=2;if(a.guide)c.setLineDash([5,5]);if(f>0){c.beginPath();c.arc(q.x,q.y,r,a.start,ang,a.sweep<0);c.stroke()}c.restore();if(tool)compass(q,tip,t)}else if(k==='angle'&&tool){let v=project(a.v),u=project(a.a),b=project(a.b),r=Math.max(35,Math.min(112,Math.hypot(u.x-v.x,u.y-v.y)*.85)),start=Math.atan2(u.y-v.y,u.x-v.x),delta=Math.atan2(Math.sin(Math.atan2(b.y-v.y,b.x-v.x)-start),Math.cos(Math.atan2(b.y-v.y,b.x-v.x)-start)),sign=delta<0?-1:1,pt=(rad,deg)=>({x:v.x+rad*Math.cos(start+sign*deg*Math.PI/180),y:v.y+rad*Math.sin(start+sign*deg*Math.PI/180)});c.save();c.fillStyle='#b6e6edbb';c.strokeStyle='#398898';c.lineWidth=1.2;c.beginPath();c.moveTo(v.x,v.y);c.lineTo(pt(r,0).x,pt(r,0).y);c.arc(v.x,v.y,r,start,start+sign*Math.PI,sign<0);c.closePath();c.fill();c.stroke();for(let j=0;j<=180;j+=5){path(pt(r,j),pt(r-(j%30===0?12:j%10===0?8:5),j),'#398898',1);if(j%30===0){let q=pt(r-20,j);c.fillStyle='#24536a';c.font='10px sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(j,q.x,q.y)}}let degrees=Math.abs(delta)*180/Math.PI;if(a.mark){let f=smooth((t-.25)/.7),q=pt(r,degrees*f);path(v,q,'#7854c9',1.6);pencil(q,1,.55);if(t>.85){let dest=pt(r-35,degrees);c.fillStyle='#6036af';c.font='bold 12px sans-serif';c.fillText(Number(degrees.toFixed(2))+'°',dest.x,dest.y)}}c.restore()}}
+ if(k==='right-square'){if(!tool)return;let v=project(a.v),u=project(a.a),b=project(a.b),L=Math.min(150,Math.max(28,Math.min(Math.hypot(u.x-v.x,u.y-v.y),Math.hypot(b.x-v.x,b.y-v.y))*.8)),du=Math.hypot(u.x-v.x,u.y-v.y)||1,dv=Math.hypot(b.x-v.x,b.y-v.y)||1,e={x:(u.x-v.x)/du,y:(u.y-v.y)/du},f={x:(b.x-v.x)/dv,y:(b.y-v.y)/dv},P=(x,y)=>({x:v.x+x*e.x+y*f.x,y:v.y+x*e.y+y*f.y});c.save();c.globalAlpha=.85;c.fillStyle='#aee4ed';c.strokeStyle='#398898';c.lineWidth=1.3;let q=P(L,0),r=P(0,L);c.beginPath();c.moveTo(v.x,v.y);c.lineTo(q.x,q.y);c.lineTo(r.x,r.y);c.closePath();c.fill();c.stroke();let m=P(L*.11,L*.11),n=P(L*.66,L*.11),j=P(L*.11,L*.66);c.beginPath();c.moveTo(m.x,m.y);c.lineTo(n.x,n.y);c.lineTo(j.x,j.y);c.closePath();c.stroke();for(let x=8;x<L-5;x+=8)path(P(x,0),P(x,Math.min(8,(L-x)*.6)),'#398898',1);c.restore();return}if(k==='parallel-tools'){parallelTools(a,t,tool);return}if(k==='point'){let q=project(a.p);if(t>.45){c.fillStyle=ink;c.beginPath();c.arc(q.x,q.y,3.8,0,2*Math.PI);c.fill();if(a.label){c.save();let V=PK[p.target.type]?verts(p.target).map(project):[],vi=V.findIndex(v=>Math.hypot(v.x-q.x,v.y-q.y)<.01),d=vi>=0?mb48VertexDir(V,vi):{x:.707,y:-.707},angle=Math.atan2(d.y,d.x),box=null;c.font='600 16px "Segoe UI",Arial,sans-serif';let bw=c.measureText(a.label).width+8,bh=24;for(let r=12;r<=74&&!box;r+=3)for(let a0 of [0,15,-15,30,-30,45,-45,60,-60,90,-90]){let a1=angle+a0*Math.PI/180,x=q.x+Math.cos(a1)*r,y=q.y+Math.sin(a1)*r,B={x:x-bw/2,y:y-bh/2,w:bw,h:bh};if(B.x<2||B.y<2||B.x+bw>w-2||B.y+bh>h-2||V.some(v=>Math.abs(v.x-x)<bw/2+5&&Math.abs(v.y-y)<bh/2+5)||vi>=0&&!mb48OutsideBox(B,V,Math.max(3,(p.target.size||2)*z/2+2))||mb55DemoBoxes.some(b=>B.x<b.x+b.w&&B.x+B.w>b.x&&B.y<b.y+b.h&&B.y+B.h>b.y))continue;box=B;break}if(box){mb55DemoBoxes.push(box);c.textAlign='center';c.textBaseline='middle';c.fillText(a.label,box.x+bw/2,box.y+bh/2)}c.restore()}}if(tool)pencil({x:q.x,y:q.y-22*(1-smooth(t/.45))},1,.55)}else if(k==='line'){let u=project(a.a),v=project(a.b),f=smooth((t-.3)/.62),q=mix(u,v,f);c.save();if(a.guide||a.dashed)c.setLineDash([5,5]);if(f>0)path(u,q,a.guide&&!a.color?'#8493a9':ink,Math.max(1.6,(a.width||p.target.size||2)*z));c.restore();if(tool){ruler(u,v,t,false);pencil(q,1,.55)}}else if(k==='arc'){let q=project(a.c),r=a.r*z,f=smooth((t-.22)/.72),ang=a.start+a.sweep*f,tip={x:q.x+r*Math.cos(ang),y:q.y+r*Math.sin(ang)};c.save();c.strokeStyle=a.guide?'#8b96a6':ink;c.lineWidth=2;if(a.guide)c.setLineDash([5,5]);if(f>0){c.beginPath();c.arc(q.x,q.y,r,a.start,ang,a.sweep<0);c.stroke()}c.restore();if(tool)compass(q,tip,t)}else if(k==='angle'&&tool){let v=project(a.v),u=project(a.a),b=project(a.b),r=Math.max(35,Math.min(112,Math.hypot(u.x-v.x,u.y-v.y)*.85)),start=Math.atan2(u.y-v.y,u.x-v.x),delta=Math.atan2(Math.sin(Math.atan2(b.y-v.y,b.x-v.x)-start),Math.cos(Math.atan2(b.y-v.y,b.x-v.x)-start)),sign=delta<0?-1:1,pt=(rad,deg)=>({x:v.x+rad*Math.cos(start+sign*deg*Math.PI/180),y:v.y+rad*Math.sin(start+sign*deg*Math.PI/180)});c.save();c.fillStyle='#b6e6edbb';c.strokeStyle='#398898';c.lineWidth=1.2;c.beginPath();c.moveTo(v.x,v.y);c.lineTo(pt(r,0).x,pt(r,0).y);c.arc(v.x,v.y,r,start,start+sign*Math.PI,sign<0);c.closePath();c.fill();c.stroke();for(let j=0;j<=180;j+=5){path(pt(r,j),pt(r-(j%30===0?12:j%10===0?8:5),j),'#398898',1);if(j%30===0){let q=pt(r-20,j);c.fillStyle='#24536a';c.font='10px sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(j,q.x,q.y)}}let degrees=Math.abs(delta)*180/Math.PI;if(a.mark){let f=smooth((t-.25)/.7),q=pt(r,degrees*f);path(v,q,'#7854c9',1.6);pencil(q,1,.55);if(t>.85){let dest=pt(r-35,degrees);c.fillStyle='#6036af';c.font='bold 12px sans-serif';c.fillText(Number(degrees.toFixed(2))+'°',dest.x,dest.y)}}c.restore()}}
 
- if(!p.steps[i].action)return;for(let j=0;j<i;j++)paint(p.steps[j].action,1,false);paint(p.steps[i].action,clamp(progress),true);}
+ if(!p.steps[i].action)return;for(let j=p.steps[i].paintStart||0;j<i;j++)paint(p.steps[j].action,1,false);paint(p.steps[i].action,clamp(progress),true);}
 function bounds(p){let bs=p.objects.map(o=>{if(o.type==='geo-construction'){let g=geoConstructionGeometry(o);if(g?.localA&&g?.localB)return [Math.min(g.localA.x,g.localB.x),Math.min(g.localA.y,g.localB.y),Math.max(g.localA.x,g.localB.x),Math.max(g.localA.y,g.localB.y)];if(g?.point)return [g.point.x,g.point.y,g.point.x,g.point.y]}if(o.type==='line'&&o.a&&o.b)return bbox(o);try{return bbox(o)}catch{return null}}).filter(b=>b?.length===4&&b.every(Number.isFinite));for(let s of p.steps){for(let q of s.marks)bs.push([q.x,q.y,q.x,q.y]);let a=s.action;if(a?.kind==='arc'){let angles=[a.start,a.start+a.sweep],tau=2*Math.PI,mod=x=>((x%tau)+tau)%tau;for(let q of [0,Math.PI/2,Math.PI,3*Math.PI/2])if(Math.abs(a.sweep)>=tau-1e-8||(a.sweep>=0?mod(q-a.start):mod(a.start-q))<=Math.abs(a.sweep)+1e-8)angles.push(q);for(let q of angles){let x=a.c.x+a.r*Math.cos(q),y=a.c.y+a.r*Math.sin(q);bs.push([x,y,x,y])}}if(a?.kind==='perp-square'){let g=a.geom;for(let o of [g.foot,g.start])for(let q of [o,{x:o.x+g.u.x*g.length,y:o.y+g.u.y*g.length},{x:o.x+g.n.x*g.h,y:o.y+g.n.y*g.h}])bs.push([q.x,q.y,q.x,q.y])}if(a?.kind==='parallel-tools'){let g=a.geom;for(let x of [-g.width,g.L])for(let y of [Math.min(0,g.d)-g.height*.2,Math.max(0,g.d)+g.height*1.2]){let X=g.start.x+g.u.x*x+g.n.x*y,Y=g.start.y+g.u.y*x+g.n.y*y;bs.push([X,Y,X,Y])}}}return bs.length?[Math.min(...bs.map(b=>b[0])),Math.min(...bs.map(b=>b[1])),Math.max(...bs.map(b=>b[2])),Math.max(...bs.map(b=>b[3]))]:[0,0,300,200]}
 function render(p,i,canvas,progress=1){let rect=canvas.getBoundingClientRect(),w=Math.max(240,rect.width),h=Math.max(160,rect.height),ratio=Math.min(2,devicePixelRatio||1),b=bounds(p),z=Math.min(2.2,Math.max(.01,Math.min(Math.max(50,w-150)/Math.max(30,b[2]-b[0]),Math.max(50,h-150)/Math.max(30,b[3]-b[1])))),px=(w-z*(b[0]+b[2]))/2,py=(h-z*(b[1]+b[3]))/2;canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);let c=canvas.getContext('2d'),dark=document.getElementById('theme')?.value!=='light',step=p.steps[i];c.setTransform(ratio,0,0,ratio,0,0);c.fillStyle='#fdfdfb';c.fillRect(0,0,w,h);c.strokeStyle='#dbe4ef';c.lineWidth=.7;let grid=36;for(let x=0;x<w;x+=grid){c.beginPath();c.moveTo(x,0);c.lineTo(x,h);c.stroke()}for(let y=0;y<h;y+=grid){c.beginPath();c.moveTo(0,y);c.lineTo(w,y);c.stroke()}
  let old={items,pages,NOUI,sel,AP,W,H,viewZoom,viewPanX,viewPanY},original=items,show=new Set(step.shown),clone=structuredClone(original);items=clone;pages=old.pages.slice();pages[pi]=clone;NOUI=true;sel=null;AP=null;W=w;H=h;viewZoom=z;viewPanX=px;viewPanY=py;try{for(let j=0;j<clone.length;j++)if(!show.has(original[j]))clone[j].layerHidden=true;c.setTransform(ratio*z,0,0,ratio*z,ratio*px,ratio*py);mb1271Begin(c,z,dark);try{for(let j=0;j<clone.length;j++)if(show.has(original[j]))drawItemF(c,clone[j])}finally{mb1271End()} }finally{({items,pages,NOUI,sel,AP,W,H,viewZoom,viewPanX,viewPanY}=old)}
@@ -14994,7 +15052,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
     const pFunc = q('.panel[data-k="1"]', bar);
     if (pFunc) {
       const plBtn = q('[data-tool="plane"]', pFunc);
-      if (plBtn) plBtn.textContent = '⬚ Область';
+      if (plBtn) { plBtn.textContent = 'Окреслити координатну площину'; plBtn.title = 'Задати межі координатної площини на полотні'; }
       const plotBtn = $('plot');
       if (plotBtn && plotBtn.textContent === 'Додати графік') plotBtn.textContent = 'Побудувати';
       const qeBtn = $('quadratic-explorer-btn');
@@ -15037,6 +15095,19 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
           }));
         }
         if (joinGrp && joinGrp !== ptGrp) joinGrp.remove();
+        // v90: move the original table action to the former manual-plane slot.
+        if (plBtn && vtBtn && ptIts) {
+          const previousGroup=vtBtn.closest('.grp');
+          plBtn.before(vtBtn);
+          if(previousGroup && previousGroup!==vtBtn.closest('.grp') && !previousGroup.querySelector('button,input,select'))previousGroup.remove();
+          const section=document.createElement('div');
+          section.style.cssText='display:flex;flex:1 0 100%;flex-direction:column;gap:5px;border-top:1px solid var(--line);padding-top:7px;margin-top:3px';
+          const heading=document.createElement('small');heading.textContent='Координатна площина';
+          section.append(heading,plBtn);
+          if(originMenu){originMenu.append(section);originTrigger.title='Налаштування початку координат та меж площини';}
+          else ptSec.append(section);
+          plBtn.addEventListener('click',()=>{closeMB20Menus();if(originTrigger?.getAttribute('aria-expanded')==='true')originTrigger.click();if(document.body.classList.contains('mb1708-mobile'))document.querySelector('#mb1708-drawer [aria-label="На полотно"]')?.click();});
+        }
       }
     }
 
