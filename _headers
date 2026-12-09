@@ -6,3 +6,16 @@
   Cache-Control: no-cache
 /google-config.js
   Cache-Control: no-cache
+
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/board
+  Cache-Control: no-cache
+/board.html
+  Cache-Control: no-cache
+/site.js
+  Cache-Control: no-cache
+/site.css
+  Cache-Control: no-cache

@@ -4,11 +4,11 @@
   "short_name": "MathBoard",
   "lang": "uk",
   "description": "Інтерактивна математична дошка для власних уроків",
-  "start_url": "./board",
+  "start_url": "./board.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0b1223",
-  "theme_color": "#0b1223",
+  "background_color": "#070a1c",
+  "theme_color": "#070a1c",
   "icons": [
     {
       "src": "icon-192.png",
