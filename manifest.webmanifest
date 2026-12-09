@@ -4,7 +4,7 @@
   "short_name": "MathBoard",
   "lang": "uk",
   "description": "Інтерактивна математична дошка для власних уроків",
-  "start_url": "./board.html",
+  "start_url": "./board",
   "scope": "./",
   "display": "standalone",
   "background_color": "#0b1223",
