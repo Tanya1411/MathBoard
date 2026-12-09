@@ -14591,7 +14591,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
           if (on) matched = true;
         });
         customWrap.classList.toggle('on', !matched);
-        if (!matched && /^#[0-9a-f]{6}$/i.test(effectiveColor)) {
+        if (/^#[0-9a-f]{6}$/i.test(effectiveColor)) {
           customInp.value = effectiveColor;
         }
         const curSize = Number(st.size) || 3;
@@ -15355,4 +15355,42 @@ function open(){if(d?.open)return;d=document.createElement('dialog');d.id='mb76-
 document.addEventListener('click',e=>{if(e.target.closest('[data-mb76-practice]'))open()});})();
 </script>
 
-<script>if("serviceWorker" in navigator && (location.protocol==="https:"||["localhost","127.0.0.1"].includes(location.hostname)))navigator.serviceWorker.register("./sw.js").catch(()=>{});</script><style>#mb78-google{width:min(560px,94vw);max-height:85dvh;overflow:auto;padding:20px;border-radius:14px;color:var(--fg,#e2e8f0);background:var(--panel,#101827)}#mb78-google label{display:grid;gap:6px;margin:12px 0}#mb78-google input{width:100%;box-sizing:border-box}#mb78-google .mb78-row,#mb78-google .mb78-list{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}#mb78-google [data-status]{overflow-wrap:anywhere}</style><script src="./google-config.js"></script><script src="./google-drive.js"></script></body></html>
+<script>if("serviceWorker" in navigator && (location.protocol==="https:"||["localhost","127.0.0.1"].includes(location.hostname)))navigator.serviceWorker.register("./sw.js").catch(()=>{});</script><style>#mb78-google{width:min(560px,94vw);max-height:85dvh;overflow:auto;padding:20px;border-radius:14px;color:var(--fg,#e2e8f0);background:var(--panel,#101827)}#mb78-google label{display:grid;gap:6px;margin:12px 0}#mb78-google input{width:100%;box-sizing:border-box}#mb78-google .mb78-row,#mb78-google .mb78-list{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}#mb78-google [data-status]{overflow-wrap:anywhere}</style><script src="./google-config.js"></script><script src="./google-drive.js"></script><style id="mb84-mobile-drawing-style">
+body.mb1708-mobile #mb1708-drawer .panel[data-k="0"].on{gap:3px!important;padding:4px 6px!important;align-content:flex-start!important}
+body.mb1708-mobile #mb1708-drawer .panel[data-k="0"] .mb84-row{width:100%!important;flex:0 0 100%!important;max-width:100%!important;padding:0!important;margin:0!important;border:0!important}
+body.mb1708-mobile #mb1708-drawer .panel[data-k="0"] .mb84-row>.its{display:flex!important;flex-wrap:wrap!important;gap:3px!important;align-items:center!important;justify-content:flex-start!important;width:100%!important;max-width:100%!important;padding:0!important}
+body.mb1708-mobile #mb1708-drawer .mb84-row>.its>button:not(.mb20-color-sw):not(.mb20-sz-btn){min-height:34px!important;height:34px!important;min-width:30px!important;padding:3px 6px!important;font-size:12px!important;flex:0 0 auto!important}
+body.mb1708-mobile #mb1708-drawer .mb84-row>.its>button[data-tool],body.mb1708-mobile #mb1708-drawer .mb84-row>.its>#mb27-write-btn{width:32px!important;min-width:32px!important;padding:3px!important}
+body.mb1708-mobile #mb1708-drawer .mb84-row>.its>button svg{width:20px!important;height:20px!important}
+body.mb1708-mobile #mb1708-drawer .panel[data-k="0"] .mb20-pen-palette{gap:4px!important;padding:2px 5px!important;height:34px!important;flex:0 0 auto!important}
+body.mb1708-mobile #mb1708-drawer .panel[data-k="0"] .mb20-pen-palette .mb20-color-sw:not([data-c="#1d2433"]):not([data-c="#d92d20"]):not([data-c="#1f5fd6"]){display:none!important}
+body.mb1708-mobile #mb1708-drawer .panel[data-k="0"] .mb20-pen-palette:has(.mb20-color-sw.on:not([data-c="#1d2433"]):not([data-c="#d92d20"]):not([data-c="#1f5fd6"])) .mb20-color-custom{box-shadow:0 0 0 2px var(--panel),0 0 0 3.8px var(--accent)!important}
+body.mb1708-mobile #mb1708-drawer .panel[data-k="0"] .mb20-sz-btn{width:21px!important;min-width:21px!important;height:26px!important;min-height:26px!important}
+body.mb1708-mobile #mb1708-drawer .panel[data-k="0"] .mb20-pal-sep{margin:0!important}
+body.mb1708-mobile #mb1708-drawer #mb84-extra-panel{flex:0 0 100%!important;width:100%;padding:5px 0;gap:5px;display:flex;flex-wrap:wrap;border-top:1px solid var(--line)}
+body.mb1708-mobile #mb1708-drawer #mb84-extra-panel[hidden],body.mb1708-mobile #mb1708-drawer .mb84-empty{display:none!important}
+body.mb1708-mobile #mb1708-drawer #mb84-extra-panel button{flex:1 1 130px;min-height:36px!important;white-space:normal!important}
+body.mb1708-mobile #mb1708-drawer .mb84-row>.its>.dd{flex:0 0 auto!important}
+@media(max-width:350px){body.mb1708-mobile #mb1708-drawer .mb84-row>.its>button[data-tool],body.mb1708-mobile #mb1708-drawer .mb84-row>.its>#mb27-write-btn{width:30px!important;min-width:30px!important}}
+</style><script id="mb84-mobile-drawing-script">
+(()=>{let state=null;function adapt(){const p=document.querySelector('.bar .panel[data-k="0"]'),mobile=document.body.classList.contains('mb1708-mobile');if(!p)return;
+ if(!mobile){if(state){for(const [node,mark] of state.moves){mark.after(node);mark.remove()}for(const g of state.groups)g.classList.remove('mb84-row','mb84-empty');state.trigger.remove();state.extra.remove();state=null}return}
+ if(state)return;
+ const pen=p.querySelector('[data-tool="pen"]')?.closest('.its'),line=p.querySelector('[data-tool="line"]')?.closest('.its'),text=p.querySelector('[data-tool="text"]'),formula=p.querySelector('[data-tool="formula"]'),latex=p.querySelector('#mb133-button'),alg=p.querySelector('#mb156-button'),work=p.querySelector('#mb164-button'),pal=pen?.querySelector('.mb20-pen-palette');if(!pen||!line||!text||!formula||!latex||!alg||!work||!pal)return;
+ const insert=text.closest('.its'),last=[...p.querySelectorAll(':scope>.grp')].find(g=>g.title.startsWith('Інтерактивні картки'))?.querySelector('.its');if(!insert||!last)return;
+ const groups=[pen,line,insert,last].map(n=>n.closest('.grp'));const moves=[];function move(n,d,before=null){const marker=document.createComment('mb84-original');n.before(marker);moves.push([n,marker]);d.insertBefore(n,before)}
+ groups.forEach(g=>g.classList.add('mb84-row'));
+ // Retain the original controls and listeners; only relocate them on mobile.
+ for(const n of [text,formula,latex])move(n,line);
+ const trigger=document.createElement('button');trigger.id='mb84-extra-trigger';trigger.type='button';trigger.textContent='Алгебра ▾';trigger.title='Покрокова алгебра та майстерня формул';trigger.setAttribute('aria-expanded','false');trigger.setAttribute('aria-controls','mb84-extra-panel');line.append(trigger);
+ const extra=document.createElement('div');extra.id='mb84-extra-panel';extra.hidden=true;extra.setAttribute('role','group');extra.setAttribute('aria-label','Додаткові математичні інструменти');p.append(extra);
+ for(const n of [alg,work])move(n,extra);
+ for(const n of [...insert.children].reverse())if(n.matches('.dd'))move(n,last,last.firstChild);
+ groups[2].classList.add('mb84-empty');
+ function close(){extra.hidden=true;trigger.setAttribute('aria-expanded','false');trigger.textContent='Алгебра ▾'}
+ trigger.onclick=()=>{extra.hidden=!extra.hidden;trigger.setAttribute('aria-expanded',String(!extra.hidden));trigger.textContent=extra.hidden?'Алгебра ▾':'Алгебра ▴'};
+ extra.addEventListener('click',e=>{if(e.target.closest('button')){close();document.body.classList.remove('mb1708-open')}});
+ state={moves,groups,trigger,extra,close};}
+ function sync(){adapt();if(state&&!document.body.classList.contains('mb1708-open'))state.close()}
+ new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:['class']});window.addEventListener('resize',adapt);document.addEventListener('DOMContentLoaded',adapt,{once:true});setTimeout(adapt,850);setTimeout(adapt,1600);adapt();})();
+</script></body></html>
