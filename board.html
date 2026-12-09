@@ -9647,7 +9647,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
       stickyText: '', stickyInk42: [],
       layerName: 'Стікер'
     };
-    items.push(it); sel = it; redo = [];
+    items.push(it); sel = document.body.classList.contains('mb1708-mobile') ? null : it; redo = [];
     setTool('select'); draw(); commitHist();
     window.mathboardRefreshPageStrip?.();
     msg.textContent='Стікер: пишіть олівцем або «Охайним письмом». Подвійний клік — друкований текст.';
@@ -11906,7 +11906,7 @@ body.mb1708-mobile:not(.lesson-presenting):not(.mb939-classroom) #mb1708-toolbar
 #mb1708-toolbar button{min-width:36px;height:42px;min-height:42px;flex:1 1 0;padding:0 3px;border:1px solid var(--line);border-radius:8px;font:600 19px system-ui;display:grid;place-items:center;white-space:nowrap}#mb1708-toolbar button[aria-pressed=true]{background:var(--mm-fill,#2563eb);color:white;border-color:var(--mm-fill,#2563eb)}#mb1708-toolbar [data-menu]{font-size:12px;flex:1.7 1 0;min-width:67px}#mb1708-toolbar [data-menu][aria-expanded=true]{background:var(--accent-soft);color:var(--accent)}
 body.mb1708-mobile.mb128-student-mode #mb1708-toolbar [data-fast]{display:none}body.mb1708-mobile.mb128-student-mode #mb1708-toolbar [data-menu]{flex:0 1 auto;padding:0 12px}
 body.mb1708-mobile.mb1708-open:not(.lesson-presenting):not(.mb939-classroom) #mb1708-drawer{display:block;position:fixed;left:0;right:0;top:var(--mb1708-top,53px);max-height:calc(100dvh - var(--mb1708-top,53px) - 32px);overflow:auto;overscroll-behavior:contain;z-index:37;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:0 0 14px 14px;box-shadow:0 12px 30px #0005;box-sizing:border-box}
-body.mb1708-mobile.mb1708-open:not(.lesson-presenting):not(.mb939-classroom) #mb1708-shade{display:block;position:fixed;inset:var(--mb1708-top,53px) 0 0;z-index:36;background:#0005;border:0;border-radius:0;padding:0;width:100%;height:auto}
+body.mb1708-mobile.mb1708-open:not(.lesson-presenting):not(.mb939-classroom) #mb1708-shade{display:block;position:fixed;inset:var(--mb1708-top,53px) 0 0;z-index:36;background:transparent!important;box-shadow:none!important;backdrop-filter:none!important;border:0;border-radius:0;padding:0;width:100%;height:auto;pointer-events:auto}
 #mb1708-drawer .mb1708-heading{position:sticky;top:0;z-index:9;display:flex;align-items:center;justify-content:space-between;padding:6px 10px;background:var(--panel);border-bottom:1px solid var(--line);font-size:14px}#mb1708-drawer .mb1708-heading button{min-height:40px;border:1px solid var(--line);font-size:13px}
 body.mb1708-mobile #mb1708-drawer .bar{box-shadow:none;min-width:0;width:100%}body.mb1708-mobile #mb1708-drawer .bar .top{min-height:0;flex-wrap:wrap;gap:5px;padding:5px 6px}body.mb1708-mobile #mb1708-drawer .brand{min-width:0;flex:0 0 auto}body.mb1708-mobile #mb1708-drawer .brand-subtitle{display:none}body.mb1708-mobile #mb1708-drawer .tabs{order:3;flex:1 1 100%;width:100%;flex-wrap:wrap!important;white-space:normal!important;overflow:visible!important;gap:4px}body.mb1708-mobile #mb1708-drawer .tabs .tab{min-height:38px;padding:5px 8px;font-size:12px}body.mb1708-mobile #mb1708-drawer #mb139-quick{order:4;flex:1 1 100%;gap:4px;padding:3px 0}body.mb1708-mobile #mb1708-drawer #mb139-quick .mb139-pins{flex-basis:100%}body.mb1708-mobile #mb1708-drawer #mb141-settings{flex:1 1 100%;gap:4px}body.mb1708-mobile #mb1708-drawer #mb141-settings label{flex:1 1 100%}body.mb1708-mobile #mb1708-drawer .panel.on{max-height:min(40dvh,280px)!important;min-height:0!important;overflow-y:auto!important}body.mb1708-mobile #mb1708-drawer #mb128-modes,body.mb1708-mobile #mb1708-drawer #mb128-student{max-height:none;overflow:visible;gap:4px;padding:6px}body.mb1708-mobile #mb1708-drawer #mb128-modes button{min-height:40px}
 body.mb1708-mobile[data-mb141-layout=focus]:not(.mb128-student-mode) #mb1708-drawer .bar>.top{display:flex!important}body.mb1708-mobile[data-mb141-layout=focus]:not(.mb128-student-mode) #mb1708-drawer .bar>.panel.on:not([data-k="4"]){display:flex!important}body.mb1708-mobile[data-mb141-layout=focus] #mb1708-drawer #mb141-focus{display:none!important}body.mb1708-mobile[data-mb141-layout=focus] #mb1708-drawer #mb128-modes{display:flex!important}
@@ -11915,7 +11915,7 @@ body.mb1708-mobile #page-strip{min-height:0!important;max-height:58px;flex:0 0 a
 </style>
 <script id="mb1708-mobile-script">
 (()=>{function init(){const bar=document.querySelector('.bar'),modes=document.getElementById('mb128-modes'),student=document.getElementById('mb128-student'),focus=document.getElementById('mb141-focus');if(!bar||!modes||!student||!focus||document.getElementById('mb1708-toolbar'))return;
-const mq=matchMedia('(max-width:700px), (pointer:coarse) and (max-height:600px) and (max-width:1100px)');const body=document.body;const header=document.createElement('div');header.id='mb1708-toolbar';header.setAttribute('role','toolbar');header.setAttribute('aria-label','Мобільні інструменти');const drawer=document.createElement('section');drawer.id='mb1708-drawer';drawer.setAttribute('aria-label','Усі інструменти');const heading=document.createElement('div');heading.className='mb1708-heading';const title=document.createElement('strong');title.textContent='Інструменти MathBoard';const done=document.createElement('button');done.type='button';done.textContent='На полотно ×';heading.append(title,done);drawer.append(heading);const shade=document.createElement('button');shade.id='mb1708-shade';shade.type='button';shade.setAttribute('aria-label','Закрити інструменти');shade.tabIndex=-1;bar.before(header,drawer,shade);const nodes=[bar,modes,student],marks=nodes.map(n=>{const m=document.createComment('mb1708-home');n.before(m);return m});let mobile=false;const mapping=[['Вибір','↖'],['Олівець','✎'],['Відрізок','╱'],['Гумка','⌫'],['Рука','✋'],['Скасувати','↶']];const pairs=[];function prohibited(){return body.matches('.lesson-presenting,.mb939-classroom')}
+const mq=matchMedia('(max-width:700px), (pointer:coarse) and (max-height:600px) and (max-width:1100px)');const body=document.body;const header=document.createElement('div');header.id='mb1708-toolbar';header.setAttribute('role','toolbar');header.setAttribute('aria-label','Мобільні інструменти');const drawer=document.createElement('section');drawer.id='mb1708-drawer';drawer.setAttribute('aria-label','Усі інструменти');const heading=document.createElement('div');heading.className='mb1708-heading';const title=document.createElement('strong');title.textContent='Інструменти MathBoard';const done=document.createElement('button');done.type='button';done.textContent='На полотно ×';heading.append(title,done);drawer.append(heading);const shade=document.createElement('div');shade.id='mb1708-shade';shade.setAttribute('aria-hidden','true');bar.before(header,drawer,shade);const nodes=[bar,modes,student],marks=nodes.map(n=>{const m=document.createComment('mb1708-home');n.before(m);return m});let mobile=false;const mapping=[['Вибір','↖'],['Олівець','✎'],['Відрізок','╱'],['Гумка','⌫'],['Рука','✋'],['Скасувати','↶']];const pairs=[];function prohibited(){return body.matches('.lesson-presenting,.mb939-classroom')}
 function sync(){for(const [b,orig] of pairs){const p=orig.getAttribute('aria-pressed');if(p!==null&&b.getAttribute('aria-pressed')!==p)b.setAttribute('aria-pressed',p)}const expanded=body.classList.contains('mb1708-open');if(menu.getAttribute('aria-expanded')!==String(expanded))menu.setAttribute('aria-expanded',String(expanded));}
 function close(){if(body.classList.contains('mb1708-open'))body.classList.remove('mb1708-open');sync()}
 function place(){if(mobile){const t=header.getBoundingClientRect().bottom;drawer.style.setProperty('--mb1708-top',t+'px');shade.style.setProperty('--mb1708-top',t+'px')}}
@@ -11924,7 +11924,7 @@ const menu=document.createElement('button');menu.type='button';menu.dataset.menu
 function adapt(){const next=mq.matches;if(next!==mobile){close();mobile=next;if(mobile){drawer.append(...nodes);body.classList.add('mb1708-mobile')}else{nodes.forEach((n,i)=>marks[i].after(n));body.classList.remove('mb1708-mobile')}}place();sync()}
 new MutationObserver(()=>{if(prohibited())close();sync()}).observe(body,{attributes:true,attributeFilter:['class']});new MutationObserver(sync).observe(focus,{subtree:true,attributes:true,attributeFilter:['aria-pressed']});mq.addEventListener('change',adapt);window.addEventListener('resize',()=>{adapt();place()});document.addEventListener('keydown',e=>{if(mobile&&body.classList.contains('mb1708-open')&&e.key==='Escape'&&!document.querySelector('dialog[open]')){close();e.preventDefault();e.stopImmediatePropagation()}},true);
 // Opening a tool must not create a second permanent ribbon. The original actions are retained.
-drawer.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!mobile)return;if(b.matches('[data-tool],[data-tool128],[data-mode]')&&!b.closest('.dd'))close()});const add=document.querySelector('#page-strip .page-add');add?.setAttribute('aria-label','Нова сторінка');adapt();}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();setTimeout(init,600)})();
+drawer.addEventListener('click',e=>{const b=e.target.closest('button');if(mobile&&b?.matches('[data-mb92-insert]'))close()},true);drawer.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!mobile)return;if(b.matches('[data-tool],[data-tool128],[data-mode]')&&!b.closest('.dd'))close()});const add=document.querySelector('#page-strip .page-add');add?.setAttribute('aria-label','Нова сторінка');adapt();}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();setTimeout(init,600)})();
 </script>
 
 <style id="mb1800-clean-menu-style">
@@ -13842,12 +13842,14 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
 
       const bSticky = document.createElement('button');
       bSticky.type = 'button';
+      bSticky.dataset.mb92Insert='sticky';
       bSticky.textContent = '🗒 Стікер';
       bSticky.title = 'Додати кольоровий стікер-нотатку одразу на полотно';
       bSticky.onclick = () => window.mb19.addSticky();
 
       const bCover = document.createElement('button');
       bCover.type = 'button';
+      bCover.dataset.mb92Insert='cover';
       bCover.textContent = '▓ Шторка';
       bCover.title = 'Накрити відповідь інтерактивною шторкою (відкривається в 1 клік на полотні)';
       bCover.onclick = () => window.mb19.addCover();
@@ -13872,6 +13874,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
         const b = document.createElement('button');
         b.type = 'button';
         b.textContent = lbl;
+        b.dataset.mb92Insert='stamp';
         b.onclick = () => {
           stampPop.classList.remove('open');
           window.mb19.addStamp(idx);
