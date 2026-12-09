@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MathBoard — математична дошка v90</title>
+<title>MathBoard — математична дошка v93</title>
 <script id="mb72-pako">
 /* Bundled pako 1.0.11, license:
 (The MIT License)
@@ -980,7 +980,7 @@ cv.addEventListener('pointerdown',function(e){
  if(tool==='formula'){openFm(pos(e,true));e.preventDefault();return}
  if(tool==='select'){if(mb18v13Down(ip,e))return;if(sel&&rszOK(sel)&&!sel.face){var cn=cornerAt(sel,ip);if(cn){rdrag=cn;cv.setPointerCapture(e.pointerId);e.preventDefault();return}}if(sel&&sel.type==='seg'&&items.indexOf(sel)>=0){var SPh2=segPts(sel);if(SPh2)for(var qi=0;qi<2;qi++)if(Math.hypot(ip.x-SPh2[qi].x,ip.y-SPh2[qi].y)<=11){edrag={s:sel,i:qi};cv.setPointerCapture(e.pointerId);e.preventDefault();return}}var pl0=activePl();if(pl0&&!pl0.groupLocked){var g0=pln(pl0);if(Math.hypot(ip.x-g0.ox,ip.y-g0.oy)<=10){odrag=pl0;cv.setPointerCapture(e.pointerId);e.preventDefault();return}}let picked=hit(ip);if(!picked&&v917Group?.startBox(e,ip))return;sel=picked;if(sel&&sel.type==='plane')setAP(sel);else if(sel&&sel.pl)setAP(sel.pl);if(sel&&sel.type==='text'&&window.loadTx)loadTx(sel);if(window.showInfo)showInfo(sel&&sel.type==='func'?sel:null);if(window.loadFig)loadFig(sel);drag=sel?{p:ip}:null;if(sel)cv.setPointerCapture(e.pointerId);draw();return}
  if(FACE&&mb80Poly(FACE.s)&&['pen','line','text'].includes(tool)&&!pip(ip,facePoly(FACE)||[])){msg.textContent='Почніть запис усередині вибраної грані.';e.preventDefault();return}
- if(tool==='text'){commitText();startText(pos(e,true));e.preventDefault();return}
+ if(tool==='text'){if(window.mb19?.editStickyAt?.(ip)){e.preventDefault();return}commitText();startText(pos(e,true));e.preventDefault();return}
  cv.setPointerCapture(e.pointerId);var free=tool==='pen'||tool==='eraser'||tool==='marker',p=pos(e,!free);SE=(tool==='pen'||tool==='marker'||tool==='line')?edgeAt(p):null;if(SE)p=SE.pr(p);
  cur=free?{type:tool,color:color,size:tool==='eraser'?size*4:size,pts:[p]}:{type:tool==='disc'?'circle':tool==='straight-line'?'line':tool,infinite:tool==='straight-line'||undefined,color:color,size:size,a:p,b:{x:p.x,y:p.y},dash:dash,fill:fillOn||tool==='disc',disc:tool==='disc',sx:SX,sy:SY,aux:{},vl:(document.getElementById('vlab')||{}).checked,n:+((document.getElementById('ngn')||{}).value)||7,m:+((document.getElementById('n3d')||{}).value)||4,yaw:30,pit:25,hh:1,rot:0};draw()});
 cv.addEventListener('pointermove',function(e){var q=pos(e,false);if(mb18v13Motion(q,e))return;if(tool==='laser'){lzAdd(q);return}if(tool==='link'){LKq=q;mb995MotionDraw();return}if(tool==='select'&&!drag&&!idrag&&!cur){var rr=insts.ruler,rz=rr&&rulerResizePos(rr);cv.style.cursor=rulerEdgeAt(rr,q)?rulerEdgeCursor(rr):mb18v13Cursor(q)||((hit(q)||hitInst(q))?'move':'default');}if(rsizeDrag){cv.style.cursor=rulerEdgeCursor(rsizeDrag.r);rulResizeMove(q);mb995MotionDraw();return}if(kdrag){rulMove(q);mb995MotionDraw();return}if(fdrag){rotMove(q,e.shiftKey);mb995MotionDraw();return}if(adrag){adrag.it[adrag.k]={x:q.x,y:q.y};mb995MotionDraw();return}if(pdrag){protMove(q);mb995MotionDraw();return}if(rdrag){rszMove(q,e.shiftKey);mb995MotionDraw();return}if(cdrag){compMove(q);mb995MotionDraw();return}hoverProt(q,e);if(edrag){dragEnd(q,e.shiftKey);mb995MotionDraw();return}if(odrag){setOrigin(odrag,q.x,q.y);mb995MotionDraw();return}if(idrag&&inst){inst.x+=q.x-idrag.x;inst.y+=q.y-idrag.y;idrag=q;mb995MotionDraw();return}if(drag&&sel){move(sel,q.x-drag.p.x,q.y-drag.p.y);drag.p=q;mb995MotionDraw();return}if(!cur)return;var free=!!cur.pts,p=pos(e,!free);if(SE)p=SE.pr(p);if(free){let batch=e.pointerType==='pen'&&!SE?e.getCoalescedEvents?.():null;if(batch?.length){for(const sample of batch)cur.pts.push(pos(sample,false));const last=cur.pts.at(-1);if(last.x!==p.x||last.y!==p.y)cur.pts.push(p)}else cur.pts.push(p)}else cur.b=p;mb995MotionDraw()});
@@ -1085,7 +1085,7 @@ function redoOld(){if(redo.length){var u=redo.pop();if(u.type==='curve')u.ref.fo
 document.getElementById('dash').onchange=function(e){dash=e.target.checked};
 document.getElementById('fillc').onchange=function(e){fillOn=e.target.checked};
 var mb992PageChange;
-function showPage(n){commitText();pages[pi]=items;pi=n;items=pages[n];redo=[];sel=null;document.getElementById('pg').textContent=(pi+1)+' / '+pages.length;draw();if(window.mathboardStandardGraphs)window.mathboardStandardGraphs.refresh()}
+function showPage(n){window.mb19?.finishStickyText?.();commitText();pages[pi]=items;pi=n;items=pages[n];redo=[];sel=null;document.getElementById('pg').textContent=(pi+1)+' / '+pages.length;draw();if(window.mathboardStandardGraphs)window.mathboardStandardGraphs.refresh()}
 document.getElementById('pprev').onclick=function(){if(pi>0)showPage(pi-1)};
 document.getElementById('pnext').onclick=function(){if(pi<pages.length-1)showPage(pi+1)};
 document.getElementById('padd').onclick=function(){mb992PageChange('add')};
@@ -9059,7 +9059,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     c.textAlign = 'left';
     c.textBaseline = 'top';
     var raw = String(it.stickyText || '');
-    if (!raw.trim() && !(it.stickyInk42?.length) && stickyGesture?.it!==it && !NOUI) {
+    if (!raw.trim() && !(it.stickyInk42?.length) && stickyGesture?.it!==it && stickyEditingItem!==it && !NOUI) {
       c.fillStyle = 'rgba(66,32,6,0.42)';
       c.fillText('Олівець або подвійний клік…', x0 + 12, y0 + 28, w - 24);
     } else if (raw.trim() && !(stickyEditingItem === it)) {
@@ -9342,61 +9342,47 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
   /* 2. Inline Sticky-Note Editor directly over the sticky note on canvas */
   var stickyEditor = document.createElement('textarea');
   stickyEditor.id = 'mb19-sticky-editor';
-  stickyEditor.placeholder = 'Введіть текст нотатки…';
-  stickyEditor.style.cssText = 'position:absolute;z-index:27;display:none;box-sizing:border-box;border:2px solid #eab308;border-radius:10px;padding:8px 10px;outline:none;resize:none;font:600 18px "Segoe UI","Trebuchet MS",sans-serif;line-height:1.32;box-shadow:0 8px 24px rgba(0,0,0,.15)';
+  stickyEditor.placeholder = 'Текст стікера…';
+  stickyEditor.setAttribute('aria-label','Текст стікера');
+  stickyEditor.style.cssText = 'position:absolute;z-index:48;display:none;box-sizing:border-box;outline:none;resize:none;font:600 18px "Segoe UI","Trebuchet MS",sans-serif;line-height:1.32';
   wrap.appendChild(stickyEditor);
-  var stickyEditingItem = null;
+  var stickyEditingItem = null, stickyEditingPage=null;
 
   function placeStickyEditor(){
-    if (!stickyEditingItem || !items.includes(stickyEditingItem)) { closeStickyEditor(false); return; }
-    var it = stickyEditingItem, th = stickyTheme(it);
-    var p0 = worldToScreen({ x: Math.min(it.a.x, it.b.x), y: Math.min(it.a.y, it.b.y) + 22 });
-    var p1 = worldToScreen({ x: Math.max(it.a.x, it.b.x), y: Math.max(it.a.y, it.b.y) });
-    stickyEditor.style.left = Math.round(p0.x) + 'px';
-    stickyEditor.style.top  = Math.round(p0.y) + 'px';
-    stickyEditor.style.width  = Math.max(80, Math.round(p1.x - p0.x)) + 'px';
-    stickyEditor.style.height = Math.max(44, Math.round(p1.y - p0.y)) + 'px';
-    stickyEditor.style.background = th.bg;
-    stickyEditor.style.borderColor = th.border;
-    stickyEditor.style.color = th.ink;
-    stickyEditor.style.fontSize = Math.max(11, Math.round((it.fs || 18) * viewZoom)) + 'px';
+    if (!stickyEditingItem || stickyEditingPage!==items || !items.includes(stickyEditingItem)) { closeStickyEditor(false); return; }
+    var it=stickyEditingItem, th=stickyTheme(it), b=stickyInkBox(it);
+    // Identical interior as the canvas text, with no imposed minimum size.
+    var p0=worldToScreen({x:b.x+4,y:b.y+2}),p1=worldToScreen({x:b.x+b.w-4,y:b.y+b.h});
+    var left=Math.max(0,p0.x), top=Math.max(0,p0.y), right=Math.min(W,p1.x), bottom=Math.min(H,p1.y);
+    if(right<=left||bottom<=top){closeStickyEditor(true);return;}
+    Object.assign(stickyEditor.style,{left:left+'px',top:top+'px',width:(right-left)+'px',height:(bottom-top)+'px',color:th.ink,fontSize:(Math.max(12,Math.min(34,Number(it.fs)||18))*viewZoom)+'px',filter:cv.style.filter});
   }
 
   function openStickyEditor(it){
-    if (!it || it.groupLocked) return;
-    commitText();
-    stickyEditingItem = it;
-    stickyEditor.value = it.stickyText || '';
-    stickyEditor.style.display = 'block';
-    placeStickyEditor();
-    draw();
-    setTimeout(function(){ stickyEditor.focus(); stickyEditor.selectionStart = stickyEditor.selectionEnd = stickyEditor.value.length; }, 0);
+    if(!it||!items.includes(it)||mb65Locked(it)||layerHidden(it)||NOUI||document.body.classList.contains('lesson-presenting')||document.body.classList.contains('mb128-student-mode'))return false;
+    if(stickyEditingItem===it){stickyEditor.focus({preventScroll:true});return true;}
+    if(stickyEditingItem)closeStickyEditor(true);
+    commitText();clearTimeout(htm);commitHist();
+    stickyEditingItem=it;stickyEditingPage=items;stickyEditor.value=it.stickyText||'';
+    wrap.classList.add('mb93-sticky-editing');stickyEditor.style.display='block';
+    msg.textContent='';placeStickyEditor();draw();
+    if(stickyEditingItem!==it)return false;
+    // Focus synchronously within the user gesture for mobile keyboards.
+    stickyEditor.focus({preventScroll:true});stickyEditor.setSelectionRange(stickyEditor.value.length,stickyEditor.value.length);
+    return true;
   }
-
   function closeStickyEditor(save){
-    if (!stickyEditingItem) return;
-    var it = stickyEditingItem;
-    stickyEditingItem = null;
-    if (save !== false && items.includes(it)) {
-      it.stickyText = stickyEditor.value;
-      redo = [];
-      commitHist();
-      window.mathboardRefreshPageStrip?.();
-    }
-    stickyEditor.style.display = 'none';
+    if(!stickyEditingItem)return;
+    var it=stickyEditingItem,page=stickyEditingPage,value=stickyEditor.value;
+    stickyEditingItem=null;stickyEditingPage=null;stickyEditor.style.display='none';wrap.classList.remove('mb93-sticky-editing');
+    if(save!==false&&page===items&&items.includes(it)&&it.stickyText!==value){clearTimeout(htm);commitHist();it.stickyText=value;redo=[];commitHist();window.mathboardRefreshPageStrip?.();}
     draw();
   }
-
-  stickyEditor.addEventListener('input', function(){
-    if (stickyEditingItem) stickyEditingItem.stickyText = stickyEditor.value;
-  });
-  stickyEditor.addEventListener('blur', function(){ closeStickyEditor(true); });
-  stickyEditor.addEventListener('keydown', function(e){
-    e.stopPropagation();
-    if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
-      e.preventDefault();
-      closeStickyEditor(true);
-    }
+  // The draft stays in the editor until committed, preserving Escape and Undo.
+  stickyEditor.addEventListener('blur',()=>closeStickyEditor(true));
+  stickyEditor.addEventListener('keydown',e=>{
+    e.stopPropagation();if(e.isComposing)return;
+    if(e.key==='Escape'||(e.key==='Enter'&&(e.ctrlKey||e.metaKey))){e.preventDefault();closeStickyEditor(e.key!=='Escape');}
   });
 
   /* 3. Direct Canvas Pointer Interactions (Trig Circle, Numberline, Cover Toggle, Sticky Color Dot) */
@@ -9539,7 +9525,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     if (handMode || spaceHeld || document.body.classList.contains('lesson-presenting')) return;
     var p = pos(e, false);
     var h = hit(p);
-    if (h && h.type === 'model' && h.kind === 'sticky-note') {
+    if (tool === 'select' && h && h.type === 'model' && h.kind === 'sticky-note') {
       e.preventDefault();
       e.stopImmediatePropagation();
       sel = h;
@@ -10014,6 +10000,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     // Preserve the dedicated double-click action for manually moved geometry labels.
     if(typeof mb18v20LabelHit==='function' && mb18v20LabelHit(e))return;
     var h=hit(pos(e,false));if(!h||!items.includes(h)||layerHidden(h))return;
+    if(h.type==='model'&&h.kind==='sticky-note'){e.preventDefault();e.stopImmediatePropagation();if(v917Group?.active())v917Group.clear();sel=h;inspectorPinned=false;inspectorOwner=null;openStickyEditor(h);return;}
     e.preventDefault();e.stopImmediatePropagation();if(v917Group?.active())v917Group.clear();sel=h;inspectorOwner=h;inspectorPinned=true;ensureSelectionInspector();window.mathboardRefreshInspector?.();syncContextBar(true);draw();
   },true);
   /* Keep floating context bar & sticky editor synced on pan/zoom/draw */
@@ -10105,6 +10092,8 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
   /* Expose clean bridge for UI layer & formula positioning */
   window.mb19 = {
     addSticky: addSticky,
+    editStickyAt: p=>{const it=hit(p);return !!(it?.type==='model'&&it.kind==='sticky-note'&&openStickyEditor(it));},
+    finishStickyText:()=>closeStickyEditor(true),
     bindStickyInk: bindStickyInk,
     isStickyWriting: ()=>!!stickyGesture, finishStickyNeat:()=>{stickyNeatFlush();stickyNeatSession=null;},
     addCover: addCover,
@@ -10694,7 +10683,7 @@ window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount};window.mb18v26={ver
 })();
 
 
-window.mb78CloudBoard={snapshot(){if(document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom'))throw Error('Вийдіть з режиму презентації або учня.');commitText();window.mb19?.finishStickyNeat?.();window.mb36Neat?.finish?.();return full()},validate(raw){mbValidateLesson(raw);return true},load(raw){if(document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom'))throw Error('Вийдіть з режиму презентації або учня.');return mbLoadLesson(raw,true)}};
+window.mb78CloudBoard={snapshot(){if(document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom'))throw Error('Вийдіть з режиму презентації або учня.');window.mb19?.finishStickyText?.();commitText();window.mb19?.finishStickyNeat?.();window.mb36Neat?.finish?.();return full()},validate(raw){mbValidateLesson(raw);return true},load(raw){if(document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom'))throw Error('Вийдіть з режиму презентації або учня.');return mbLoadLesson(raw,true)}};
 resize();
 setTimeout(function(){refreshStandardGraphList()},0);
 })();
@@ -15580,4 +15569,12 @@ body.mb1708-mobile #mb1708-drawer .mb84-row>.its>.dd{flex:0 0 auto!important}
  state={moves,groups,trigger,extra,close};}
  function sync(){adapt();if(state&&!document.body.classList.contains('mb1708-open'))state.close()}
  new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:['class']});window.addEventListener('resize',adapt);document.addEventListener('DOMContentLoaded',adapt,{once:true});setTimeout(adapt,850);setTimeout(adapt,1600);adapt();})();
-</script></body></html>
+</script><style id="mb93-sticky-fix">
+/* Mobile status is a compact toast, never a top-to-bottom stretched panel. */
+body.mb1708-mobile #wrap > #msg{top:5px!important;bottom:auto!important;left:auto!important;right:5px!important;height:auto!important;min-height:0!important;max-height:3.6em!important;overflow:hidden!important;width:max-content!important;max-width:calc(100% - 10px)!important;box-sizing:border-box!important;background:var(--panel,#111827)!important;border:1px solid var(--line,#475569)!important;color:var(--ink,#e2e8f0)!important;box-shadow:none!important;pointer-events:none!important;z-index:11}
+#wrap > #mb19-sticky-editor{position:absolute!important;inset:auto;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;outline:0!important;background:transparent!important;resize:none!important;padding:0!important;box-sizing:border-box!important;overflow:auto;line-height:1.32;overscroll-behavior:contain;touch-action:manipulation;z-index:48!important}
+#mb19-sticky-editor::placeholder{color:currentColor;opacity:.55}
+#wrap.mb93-sticky-editing #mb19-txt-hud{display:none!important}
+#wrap.mb93-sticky-editing #msg{display:none!important}
+#wrap > #txt.mb18v23-quick-text{min-height:0!important;max-height:45%!important;overflow:auto!important;box-sizing:border-box!important}
+</style></body></html>
