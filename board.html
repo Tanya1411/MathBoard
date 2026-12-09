@@ -9706,7 +9706,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
   ]);
   var inspectorPinned = false, inspectorOwner = null;
   function selectionValid(){return !!(!NOUI && (tool==='select'||(FACE?.s===sel&&mb80Poly(sel)&&mb80Visible(FACE))) && !handMode && sel && items.includes(sel) && !layerHidden(sel) && !stickyEditingItem && !document.body.classList.contains('lesson-presenting') && !document.body.classList.contains('mb128-student-mode'));}
-  window.mb45InspectorAllowed=function(it){return inspectorPinned && inspectorOwner===it && sel===it && selectionValid()};
+  window.mb45InspectorAllowed=function(it){return it?.kind!=='sticky-note' && inspectorPinned && inspectorOwner===it && sel===it && selectionValid()};
   var inspectorNode = document.getElementById('object-inspector');
   if (inspectorNode) {
     inspectorNode.querySelector('.oi-close')?.addEventListener('click', function(){
@@ -10020,12 +10020,34 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
   var mb95Gear=document.createElement('button');mb95Gear.type='button';mb95Gear.id='mb95-sticky-gear';mb95Gear.hidden=true;mb95Gear.textContent='⚙';mb95Gear.title='Властивості стікера';mb95Gear.setAttribute('aria-label','Властивості стікера');mb95Gear.setAttribute('aria-expanded','false');wrap.appendChild(mb95Gear);
   mb95Gear.addEventListener('pointerdown',e=>{e.stopPropagation();e.preventDefault()});
   mb95Gear.addEventListener('dblclick',e=>{e.stopPropagation();e.preventDefault()});
-  mb95Gear.addEventListener('click',e=>{e.stopPropagation();if(!selectionValid()||sel.kind!=='sticky-note'||mb65Locked(sel))return;inspectorPinned=!(inspectorPinned&&inspectorOwner===sel);inspectorOwner=inspectorPinned?sel:null;ensureSelectionInspector();if(inspectorPinned){window.mathboardRefreshInspector?.();inspectorNode?.classList.add('open')}else inspectorNode?.classList.remove('open');syncContextBar(true);draw()});
+  var mb99Note=null;
+  var mb99Panel=document.createElement('dialog');mb99Panel.id='mb99-sticky-panel';mb99Panel.setAttribute('aria-labelledby','mb99-sticky-title');
+  mb99Panel.innerHTML=`<header><h2 id="mb99-sticky-title">Властивості стікера</h2><button type="button" data-close aria-label="Закрити">×</button></header><div class="mb99-caption">Колір</div><div class="mb99-colors" role="group" aria-label="Колір стікера"></div><label class="mb99-range"><span>Прозорість</span><input type="range" min="0" max="80" step="5" aria-label="Прозорість фону"><output></output></label><div class="mb99-row"><span>Розмір шрифту</span><div><button type="button" data-font="-2" aria-label="Зменшити шрифт">−</button><output data-size></output><button type="button" data-font="2" aria-label="Збільшити шрифт">+</button></div></div><div class="mb99-row"><span>Розмір стікера</span><div><button type="button" data-scale="0.9" aria-label="Зменшити стікер">−</button><button type="button" data-scale="1.1" aria-label="Збільшити стікер">+</button></div></div><footer><button type="button" data-copy>Дублювати</button><button type="button" data-clear>Очистити рукопис</button><button type="button" data-delete class="mb99-danger">Видалити</button></footer>`;
+  document.body.appendChild(mb99Panel);
+  const mb99Q=q=>mb99Panel.querySelector(q),mb99Range=mb99Q('input[type=range]');
+  function mb99Valid(){return mb99Note&&sel===mb99Note&&selectionValid()&&!mb65Locked(mb99Note)}
+  function mb99Close(){if(mb99Panel.open)mb99Panel.close();mb99Note=null;mb95Gear.setAttribute('aria-expanded','false')}
+  function mb99Sync(){if(!mb99Valid())return;const it=mb99Note;mb99Panel.querySelectorAll('[data-theme]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.theme===(Number(it.stickyTheme)||0))));mb99Range.value=String(Math.round((1-Math.max(.2,Math.min(1,Number(it.stickyOpacity??1))))*100));mb99Q('.mb99-range output').textContent=mb99Range.value+'%';mb99Q('[data-size]').textContent=it.fs||18;mb99Q('[data-clear]').disabled=!it.stickyInk42?.length;}
+  function mb99Edit(fn){if(!mb99Valid()){mb99Close();return}commitHist();fn(mb99Note);finishCtxEdit(true);mb99Sync()}
+  STICKY_THEMES.forEach((th,idx)=>{const b=document.createElement('button');b.type='button';b.dataset.theme=idx;b.style.setProperty('--mb99-swatch',th.border);b.title=th.name;b.setAttribute('aria-label',th.name);b.onclick=()=>mb99Edit(it=>{it.stickyTheme=idx;it.color=th.border});mb99Q('.mb99-colors').append(b)});
+  mb99Range.addEventListener('input',()=>{mb99Q('.mb99-range output').textContent=mb99Range.value+'%'});
+  mb99Range.addEventListener('change',()=>{const value=1-Number(mb99Range.value)/100;mb99Edit(it=>it.stickyOpacity=value)});
+  mb99Panel.querySelectorAll('[data-font]').forEach(b=>b.onclick=()=>mb99Edit(it=>it.fs=Math.max(12,Math.min(34,(it.fs||18)+Number(b.dataset.font)))));
+  mb99Panel.querySelectorAll('[data-scale]').forEach(b=>b.onclick=()=>mb99Edit(it=>{const factor=Number(b.dataset.scale),x=Math.min(it.a.x,it.b.x),y=Math.min(it.a.y,it.b.y),w=Math.max(80,Math.min(4000,Math.abs(it.b.x-it.a.x)*factor)),h=Math.max(60,Math.min(4000,Math.abs(it.b.y-it.a.y)*factor));it.a={x,y};it.b={x:x+w,y:y+h}}));
+  mb99Q('[data-clear]').onclick=()=>mb99Edit(it=>it.stickyInk42=[]);
+  mb99Q('[data-copy]').onclick=()=>{if(!mb99Valid())return;mb99Close();document.querySelector('#object-inspector [data-action="duplicate"]')?.click()};
+  mb99Q('[data-delete]').onclick=()=>{if(!mb99Valid())return;mb99Close();document.querySelector('#object-inspector [data-action="delete"]')?.click()};
+  mb99Q('[data-close]').onclick=mb99Close;
+  mb99Panel.addEventListener('close',()=>{mb99Note=null;mb95Gear.setAttribute('aria-expanded','false')});
+  mb99Panel.addEventListener('click',e=>{if(e.target===mb99Panel){const r=mb99Panel.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)mb99Close()}});
+  mb99Panel.addEventListener('keydown',e=>e.stopPropagation());
+  mb95Gear.addEventListener('click',e=>{e.stopPropagation();if(!selectionValid()||sel.kind!=='sticky-note'||mb65Locked(sel))return;if(mb99Panel.open){mb99Close();return}inspectorPinned=false;inspectorOwner=null;inspectorNode?.classList.remove('open');syncContextBar(true);mb99Note=sel;mb99Sync();mb99Panel.showModal();mb95Gear.setAttribute('aria-expanded','true')});
   function mb95SyncGear(){
+    if(mb99Panel.open&&!mb99Valid())mb99Close();
     if(!selectionValid()||sel.kind!=='sticky-note'||mb65Locked(sel)){mb95Gear.hidden=true;return}
     var x=Math.min(sel.a.x,sel.b.x)+Math.max(80,Math.abs(sel.b.x-sel.a.x)),y=Math.min(sel.a.y,sel.b.y),p=worldToScreen({x,y});
     if(p.x<12||p.x>W+1||p.y<0||p.y>H-25){mb95Gear.hidden=true;return}
-    mb95Gear.style.left=Math.max(0,Math.min(W-32,p.x-32))+'px';mb95Gear.style.top=Math.max(0,p.y+2)+'px';mb95Gear.setAttribute('aria-expanded',String(inspectorPinned&&inspectorOwner===sel));mb95Gear.hidden=false;
+    mb95Gear.style.left=Math.max(0,Math.min(W-32,p.x-32))+'px';mb95Gear.style.top=Math.max(0,p.y+2)+'px';mb95Gear.setAttribute('aria-expanded',String(mb99Panel.open&&mb99Note===sel));mb95Gear.hidden=false;
   }
   /* Keep floating context bar & sticky editor synced on pan/zoom/draw */
   var prevDraw19 = draw;
@@ -15654,7 +15676,7 @@ body.mb1708-mobile:is(.lesson-presenting,.mb939-classroom,.mb128-student-mode) #
 </style><style id="mb97-pull-refresh">
 #mb1708-toolbar{touch-action:none}#mb1708-toolbar button{touch-action:none}
 #mb97-refresh-indicator{position:fixed;left:50%;top:var(--mb97-top,60px);transform:translate(-50%,-8px);z-index:6500;pointer-events:none;padding:8px 14px;border-radius:20px;border:1px solid var(--line,#64748b);background:var(--panel,#172033);color:var(--ink,#fff);font:600 13px system-ui;box-shadow:0 3px 12px #0003;white-space:nowrap}
-#mb97-refresh-indicator[hidden]{display:none!important}#mb97-refresh-button{font-size:12px;min-height:40px;white-space:normal}
+#mb97-refresh-indicator[hidden]{display:none!important}#mb1708-drawer .mb1708-heading{gap:6px;flex-wrap:nowrap}#mb1708-drawer .mb1708-heading strong{min-width:0;flex:1 1 auto;line-height:1.15}#mb1708-drawer .mb1708-heading button{flex:0 0 auto;white-space:nowrap}#mb1708-drawer .mb1708-heading #mb97-refresh-button{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:44px;min-width:44px;height:44px;padding:0;font-size:23px;line-height:1;flex:0 0 44px} @media(max-width:350px){#mb1708-drawer .mb1708-heading{padding-inline:6px;gap:4px}#mb1708-drawer .mb1708-heading strong{font-size:12px}#mb1708-drawer .mb1708-heading button:not(#mb97-refresh-button){padding-inline:5px;font-size:12px}}
 </style><script id="mb97-pull-refresh-script">
 (()=>{let header,drawer,indicator,start=null,suppressUntil=0,busy=false;const threshold=76;
 function show(text){indicator.textContent=text;indicator.hidden=false;indicator.style.setProperty('--mb97-top',(header.getBoundingClientRect().bottom+12)+'px')}
@@ -15662,11 +15684,34 @@ function hide(){if(!busy)indicator.hidden=true}
 function reload(){if(busy)return;busy=true;show('Збереження та оновлення…');if(typeof window.mb97SaveBeforeReload!=='function'||!window.mb97SaveBeforeReload()){busy=false;show('Не збережено — оновлення скасовано');setTimeout(hide,2800);return;}location.reload();}
 function init(){header=document.getElementById('mb1708-toolbar');drawer=document.getElementById('mb1708-drawer');if(!header||!drawer||document.getElementById('mb97-refresh-indicator'))return;
 indicator=document.createElement('div');indicator.id='mb97-refresh-indicator';indicator.hidden=true;indicator.setAttribute('role','status');indicator.setAttribute('aria-live','polite');document.body.append(indicator);
-const button=document.createElement('button');button.id='mb97-refresh-button';button.type='button';button.textContent='↻ Оновити сторінку';button.addEventListener('click',reload);drawer.querySelector('.mb1708-heading')?.after(button);
+const button=document.createElement('button');button.id='mb97-refresh-button';button.type='button';button.textContent='↻';button.title='Оновити сторінку';button.setAttribute('aria-label','Оновити сторінку');button.addEventListener('click',reload);const heading=drawer.querySelector('.mb1708-heading');if(heading)heading.insertBefore(button,heading.querySelector('button'));
 header.addEventListener('touchstart',e=>{if(e.touches.length!==1||busy||document.body.classList.contains('mb1708-open')){start=null;return}const t=e.touches[0];start={id:t.identifier,x:t.clientX,y:t.clientY,dy:0,drag:false};},{passive:true});
 header.addEventListener('touchmove',e=>{if(!start)return;if(e.touches.length!==1){if(start.drag)suppressUntil=performance.now()+700;start=null;hide();return}const t=[...e.touches].find(t=>t.identifier===start.id);if(!t)return;const dy=t.clientY-start.y,dx=Math.abs(t.clientX-start.x);if(!start.drag&&(dy< -12||dx>24&&dx>dy)){start=null;hide();return}if(dy>14&&dy>dx*1.2)start.drag=true;if(start.drag){if(e.cancelable)e.preventDefault();start.dy=dy;show(dy>=threshold?'Відпустіть для оновлення':'↓ Потягніть для оновлення');}},{passive:false});
 header.addEventListener('touchend',e=>{if(!start)return;const g=start;start=null;if(!g.drag)return;suppressUntil=performance.now()+700;if(e.cancelable)e.preventDefault();if(g.dy>=threshold)reload();else hide();},{passive:false});
 header.addEventListener('touchcancel',()=>{if(start?.drag)suppressUntil=performance.now()+700;start=null;hide()});
 header.addEventListener('click',e=>{if(performance.now()<suppressUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
 }init();document.addEventListener('DOMContentLoaded',init,{once:true});const observer=new MutationObserver(()=>{init();if(document.getElementById('mb97-refresh-indicator'))observer.disconnect()});if(!document.getElementById('mb97-refresh-indicator'))observer.observe(document.body,{childList:true,subtree:true});})();
+</script><style id="mb99-sticky-css">
+#mb99-sticky-panel{position:fixed;inset:0;margin:auto;width:min(370px,calc(100vw - 20px));max-width:calc(100vw - 20px);max-height:calc(100dvh - 24px);box-sizing:border-box;overflow:auto;overscroll-behavior:contain;padding:12px;background:var(--panel,#111827);color:var(--ink,#e2e8f0);border:1px solid var(--line,#475569);border-radius:12px;font:14px/1.3 system-ui;touch-action:pan-y;box-shadow:0 10px 38px #0005}
+#mb99-sticky-panel::backdrop{background:#0004}#mb99-sticky-panel *{box-sizing:border-box;min-width:0}#mb99-sticky-panel header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px}#mb99-sticky-panel h2{font-size:16px;margin:0}#mb99-sticky-panel button{border:1px solid var(--line,#64748b);border-radius:8px;background:var(--bg,#111827);color:var(--ink,#e2e8f0);min-height:40px;padding:5px 9px;font:inherit;touch-action:manipulation}#mb99-sticky-panel header button{width:40px;padding:0;font-size:22px}#mb99-sticky-panel .mb99-caption{color:var(--muted,#94a3b8);margin-bottom:5px}#mb99-sticky-panel .mb99-colors{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:10px}#mb99-sticky-panel [data-theme]{background:var(--mb99-swatch);border-radius:9px;min-height:38px;padding:0;position:relative}#mb99-sticky-panel [data-theme][aria-pressed=true]{outline:2px solid var(--ink,#fff);outline-offset:2px}#mb99-sticky-panel .mb99-range{display:grid;grid-template-columns:auto minmax(0,1fr) 39px;align-items:center;gap:7px;margin:6px 0}#mb99-sticky-panel input[type=range]{width:100%;margin:0;min-height:40px;accent-color:var(--accent,#60a5fa);touch-action:pan-y}#mb99-sticky-panel output{text-align:center;font-variant-numeric:tabular-nums}#mb99-sticky-panel .mb99-row{display:flex;justify-content:space-between;align-items:center;gap:5px;margin:4px 0}#mb99-sticky-panel .mb99-row>div{display:flex;align-items:center;gap:5px}#mb99-sticky-panel .mb99-row button{width:40px;padding:0;font-size:18px}#mb99-sticky-panel footer{display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:5px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line,#475569)}#mb99-sticky-panel footer button{font-size:12px;white-space:normal;padding:4px}#mb99-sticky-panel .mb99-danger{color:#f87171}#mb99-sticky-panel button:disabled{opacity:.45}body.mb1708-mobile #mb99-sticky-panel{margin:auto auto max(10px,env(safe-area-inset-bottom));} @media(pointer:coarse){#mb99-sticky-panel button{min-height:44px}}
+</style><style id="mb100-tablet-bottom-row">
+/* Tablet layout is independent of the mobile toolbar breakpoint. */
+@media (min-width:701px) and (max-width:1024px), (min-width:701px) and (max-width:1366px) and (any-pointer:coarse){
+ body:not(.mb1708-mobile) #wrap:is(.mb100-tablet-room) :is(#view-controls,#mb18-page-pill){bottom:8px!important;height:52px!important;box-sizing:border-box!important;flex-wrap:nowrap!important;align-items:center;gap:3px!important;padding:3px!important;min-width:0!important;max-width:none!important}
+ body:not(.mb1708-mobile) #wrap.mb100-tablet-room #view-controls{left:8px!important;right:auto!important;width:min(310px,calc(47% - 12px))!important}
+ body:not(.mb1708-mobile) #wrap.mb100-tablet-room #mb18-page-pill{right:8px!important;left:auto!important;width:min(360px,calc(53% - 12px))!important}
+ body:not(.mb1708-mobile) #wrap.mb100-tablet-room :is(#view-controls,#mb18-page-pill) button{flex:1 1 0!important;min-width:0!important;width:auto!important;height:44px!important;min-height:44px!important;padding:0 2px!important;white-space:nowrap;overflow:hidden;font-size:14px!important}
+ body:not(.mb1708-mobile) #wrap.mb100-tablet-room #view-controls .view-sep{display:none!important}
+ body:not(.mb1708-mobile) #wrap.mb100-tablet-room #view-controls [data-view-zoom]{flex:1.5 1 0!important;font-size:12px!important}
+ body:not(.mb1708-mobile) #wrap.mb100-tablet-room #mb18-page-count{flex:1.5 1 0;min-width:0;padding:0!important;text-align:center;white-space:nowrap;font-size:12px!important}
+ body:not(.mb1708-mobile) #wrap.mb100-tablet-room :is(#view-controls [data-view-fit],#mb18-page-pill [data-mb18-strip]){font-size:0!important}
+ body:not(.mb1708-mobile) #wrap.mb100-tablet-room #view-controls [data-view-fit]::after{content:'⛶';font:600 18px system-ui}
+ body:not(.mb1708-mobile) #wrap.mb100-tablet-room #mb18-page-pill [data-mb18-strip]::after{content:'▴';font:600 18px system-ui}
+ body:not(.mb1708-mobile) #wrap.mb100-tablet-room #mb18-page-pill [data-mb18-strip][aria-expanded=true]::after{content:'▾'}
+ body:not(.mb1708-mobile) #wrap.mb100-tablet-room.mb69-tight #mb18-page-pill [data-mb18-bg]{display:none!important}
+ body:not(.mb1708-mobile) #wrap.mb100-tablet-room #mb19-quick-dock{bottom:68px!important}
+ body:not(.mb1708-mobile) #wrap.mb100-tablet-room:not(.mb69-stacked)>#msg{bottom:68px!important}
+}
+</style><script id="mb100-tablet-bottom-row-script">
+(()=>{const wrap=document.getElementById('wrap');if(!wrap)return;const sync=()=>wrap.classList.toggle('mb100-tablet-room',wrap.clientWidth>=340);const ro=new ResizeObserver(sync);ro.observe(wrap);sync();})();
 </script></body></html>
