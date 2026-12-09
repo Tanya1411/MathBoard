@@ -4818,7 +4818,7 @@ function angleArcCounts(angles){
 }
 // v12.7.1 — contrast-first angle labels; preserve arc count and draw badges above auxiliary geometry.
 
-function mb1271Begin(c,zoom,invert){mb1271Pass={c:c,zoom:Math.max(.005,zoom),invert:!!invert,labels:[]};}
+function mb1271Begin(c,zoom,invert){mb1271Pass={c:c,zoom:Math.max(.005,zoom),invert:!!invert,labels:[],geoNamesPainted:[]};if(c.canvas===mbDrawBuffer&&!NOUI)mb18v20Labels=[];}
 function mb1271Flush(){var pass=mb1271Pass;if(!pass)return;var q=pass.labels.splice(0);q.forEach(function(b){mb1271Badge(pass.c,b)});}
 function mb1271End(){try{mb1271Flush();if(mb1271Pass)mb18v19Flush(mb1271Pass)}finally{mb1271Pass=null}}
 function mb1271Badge(c,b){c.save();c.setTransform(b.matrix);c.globalCompositeOperation='source-over';c.globalAlpha=b.alpha;c.setLineDash([]);c.shadowBlur=0;c.font='700 '+b.fs+'px "Segoe UI", Arial, sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillStyle=b.invert?'#101010':'#ffffff';c.strokeStyle=b.invert?'#a1a1aa':'#475569';c.lineWidth=1.5/b.z;c.beginPath();c.roundRect(b.x-b.w/2,b.y-b.h/2,b.w,b.h,7/b.z);c.fill();c.stroke();c.fillStyle=b.invert?'#ffffff':'#111827';c.fillText(b.label,b.x,b.y+.4/b.z);c.restore()}
@@ -6491,6 +6491,7 @@ function mb946Analyze(f,a,b,p){
  d.querySelector('[data-a=recover]').onclick=async function(){var raw=backup();if(!raw||!confirm('Відновити резервну копію? Поточний урок буде замінено.'))return;try{mbValidateLesson(raw);commitText();commitHist();const current=full();if(current!==raw&&!mbRecoveryBlocked){try{if(!window.mb129)throw Error('Архів недоступний');await window.mb129.save(current,'manual','Перед відновленням резервної копії')}catch(err){if(!confirm('Не вдалося створити копію поточного уроку. Продовжити без неї?'))return}}if(full()!==current){mbStatus('warning','Поточний урок змінився під час створення копії. Повторіть відновлення.');refresh();return}if(mbLoadLesson(raw,false)){d.close();msg.textContent='Резервну копію відновлено'}}catch(e){d.querySelector('[data-mb-status]').textContent='Не вдалося відновити: '+e.message}};
  mbStatus(mbStartupWarning?'warning':mbLastSaved?'saved':'idle',mbStartupWarning||'Локальна копія в цьому браузері. Для перенесення збережіть JSON.');
  function flush(){clearTimeout(htm);if(tp&&txt.value.trim())commitText();commitHist();if(mbDirty)mbPersist()}
+ window.mb97SaveBeforeReload=function(){try{document.activeElement?.blur();flush();return !mbDirty&&!mbRecoveryBlocked&&!mb67Conflict&&mbPersist();}catch(e){return false;}};
  window.addEventListener('pagehide',flush);document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'){flush()}});
  window.addEventListener('beforeunload',function(e){flush();if(mbDirty){e.preventDefault();e.returnValue=''}});
  window.addEventListener('focus',()=>{if(mbDirty&&!mbRecoveryBlocked&&!mb67Conflict)mbPersist()});
@@ -9003,6 +9004,8 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
   bindStickyInk(cv);
   /* 1. Renderers for new Direct-Canvas objects */
   function mb19DrawSticky(c, it){
+    // v96: paint pending geometry names below this note, in canvas layer order.
+    if(mb1271Pass?.c===c){mb1271Flush();mb18v19Flush(mb1271Pass);}
     var x0 = Math.min(it.a.x, it.b.x), y0 = Math.min(it.a.y, it.b.y);
     var w = Math.max(80, Math.abs(it.b.x - it.a.x)), h = Math.max(60, Math.abs(it.b.y - it.a.y));
     var th = stickyTheme(it), fold = Math.min(20, w * 0.14, h * 0.18);
@@ -9025,7 +9028,10 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     c.lineTo(x0, y0 + 10);
     c.quadraticCurveTo(x0, y0, x0 + 10, y0);
     c.closePath();
+    var stickyAlpha = c.globalAlpha;
+    c.globalAlpha = stickyAlpha * Math.max(.15, Math.min(1, Number(it.stickyOpacity ?? 1)));
     c.fill();
+    c.globalAlpha = stickyAlpha;
     c.shadowColor = 'transparent';
     c.stroke();
 
@@ -9809,6 +9815,13 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
       if(it.stickyInk42?.length)ctxBar.appendChild(mkCtxBtn('Очистити рукопис', 'Видалити лише рукопис; Ctrl+Z повертає його', false, function(){commitHist();it.stickyInk42=[];finishCtxEdit(true);}));
       ctxBar.appendChild(mkCtxBtn('A−', 'Зменшити шрифт', false, function(){ it.fs = Math.max(12, (it.fs || 18) - 2); finishCtxEdit(false); }));
       ctxBar.appendChild(mkCtxBtn('A+', 'Збільшити шрифт', false, function(){ it.fs = Math.min(34, (it.fs || 18) + 2); finishCtxEdit(false); }));
+      var opacityLabel=document.createElement('label');opacityLabel.className='mb95-sticky-field';opacityLabel.textContent='Непрозорість';
+      var opacitySelect=document.createElement('select');opacitySelect.setAttribute('aria-label','Непрозорість фону стікера');
+      [100,80,60,40,20].forEach(n=>opacitySelect.add(new Option(n+'%',String(n/100))));
+      opacitySelect.value=String(it.stickyOpacity??1);opacitySelect.onchange=()=>{if(mb65Locked(it))return;commitHist();it.stickyOpacity=Number(opacitySelect.value);finishCtxEdit(true)};opacityLabel.append(opacitySelect);ctxBar.append(opacityLabel);
+      function resizeNote(factor){if(mb65Locked(it))return;commitHist();var x=Math.min(it.a.x,it.b.x),y=Math.min(it.a.y,it.b.y),w=Math.max(80,Math.min(4000,Math.abs(it.b.x-it.a.x)*factor)),h=Math.max(60,Math.min(4000,Math.abs(it.b.y-it.a.y)*factor));it.a={x,y};it.b={x:x+w,y:y+h};finishCtxEdit(true)}
+      ctxBar.appendChild(mkCtxBtn('Розмір −','Зменшити стікер',false,()=>resizeNote(.9)));
+      ctxBar.appendChild(mkCtxBtn('Розмір +','Збільшити стікер',false,()=>resizeNote(1.1)));
     } else if (it.color && t !== 'img' && !(t === 'model' && it.kind !== 'fraction' && it.kind !== 'percent' && it.kind !== 'area')) {
       palette.forEach(function(c){
         var d = document.createElement('button');
@@ -10003,12 +10016,24 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     if(h.type==='model'&&h.kind==='sticky-note'){e.preventDefault();e.stopImmediatePropagation();if(v917Group?.active())v917Group.clear();sel=h;inspectorPinned=false;inspectorOwner=null;openStickyEditor(h);return;}
     e.preventDefault();e.stopImmediatePropagation();if(v917Group?.active())v917Group.clear();sel=h;inspectorOwner=h;inspectorPinned=true;ensureSelectionInspector();window.mathboardRefreshInspector?.();syncContextBar(true);draw();
   },true);
+  /* v95: explicit sticky properties control; selection and text editing remain separate. */
+  var mb95Gear=document.createElement('button');mb95Gear.type='button';mb95Gear.id='mb95-sticky-gear';mb95Gear.hidden=true;mb95Gear.textContent='⚙';mb95Gear.title='Властивості стікера';mb95Gear.setAttribute('aria-label','Властивості стікера');mb95Gear.setAttribute('aria-expanded','false');wrap.appendChild(mb95Gear);
+  mb95Gear.addEventListener('pointerdown',e=>{e.stopPropagation();e.preventDefault()});
+  mb95Gear.addEventListener('dblclick',e=>{e.stopPropagation();e.preventDefault()});
+  mb95Gear.addEventListener('click',e=>{e.stopPropagation();if(!selectionValid()||sel.kind!=='sticky-note'||mb65Locked(sel))return;inspectorPinned=!(inspectorPinned&&inspectorOwner===sel);inspectorOwner=inspectorPinned?sel:null;ensureSelectionInspector();if(inspectorPinned){window.mathboardRefreshInspector?.();inspectorNode?.classList.add('open')}else inspectorNode?.classList.remove('open');syncContextBar(true);draw()});
+  function mb95SyncGear(){
+    if(!selectionValid()||sel.kind!=='sticky-note'||mb65Locked(sel)){mb95Gear.hidden=true;return}
+    var x=Math.min(sel.a.x,sel.b.x)+Math.max(80,Math.abs(sel.b.x-sel.a.x)),y=Math.min(sel.a.y,sel.b.y),p=worldToScreen({x,y});
+    if(p.x<12||p.x>W+1||p.y<0||p.y>H-25){mb95Gear.hidden=true;return}
+    mb95Gear.style.left=Math.max(0,Math.min(W-32,p.x-32))+'px';mb95Gear.style.top=Math.max(0,p.y+2)+'px';mb95Gear.setAttribute('aria-expanded',String(inspectorPinned&&inspectorOwner===sel));mb95Gear.hidden=false;
+  }
   /* Keep floating context bar & sticky editor synced on pan/zoom/draw */
   var prevDraw19 = draw;
   draw = function(){
     var r = prevDraw19.apply(this, arguments);
     if (stickyEditingItem) placeStickyEditor();
     syncContextBar(false);
+    mb95SyncGear();
     return r;
   };
 
@@ -10315,14 +10340,28 @@ function mb18v19Layout(c,raw){let w=c.canvas.width,h=c.canvas.height,unique=[],p
  if(q.manual)tryAt(q.p.x,q.p.y);let start=vertex?Math.max(6*ratio,fs*.55):Math.max(6*ratio,Math.min(Math.hypot(dx,dy),fs*1.1)),angles=vertex?[0,15,-15,30,-30,45,-45,60,-60,75,-75,90,-90]:[0,30,-30,60,-60,90,-90,120,-120,150,-150,180];for(let ring=0;ring<24&&!box;ring++){let r=start+ring*Math.max(2*ratio,fs*.15);for(let a of angles){let t=angle+a*Math.PI/180;if(tryAt(q.a.x+Math.cos(t)*r,q.a.y+Math.sin(t)*r))break}}
  if(box)break;}if(box)placed.push({...q,box,fs,gap});}
  c.restore();return placed}
-function mb18v19Flush(pass){let c=pass.c,raw=pass.geoNames||[];if(!raw.length){if(c.canvas===mbDrawBuffer&&!NOUI)mb18v20Labels=[];return}pass.geoNames=[];let layout=mb18v19Layout(c,raw);if(c.canvas===mbDrawBuffer&&!NOUI)mb18v20Labels=layout;c.save();c.setTransform(1,0,0,1,0,0);c.globalCompositeOperation='source-over';c.setLineDash([]);c.lineJoin='round';c.lineCap='round';for(let q of layout){let b=q.box;c.globalAlpha=q.alpha;c.font=`600 ${q.fs}px "Segoe UI",Arial,sans-serif`;c.textAlign='center';c.textBaseline='middle';c.lineWidth=Math.max(2,q.scale*3);c.strokeStyle='#ffffff';c.fillStyle='#172033';c.strokeText(q.text,b.x+b.w/2,b.y+b.h/2);c.fillText(q.text,b.x+b.w/2,b.y+b.h/2)}c.restore()}
+function mb18v19Flush(pass){let c=pass.c,raw=pass.geoNames||[];if(!raw.length)return;pass.geoNames=[];let layout=mb18v19Layout(c,raw);if(c.canvas===mbDrawBuffer&&!NOUI){(pass.geoNamesPainted??=[]).push(...layout);mb18v20Labels=pass.geoNamesPainted;}c.save();c.setTransform(1,0,0,1,0,0);c.globalCompositeOperation='source-over';c.setLineDash([]);c.lineJoin='round';c.lineCap='round';for(let q of layout){let b=q.box;c.globalAlpha=q.alpha;c.font=`600 ${q.fs}px "Segoe UI",Arial,sans-serif`;c.textAlign='center';c.textBaseline='middle';c.lineWidth=Math.max(2,q.scale*3);c.strokeStyle='#ffffff';c.fillStyle='#172033';c.strokeText(q.text,b.x+b.w/2,b.y+b.h/2);c.fillText(q.text,b.x+b.w/2,b.y+b.h/2)}c.restore()}
 
 // v18.0-v20: contextual multi-selection operations, and draggable geometry labels.
 var mb18v20Drawing=null,mb18v20Labels=[],mb18v20Drag=null;
 function mb18v20RefKey(r){if(r.kind==='geo-point'||r.kind==='point')return 'point';return 'ref:'+r.kind+':'+(r.index??r.key??'')}
 var mb18v20DrawF=drawItemF;drawItemF=function(c,it){let prev=mb18v20Drawing;mb18v20Drawing=it;try{let r=mb18v20DrawF(c,it);if(!it.face&&!layerHidden(it)&&mb18v17NamesVisible()){let center=it.type==='circle'?it.a:null;if(it.type==='geo-construction'&&it.kind==='incircle')center=geoConstructionGeometry(it)?.incenter;if(center&&Number.isFinite(center.x)&&Number.isFinite(center.y))mb18v19Emit(c,'O',center,{x:center.x+12,y:center.y-12},true,null,null,'center');}return r}finally{mb18v20Drawing=prev}};
 function mb18v20CanEdit(){return !document.body.classList.contains('lesson-presenting')&&window.mb128?.getMode()!=='student'&&!document.querySelector('dialog[open]')}
-function mb18v20LabelHit(e){if(!mb18v17NamesVisible())return null;let r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*cv.width/r.width,y=(e.clientY-r.top)*cv.height/r.height;return [...(mb18v20Labels||[])].reverse().find(q=>q.owner&&items.includes(q.owner)&&!q.owner.face&&!layerHidden(q.owner)&&!q.owner.groupLocked&&!q.owner.layerLocked&&!q.owner.locked&&x>=q.box.x&&x<=q.box.x+q.box.w&&y>=q.box.y&&y<=q.box.y+q.box.h)||null}
+function mb96LabelCovered(q,x,y){
+ let ownerIndex=items.indexOf(q.owner);if(ownerIndex<0)return false;
+ let p=screenToWorld({x:x*W/cv.width,y:y*H/cv.height});
+ for(let i=ownerIndex+1;i<items.length;i++){
+  let o=items[i];if(o.type!=='model'||o.kind!=='sticky-note'||o.face||layerHidden(o)||!o.a||!o.b)continue;
+  let x0=Math.min(o.a.x,o.b.x),y0=Math.min(o.a.y,o.b.y),w=Math.max(80,Math.abs(o.b.x-o.a.x)),h=Math.max(60,Math.abs(o.b.y-o.a.y)),u=p.x-x0,v=p.y-y0,f=Math.min(20,w*.14,h*.18);
+  if(u<0||v<0||u>w||v>h||u>w-f+v)continue;
+  if(u<10&&v<10&&(10-u)**2+(10-v)**2>100)continue;
+  if(u<10&&v>h-10&&(10-u)**2+(v-h+10)**2>100)continue;
+  if(u>w-10&&v>h-10&&(u-w+10)**2+(v-h+10)**2>100)continue;
+  return true;
+ }
+ return false;
+}
+function mb18v20LabelHit(e){if(!mb18v17NamesVisible())return null;let r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*cv.width/r.width,y=(e.clientY-r.top)*cv.height/r.height;return [...(mb18v20Labels||[])].reverse().find(q=>q.owner&&items.includes(q.owner)&&!q.owner.face&&!layerHidden(q.owner)&&!q.owner.groupLocked&&!q.owner.layerLocked&&!q.owner.locked&&x>=q.box.x&&x<=q.box.x+q.box.w&&y>=q.box.y&&y<=q.box.y+q.box.h&&!mb96LabelCovered(q,x,y))||null}
 function mb18v20Stop(e){e?.preventDefault();e?.stopImmediatePropagation()}
 function mb18v20LabelDown(e){if(e.target!==cv||e.button!==0||e.ctrlKey||e.metaKey||tool!=='select'||handMode||spaceHeld||!mb18v20CanEdit()||v917Group?.active())return;let q=mb18v20LabelHit(e);if(!q)return;let start=pos(e,false),old=q.owner.mb18LabelOffsets?.[q.key],center=q.matrix.inverse().transformPoint({x:q.box.x+q.box.w/2,y:q.box.y+q.box.h/2});clearTimeout(htm);commitHist();mb18v20Drag={q,page:items,id:e.pointerId,start,old:Array.isArray(old)?old.slice():null,base:[center.x-q.anchorWorld.x,center.y-q.anchorWorld.y],changed:false};try{cv.setPointerCapture(e.pointerId)}catch{}cv.style.cursor='grabbing';mb18v20Stop(e)}
 function mb18v20LabelMove(e){let z=mb18v20Drag;if(!z||e.pointerId!==z.id)return;if(z.page!==items||!items.includes(z.q.owner)){mb18v20LabelEnd(e,true);return}let p=pos(e,false),dx=p.x-z.start.x,dy=p.y-z.start.y;if(z.changed||Math.hypot(dx,dy)*viewZoom>3){z.changed=true;let o=z.q.owner;(o.mb18LabelOffsets??={})[z.q.key]=[z.base[0]+dx,z.base[1]+dy];draw()}mb18v20Stop(e)}
@@ -15606,4 +15645,28 @@ body.mb1708-mobile #wrap #mb18-page-pill [data-mb18-bg]{display:none!important}
  body.mb1708-mobile #wrap #view-controls [data-view-fit]{flex:1.8 1 0!important}
 }
 body.mb1708-mobile:is(.lesson-presenting,.mb939-classroom,.mb128-student-mode) #wrap #mb18-page-pill{display:none!important}
-</style></body></html>
+</style><style id="mb95-sticky-properties">
+#wrap > #mb95-sticky-gear{position:absolute;z-index:47;width:32px;height:30px;min-width:0;min-height:0;padding:0;display:grid;place-items:center;font:600 19px/1 system-ui;color:var(--ink,#e2e8f0);background:var(--panel,#172033);border:1px solid var(--line,#64748b);border-radius:7px;cursor:pointer;touch-action:manipulation;box-shadow:0 1px 4px #0003}
+#wrap > #mb95-sticky-gear[hidden]{display:none!important}
+#wrap > #mb95-sticky-gear[aria-expanded=true]{color:var(--accent,#60a5fa);border-color:var(--accent,#60a5fa)}
+#mb19-ctx-bar .mb95-sticky-field{display:inline-flex;align-items:center;gap:4px;font-size:12px;white-space:nowrap}
+#mb19-ctx-bar .mb95-sticky-field select{min-height:32px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px}
+</style><style id="mb97-pull-refresh">
+#mb1708-toolbar{touch-action:none}#mb1708-toolbar button{touch-action:none}
+#mb97-refresh-indicator{position:fixed;left:50%;top:var(--mb97-top,60px);transform:translate(-50%,-8px);z-index:6500;pointer-events:none;padding:8px 14px;border-radius:20px;border:1px solid var(--line,#64748b);background:var(--panel,#172033);color:var(--ink,#fff);font:600 13px system-ui;box-shadow:0 3px 12px #0003;white-space:nowrap}
+#mb97-refresh-indicator[hidden]{display:none!important}#mb97-refresh-button{font-size:12px;min-height:40px;white-space:normal}
+</style><script id="mb97-pull-refresh-script">
+(()=>{let header,drawer,indicator,start=null,suppressUntil=0,busy=false;const threshold=76;
+function show(text){indicator.textContent=text;indicator.hidden=false;indicator.style.setProperty('--mb97-top',(header.getBoundingClientRect().bottom+12)+'px')}
+function hide(){if(!busy)indicator.hidden=true}
+function reload(){if(busy)return;busy=true;show('Збереження та оновлення…');if(typeof window.mb97SaveBeforeReload!=='function'||!window.mb97SaveBeforeReload()){busy=false;show('Не збережено — оновлення скасовано');setTimeout(hide,2800);return;}location.reload();}
+function init(){header=document.getElementById('mb1708-toolbar');drawer=document.getElementById('mb1708-drawer');if(!header||!drawer||document.getElementById('mb97-refresh-indicator'))return;
+indicator=document.createElement('div');indicator.id='mb97-refresh-indicator';indicator.hidden=true;indicator.setAttribute('role','status');indicator.setAttribute('aria-live','polite');document.body.append(indicator);
+const button=document.createElement('button');button.id='mb97-refresh-button';button.type='button';button.textContent='↻ Оновити сторінку';button.addEventListener('click',reload);drawer.querySelector('.mb1708-heading')?.after(button);
+header.addEventListener('touchstart',e=>{if(e.touches.length!==1||busy||document.body.classList.contains('mb1708-open')){start=null;return}const t=e.touches[0];start={id:t.identifier,x:t.clientX,y:t.clientY,dy:0,drag:false};},{passive:true});
+header.addEventListener('touchmove',e=>{if(!start)return;if(e.touches.length!==1){if(start.drag)suppressUntil=performance.now()+700;start=null;hide();return}const t=[...e.touches].find(t=>t.identifier===start.id);if(!t)return;const dy=t.clientY-start.y,dx=Math.abs(t.clientX-start.x);if(!start.drag&&(dy< -12||dx>24&&dx>dy)){start=null;hide();return}if(dy>14&&dy>dx*1.2)start.drag=true;if(start.drag){if(e.cancelable)e.preventDefault();start.dy=dy;show(dy>=threshold?'Відпустіть для оновлення':'↓ Потягніть для оновлення');}},{passive:false});
+header.addEventListener('touchend',e=>{if(!start)return;const g=start;start=null;if(!g.drag)return;suppressUntil=performance.now()+700;if(e.cancelable)e.preventDefault();if(g.dy>=threshold)reload();else hide();},{passive:false});
+header.addEventListener('touchcancel',()=>{if(start?.drag)suppressUntil=performance.now()+700;start=null;hide()});
+header.addEventListener('click',e=>{if(performance.now()<suppressUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
+}init();document.addEventListener('DOMContentLoaded',init,{once:true});const observer=new MutationObserver(()=>{init();if(document.getElementById('mb97-refresh-indicator'))observer.disconnect()});if(!document.getElementById('mb97-refresh-indicator'))observer.observe(document.body,{childList:true,subtree:true});})();
+</script></body></html>
