@@ -15577,4 +15577,33 @@ body.mb1708-mobile #wrap > #msg{top:5px!important;bottom:auto!important;left:aut
 #wrap.mb93-sticky-editing #mb19-txt-hud{display:none!important}
 #wrap.mb93-sticky-editing #msg{display:none!important}
 #wrap > #txt.mb18v23-quick-text{min-height:0!important;max-height:45%!important;overflow:auto!important;box-sizing:border-box!important}
+</style><style id="mb94-mobile-bottom-row">
+/* Keep both original control groups on one baseline; no DOM or handler changes. */
+body.mb1708-mobile #wrap #view-controls,
+body.mb1708-mobile #wrap #mb18-page-pill{
+ bottom:6px!important; height:44px!important; box-sizing:border-box!important;
+ display:flex; flex-wrap:nowrap!important; align-items:center; gap:2px!important;
+ padding:3px!important; border-radius:9px; min-width:0!important; max-width:none!important;
+}
+body.mb1708-mobile #wrap #view-controls{left:5px!important;right:auto!important;width:calc(47% - 8px)!important}
+body.mb1708-mobile #wrap #mb18-page-pill{right:5px!important;left:auto!important;width:calc(53% - 8px)!important}
+body.mb1708-mobile #wrap :is(#view-controls,#mb18-page-pill) button{
+ flex:1 1 0!important; min-width:0!important; width:auto!important; height:36px!important;
+ min-height:36px!important; padding:0 2px!important; font-size:14px!important; white-space:nowrap;
+}
+body.mb1708-mobile #wrap #view-controls [data-view-zoom]{flex:1.5 1 0!important;font-size:11px!important;min-width:0!important}
+body.mb1708-mobile #wrap #mb18-page-count{flex:1.4 1 0;min-width:0;padding:0!important;font-size:10px!important;text-align:center;white-space:nowrap}
+body.mb1708-mobile #wrap #view-controls [data-view-fit],
+body.mb1708-mobile #wrap #mb18-page-pill [data-mb18-strip]{font-size:0!important}
+body.mb1708-mobile #wrap #view-controls [data-view-fit]::after{content:'⛶';font:600 18px system-ui}
+body.mb1708-mobile #wrap #mb18-page-pill [data-mb18-strip]::after{content:'▴';font:600 18px system-ui}
+body.mb1708-mobile #wrap #mb18-page-pill [data-mb18-strip][aria-expanded="true"]::after{content:'▾'}
+body.mb1708-mobile #wrap #mb18-page-pill [data-mb18-bg]{display:none!important}
+@media(min-width:420px){
+ body.mb1708-mobile #wrap #mb18-page-count{font-size:12px!important}
+ body.mb1708-mobile #wrap #view-controls [data-view-zoom]{font-size:12px!important}
+ body.mb1708-mobile #wrap #view-controls [data-view-fit]::after{content:'Умістити';font:600 10px system-ui}
+ body.mb1708-mobile #wrap #view-controls [data-view-fit]{flex:1.8 1 0!important}
+}
+body.mb1708-mobile:is(.lesson-presenting,.mb939-classroom,.mb128-student-mode) #wrap #mb18-page-pill{display:none!important}
 </style></body></html>

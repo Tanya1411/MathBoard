@@ -1,16 +1,16 @@
 // MathBoard v78 — Cloudflare canonical routes.
 const PREFIX='mmco-mathboard:'+self.registration.scope+':';
-const CACHE=PREFIX+'v93-mobile-sticky';
-const ASSETS=["./", "./board", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./site.css", "./site.js", "./assets/board.webp", "./assets/export.webp", "./assets/geometry.webp", "./assets/graphs.webp", "./assets/help.webp", "./assets/import.webp", "./assets/mobile.webp", "./assets/practice.webp", "./assets/presentation.webp", "./assets/writing.webp", "./assets/current.webp", "./assets/mmco-logo.svg", "./site.js?v=93", "./google-config.js", "./google-drive.js", "./privacy"];
+const CACHE=PREFIX+'v94-mobile-bottom-row';
+const ASSETS=["./", "./board", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./site.css", "./site.js", "./assets/board.webp", "./assets/export.webp", "./assets/geometry.webp", "./assets/graphs.webp", "./assets/help.webp", "./assets/import.webp", "./assets/mobile.webp", "./assets/practice.webp", "./assets/presentation.webp", "./assets/writing.webp", "./assets/current.webp", "./assets/mmco-logo.svg", "./site.js?v=94", "./google-config.js", "./google-drive.js", "./privacy"];
 const url=p=>new URL(p,self.registration.scope).href;
 const allowed=new Set(ASSETS.map(url));
 const aliases=new Map([['./index.html','./'],['./board.html','./board'],['./privacy.html','./privacy']].map(([a,b])=>[url(a),url(b)]));
-const fresh=new Set(['./','./board','./privacy','./manifest.webmanifest','./google-config.js','./site.js','./site.js?v=93','./site.css'].map(url));
+const fresh=new Set(['./','./board','./privacy','./manifest.webmanifest','./google-config.js','./site.js','./site.js?v=94','./site.css'].map(url));
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS))));
 self.addEventListener('message',e=>{if(e.data?.type==='MB_ACTIVATE_UPDATE')e.waitUntil(self.skipWaiting())});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(PREFIX)&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{
- const r=e.request,u=new URL(r.url);if(r.method!=='GET'||u.origin!==self.location.origin||u.search&&u.search!=='?v=93')return;
+ const r=e.request,u=new URL(r.url);if(r.method!=='GET'||u.origin!==self.location.origin||u.search&&u.search!=='?v=94')return;
  const key=aliases.get(u.href)||u.href;if(!allowed.has(key))return;
  e.respondWith((async()=>{
    const cached=async()=>{const hit=await (await caches.open(CACHE)).match(key);if(!hit)return null;return hit.redirected&&r.redirect!=='follow'?new Response(hit.body,{status:hit.status,statusText:hit.statusText,headers:hit.headers}):hit;};
