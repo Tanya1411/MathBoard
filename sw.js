@@ -1,11 +1,11 @@
 // MathBoard v78 — Cloudflare canonical routes.
 const PREFIX='mmco-mathboard:'+self.registration.scope+':';
-const CACHE=PREFIX+'v397-site2';
-const ASSETS=["./", "./board", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./site.css", "./site.js", "./assets/board.webp", "./assets/export.webp", "./assets/geometry.webp", "./assets/graphs.webp", "./assets/help.webp", "./assets/import.webp", "./assets/mobile.webp", "./assets/practice.webp", "./assets/presentation.webp", "./assets/writing.webp", "./assets/current.webp", "./assets/mmco-logo.svg", "./site.js?v=397", "./google-config.js", "./google-drive.js", "./privacy", "./rooms.js", "./rooms-config.js"];
+const CACHE=PREFIX+'v400-site2';
+const ASSETS=["./", "./board", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./site.css", "./site.js", "./assets/board.webp", "./assets/export.webp", "./assets/geometry.webp", "./assets/graphs.webp", "./assets/help.webp", "./assets/import.webp", "./assets/mobile.webp", "./assets/practice.webp", "./assets/presentation.webp", "./assets/writing.webp", "./assets/current.webp", "./assets/mmco-logo.svg", "./site.js?v=400", "./google-config.js", "./google-drive.js", "./privacy", "./rooms.js", "./rooms-config.js"];
 const url=p=>new URL(p,self.registration.scope).href;
 const allowed=new Set(ASSETS.map(url));
 const aliases=new Map([['./index.html','./'],['./board.html','./board'],['./privacy.html','./privacy']].map(([a,b])=>[url(a),url(b)]));
-const fresh=new Set(['./','./board','./privacy','./manifest.webmanifest','./google-config.js','./google-drive.js','./site.js','./site.js?v=397','./site.css','./rooms.js','./rooms-config.js'].map(url));
+const fresh=new Set(['./','./board','./privacy','./manifest.webmanifest','./google-config.js','./google-drive.js','./site.js','./site.js?v=400','./site.css','./rooms.js','./rooms-config.js'].map(url));
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS))));
 self.addEventListener('message',e=>{if(e.data?.type==='MB_ACTIVATE_UPDATE')e.waitUntil(self.skipWaiting())});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(PREFIX)&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
