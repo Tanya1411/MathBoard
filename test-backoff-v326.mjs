@@ -1,0 +1,8 @@
+import assert from 'node:assert/strict';import vm from 'node:vm';import fs from 'node:fs';
+const src=fs.readFileSync('rooms.js','utf8'),raw='{"pi":0,"pages":[[]]}';let delays=[],messages=[],events={},fail=true,clock=1000;
+const ctx={navigator:{onLine:true},document:{visibilityState:'visible'},window:{addEventListener:(k,f)=>events[k]=f},session:{role:'owner',room:'r'},syncBusy:false,stopped:false,baseline:raw,revision:1,conflicted:false,lastSent:null,canEdit:true,roomMode:'edit',presenterPage:0,followPresenter:true,pushPending:false,delay:2500,sessionStorage:{setItem(){},getItem(){return null}},bridge:()=>({idle:()=>true,read:()=>raw,cursorView:()=>({page:0})}),inWorkspace:()=>true,auth:()=>({}),canonical:s=>s,checked:s=>s,updatePolicy(){},paintSync:s=>messages.push(s),renderLocks(){},scheduleSync:n=>delays.push(n),stopLive(){},startLive(){},requestSync(){},call:async()=>{if(fail)throw Object.assign(Error('rate limit'),{code:429});return {revision:1}},Date:{now:()=>clock}};
+vm.createContext(ctx);vm.runInContext(src.slice(src.indexOf('async function tick(){'),src.indexOf('function bootSync(){')),ctx);
+for(let i=0;i<5;i++){await ctx.tick();clock+=1000;assert.equal(ctx.baseline,raw)}assert.deepEqual(delays,[5000,10000,20000,30000,30000]);assert.equal(ctx.tick.retryAt,clock-1000+30000);assert.match(messages.at(-1),/локальні зміни не видалено/);
+fail=false;await ctx.tick();assert.equal(delays.at(-1),2500);assert.equal(ctx.tick.retryAt,0);
+fail=true;await ctx.tick();assert.equal(delays.at(-1),5000);events.online();assert.equal(ctx.tick.retryAt,0);assert.equal(ctx.tick.backoff,0);
+console.log('PASS backoff 5/10/20/30 seconds, local snapshot retained, reset on success/reconnection');

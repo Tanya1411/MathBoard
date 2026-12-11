@@ -19,3 +19,11 @@
   Cache-Control: no-cache
 /site.css
   Cache-Control: no-cache
+
+/rooms-config.js
+  Cache-Control: no-cache
+/rooms.js
+  Cache-Control: no-cache
+
+/google-drive.js
+  Cache-Control: no-cache

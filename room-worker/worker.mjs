@@ -1,0 +1,258 @@
+// MathBoard room service v326. Revision-checked room snapshots; no Google tokens accepted.
+const MAX_BOARD=512*1024, MAX_REQUEST=MAX_BOARD*6+4096;
+const TTL=4*60*60*1000, LIVE=90_000, LIMIT=32;
+const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
+const valid=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
+const hash=async v=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v))),x=>x.toString(16).padStart(2,'0')).join('');
+const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+const err=(message,status=400)=>json({error:message},status);
+async function smallJSON(req){
+ if(req.headers.get('content-type')?.split(';',1)[0].trim().toLowerCase()!=='application/json')throw Error('JSON required');
+ const declared=req.headers.get('content-length');if(declared!==null&&(!/^\d+$/.test(declared)||Number(declared)>MAX_REQUEST))throw Error('Body too large');
+ if(!req.body)throw Error('Body required');
+ const reader=req.body.getReader();let chunks=[],n=0;
+ while(true){const {done,value}=await reader.read();if(done)break;n+=value.length;if(n>MAX_REQUEST){await reader.cancel();throw Error('Body too large')}chunks.push(value)}
+ const bytes=new Uint8Array(n);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length}
+ const d=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));if(!d||typeof d!=='object'||Array.isArray(d))throw Error('Invalid JSON');return d;
+}
+function validateBoard(raw){
+ const d=JSON.parse(raw);
+ if(!d||!Array.isArray(d.pages)||d.pages.length<1||d.pages.length>100||!d.pages.every(Array.isArray)||!Number.isInteger(d.pi)||d.pi<0||d.pi>=d.pages.length)throw Error('Invalid pages');
+ const ids=new Set();let count=0;
+ for(const page of d.pages)for(const ob of page){if(!ob||typeof ob.type!=='string'||!Number.isSafeInteger(ob._id)||ob._id<1||ids.has(ob._id)||++count>10000)throw Error('Invalid object');ids.add(ob._id)}
+ const stack=[[d,0]];
+ while(stack.length){const [v,depth]=stack.pop();if(depth>80)throw Error('Too deep');if(typeof v==='number'&&!Number.isFinite(v))throw Error('Non-finite number');if(!v||typeof v!=='object')continue;for(const k of Object.keys(v)){if(['__proto__','constructor','prototype'].includes(k))throw Error('Unsafe key');if(k==='$id'&&!ids.has(v[k]))throw Error('Invalid reference');stack.push([v[k],depth+1])}}
+}
+
+// Legacy guest sessions retain edit access; new invitations start read-only.
+const roleOf=m=>m.role==='guest'?'editor':m.role;
+const policy=(s,m)=>({role:roleOf(m),mode:s.mode||'edit',canEdit:m.role==='owner'||(roleOf(m)==='editor'&&s.mode!=='demo'),locks:s.locks||[],presenterPage:Number.isInteger(s.presenterPage)?s.presenterPage:0});
+function objectMap(raw){const map=new Map();if(raw)JSON.parse(raw).pages.forEach((page,i)=>page.forEach(o=>map.set(o._id,{page:i,o})));return map}
+function stable(v){if(Array.isArray(v))return '['+v.map(stable).join(',')+']';if(v&&typeof v==='object')return '{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}';return JSON.stringify(v)}
+function protectedIds(raw,locks){const objects=objectMap(raw),ids=new Set(locks),pending=[...ids];while(pending.length){const id=pending.pop(),o=objects.get(id)?.o;if(!o)continue;const stack=[o];while(stack.length){const v=stack.pop();if(!v||typeof v!=='object')continue;for(const [k,val] of Object.entries(v)){if(['$id','graphId','mb86PlaneId'].includes(k)&&Number.isSafeInteger(val)&&objects.has(val)&&!ids.has(val)){ids.add(val);pending.push(val)}if(val&&typeof val==='object')stack.push(val)}}}return ids}
+function locksIntact(before,after,locks){if(!locks.length)return true;const a=objectMap(before),b=objectMap(after),ai=JSON.parse(before).imgs||{},bi=JSON.parse(after).imgs||{};for(const id of protectedIds(before,locks)){const x=a.get(id),y=b.get(id);if(!x||!y||x.page!==y.page||stable(x.o)!==stable(y.o))return false;if(x.o.type==='img'&&ai[x.o.iid]!==bi[x.o.iid])return false}return true}
+// Conservative three-way merge. Never trust a client-provided base snapshot.
+const size=v=>new TextEncoder().encode(v).length;
+const same=(a,b)=>stable(a)===stable(b);
+function changes(base,side){const a=objectMap(base),b=objectMap(side),out=new Set();for(const id of new Set([...a.keys(),...b.keys()]))if(!same(a.get(id),b.get(id)))out.add(id);return out}
+function related(raw,ids){const map=objectMap(raw),out=new Set(ids),groups=new Set(),todo=[...ids];while(todo.length){const o=map.get(todo.pop())?.o;if(!o)continue;if(o.boardGroup)groups.add(o.boardGroup);const stack=[o];while(stack.length){const v=stack.pop();if(!v||typeof v!=='object')continue;for(const [k,val] of Object.entries(v)){if((k==='$id'||k==='graphId'||k==='mb86PlaneId')&&map.has(val)&&!out.has(val)){out.add(val);todo.push(val)}if(val&&typeof val==='object')stack.push(val)}}}return {ids:out,groups}}
+export function mergeBoards(base,local,remote){
+ const b=JSON.parse(base),l=JSON.parse(local),r=JSON.parse(remote);
+ if(b.pages.length!==l.pages.length||b.pages.length!==r.pages.length)return null;
+ const meta=d=>Object.fromEntries(Object.entries(d).filter(([k])=>k!=='pages'&&k!=='pi'));
+ if(!same(meta(b),meta(l))||!same(meta(b),meta(r)))return null;
+ const bm=objectMap(base),lm=objectMap(local),rm=objectMap(remote),lc=changes(base,local),rc=changes(base,remote);
+ // A move, insertion between existing objects or layer reorder is not an independent edit.
+ for(const side of [l,r])for(let i=0;i<b.pages.length;i++){const ids=side.pages[i].map(o=>o._id),old=b.pages[i].map(o=>o._id),idSet=new Set(ids);if(!same(ids.filter(id=>bm.has(id)),old.filter(id=>idSet.has(id))))return null;let added=false;for(const id of ids){if(!bm.has(id))added=true;else if(added)return null}}
+ for(const id of lc)if(rc.has(id)&&!same(lm.get(id),rm.get(id)))return null;
+ const onlyL=new Set([...lc].filter(id=>!rc.has(id))),onlyR=new Set([...rc].filter(id=>!lc.has(id)));
+ // Explicit references and known numeric links, plus grouped objects, are conservative conflict boundaries.
+ for(const left of [base,local])for(const right of [base,remote]){const a=related(left,onlyL),z=related(right,onlyR);if([...onlyL].some(id=>z.ids.has(id))||[...onlyR].some(id=>a.ids.has(id))||[...a.groups].some(g=>z.groups.has(g)))return null}
+ for(let i=0;i<r.pages.length;i++){r.pages[i]=r.pages[i].filter(o=>!onlyL.has(o._id)||lm.has(o._id)).map(o=>onlyL.has(o._id)?lm.get(o._id).o:o);for(const o of l.pages[i])if(onlyL.has(o._id)&&!rm.has(o._id))r.pages[i].push(o)}
+ const raw=JSON.stringify(r);try{validateBoard(raw)}catch{return null}return size(raw)<=MAX_BOARD?raw:null;
+}
+// Task status is a revision marker, not a grade or an archived snapshot.
+function taskProgress(s,b){
+ if(!['group','individual'].includes(s.kind))return null;
+ const revision=b?.revision||0, submission=s.submission||null;
+ const state=submission?(submission.returnedAt?'returned':submission.revision===revision?'submitted':'changed'):revision>1?'edited':'initial';
+ return {state,revision,updatedAt:b?.at||null,submission};
+}
+const HISTORY_COUNT=10,HISTORY_BYTES=600*1024;
+function nextBoard(board,raw,member,now,kind){const history=[...(board.history||[])];if(board.raw)history.push({revision:board.revision,raw:board.raw,at:board.at||null,by:board.by||'Попередня версія',kind:board.kind||'edit'});let bytes=history.reduce((n,x)=>n+size(x.raw),0);while(history.length>HISTORY_COUNT||bytes>HISTORY_BYTES){bytes-=size(history.shift().raw)}return {revision:board.revision+1,raw,at:now,by:member.label,kind,history,mergeFloor:kind==='restore'?board.revision+1:(board.mergeFloor||0)}}
+export default {async fetch(req,env){
+ const origin=req.headers.get('Origin'),allowed=String(env.ALLOWED_ORIGIN||'');
+ if(!origin||origin!==allowed||!/^https:\/\/[^/]+$/.test(allowed))return err('Origin not allowed',403);
+ const cors={'Access-Control-Allow-Origin':origin,'Vary':'Origin','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type','Access-Control-Max-Age':'600','Cache-Control':'no-store'};
+ if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
+ if(req.method==='GET'&&req.headers.get('Upgrade')?.toLowerCase()==='websocket'){
+  const u=new URL(req.url),m=u.pathname.match(/^\/api\/rooms\/ws\/([a-f0-9]{64})$/);
+  if(!m||u.search)return err('Invalid socket path');
+  return env.ROOMS.get(env.ROOMS.idFromName(m[1])).fetch(new Request('https://room.internal/socket',{headers:req.headers}));
+ }
+ let res;
+ try{
+  if(req.method!=='POST')res=err('Method not allowed',405);
+  else if(new URL(req.url).pathname!=='/api/rooms')res=err('Not found',404);
+  else {
+   const d=await smallJSON(req);
+   if(!['board-write','create-task'].includes(d.action)&&JSON.stringify(d).length>2048)throw Error('Body too large');
+   if(d.action==='create'||d.action==='create-task'){
+    if(typeof env.ROOM_CREATE_KEY!=='string'||env.ROOM_CREATE_KEY.length<24)res=err('Room creation not configured',503);
+    else if(typeof d.key!=='string'||await hash(d.key)!==await hash(env.ROOM_CREATE_KEY))res=err('Creation key invalid',403);
+    else if(d.action==='create-task'&&(!['group','individual'].includes(d.kind)||typeof d.raw!=='string'||size(d.raw)>MAX_BOARD))res=err('Invalid task',400);
+    else {const id=random();res=await env.ROOMS.get(env.ROOMS.idFromName(id)).fetch('https://room.internal/create',{method:'POST',body:JSON.stringify({id,...(d.action==='create-task'?{kind:d.kind,raw:d.raw}:{})})})}
+   }else if(!valid(d.room)||!['join','status','leave','close','rotate','board-read','board-write','socket-ticket','role-set','mode-set','lock-set','history-list','history-restore','page-set','task-submit','task-return','feedback-list','feedback-add','feedback-reply','feedback-resolve','feedback-delete'].includes(d.action))res=err('Invalid room request');
+   else res=await env.ROOMS.get(env.ROOMS.idFromName(d.room)).fetch('https://room.internal/'+d.action,{method:'POST',body:JSON.stringify({token:d.token,...(d.action==='board-read'?{known:d.known}:d.action==='board-write'?{base:d.base,raw:d.raw,merge:d.merge===true}:d.action==='role-set'?{id:d.id,role:d.role}:d.action==='mode-set'?{mode:d.mode}:d.action==='lock-set'?{id:d.id,locked:d.locked,base:d.base}:d.action==='history-restore'?{base:d.base,revision:d.revision}:d.action==='page-set'?{base:d.base,page:d.page}:['task-submit','task-return'].includes(d.action)?{base:d.base}:d.action==='feedback-add'?{base:d.base,id:d.id,text:d.text}:d.action==='feedback-reply'?{thread:d.thread,text:d.text}:d.action==='feedback-resolve'?{thread:d.thread,resolved:d.resolved}:d.action==='feedback-delete'?{thread:d.thread}:{})})});
+  }
+ }catch{res=err('Request failed',400)}
+ const headers=new Headers(res.headers);for(const [k,v] of Object.entries(cors))headers.set(k,v);return new Response(res.body,{status:res.status,headers});
+}};
+export class Room {
+ constructor(ctx){this.ctx=ctx;this.storage=ctx.storage;this.requestBudget=new Map()}
+ // Best-effort per-member HTTP token bucket. No durable writes for counters.
+ // Instance eviction resets it; edge-level protection is still required before public use.
+ allowMember(id,now,members){
+  if(this.requestBudget.size>=LIMIT){const active=new Set(members.map(m=>m.id));for(const k of this.requestBudget.keys())if(!active.has(k))this.requestBudget.delete(k)}
+  const prev=this.requestBudget.get(id)||{tokens:80,at:now};const tokens=Math.min(80,prev.tokens+Math.max(0,now-prev.at)*.01);
+  this.requestBudget.set(id,{tokens:Math.max(0,tokens-(tokens>=1?1:0)),at:now});return tokens>=1;
+ }
+ sockets(){return this.ctx.getWebSockets?.()||[]}
+ broadcast(data,exclude){const raw=JSON.stringify(data);for(const ws of this.sockets())if(ws!==exclude)try{ws.send(raw)}catch{}}
+ closeSockets(id){for(const ws of this.sockets()){const a=ws.deserializeAttachment();if(!id||a?.id===id){try{ws.close(1008,'Room disconnected')}catch{}}}}
+ async socket(req){return this.ctx.blockConcurrencyWhile(async()=>{
+  const protocols=(req.headers.get('Sec-WebSocket-Protocol')||'').split(',').map(x=>x.trim());
+  const ticket=protocols.find(x=>/^ticket\.[a-f0-9]{64}$/.test(x))?.slice(7);
+  if(!ticket||!protocols.includes('mb-room-v1')||req.headers.get('Upgrade')?.toLowerCase()!=='websocket')return err('Invalid socket request',403);
+  const s=await this.storage.get('room'),now=Date.now();if(!s||now>=s.expires)return err('Room unavailable',410);
+  const h=await hash(ticket),m=s.members.find(x=>x.ticket===h&&x.ticketUntil>now&&(x.role==='owner'||now-x.seen<600000));
+  if(!m)return err('Socket ticket invalid',403);
+  delete m.ticket;delete m.ticketUntil;m.seen=now;await this.storage.put('room',s);
+  this.closeSockets(m.id);
+  if(this.sockets().filter(ws=>ws.readyState===1).length>=LIMIT)return err('Socket limit',409);
+  const [client,server]=Object.values(new WebSocketPair());this.ctx.acceptWebSocket(server);
+  server.serializeAttachment({id:m.id,label:m.label,expires:s.expires,last:0});
+  const board=await this.storage.get('board');server.send(JSON.stringify({type:'ready',id:m.id,revision:board?.revision||0}));
+  return new Response(null,{status:101,webSocket:client,headers:{'Sec-WebSocket-Protocol':'mb-room-v1'}});
+ })}
+ async webSocketMessage(ws,message){return this.ctx.blockConcurrencyWhile(async()=>{
+  const a=ws.deserializeAttachment(),now=Date.now();if(ws.readyState!==1)return;if(!a||now>=a.expires){ws.close(1008,'Room expired');return}
+  if(typeof message!=='string'||message.length>256){ws.close(1008,'Invalid message');return}
+  let d;try{d=JSON.parse(message)}catch{return}if(!d||typeof d!=='object')return;
+  if(d.type==='ping'){if(now-(a.ping||0)<5000)return;a.ping=now;ws.serializeAttachment(a);ws.send('{"type":"pong"}');return}
+  if(d.type!=='cursor'||now-a.last<100)return;
+  const validPage=Number.isInteger(d.page)&&d.page>=0&&d.page<100;
+  if(d.hide!==true&&(!validPage||!Number.isSafeInteger(d.revision)||d.revision<0||!Number.isFinite(d.x)||!Number.isFinite(d.y)||Math.abs(d.x)>1e7||Math.abs(d.y)>1e7))return;
+  a.last=now;ws.serializeAttachment(a);
+  this.broadcast(d.hide===true?{type:'cursor-hide',id:a.id}:{type:'cursor',id:a.id,label:a.label,page:d.page,revision:d.revision,x:d.x,y:d.y},ws);
+ })}
+ webSocketClose(ws){const a=ws.deserializeAttachment();if(a&&!this.sockets().some(other=>other!==ws&&other.readyState===1&&other.deserializeAttachment()?.id===a.id))this.broadcast({type:'cursor-hide',id:a.id},ws);try{ws.close()}catch{}}
+ webSocketError(ws){this.webSocketClose(ws)}
+ async alarm(){await this.ctx.blockConcurrencyWhile(async()=>{const s=await this.storage.get('room');if(s&&Date.now()<s.expires){await this.storage.setAlarm(s.expires);return}this.closeSockets();await this.storage.deleteAll();await this.storage.deleteAlarm()})}
+ async fetch(req){const action=new URL(req.url).pathname.slice(1);if(action==='socket')return this.socket(req);const d=await req.json();return this.ctx.blockConcurrencyWhile(async()=>{
+  const now=Date.now();let s=await this.storage.get('room');
+  if(action==='create'){
+   if(s)return err('Room exists',409);
+   if(d.kind!==undefined){if(!['group','individual'].includes(d.kind)||typeof d.raw!=='string'||size(d.raw)>MAX_BOARD)return err('Invalid task');try{validateBoard(d.raw)}catch{return err('Invalid lesson')}}
+   const owner=random(),invite=random();s={kind:d.kind||'standard',id:d.id,expires:now+TTL,invite:await hash(invite),seq:1,mode:'edit',locks:[],members:[{id:random(),auth:await hash(owner),label:'Власник',role:'owner',seen:now}]};
+   await this.storage.setAlarm(s.expires);
+   if(d.kind)await this.storage.put('board',nextBoard({revision:0,raw:null},d.raw,s.members[0],now,'edit'));
+   await this.storage.put('room',s);return json({room:s.id,token:owner,invite,role:'owner',kind:s.kind,expires:s.expires},201);
+  }
+  if(!s||now>=s.expires)return err('Room unavailable',410);
+  if(!valid(d.token))return err('Invalid access token',403);
+  const h=await hash(d.token);
+  // Remove inactive guests; owner remains until expiry/close. An expired guest can rejoin.
+  for(const m of s.members)if(m.role!=='owner'&&now-m.seen>=600000)this.closeSockets(m.id);s.members=s.members.filter(m=>m.role==='owner'||now-m.seen<10*60*1000);
+  if(action==='join'){
+   if(h!==s.invite)return err('Invitation invalid',403);
+   if(s.members.length>=(s.kind==='individual'?2:LIMIT))return err('Room full',409);
+   const token=random();s.members.push({id:random(),auth:await hash(token),label:'Учасник '+s.seq++,role:'viewer',seen:now});await this.storage.put('room',s);return json({room:s.id,token,role:'viewer',kind:s.kind||'standard',expires:s.expires});
+  }
+  const member=s.members.find(m=>m.auth===h);if(!member)return err('Access denied',403);
+  if(!['leave','close'].includes(action)&&!this.allowMember(member.id,now,s.members))return json({error:'Too many requests'},429);
+  if(action==='socket-ticket'){const ticket=random();member.ticket=await hash(ticket);member.ticketUntil=now+30000;member.seen=now;await this.storage.put('room',s);return json({ticket});}
+  // Feedback belongs to the room, not to the lesson or its revision history.
+  if(['feedback-list','feedback-add','feedback-reply','feedback-resolve','feedback-delete'].includes(action)){
+   const board=await this.storage.get('board'), threads=await this.storage.get('feedback')||[];
+   if(!board)return err('No published lesson',409);
+   const result=()=>json({revision:board.revision,threads});
+   if(action==='feedback-list')return result();
+   const owner=member.role==='owner';
+   if(action==='feedback-reply'){if(!owner&&!(roleOf(member)==='editor'&&policy(s,member).canEdit))return err('Editor only',403);}
+   else if(!owner)return err('Owner only',403);
+   const text=typeof d.text==='string'?d.text.trim():'';
+   if(['feedback-add','feedback-reply'].includes(action)&&(!text||text.length>400||/[\u0000-\u0008\u000B-\u001F\u007F]/.test(text)))return err('Invalid feedback text',400);
+   if(action==='feedback-add'){
+    if(!Number.isSafeInteger(d.base)||d.base!==board.revision)return err('Revision conflict',409);
+    if(!Number.isSafeInteger(d.id))return err('Invalid object');
+    const target=objectMap(board.raw).get(d.id);if(!target)return err('Invalid object');
+    if(threads.length>=24)return err('Feedback limit',409);
+    threads.push({id:random(),objectId:d.id,page:target.page,objectType:target.o.type,revision:board.revision,text,by:member.label,at:now,resolved:false,replies:[]});
+   }else{
+    if(!valid(d.thread))return err('Invalid feedback');const i=threads.findIndex(t=>t.id===d.thread);if(i<0)return err('Feedback unavailable',409);const thread=threads[i];
+    if(action==='feedback-reply'){if(thread.resolved||thread.replies.length>=8)return err('Feedback closed or full',409);thread.replies.push({text,by:member.label,at:now});}
+    else if(action==='feedback-resolve'){if(typeof d.resolved!=='boolean')return err('Invalid status');thread.resolved=d.resolved;}
+    else threads.splice(i,1);
+   }
+   if(size(JSON.stringify(threads))>96*1024)return err('Feedback storage limit',409);
+   await this.storage.put('feedback',threads);this.broadcast({type:'feedback'});return result();
+  }
+  if(action==='task-submit'||action==='task-return'){
+   if(!['group','individual'].includes(s.kind))return err('Not a task room',409);
+   if(action==='task-submit'&&(roleOf(member)!=='editor'||!policy(s,member).canEdit))return err('Editor only',403);
+   if(action==='task-return'&&member.role!=='owner')return err('Owner only',403);
+   const board=await this.storage.get('board');if(!board||!Number.isSafeInteger(d.base)||d.base!==board.revision)return err('Revision conflict',409);
+   if(action==='task-submit'){
+    if(!(s.submission?.revision===board.revision&&!s.submission.returnedAt))s.submission={revision:board.revision,at:now,by:member.label};
+   }else{
+    if(!s.submission)return err('No submission',409);
+    if(!s.submission.returnedAt)s.submission={...s.submission,returnedAt:now};
+   }
+   member.seen=now;await this.storage.put('room',s);this.broadcast({type:'policy'});return json({progress:taskProgress(s,board)});
+  }
+  if(action==='page-set'){
+   if(member.role!=='owner')return err('Owner only',403);
+   if(s.mode!=='demo')return err('Not in demonstration mode',409);
+   const board=await this.storage.get('board');if(!board||d.base!==board.revision)return err('Revision conflict',409);
+   if(!Number.isInteger(d.page)||d.page<0||d.page>=JSON.parse(board.raw).pages.length)return err('Invalid page');
+   if(s.presenterPage!==d.page){s.presenterPage=d.page;member.seen=now;await this.storage.put('room',s);this.broadcast({type:'policy'});}
+   return json(policy(s,member));
+  }
+  if(['role-set','mode-set','lock-set'].includes(action)){
+   if(member.role!=='owner')return err('Owner only',403);
+   if(action==='role-set'){
+    const target=s.members.find(m=>m.id===d.id&&m.role!=='owner');if(!target||!['editor','viewer'].includes(d.role))return err('Invalid role');target.role=d.role;
+   }else if(action==='mode-set'){
+    if(!['edit','demo'].includes(d.mode))return err('Invalid mode');s.mode=d.mode;if(d.mode==='demo')s.presenterPage=0;
+   }else{
+    const board=await this.storage.get('board');if(!board||d.base!==board.revision)return err('Revision conflict',409);
+    if(!Number.isSafeInteger(d.id)||typeof d.locked!=='boolean'||!objectMap(board.raw).has(d.id))return err('Invalid object');
+    const locks=new Set(s.locks||[]);if(d.locked){if(locks.size>=100&&!locks.has(d.id))return err('Lock limit',409);locks.add(d.id)}else locks.delete(d.id);s.locks=[...locks];
+   }
+   member.seen=now;await this.storage.put('room',s);this.broadcast({type:'policy'});return json(policy(s,member));
+  }
+  if(action==='history-list'||action==='history-restore'){
+   if(member.role!=='owner')return err('Owner only',403);
+   const board=await this.storage.get('board');if(!board)return err('No published lesson',409);
+   if(action==='history-list')return json({revision:board.revision,entries:[...board.history||[],board].map(({revision,at,by,kind})=>({revision,at:at||null,by:by||'Попередня версія',kind:kind||'edit'})).reverse()});
+   if(d.base!==board.revision)return err('Revision conflict',409);
+   const prior=(board.history||[]).find(x=>x.revision===d.revision);if(!prior)return err('Version unavailable',409);
+   const next=nextBoard(board,prior.raw,member,now,'restore');if((s.locks||[]).length){const map=objectMap(next.raw);s.locks=s.locks.filter(id=>map.has(id));}s.presenterPage=Math.min(s.presenterPage||0,JSON.parse(next.raw).pages.length-1);member.seen=now;await this.storage.put('board',next);await this.storage.put('room',s);this.broadcast({type:'revision',revision:next.revision});return json({revision:next.revision,raw:next.raw,...policy(s,member)});
+  }
+  if(action==='board-read'||action==='board-write'){
+   const board=await this.storage.get('board')||{revision:0,raw:null};
+   member.seen=now;
+   if(action==='board-read'){
+    if(now-(member.persistedSeen||0)>30000){member.persistedSeen=now;await this.storage.put('room',s)}
+    return json({...policy(s,member),progress:taskProgress(s,board),revision:board.revision,raw:d.known===board.revision?undefined:board.raw});
+   }
+   if(!policy(s,member).canEdit)return err('Read only',423);
+   if(board.revision===0&&member.role!=='owner')return err('Owner must publish first',403);
+   if(!Number.isSafeInteger(d.base)||d.base<0)return err('Invalid revision');
+   if(d.base!==board.revision&&!d.merge)return json({error:'Revision conflict',revision:board.revision},409);
+   if(typeof d.raw!=='string'||size(d.raw)>MAX_BOARD)return err('Lesson too large',413);
+   try{validateBoard(d.raw)}catch{return err('Invalid lesson',400)}
+   let raw=d.raw,merged=false;
+   if(d.base!==board.revision){if(d.base<(board.mergeFloor||0))return err('Revision conflict',409);const prior=(board.history||[]).find(x=>x.revision===d.base);if(!prior||!board.raw)return err('Revision conflict',409);raw=mergeBoards(prior.raw,d.raw,board.raw);if(raw===null)return err('Revision conflict',409);merged=true;}
+   if(member.role!=='owner'&&!locksIntact(board.raw,raw,s.locks||[]))return err('Locked object',423);
+   if(member.role==='owner'&&(s.locks||[]).length){const map=objectMap(raw);s.locks=s.locks.filter(id=>map.has(id));}
+   if(raw===board.raw)return json({revision:board.revision,...(merged?{raw,merged}: {})});
+   const next=nextBoard(board,raw,member,now,merged?'merge':'edit');s.presenterPage=Math.min(s.presenterPage||0,JSON.parse(raw).pages.length-1);
+   await this.storage.put('board',next);await this.storage.put('room',s);
+   this.broadcast({type:'revision',revision:next.revision});return json({revision:next.revision,...(merged?{raw,merged}:{})});
+  }
+  if(action==='close'||action==='rotate'){
+   if(member.role!=='owner')return err('Owner only',403);
+   if(action==='close'){this.closeSockets();await this.storage.deleteAll();await this.storage.deleteAlarm();return json({closed:true})}
+   const invite=random();s.invite=await hash(invite);member.seen=now;await this.storage.put('room',s);return json({invite});
+  }
+  if(action==='leave'){
+   if(member.role==='owner')return err('Owner must close room',409);
+   this.closeSockets(member.id);s.members=s.members.filter(m=>m!==member);await this.storage.put('room',s);return json({left:true});
+  }
+  if(action!=='status')return err('Unknown action');
+  member.seen=now;await this.storage.put('room',s);
+  return json({room:s.id,kind:s.kind||'standard',expires:s.expires,...policy(s,member),progress:taskProgress(s,await this.storage.get('board')),members:s.members.map(m=>({id:m.id,label:m.label,role:roleOf(m),online:now-m.seen<LIVE,me:m===member}))});
+ })}
+}

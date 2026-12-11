@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import vm from 'node:vm';import fs from 'node:fs';
+const src=fs.readFileSync('rooms.js','utf8');
+const make=x=>JSON.stringify({pi:0,pages:[[{_id:1,type:'line',x}]]});
+let local=make(1),calls=[],messages=[],scheduled=[],events={},applied=false,mode='race';
+const board={idle:()=>true,read:()=>local,cursorView:()=>({page:0})};
+const ctx={navigator:{onLine:true},document:{visibilityState:'visible'},window:{addEventListener:(k,f)=>events[k]=f},session:{role:'owner',room:'r'},syncBusy:false,stopped:false,baseline:make(0),revision:1,conflicted:false,lastSent:null,canEdit:true,roomMode:'edit',presenterPage:0,followPresenter:true,pushPending:false,delay:2500,sessionStorage:{setItem(){},getItem(){return null}},bridge:()=>board,inWorkspace:()=>true,auth:()=>({}),canonical:s=>s,checked:s=>s,updatePolicy(){},paintSync:s=>messages.push(s),renderLocks(){},scheduleSync:n=>scheduled.push(n),stopLive(){calls.push('stopLive')},startLive(){calls.push('startLive')},requestSync(){calls.push('requestSync')},confirm:()=>true,accept:()=>{applied=true;return true},conflict:s=>{throw Error('Unexpected conflict '+s)},call:async(action)=>{calls.push(action);if(action==='board-read'){if(mode==='reload'){local=make(3);return {raw:make(0),revision:2}}return {revision:ctx.revision}}if(action==='board-write'){if(mode==='race')local=make(2);return {revision:ctx.revision+1}}}};
+vm.createContext(ctx);
+vm.runInContext(src.slice(src.indexOf('async function reloadServer(){'),src.indexOf('let historyRevision='))+'\n'+src.slice(src.indexOf('async function tick(){'),src.indexOf('function bootSync(){')),ctx);
+await ctx.tick();assert.equal(ctx.baseline,make(1));assert.match(messages.at(-1),/^Очікують/);assert.equal(scheduled.at(-1),100);
+mode='normal';await ctx.tick();assert.equal(ctx.baseline,make(2));assert.match(messages.at(-1),/^Синхронізовано/);
+ctx.navigator.onLine=false;const n=calls.length;await ctx.tick();assert.equal(calls.length,n);assert.match(messages.at(-1),/^Немає мережі/);events.offline();assert.equal(calls.at(-1),'stopLive');ctx.navigator.onLine=true;events.online();assert.deepEqual(calls.slice(-2),['requestSync','startLive']);
+mode='reload';await assert.rejects(ctx.reloadServer(),/нові локальні зміни/);assert.equal(applied,false);assert.equal(local,make(3));
+console.log('PASS v317: edit during upload, accurate saved status, offline/no request, reconnect, reload race preserves local state (VM mock)');

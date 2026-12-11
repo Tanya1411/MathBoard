@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import worker,{Room} from './worker.mjs';
+const realResponse=globalThis.Response;
+// Node lacks Cloudflare's 101 Response and WebSocketPair. Simulate just those runtime primitives.
+globalThis.Response=class extends realResponse{constructor(body,opts={}){if(opts.status===101){super(null,{status:200,headers:opts.headers});Object.defineProperty(this,'status',{value:101});this.webSocket=opts.webSocket}else super(body,opts)}};
+class Socket{readyState=1;messages=[];send(m){if(this.readyState!==1)throw Error('closed');this.messages.push(JSON.parse(m))}serializeAttachment(a){this.a=structuredClone(a)}deserializeAttachment(){return structuredClone(this.a)}close(){this.readyState=3}}
+globalThis.WebSocketPair=class{constructor(){this[0]=new Socket();this[1]=new Socket()}};
+const data=new Map(),sockets=[];const storage={get:async k=>structuredClone(data.get(k)),put:async(k,v)=>data.set(k,structuredClone(v)),setAlarm:async()=>{},deleteAlarm:async()=>{},deleteAll:async()=>data.clear()};let lock=Promise.resolve();const ctx={storage,blockConcurrencyWhile(fn){const p=lock.then(fn);lock=p.catch(()=>{});return p},getWebSockets:()=>sockets.filter(s=>s.readyState===1),acceptWebSocket:s=>sockets.push(s)};const room=new Room(ctx);const origin='https://mathboard.example';const env={ALLOWED_ORIGIN:origin,ROOM_CREATE_KEY:'test-key-not-real-123456789',ROOMS:{idFromName:x=>x,get:()=>({fetch:(url,opts)=>room.fetch(url instanceof Request?url:new Request(url,opts))})}};
+async function call(body,expect=200){let r=await worker.fetch(new Request('https://worker.example/api/rooms',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)}),env);assert.equal(r.status,expect);return r.json()}
+async function open(id,ticket,expect=101,from=origin){const r=await worker.fetch(new Request('https://worker.example/api/rooms/ws/'+id,{headers:{Origin:from,Upgrade:'websocket','Sec-WebSocket-Protocol':'mb-room-v1, ticket.'+ticket}}),env);assert.equal(r.status,expect);if(expect===101){assert.equal(r.headers.get('Sec-WebSocket-Protocol'),'mb-room-v1');return sockets.at(-1)}}
+const a=await call({action:'create',key:env.ROOM_CREATE_KEY},201),owner={room:a.room,token:a.token};const b=await call({action:'join',room:a.room,token:a.invite}),guest={room:a.room,token:b.token};
+await call({action:'socket-ticket',room:a.room,token:a.invite},403);
+const t=(await call({action:'socket-ticket',...owner})).ticket;await open(a.room,t,403,'https://other.example');const wa=await open(a.room,t);await open(a.room,t,403);
+const tg=(await call({action:'socket-ticket',...guest})).ticket;const wb=await open(a.room,tg);assert.equal(wb.messages[0].type,'ready');assert.notEqual(wb.a.id,wa.a.id);
+const raw=JSON.stringify({pi:0,pages:[[{_id:1,type:'line'}]]});await call({action:'board-write',...owner,base:0,raw});assert.equal(wb.messages.at(-1).type,'revision');assert.equal(wb.messages.at(-1).revision,1);
+await room.webSocketMessage(wa,JSON.stringify({type:'cursor',x:11,y:22,page:0,revision:1,label:'spoof',id:wb.a.id}));assert.equal(wb.messages.at(-1).label,'Власник');assert.equal(wb.messages.at(-1).id,wa.a.id);assert.equal(wb.messages.at(-1).x,11);
+let n=wb.messages.length;await room.webSocketMessage(wa,JSON.stringify({type:'cursor',x:20,y:30,page:0,revision:1}));assert.equal(wb.messages.length,n);
+const old=Date.now;let clock=old();Date.now=()=>clock+500;try{await room.webSocketMessage(wa,JSON.stringify({type:'cursor',page:0,x:1e8,y:0,revision:1}));assert.equal(wb.messages.length,n);await room.webSocketMessage(wa,JSON.stringify({type:'cursor',hide:true}));assert.equal(wb.messages.at(-1).type,'cursor-hide');}finally{Date.now=old}
+await call({action:'role-set',...owner,id:wb.a.id,role:'editor'});assert.equal(wb.messages.at(-1).type,'policy');
+await call({action:'mode-set',...owner,mode:'demo'});assert.equal(wb.messages.at(-1).type,'policy');assert.equal((await call({action:'board-read',...guest})).canEdit,false);
+await room.webSocketMessage(wa,'{"type":"ping"}');assert.equal(wa.messages.at(-1).type,'pong');
+const expired=(await call({action:'socket-ticket',...guest})).ticket;Date.now=()=>old()+31000;try{await open(a.room,expired,403)}finally{Date.now=old}
+await call({action:'leave',...guest});assert.equal(wb.readyState,3);await call({action:'close',...owner});assert.equal(wa.readyState,3);assert.equal(data.size,0);
+console.log('PASS: origin, one-time ticket, expiry, invitation denial, revision notification, cursor coordinates, server identity, throttling, invalid coordinates, hide, heartbeat, leave/close cleanup (mock runtime)');

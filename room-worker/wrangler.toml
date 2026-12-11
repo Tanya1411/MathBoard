@@ -1,0 +1,14 @@
+name = "mathboard-rooms"
+main = "worker.mjs"
+compatibility_date = "2026-01-01"
+
+[vars]
+ALLOWED_ORIGIN = "https://REPLACE-WITH-MATHBOARD-DOMAIN"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]

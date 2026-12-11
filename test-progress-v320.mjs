@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';import vm from 'node:vm';import fs from 'node:fs';
+const src=fs.readFileSync('rooms.js','utf8');let messages=[],calls=[],renders=0,local='base',allow=true;
+const roomOverview=new Map([['a',{progress:{state:'submitted'}}],['b',{progress:{state:'changed'}}],['c',{error:'offline'}],['d',{progress:{state:'returned'}}]]);
+const ctx={roomOverview,session:{role:'editor',room:'a'},canEdit:true,baseline:'base',revision:2,conflicted:false,syncBusy:false,taskProgressState:null,inWorkspace:()=>true,bridge:()=>({idle:()=>true,read:()=>local}),canonical:s=>s,confirm:()=>allow,auth:()=>({room:'a'}),call:async(a,d)=>{calls.push([a,d]);return {progress:{state:a==='task-return'?'returned':'submitted',revision:d.base,submission:{revision:d.base,at:123}}}},renderSubmission:()=>renders++,note:s=>messages.push(s),requestSync(){},status:async()=>{}};
+vm.createContext(ctx);vm.runInContext(src.slice(src.indexOf('function progressLabel('),src.indexOf('function overviewState('))+src.slice(src.indexOf('async function submitTask('),src.indexOf('function render(){')),ctx);
+assert.match(ctx.progressSummary(['a','b','c','d','e'].map(room=>({room,kind:'group'}))),/Подано: 1 · Доопрацювання: 1 · Змінено після подання: 1 · Не подано: 0 · Не перевірено: 2/);
+assert.match(ctx.progressText({state:'submitted',revision:2,submission:{revision:2,at:123}}),/Подано · v2.*подано v2/);
+local='unsaved';await assert.rejects(ctx.submitTask(),/локальних змін/);assert.equal(calls.length,0);local='base';ctx.syncBusy=true;await assert.rejects(ctx.submitTask());ctx.syncBusy=false;
+allow=false;await ctx.submitTask();assert.equal(calls.length,0);allow=true;await ctx.submitTask();assert.equal(calls[0][0],'task-submit');assert.equal(calls[0][1].base,2);assert.equal(ctx.taskProgressState.state,'submitted');
+await assert.rejects(ctx.returnTask());ctx.session.role='owner';await ctx.returnTask();assert.equal(calls[1][0],'task-return');assert.equal(ctx.taskProgressState.state,'returned');
+console.log('PASS v320: summaries, unknown/error state, explicit submission labels, unsaved/sync busy guard, cancel, exact revision, owner return (VM mock)');
