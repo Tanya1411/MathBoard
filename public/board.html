@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MathBoard — математична дошка · v677 UI 01</title>
+<title>MathBoard — математична дошка · v678 UI 01</title>
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <script id="mb621-menu-layout">
 (function(){'use strict';
@@ -13,8 +13,26 @@
  function point(x,y,w,h,b){w=clamp(w,1,b.right-b.left);h=clamp(h,1,b.bottom-b.top);return {left:clamp(x,b.left,b.right-w),top:clamp(y,b.top,b.bottom-h),width:w,height:h};}
  function viewport(){const v=window.visualViewport;return v&&v.width>0&&v.height>0?bounds(v.width,v.height,v.offsetLeft,v.offsetTop):bounds(document.documentElement.clientWidth||window.innerWidth,window.innerHeight);}
  function anchorVisible(a,b){if(!a?.isConnected||!a.getClientRects().length)return false;const r=a.getBoundingClientRect();const panel=a.closest?.('.panel');if(panel){const p=panel.getBoundingClientRect();b={left:Math.max(b.left,p.left),right:Math.min(b.right,p.right),top:Math.max(b.top,p.top),bottom:Math.min(b.bottom,p.bottom)};}return b.right>b.left&&b.bottom>b.top&&r.right>b.left&&r.left<b.right&&r.bottom>b.top&&r.top<b.bottom;}
- function anchored(box,trigger,{width=420,height=530,align='left',gap=6}={}){const b=viewport();if(!anchorVisible(trigger,b))return false;box.style.setProperty('box-sizing','border-box');box.style.setProperty('min-width','0','important');box.style.setProperty('max-width',Math.max(1,Math.floor(Math.min(width,b.right-b.left)))+'px','important');box.style.setProperty('max-height',Math.max(1,Math.floor(Math.min(height,b.bottom-b.top)))+'px','important');box.style.setProperty('overflow-y','auto');const q=fit(trigger.getBoundingClientRect(),box.offsetWidth||Math.min(width,b.right-b.left),box.offsetHeight||Math.min(height,b.bottom-b.top),b,align,gap);box.style.setProperty('max-height',Math.max(1,Math.floor(q.height))+'px','important');box.style.left=Math.round(q.left)+'px';box.style.top=Math.round(q.top)+'px';box.style.right='auto';box.style.bottom='auto';return true;}
- function release(box){for(const k of ['min-width','max-width','max-height','overflow-y','box-sizing','right','bottom'])box.style.removeProperty(k);}
+ function anchored(box,trigger,{width=420,height=530,align='left',gap=6,below=false}={}){
+  const b=viewport();if(!anchorVisible(trigger,b))return false;
+  const app=below||box.classList.contains('mb18-popover');
+  const a=trigger.getBoundingClientRect(),room=Math.floor(b.bottom-a.bottom-gap);
+  if(app&&room<1)return false;
+  const maxW=Math.max(1,Math.floor(Math.min(width,b.right-b.left)));
+  const maxH=Math.max(1,Math.floor(Math.min(height,app?room:b.bottom-b.top)));
+  box.style.setProperty('box-sizing','border-box');
+  box.style.setProperty('min-width','0','important');
+  box.style.setProperty('max-width',maxW+'px','important');
+  box.style.setProperty('max-height',maxH+'px','important');
+  box.style.setProperty('overflow-y','auto');
+  const w=box.offsetWidth||maxW,h=box.offsetHeight||maxH;
+  const q=app?{left:clamp(align==='right'?a.right-w:a.left,b.left,b.right-w),top:a.bottom+gap,height:maxH}:fit(a,w,h,b,align,gap);
+  box.style.setProperty('max-height',Math.max(1,Math.floor(q.height))+'px','important');
+  if(app){box.style.setProperty('position','fixed','important');box.style.setProperty('margin','0','important');box.style.setProperty('transform','none','important');box.style.setProperty('translate','none','important');}
+  for(const [k,v] of Object.entries({left:Math.round(q.left)+'px',top:Math.round(q.top)+'px',right:'auto',bottom:'auto'}))box.style.setProperty(k,v,'important');
+  return true;
+ }
+ function release(box){for(const k of ['min-width','max-width','max-height','overflow-y','box-sizing','right','bottom','left','top','position','margin','transform','translate'])box.style.removeProperty(k);}
  function local(box,x,y,w,h){const b=bounds(w,h);box.style.maxWidth=Math.max(1,Math.floor(b.right-b.left))+'px';box.style.maxHeight=Math.max(1,Math.floor(b.bottom-b.top))+'px';const q=point(x,y,box.offsetWidth||202,box.offsetHeight||240,b);box.style.left=Math.round(q.left)+'px';box.style.top=Math.round(q.top)+'px';return q;}
  window.mb621Menus={bounds,fit,point,anchorVisible,anchored,release,local};
 })();
@@ -14143,6 +14161,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
           pop.hidden = false;
           trigger.setAttribute('aria-expanded', 'true');
           placeBox(pop, trigger, widthPx);
+          requestAnimationFrame(()=>{if(!pop.hidden)placeBox(pop,trigger,widthPx)});
         }
       });
       const reposition=()=>{if(!pop.hidden)placeBox(pop,trigger,widthPx)};window.addEventListener('resize',reposition);window.addEventListener('scroll',e=>{if(!e.target?.nodeType||!pop.contains(e.target))reposition()},true);window.visualViewport?.addEventListener('resize',reposition);window.visualViewport?.addEventListener('scroll',reposition);
@@ -18745,7 +18764,7 @@ function init(){
  function place(){if(!list.hidden&&!window.mb621Menus.anchored(list,trigger,{width:278,height:Math.min(345,Math.floor((window.visualViewport?.height||window.innerHeight)*.46)),gap:6}))hide()}
  close.onclick=()=>{hide();trigger.focus()};const entries=[];
  for(const [label,action,target] of items){const b=document.createElement('button');b.type='button';b.textContent=label;if(label==='Очистити дошку')b.classList.add('mb18-danger');b.onclick=()=>{hide();action()};list.append(b);entries.push({b,target})}
- trigger.onclick=e=>{e.stopPropagation();if(!list.hidden){hide();return}for(const p of document.querySelectorAll('.mb18-popover:not([hidden])')){p.hidden=true;p._trigger?.setAttribute('aria-expanded','false');window.mb621Menus.release(p)}for(const {b,target} of entries){const t=target?.();b.disabled=!!target&&(!t||t.disabled)}list.hidden=false;trigger.setAttribute('aria-expanded','true');place()};
+ trigger.onclick=e=>{e.stopPropagation();if(!list.hidden){hide();return}for(const p of document.querySelectorAll('.mb18-popover:not([hidden])')){p.hidden=true;p._trigger?.setAttribute('aria-expanded','false');window.mb621Menus.release(p)}for(const {b,target} of entries){const t=target?.();b.disabled=!!target&&(!t||t.disabled)}list.hidden=false;trigger.setAttribute('aria-expanded','true');place();requestAnimationFrame(place)};
  document.addEventListener('pointerdown',e=>{if(!list.hidden&&!list.contains(e.target)&&!trigger.contains(e.target))hide()},true);document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!list.hidden){hide();trigger.focus()}},true);
  window.addEventListener('resize',place);window.visualViewport?.addEventListener('resize',place);window.visualViewport?.addEventListener('scroll',place);
  new MutationObserver(()=>{if(!list.hidden&&!body.classList.contains('mb669-active'))hide()}).observe(body,{attributes:true,attributeFilter:['class']});
@@ -18938,7 +18957,7 @@ html body #mb669-menu>details[open]>div>button:hover{border-color:var(--accent)!
   const nav=document.getElementById('mb669-menu');if(!nav)return false;
   if(nav.dataset.mb676Ready)return true;nav.dataset.mb676Ready='1';
   const menus=()=>Array.from(nav.querySelectorAll(':scope > details'));
-  const place=d=>{if(!d.open)return;const summary=d.querySelector(':scope > summary'),box=d.querySelector(':scope > div');if(!summary||!box)return;if(!window.mb621Menus.anchored(box,summary,{width:325,height:Math.min(530,window.innerHeight),gap:6}))d.open=false};
+  const place=d=>{if(!d.open)return;const summary=d.querySelector(':scope > summary'),box=d.querySelector(':scope > div');if(!summary||!box)return;if(!window.mb621Menus.anchored(box,summary,{width:325,height:Math.min(530,window.innerHeight),gap:6,below:true}))d.open=false};
   for(const d of menus())d.addEventListener('toggle',()=>{const summary=d.querySelector(':scope > summary'),box=d.querySelector(':scope > div');summary?.setAttribute('aria-expanded',String(d.open));if(d.open)place(d);else if(box)window.mb621Menus.release(box)});
   nav.addEventListener('click',e=>{
    const summary=e.target.closest('summary'),button=e.target.closest('button');
