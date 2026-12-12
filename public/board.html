@@ -14573,8 +14573,8 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
     lessonMenuBtn.id = 'mb18-lesson-btn';
     lessonMenuBtn.type = 'button';
     lessonMenuBtn.className = 'mb18-pill-btn';
-    lessonMenuBtn.textContent = 'Урок ▾';
-    lessonMenuBtn.title = 'План і кроки уроку, режим учителя/учня, шкільна дошка та щільність панелі';
+    lessonMenuBtn.textContent = 'Підготовка уроку ▾';
+    lessonMenuBtn.setAttribute('aria-label','Підготовка уроку');
 
     const modeProxies = [];
     function syncModeProxies() {
@@ -14590,13 +14590,12 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
 
     const secPrep = document.createElement('div');
     secPrep.className = 'mb18-pop-sec';
-    secPrep.innerHTML = '<span class="mb18-pop-title">Підготовка та проведення</span><div class="mb18-pop-grid"></div>';
+    secPrep.innerHTML = '<div class="mb18-pop-grid"></div>';
     const prepGrid = q('.mb18-pop-grid', secPrep);
     [
-      ['План уроку', () => q('.lesson-plan-btn', lessonActions || document)?.click()],
-      ['Кроки уроку', () => $('mb953-open')?.click()],
-      ['Провести урок', () => presentBtn?.click()],
-      ['Центр проведення', () => $('mb169-button')?.click()]
+      ['План, шаблони й нотатки', () => q('.lesson-plan-btn', lessonActions || document)?.click()],
+      ['Поетапний показ матеріалу', () => $('mb953-open')?.click()],
+      ['Таймер і етапи уроку', () => $('mb169-button')?.click()]
     ].forEach(([lbl, fn]) => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -14629,7 +14628,27 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
     const wsSettings = $('mb141-settings');
     if (wsSettings) secSpace.appendChild(wsSettings);
 
-    lessonPop.append(secPrep, secModes, secSpace);
+    lessonPop.append(secPrep);
+    const viewMenuBtn = document.createElement('button');
+    viewMenuBtn.id = 'mb674-view-btn';
+    viewMenuBtn.type = 'button';
+    viewMenuBtn.className = 'mb18-pill-btn';
+    viewMenuBtn.textContent = 'Вигляд ▾';
+    viewMenuBtn.setAttribute('aria-label','Вигляд');
+    const viewPop = makeHeaderPopover('mb674-view-pop', viewMenuBtn, 325, syncModeProxies);
+    const viewQuick = document.createElement('div');
+    viewQuick.className = 'mb18-pop-sec';
+    viewQuick.innerHTML = '<div class="mb18-pop-grid"></div>';
+    [
+      ['Стрічка інструментів', () => $('mb18-ribbon-toggle')?.click()],
+      ['На весь екран', () => $('fs')?.click()]
+    ].forEach(([label, action]) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label;
+      b.onclick = () => { closeAllMB18(); action(); };
+      q('.mb18-pop-grid',viewQuick).appendChild(b);
+    });
+    viewPop.append(viewQuick, secCanvas, secModes, secSpace);
 
     const studentToolbar = $('mb128-student');
     if (studentToolbar && !q('[data-mb18-exit-student]', studentToolbar)) {
@@ -14676,7 +14695,9 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
     const fsTopBtn  = q('.v3-icon-action', right);
     const helpBtn   = q('.help-btn', right);
     if (presentBtn) {
-      presentBtn.textContent = '▶ Урок';
+      presentBtn.textContent = '▶ Демонстрація';
+      presentBtn.setAttribute('aria-label','Запустити демонстрацію уроку');
+      presentBtn.removeAttribute('title');
       presentBtn.classList.add('mb18-pill-btn', 'lesson-present-btn');
     }
 
@@ -14684,6 +14705,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
       styleBtn,
       layerTopBtn,
       searchBtn,
+      viewMenuBtn,
       lessonMenuBtn,
       presentBtn,
       saveBadge,
@@ -16666,7 +16688,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
 
     /* Move redundant legacy Smartboard dock button into "Урок ▾" -> "Робочий простір" so [⛶] and [?] fit on 1280px laptops */
     const colBtn = q('.top .collapse-panel-btn', bar);
-    const lessonPop = $('mb18-lesson-pop');
+    const lessonPop = $('mb674-view-pop');
     if (colBtn && lessonPop) {
       colBtn.style.display = 'none';
       const spaceSec = qa('.mb18-pop-sec', lessonPop).at(-1);
@@ -16677,7 +16699,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
         sbBtn.textContent = 'Режим міні-пенала (сховати шапку)';
         sbBtn.onclick = () => {
           lessonPop.hidden = true;
-          $('mb18-lesson-btn')?.setAttribute('aria-expanded', 'false');
+          $('mb674-view-btn')?.setAttribute('aria-expanded', 'false');
           colBtn.click();
         };
         spaceSec.appendChild(sbBtn);
@@ -17489,7 +17511,7 @@ function open(){if(!allowed()){alert('Відкрийте особисту дош
  async function run(fn){if(busy)return;busy=true;for(const b of d.querySelectorAll('button'))b.disabled=true;try{await fn()}catch(e){status(e.message||'Не вдалося виконати дію.')}finally{busy=false;for(const b of d.querySelectorAll('button'))b.disabled=false;}}
  q('[data-save]').onclick=()=>run(async()=>{const v=validate({format:FORMAT,title:q('[data-title]').value,grade:q('[data-grade]').value,topic:q('[data-topic]').value,raw:board().snapshot()});await add(v);await refresh();status('Шаблон збережено локально.');});q('[data-query]').oninput=render;q('[data-filter]').onchange=render;q('[data-cloud]').onclick=()=>run(()=>fetchCloud());q('[data-more]').onclick=()=>run(()=>fetchCloud(true));q('[data-import]').onclick=()=>q('[data-file]').click();q('[data-file]').onchange=e=>run(async()=>{try{const f=e.target.files[0];if(!f)return;if(f.size>LIMIT*2+4096)throw Error('Файл шаблону завеликий.');await add(decode(await f.text()));await refresh();status('Шаблон імпортовано.');}finally{e.target.value='';}});q('[data-close]').onclick=()=>d.close();d.addEventListener('cancel',e=>{if(busy)e.preventDefault()});d.addEventListener('close',()=>{d.remove();dialog=null;cloudRows=[];next='';});document.body.append(d);d.showModal();run(refresh);
 }
-function install(){const grid=document.querySelector('#mb18-board-pop .mb18-pop-grid');if(!grid||document.getElementById('mb322-template-btn'))return;const b=document.createElement('button');b.id='mb322-template-btn';b.type='button';b.textContent='Мої шаблони';b.title='Бібліотека власних інтерактивних уроків';b.onclick=()=>{document.getElementById('mb18-board-btn')?.click();open()};grid.append(b);}
+function install(){const grid=document.querySelector('#mb18-lesson-pop .mb18-pop-grid');if(!grid||document.getElementById('mb322-template-btn'))return;const b=document.createElement('button');b.id='mb322-template-btn';b.type='button';b.textContent='Мої шаблони';b.title='Бібліотека власних інтерактивних уроків';b.onclick=()=>{document.getElementById('mb18-lesson-btn')?.click();open()};grid.append(b);}
 window.mb322Templates={open,validate,encode,decode,filter,add,all,remove,use};install();for(const t of [500,1500,3200])setTimeout(install,t);
 })();
 </script><style id="mb324-mobile-style">
@@ -18692,10 +18714,13 @@ function init(){
  const menu=(name,items)=>{const d=document.createElement('details'),s=document.createElement('summary'),list=document.createElement('div');s.textContent=name;for(const [label,action] of items){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{d.open=false;action()};list.append(b)}d.append(s,list);d.addEventListener('toggle',()=>{if(d.open)nav.querySelectorAll('details[open]').forEach(x=>{if(x!==d)x.open=false})});nav.append(d)};
  const click=id=>$(id)?.click();
  menu('Редагування',[['Очистити дошку',()=>click('clear')]]);
- menu('Вигляд',[['Стрічка інструментів',()=>click('mb18-ribbon-toggle')],['На весь екран',()=>click('fs')],['Параметри полотна',()=>click('mb18-board-btn')]]);
- menu('Довідка',[['Пошук інструментів',()=>click('mb18-search-btn')],['Довідка',()=>bar.querySelector('.help-btn')?.click()]]);
  const moves=[];function move(node,parent,cls){if(!node)return;const mark=document.createComment('mb669-original');node.before(mark);moves.push({node,mark,parent,cls})}
+ const view=$('mb674-view-btn');move(view,nav);
  const lesson=$('mb18-lesson-btn');move(lesson,nav);
+ move(right.querySelector('.lesson-present-btn'),nav);
+ const helpMark=document.createComment('mb674-help-position');nav.append(helpMark);
+ menu('Довідка',[['Пошук інструментів',()=>click('mb18-search-btn')],['Довідка',()=>bar.querySelector('.help-btn')?.click()]]);
+ const helpMenu=nav.lastElementChild;
  const paths={"select":"M4 3l15 11-7 1-3 7-5-19z","hand":"M8 13V5a2 2 0 0 1 4 0v6-7a2 2 0 0 1 4 0v7-4a2 2 0 0 1 4 0v9a6 6 0 0 1-6 6h-2a6 6 0 0 1-5-3l-4-6a2 2 0 0 1 3-2l2 2z","pen":"M3 21l2-7L17 2l5 5L10 19zM14 5l5 5M5 14l5 5","marker":"M3 21h8M5 17l2-5L17 2l5 5-10 10-5 2zM12 7l5 5M5 17l3 3","eraser":"M3 13l10-10a2 2 0 0 1 3 0l6 6a2 2 0 0 1 0 3L13 21H9l-6-6zM8 8l10 10M13 21h9","text":"M4 4h16M12 4v16M8 20h8M4 4v4M20 4v4","formula":"M19 4H6l7 8-7 8h13M19 4v3M19 17v3","line":"M5 19L19 5M5 17a2 2 0 1 0 0 4 2 2 0 1 0 0-4M19 3a2 2 0 1 0 0 4 2 2 0 1 0 0-4","straight":"M2 22L22 2M2 16v6h6M16 2h6v6","shapes":"M2 21l6-12 6 12zM14 3h8v8h-8zM7 2a3 3 0 1 0 0 6 3 3 0 1 0 0-6","build":"M3 21L21 3M3 21h18V3zM14 21v-5h7","func":"M4 2v18h18M2 5l2-3 2 3M19 18l3 2-3 2M6 16q5 3 8-5t7-6","model":"M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10","draw":"M4 18l9-9 4 4-9 9H4zM14 3h8M18 1v6","undo":"M9 4L3 10l6 6M3 10h11a7 7 0 0 1 7 7","redo":"M15 4l6 6-6 6M21 10H10a7 7 0 0 0-7 7"};
  const refs=[];const group=()=>{const g=document.createElement('div');g.className='mb669-group';ribbon.append(g);return g};
  const tool=(key)=>bar.querySelector('button[data-tool="'+key+'"]');
@@ -18707,7 +18732,7 @@ function init(){
  g=group();button(g,'Функції','func',()=>category('Функції'),true);button(g,'Моделі','model',()=>category('Математичні моделі'),true);move($('mb18-style-btn'),g,'mb669-style');
  let queued=false;function sync(){const enabled=!body.matches('.mb1708-mobile,.lesson-presenting,.mb939-classroom,.mb128-student-mode,[data-mb141-layout="focus"],[data-mb141-layout="compact"]');body.classList.toggle('mb669-active',enabled);
  for(const {node,mark,parent,cls} of moves){if(enabled){if(node.parentNode!==parent)parent.append(node);if(cls)node.classList.add(cls)}else{if(mark.parentNode&&node.previousSibling!==mark)mark.after(node);if(cls)node.classList.remove(cls)}}
- if(enabled){const y=Math.round(left.getBoundingClientRect().bottom+5)+'px';if(body.style.getPropertyValue('--mb669-menu-bottom')!==y)body.style.setProperty('--mb669-menu-bottom',y)}
+ if(enabled){const service=nav.querySelector('.mb670-service');if(service){if(helpMenu.nextElementSibling!==service)nav.insertBefore(helpMenu,service)}else if(nav.lastElementChild!==helpMenu)nav.append(helpMenu);const y=Math.round(left.getBoundingClientRect().bottom+5)+'px';if(body.style.getPropertyValue('--mb669-menu-bottom')!==y)body.style.setProperty('--mb669-menu-bottom',y)}
  for(const {b,target,isCategory} of refs){const t=target();b.disabled=!t||t.disabled;if(isCategory)b.setAttribute('aria-expanded',String(!!t&&t.classList.contains('on')&&body.classList.contains('mb669-extra')));else b.setAttribute('aria-pressed',String(!!t&&(t.classList.contains('on')||t.getAttribute('aria-pressed')==='true')))}
  }
  function schedule(){if(!queued){queued=true;requestAnimationFrame(()=>{queued=false;sync()})}}
@@ -18771,7 +18796,7 @@ if(!boot()){let tries=0;const t=setInterval(()=>{if(boot()||++tries>50)clearInte
 </script>
 
 <style id="mb673-brush-preview">
-html body.mb669-active .bar>.top .lesson-present-btn{display:none!important}
+html body.mb669-active #mb669-menu .lesson-present-btn{display:inline-flex!important;align-items:center;white-space:nowrap}
 html body.mb669-active:not(.mb1708-mobile) .bar>.top>#mb661-google-btn:not([hidden]){display:inline-flex!important}
 html body.mb669-active .bar>.top #mb661-google-btn[hidden]{display:none!important}
 #mb673-size{display:inline-flex;align-items:center;gap:5px;align-self:center;padding:3px 5px;min-width:0;border:1px solid var(--line);border-radius:8px;color:var(--ink);font:600 12px system-ui;white-space:nowrap}
