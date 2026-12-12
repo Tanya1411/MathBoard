@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import worker,{Room,mergeBoards} from './worker.mjs';
 import {performance} from 'node:perf_hooks';
 const origin='https://mathboard.example', secret='test-secret-only-not-production';
-const map=new Map();const storage={get:async k=>structuredClone(map.get(k)),put:async(k,v)=>map.set(k,structuredClone(v)),setAlarm:async()=>{},deleteAlarm:async()=>{},deleteAll:async()=>map.clear()};
+const map=new Map();const storage={get:async k=>structuredClone(map.get(k)),put:async(k,v)=>{if(typeof k==='string')map.set(k,structuredClone(v));else for(const [key,value] of Object.entries(k))map.set(key,structuredClone(value))},setAlarm:async()=>{},deleteAlarm:async()=>{},deleteAll:async()=>map.clear()};
 let lock=Promise.resolve();const room=new Room({storage,blockConcurrencyWhile(fn){const p=lock.then(fn);lock=p.catch(()=>{});return p}});
 const env={ALLOWED_ORIGIN:origin,ROOM_CREATE_KEY:secret,ROOMS:{idFromName:x=>x,get:()=>({fetch:(url,opts)=>room.fetch(new Request(url,opts))})}};
 const send=(body,headers={})=>worker.fetch(new Request('https://room.example/api/rooms',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',...headers},body}),env);

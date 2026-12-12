@@ -1,4 +1,4 @@
-// MathBoard room service v326. Revision-checked room snapshots; no Google tokens accepted.
+// MathBoard room service v633. Revision-checked room snapshots; no Google tokens accepted.
 const MAX_BOARD=512*1024, MAX_REQUEST=MAX_BOARD*6+4096;
 const TTL=4*60*60*1000, LIVE=90_000, LIMIT=32;
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
@@ -136,8 +136,8 @@ export class Room {
    if(d.kind!==undefined){if(!['group','individual'].includes(d.kind)||typeof d.raw!=='string'||size(d.raw)>MAX_BOARD)return err('Invalid task');try{validateBoard(d.raw)}catch{return err('Invalid lesson')}}
    const owner=random(),invite=random();s={kind:d.kind||'standard',id:d.id,expires:now+TTL,invite:await hash(invite),seq:1,mode:'edit',locks:[],members:[{id:random(),auth:await hash(owner),label:'Власник',role:'owner',seen:now}]};
    await this.storage.setAlarm(s.expires);
-   if(d.kind)await this.storage.put('board',nextBoard({revision:0,raw:null},d.raw,s.members[0],now,'edit'));
-   await this.storage.put('room',s);return json({room:s.id,token:owner,invite,role:'owner',kind:s.kind,expires:s.expires},201);
+   if(d.kind)await this.storage.put({board:nextBoard({revision:0,raw:null},d.raw,s.members[0],now,'edit'),room:s});
+   else await this.storage.put('room',s);return json({room:s.id,token:owner,invite,role:'owner',kind:s.kind,expires:s.expires},201);
   }
   if(!s||now>=s.expires)return err('Room unavailable',410);
   if(!valid(d.token))return err('Invalid access token',403);
@@ -218,7 +218,7 @@ export class Room {
    if(action==='history-list')return json({revision:board.revision,entries:[...board.history||[],board].map(({revision,at,by,kind})=>({revision,at:at||null,by:by||'Попередня версія',kind:kind||'edit'})).reverse()});
    if(d.base!==board.revision)return err('Revision conflict',409);
    const prior=(board.history||[]).find(x=>x.revision===d.revision);if(!prior)return err('Version unavailable',409);
-   const next=nextBoard(board,prior.raw,member,now,'restore');if((s.locks||[]).length){const map=objectMap(next.raw);s.locks=s.locks.filter(id=>map.has(id));}s.presenterPage=Math.min(s.presenterPage||0,JSON.parse(next.raw).pages.length-1);member.seen=now;await this.storage.put('board',next);await this.storage.put('room',s);this.broadcast({type:'revision',revision:next.revision});return json({revision:next.revision,raw:next.raw,...policy(s,member)});
+   const next=nextBoard(board,prior.raw,member,now,'restore');if((s.locks||[]).length){const map=objectMap(next.raw);s.locks=s.locks.filter(id=>map.has(id));}s.presenterPage=Math.min(s.presenterPage||0,JSON.parse(next.raw).pages.length-1);member.seen=now;await this.storage.put({board:next,room:s});this.broadcast({type:'revision',revision:next.revision});return json({revision:next.revision,raw:next.raw,...policy(s,member)});
   }
   if(action==='board-read'||action==='board-write'){
    const board=await this.storage.get('board')||{revision:0,raw:null};
@@ -229,8 +229,8 @@ export class Room {
    }
    if(!policy(s,member).canEdit)return err('Read only',423);
    if(board.revision===0&&member.role!=='owner')return err('Owner must publish first',403);
-   if(!Number.isSafeInteger(d.base)||d.base<0)return err('Invalid revision');
-   if(d.base!==board.revision&&!d.merge)return json({error:'Revision conflict',revision:board.revision},409);
+   if(!Number.isSafeInteger(d.base)||d.base<0||d.base>board.revision)return err('Invalid revision');
+   if(d.base!==board.revision&&d.merge!==true)return json({error:'Revision conflict',revision:board.revision},409);
    if(typeof d.raw!=='string'||size(d.raw)>MAX_BOARD)return err('Lesson too large',413);
    try{validateBoard(d.raw)}catch{return err('Invalid lesson',400)}
    let raw=d.raw,merged=false;
@@ -239,7 +239,7 @@ export class Room {
    if(member.role==='owner'&&(s.locks||[]).length){const map=objectMap(raw);s.locks=s.locks.filter(id=>map.has(id));}
    if(raw===board.raw)return json({revision:board.revision,...(merged?{raw,merged}: {})});
    const next=nextBoard(board,raw,member,now,merged?'merge':'edit');s.presenterPage=Math.min(s.presenterPage||0,JSON.parse(raw).pages.length-1);
-   await this.storage.put('board',next);await this.storage.put('room',s);
+   await this.storage.put({board:next,room:s});
    this.broadcast({type:'revision',revision:next.revision});return json({revision:next.revision,...(merged?{raw,merged}:{})});
   }
   if(action==='close'||action==='rotate'){

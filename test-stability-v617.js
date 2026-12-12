@@ -1,0 +1,20 @@
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
+const html=fs.readFileSync(__dirname+'/board.html','utf8');let count=0;const eq=(a,b)=>{assert.deepEqual(a,b);count++};const ok=a=>{assert(a);count++};
+let readers=[],images=[],blocked=false,modal=null,starts=0,finishes=0,loaded=[],state='A',readGuard=true;
+class Reader{constructor(){readers.push(this)}readAsDataURL(f){this.f=f}readAsText(f){this.f=f}}class Img{constructor(){images.push(this);this.naturalWidth=200;this.naturalHeight=100}}
+const p1=[],p2=[],ctx={pages:[p1,p2],items:p1,W:1000,H:800,screenToWorld:()=>({x:100,y:200}),msg:{},Image:Img,FileReader:Reader,IMGS:Object.create(null),imgC:{},HID:1,mb86Guard:o=>{if(blocked||modal&&modal!==o)throw Error('blocked')},mb86Start:o=>{ctx.mb86Guard(o);starts++},mb86Finish:()=>finishes++,mbOptimizeImage:(i,u)=>u,setTool:()=>{},sel:null,lf:{files:[],value:''},mb18v20CanEdit:()=>readGuard,commitText:()=>{},snap:()=>state,mbLoadLesson:r=>{loaded.push(r);return true}};
+vm.createContext(ctx);vm.runInContext(html.slice(html.indexOf('function mbImageIds('),html.indexOf('function full()'))+html.slice(html.indexOf('function mbFreshImageId('),html.indexOf('// V9.3.2:'))+html.slice(html.indexOf('function mb617ImageTarget('),html.indexOf('function dl(name,data)')),ctx);
+const data='data:image/png;base64,AA';
+ok(ctx.readImg('file'));ctx.items=p2;ctx.screenToWorld=()=>({x:900,y:900});readers.at(-1).result=data;readers.at(-1).onload();images.at(-1).onload();eq(p1.length,1);eq(p2.length,0);eq(p1[0].a.x,0);eq(p1[0].a.y,150);eq(starts,1);eq(finishes,1);eq(ctx.sel,null);
+// Guard both FileReader and decoding callbacks, not just initiation.
+ctx.items=p2;ok(ctx.readImg('file'));blocked=true;readers.at(-1).result=data;readers.at(-1).onload();eq(images.length,1);blocked=false;ok(ctx.addImage(data));blocked=true;images.at(-1).onload();eq(p2.length,0);eq(starts,1);ok(!ctx.readImg('file'));blocked=false;
+ok(ctx.addImage(data));ctx.pages=[p1];images.at(-1).onload();eq(p2.length,0);eq(starts,1);ctx.pages=[p1,p2];
+// Explicit owner is accepted; closed owner can finish after its dialog is dismissed.
+const d={open:true};modal=d;ok(!ctx.addImage(data));const target=ctx.mb617ImageTarget(d);ok(ctx.addImage(data,target));d.open=false;modal=null;images.at(-1).onload();eq(p2.length,1);eq(p2[0].iid,p1[0].iid);eq(finishes,2);eq(ctx.sel,p2[0]);
+ok(ctx.addImage(data));images.at(-1).naturalWidth=0;images.at(-1).onload();eq(p2.length,1);eq(finishes,2);
+// Imported images reuse equal data, never overwrite history resources.
+ctx.IMGS.i99='existing';ctx.HID=99;const packet={pages:[[{type:'img',iid:'i99'},{type:'img',iid:'i100'},{type:'img',iid:'i101'},{type:'img',iid:'i102'}]],imgs:{i99:'different',i100:'third',i101:'different',i102:'existing'}};ctx.mbRemapImages(packet);const ids=packet.pages[0].map(x=>x.iid);eq(ids[0],ids[2]);ok(ids[0]!==ids[1]);ok(ids[0]!=='i99');eq(ids[3],'i99');eq(packet.imgs[ids[0]],'different');eq(packet.imgs[ids[1]],'third');eq(ctx.IMGS.i99,'existing');eq(Object.keys(packet.imgs).length,3);
+// Execute actual import handler with controllable asynchronous readers.
+vm.runInContext(html.slice(html.indexOf('let mb617LessonRead=0;'),html.indexOf(" mkb('Відкрити урок'")),ctx);
+const start=()=>{ctx.lf.files=['lesson'];ctx.lf.onchange();return readers.at(-1)};let a=start(),b=start();a.result='old';a.onload();eq(loaded.length,0);b.result='new';b.onload();eq(loaded[0],'new');a=start();state='B';a.result='changed';a.onload();eq(loaded.length,1);ok(ctx.msg.textContent.includes('дошка змінилася'));a=start();readGuard=false;a.result='blocked';a.onload();eq(loaded.length,1);ok(ctx.msg.textContent.includes('режим редагування'));const n=readers.length;start();eq(readers.length,n);readGuard=true;
+ok(html.includes("addImage(c.toDataURL('image/png'),mb617ImageTarget(d))"));ok(html.includes("addImage(canvas.toDataURL('image/png'),mb617ImageTarget(d))"));ok(html.includes('a.isContentEditable'));console.log(`${count} assertions passed: async image insertion, protected modes, original page, deduplication, stale import`);
