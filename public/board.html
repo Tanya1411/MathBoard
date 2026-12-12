@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MathBoard — математична дошка · v669 UI 01</title>
+<title>MathBoard — математична дошка · v670 UI 03</title>
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <script id="mb621-menu-layout">
 (function(){'use strict';
@@ -18699,7 +18699,7 @@ function init(){
  const refs=[];const group=()=>{const g=document.createElement('div');g.className='mb669-group';ribbon.append(g);return g};
  const tool=(key)=>bar.querySelector('button[data-tool="'+key+'"]');
  const category=(name)=>Array.from(tabs.querySelectorAll('[role=tab]')).find(b=>b.textContent.trim()===name);
- function button(g,label,icon,target,isCategory=false){const b=document.createElement('button');b.type='button';b.className='mb669-tool';b.title=label;b.innerHTML='<span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[icon]+'"/></svg>';b.firstElementChild.textContent=label+(isCategory?' ▾':'');b.onclick=()=>{const t=target();if(!t||t.disabled)return;if(isCategory){const same=body.classList.contains('mb669-extra')&&t.classList.contains('on');if(same){body.classList.remove('mb669-extra')}else{t.click();body.classList.add('mb669-extra')}}else{t.click();body.classList.remove('mb669-extra')}sync();window.dispatchEvent(new Event('resize'))};g.append(b);refs.push({b,target,isCategory});return b}
+ function button(g,label,icon,target,isCategory=false){const b=document.createElement('button');b.type='button';b.className='mb669-tool';b.title=label;b.setAttribute('aria-label',label);b.innerHTML='<span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[icon]+'"/></svg>';b.firstElementChild.textContent=label+(isCategory?' ▾':'');b.onclick=()=>{const t=target();if(!t||t.disabled)return;if(isCategory){const same=body.classList.contains('mb669-extra')&&t.classList.contains('on');if(same){body.classList.remove('mb669-extra')}else{t.click();body.classList.add('mb669-extra')}}else{t.click();body.classList.remove('mb669-extra')}sync();window.dispatchEvent(new Event('resize'))};g.append(b);refs.push({b,target,isCategory});return b}
  let g=group();button(g,'Вибір','select',()=>tool('select'));button(g,'Рука','hand',()=>bar.querySelector('.view-hand-btn'));button(g,'Скасувати','undo',()=>$('undo'));button(g,'Повторити','redo',()=>$('redo'));
  g=group();button(g,'Олівець','pen',()=>tool('pen'));button(g,'Маркер','marker',()=>tool('marker'));button(g,'Гумка','eraser',()=>tool('eraser'));button(g,'Текст','text',()=>tool('text'));button(g,'Формула','formula',()=>tool('formula'));button(g,'Більше','draw',()=>category('Малювання'),true);
  g=group();button(g,'Відрізок','line',()=>tool('line'));button(g,'Пряма','straight',()=>tool('straight-line'));button(g,'Фігури','shapes',()=>category('Фігури'),true);button(g,'Побудови','build',()=>category('Побудови'),true);
@@ -18718,4 +18718,16 @@ function init(){
 if(!init()){let tries=0;const timer=setInterval(()=>{if(init()||++tries>40)clearInterval(timer)},100)}
 })();
 </script>
+<style id="mb670-icon-only">
+#mb669-ribbon .mb669-tool>span{display:none!important}
+#mb669-ribbon .mb669-tool{min-width:44px;min-height:44px}
+#mb669-menu .mb670-service{white-space:nowrap;padding:6px 9px}
+html body.mb669-active .bar>.top>#mb661-google-btn{display:none!important}
+</style>
+<script>(()=>{function init(){const n=document.getElementById('mb669-menu');if(!n)return false; if(n.querySelector('.mb670-service'))return true; for(const [label,id] of [['Google','mb661-google-btn'],['Спільна робота','mb138-room-button']]){const b=document.createElement('button');b.type='button';b.className='mb670-service';b.textContent=label;b.title=label;b.onclick=()=>document.getElementById(id)?.click();n.append(b)}return true}if(!init()){let i=0;const t=setInterval(()=>{if(init()||++i>50)clearInterval(t)},100)}})();</script>
+<style id="mb670-floating">
+html body.mb669-active #mb669-ribbon{position:fixed!important;bottom:64px;left:50%;transform:translateX(-50%);width:max-content!important;max-width:calc(100vw - 24px);border:1px solid var(--line);border-radius:12px;padding:6px!important;box-shadow:0 6px 24px #0002;z-index:100;justify-content:center}
+html body.mb669-active.mb669-extra .bar>.panel.on{position:fixed!important;bottom:122px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);background:var(--panel);border:1px solid var(--line);border-radius:10px;z-index:101;box-shadow:0 6px 24px #0002}
+@media(max-width:900px){html body.mb669-active #mb669-ribbon{bottom:85px}html body.mb669-active.mb669-extra .bar>.panel.on{bottom:180px}}
+</style>
 </body></html>
