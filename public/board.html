@@ -4528,6 +4528,7 @@ q('[data-up]').onclick=()=>move(-1);q('[data-down]').onclick=()=>move(1);q('[dat
     '</div>'+
     '<div class="lesson-setup-tip">Поступове відкриття: виділіть об’єкт на дошці й у панелі «Властивості» встановіть, на якому кроці презентації він має з’явитися. Так можна приховувати приклади або відповіді до потрібного моменту.</div>'+
     '<div class="lesson-template-row"><label class="lesson-form-field">Готова структура уроку<select id="lesson-template-select"><option value="standard">Пояснення → приклад → практика</option><option value="geometry">Геометрична побудова</option><option value="function">Дослідження функції</option><option value="functions-comparison">Порівняння функцій</option><option value="algebra">Алгебраїчні тотожності</option><option value="systems">Системи рівнянь</option><option value="statistics">Статистичне дослідження</option><option value="factorization">Розкладання на множники</option><option value="quadrilaterals">Дослідження чотирикутників</option><option value="algebra-workshop">Алгебраїчні плитки</option><option value="inequalities">Лінійні нерівності</option><option value="rational-equations">Раціональні рівняння та ОДЗ</option><option value="inequality-system">Системи нерівностей</option><option value="quadratic-equation">Квадратні рівняння</option><option value="quadratic-inequality">Квадратні нерівності</option><option value="rational-inequality">Раціональні нерівності</option><option value="quadratic-system">Системи з параболою</option></select></label><button type="button" id="lesson-template-create">Додати структуру</button></div>'+
+    '<div class="lesson-setup-tip"><strong>Додаткові налаштування</strong><p>План зберігається перед переходом до іншого вікна.</p><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" id="mb675-plan-steps">Кроки демонстрації</button><button type="button" id="mb675-plan-templates">Мої шаблони</button><button type="button" id="mb675-plan-session">Етапи й таймер уроку</button></div><small>Етапи й таймер — окремий сеанс проведення; дані плану дошки не замінюють його автоматично.</small></div>'+
     '<div class="lesson-setup-actions"><button type="button" data-close>Скасувати</button><button type="button" class="save" id="lesson-setup-save">Зберегти план</button></div></section>';
   document.body.appendChild(setupBackdrop);
   var editingPageIndex=pi;
@@ -4551,6 +4552,15 @@ q('[data-up]').onclick=()=>move(-1);q('[data-down]').onclick=()=>move(1);q('[dat
     lessonMeta.pages[editingPageIndex].notes=$v4('lesson-notes-input').value.trim();
     commitHist();persistLessonMeta();renderPageStrip();closeLessonSetup();
   });
+
+  // Additional lesson tools stay within the preparation workflow.
+  for (const [id, action] of [
+    ['mb675-plan-steps', () => $v4('mb953-open')?.click()],
+    ['mb675-plan-templates', () => window.mb322Templates?.open?.()],
+    ['mb675-plan-session', () => window.mb169?.open?.()]
+  ]) {
+    $v4(id).addEventListener('click', () => { $v4('lesson-setup-save').click(); action(); });
+  }
 
   // Three starter outlines create editable pages, not static screenshots.
   var lessonTemplates={
@@ -14573,12 +14583,14 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
     lessonMenuBtn.id = 'mb18-lesson-btn';
     lessonMenuBtn.type = 'button';
     lessonMenuBtn.className = 'mb18-pill-btn';
-    lessonMenuBtn.textContent = 'Підготовка уроку ▾';
-    lessonMenuBtn.setAttribute('aria-label','Підготовка уроку');
+    lessonMenuBtn.textContent = 'Урок ▾';
+    lessonMenuBtn.setAttribute('aria-label','Урок');
 
     const modeProxies = [];
+    let studentConfig = null;
     function syncModeProxies() {
       const curMode = window.mb128?.getMode?.() || 'teacher';
+      if (studentConfig) studentConfig.hidden = curMode !== 'teacher';
       modeProxies.forEach(([btn, m]) => {
         if (m) btn.setAttribute('aria-pressed', String(curMode === m));
       });
@@ -14590,12 +14602,11 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
 
     const secPrep = document.createElement('div');
     secPrep.className = 'mb18-pop-sec';
-    secPrep.innerHTML = '<div class="mb18-pop-grid"></div>';
+    secPrep.innerHTML = '<span class="mb18-pop-title">Підготовка уроку</span><div class="mb18-pop-grid" style="grid-template-columns:1fr"></div>';
     const prepGrid = q('.mb18-pop-grid', secPrep);
     [
-      ['План, шаблони й нотатки', () => q('.lesson-plan-btn', lessonActions || document)?.click()],
-      ['Поетапний показ матеріалу', () => $('mb953-open')?.click()],
-      ['Таймер і етапи уроку', () => $('mb169-button')?.click()]
+      ['План уроку', () => q('.lesson-plan-btn', lessonActions || document)?.click()],
+      ['Імпорт матеріалів', () => window.mb54Import?.open?.()]
     ].forEach(([lbl, fn]) => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -14620,15 +14631,31 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
       b.onclick = () => { closeAllMB18(); fn(); syncModeProxies(); };
       modesGrid.appendChild(b);
       if (modeKey) modeProxies.push([b, modeKey]);
+      if (lbl === 'Налаштування учня') studentConfig = b;
     });
 
     const secSpace = document.createElement('div');
     secSpace.className = 'mb18-pop-sec';
     secSpace.innerHTML = '<span class="mb18-pop-title">Робочий простір</span>';
     const wsSettings = $('mb141-settings');
-    if (wsSettings) secSpace.appendChild(wsSettings);
+    if (wsSettings) {
+      const pageToggle = qa('button',wsSettings).find(b => b.textContent.trim()==='Сторінки');
+      if (pageToggle) pageToggle.hidden = true;
+      const pinsToggle = qa('button',wsSettings).find(b => b.textContent.trim()==='Обране');
+      if (pinsToggle) pinsToggle.textContent = 'Панель обраного';
+      secSpace.appendChild(wsSettings);
+    }
 
-    lessonPop.append(secPrep);
+    const secRun = document.createElement('div');
+    secRun.className = 'mb18-pop-sec';
+    secRun.innerHTML = '<span class="mb18-pop-title">Проведення уроку</span>';
+    const startLesson = document.createElement('button');
+    startLesson.type = 'button';
+    startLesson.textContent = '▶ Розпочати урок';
+    startLesson.style.cssText = 'width:100%;background:var(--accent);color:#fff;border-color:var(--accent);font-weight:650';
+    startLesson.onclick = () => { closeAllMB18(); presentBtn?.click(); };
+    secRun.appendChild(startLesson);
+    lessonPop.append(secPrep, secRun);
     const viewMenuBtn = document.createElement('button');
     viewMenuBtn.id = 'mb674-view-btn';
     viewMenuBtn.type = 'button';
@@ -14694,12 +14721,8 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
     const dockBtn   = q('.collapse-panel-btn', right);
     const fsTopBtn  = q('.v3-icon-action', right);
     const helpBtn   = q('.help-btn', right);
-    if (presentBtn) {
-      presentBtn.textContent = '▶ Демонстрація';
-      presentBtn.setAttribute('aria-label','Запустити демонстрацію уроку');
-      presentBtn.removeAttribute('title');
-      presentBtn.classList.add('mb18-pill-btn', 'lesson-present-btn');
-    }
+    // Keep the original presenter action inside the hidden lesson-actions host.
+    // The single visible entry is the "Розпочати урок" action in the Lesson menu.
 
     [
       styleBtn,
@@ -14707,7 +14730,6 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
       searchBtn,
       viewMenuBtn,
       lessonMenuBtn,
-      presentBtn,
       saveBadge,
       ribbonToggle,
       dockBtn,
@@ -14766,7 +14788,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
       bAdd.onclick  = () => q('.page-add', strip)?.click();
       bBg.onclick   = e => {
         e.stopPropagation();
-        boardBtn.click();
+        viewMenuBtn.click();
         $('mb18-bg-select')?.focus();
       };
       bStrip.onclick = () => {
@@ -16696,7 +16718,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
         const sbBtn = document.createElement('button');
         sbBtn.type = 'button';
         sbBtn.dataset.mb20Smartdock = '1';
-        sbBtn.textContent = 'Режим міні-пенала (сховати шапку)';
+        sbBtn.textContent = 'Компактний режим (міні-пенал)';
         sbBtn.onclick = () => {
           lessonPop.hidden = true;
           $('mb674-view-btn')?.setAttribute('aria-expanded', 'false');
@@ -17034,7 +17056,7 @@ function open(initialFile){if(!allowed())return;let guard;try{guard=window.mb54B
  q('parse').onclick=()=>{serial++;busy=false;lastFile=null;q('pdf-reload').hidden=true;try{let p=split(q('paste').value,'Матеріал уроку');if(!p.length)throw Error('Вставте текст.');window.mb54Board.validateParts(p);load({parts:p,title:'Вставлений текст',warn:[]})}catch(e){status(e.message);render()}};q('add').onclick=()=>{if(busy||parts.length>=150)return;parts.push({title:'Нова частина',kind:'Матеріал',body:'',notes:''});render();q('list').lastElementChild?.scrollIntoView({block:'nearest'})};q('commit').onclick=()=>{try{if(busy)return;window.mb54Board.assertImportEdit(d);guard();if(parts.some(p=>!p.title.trim()))throw Error('Заповніть назви сторінок.');if(parts.reduce((n,p)=>n+p.body.length,0)>MAXTEXT)throw Error('Забагато тексту.');let r=window.mb54Board.add(parts,source);d.close();}catch(e){status(e.message)}};q('close').onclick=()=>d.close();d.onclose=()=>{serial++;d.remove()};d.showModal();render();if(initialFile instanceof File)readFile(initialFile);}
 function notes(){if(!allowed())return;let p=window.mb54Board.current(),d=el('dialog');d.id='mb54-notes';d.innerHTML='<header><h2>Підказки до сторінки</h2><button data-close>×</button></header><p data-title></p><label>Нотатки вчителя<textarea rows="12"></textarea></label><p>Не відображаються на полотні.</p><button data-save>Зберегти</button>';document.body.append(d);d.querySelector('[data-title]').textContent=p.title;d.querySelector('textarea').value=p.notes;d.querySelector('[data-save]').onclick=()=>{window.mb54Board.notes(p.index,d.querySelector('textarea').value);d.close()};d.querySelector('[data-close]').onclick=()=>d.close();d.onclose=()=>d.remove();d.showModal()}
 function install(){let menu=document.getElementById('mb1701-page-menu');if(!menu||document.getElementById('mb54-import-btn'))return;let g=el('div');g.className='grp';let cap=el('div','Власний урок');cap.className='cap';let its=el('div');its.className='its';let b=el('button','Імпорт уроку');b.id='mb54-import-btn';b.type='button';b.title='Завантажити власний матеріал і розподілити по сторінках';b.onclick=open;let n=el('button','Підказки до сторінки');n.type='button';n.onclick=notes;its.append(b,n);g.append(cap,its);menu.append(g)}
-function installVisible(){install();const grid=document.querySelector('#mb18-board-pop .mb18-pop-grid');if(!grid||document.getElementById('mb54-main-import'))return;for(let [id,label,fn] of [['mb54-main-import','Імпорт уроку',open],['mb54-main-notes','Підказки до сторінки',notes]]){let b=el('button',label);b.id=id;b.type='button';b.onclick=()=>{document.getElementById('mb18-board-btn')?.click();fn()};grid.append(b)}}
+function installVisible(){install();const grid=document.querySelector('#mb18-board-pop .mb18-pop-grid');if(!grid||document.getElementById('mb54-main-notes'))return;for(let [id,label,fn] of [['mb54-main-notes','Підказки до сторінки',notes]]){let b=el('button',label);b.id=id;b.type='button';b.onclick=()=>{document.getElementById('mb18-board-btn')?.click();fn()};grid.append(b)}}
 installVisible();setTimeout(installVisible,750);setTimeout(installVisible,1800);setTimeout(installVisible,3200);window.mb54Import={parse,split,hints,open};
 })();
 
@@ -17512,7 +17534,7 @@ function open(){if(!allowed()){alert('Відкрийте особисту дош
  q('[data-save]').onclick=()=>run(async()=>{const v=validate({format:FORMAT,title:q('[data-title]').value,grade:q('[data-grade]').value,topic:q('[data-topic]').value,raw:board().snapshot()});await add(v);await refresh();status('Шаблон збережено локально.');});q('[data-query]').oninput=render;q('[data-filter]').onchange=render;q('[data-cloud]').onclick=()=>run(()=>fetchCloud());q('[data-more]').onclick=()=>run(()=>fetchCloud(true));q('[data-import]').onclick=()=>q('[data-file]').click();q('[data-file]').onchange=e=>run(async()=>{try{const f=e.target.files[0];if(!f)return;if(f.size>LIMIT*2+4096)throw Error('Файл шаблону завеликий.');await add(decode(await f.text()));await refresh();status('Шаблон імпортовано.');}finally{e.target.value='';}});q('[data-close]').onclick=()=>d.close();d.addEventListener('cancel',e=>{if(busy)e.preventDefault()});d.addEventListener('close',()=>{d.remove();dialog=null;cloudRows=[];next='';});document.body.append(d);d.showModal();run(refresh);
 }
 function install(){const grid=document.querySelector('#mb18-lesson-pop .mb18-pop-grid');if(!grid||document.getElementById('mb322-template-btn'))return;const b=document.createElement('button');b.id='mb322-template-btn';b.type='button';b.textContent='Мої шаблони';b.title='Бібліотека власних інтерактивних уроків';b.onclick=()=>{document.getElementById('mb18-lesson-btn')?.click();open()};grid.append(b);}
-window.mb322Templates={open,validate,encode,decode,filter,add,all,remove,use};install();for(const t of [500,1500,3200])setTimeout(install,t);
+window.mb322Templates={open,validate,encode,decode,filter,add,all,remove,use}; // Opened from the lesson plan; no duplicate header entry.
 })();
 </script><style id="mb324-mobile-style">
 /* v324: touch targets, single scroll in cloud panels and safe viewport margins. */
@@ -18717,7 +18739,6 @@ function init(){
  const moves=[];function move(node,parent,cls){if(!node)return;const mark=document.createComment('mb669-original');node.before(mark);moves.push({node,mark,parent,cls})}
  const view=$('mb674-view-btn');move(view,nav);
  const lesson=$('mb18-lesson-btn');move(lesson,nav);
- move(right.querySelector('.lesson-present-btn'),nav);
  const helpMark=document.createComment('mb674-help-position');nav.append(helpMark);
  menu('Довідка',[['Пошук інструментів',()=>click('mb18-search-btn')],['Довідка',()=>bar.querySelector('.help-btn')?.click()]]);
  const helpMenu=nav.lastElementChild;
@@ -18869,4 +18890,5 @@ function boot(){
 if(!boot()){let attempts=0;const t=setInterval(()=>{if(boot()||++attempts>50)clearInterval(t)},100)}
 })();
 </script>
+<style id="mb675-lesson-menu-style">#mb141-settings button[hidden],#mb674-view-pop button[hidden]{display:none!important}#mb18-lesson-pop #mb675-plan-session{max-width:100%}#mb18-lesson-pop .mb18-pop-grid>button{text-align:left}#mb18-lesson-pop .mb18-pop-sec>button{min-height:36px}</style>
 </body></html>
