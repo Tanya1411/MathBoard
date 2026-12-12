@@ -4,9 +4,9 @@
 
 ## Підготовка (коли власник готовий до реального підключення)
 1. Зберегти наявні `google-config.js`, `rooms-config.js` і попередній архів. Пакети GitHub та Delta не містять цих конфігурацій. Deploy та Full містять резервні конфігурації, їх не можна використовувати для перезапису власних налаштувань.
-2. У Google Cloud Console вибрати проєкт, увімкнути Drive API та Picker API. Для додаткових сервісів — Classroom API та Calendar API. Налаштувати Google Auth Platform, аудиторію External, дозволених тестових користувачів і Web OAuth Client; JavaScript origin `https://mathboard.pp.ua`. Для Picker обмежити browser API key до потрібного API та referrer `https://mathboard.pp.ua/*`. Див. також GOOGLE_SETUP_v653.md, GOOGLE_SETUP_v654.md, GOOGLE_SETUP_v659.md.
-3. У власний `google-config.js` внести лише публічні browser clientId, apiKey, projectNumber; за потреби `classroomEnabled:true`, `calendarEnabled:true`. Не вставляти client secret, паролі, access/refresh tokens. Перевірити контакт підтримки та дані оператора в політиці конфіденційності. Для публічного використання перевірити вимоги Google до OAuth verification.
-4. Опублікувати тестову збірку через GitHub/Cloudflare, переконатися, що відкривається актуальна версія дошки і що конфігурація не стерта.
+2. У Google Cloud Console вибрати проєкт, увімкнути Drive API та Picker API. Для додаткових сервісів — Classroom API та Calendar API. Налаштувати Google Auth Platform, аудиторію External, дозволених тестових користувачів і Web OAuth Client; JavaScript origin `https://mathboard.pp.ua`. Для Picker обмежити browser API key до потрібного API та referrer `https://mathboard.pp.ua/*`. Додаткові історичні інструкції доступні в резервній гілці backup-v660-before-cleanup.
+3. У власний `public/google-config.js` внести лише публічні browser clientId, apiKey, projectNumber; за потреби `classroomEnabled:true`, `calendarEnabled:true`. Не вставляти client secret, паролі, access/refresh tokens. Перевірити контакт підтримки та дані оператора в політиці конфіденційності. Для публічного використання перевірити вимоги Google до OAuth verification.
+4. Опублікувати тестову збірку через GitHub/Cloudflare з каталогом виходу `public`, переконатися, що відкривається актуальна версія дошки і що конфігурація не стерта.
 
 ## Приймання (повторити для кожного дозволеного типу акаунта)
 - [ ] Google Drive: підключення, профіль, вибір акаунта, скасування, завершення сеансу; перевірка відсутності даних іншого акаунта.

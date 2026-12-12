@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+node_modules/
+.wrangler/
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+browser-results*/
+reports/test-results.json
