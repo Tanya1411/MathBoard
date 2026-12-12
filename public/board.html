@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MathBoard — математична дошка · v680 UI 01</title>
+<title>MathBoard — математична дошка · v681 UI 01</title>
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <script id="mb621-menu-layout">
 (function(){'use strict';
@@ -15403,6 +15403,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
       const grp = document.createElement('div');
       grp.className = 'grp';
       grp.title = 'Інтерактивні картки уроку (Всеосвіта / CleverMaths)';
+      grp.id = 'mb681-card-source';
       const its = document.createElement('div');
       its.className = 'its';
 
@@ -15725,7 +15726,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
     const dock = document.createElement('div');
     dock.id = 'mb19-quick-dock';
     dock.setAttribute('role', 'toolbar');
-    dock.setAttribute('aria-label', 'Швидкий пенал на полотні');
+    dock.setAttribute('aria-label', 'Швидкі інструменти на полотні');
 
     const itemsBox = document.createElement('div');
     itemsBox.className = 'mb19-dock-items';
@@ -19009,6 +19010,45 @@ html body .mb18-popover .mb677-pop-head{display:none!important}
  document.addEventListener('click',queue,true);
  new MutationObserver(rs=>{if(rs.some(r=>ids.includes(r.target.id)))queue()}).observe(document.body,{subtree:true,attributes:true,attributeFilter:['hidden']});
  window.addEventListener('resize',queue);window.visualViewport?.addEventListener('resize',queue);window.visualViewport?.addEventListener('scroll',queue);
+})();
+</script>
+<style id="mb681-complementary-dock">
+/* In the desktop/tablet ribbon, the dock is a teaching toolbar, not a second ribbon. */
+@media(min-width:701px){
+ html body.mb681-teaching-dock #mb19-quick-dock .mb19-dock-items>button[data-dtool]:not([data-dtool="laser"]),
+ html body.mb681-teaching-dock #mb19-quick-dock .mb20-pen-palette,
+ html body.mb681-teaching-dock #mb19-quick-dock .mb19-dock-sep,
+ html body.mb681-teaching-dock .bar>.panel [data-tool="laser"],
+ html body.mb681-teaching-dock #mb681-card-source{display:none!important}
+ html body.mb681-teaching-dock #mb19-quick-dock .mb19-dock-items>.mb681-stamp-picker{display:inline-flex;align-items:center;flex:none}
+ html body.mb681-teaching-dock #mb19-quick-dock .mb681-stamp-picker>button{width:31px;min-width:31px;padding:0;line-height:1;font-size:18px}
+ html body.mb681-teaching-dock #mb19-quick-dock .mb19-dock-items{gap:4px}
+}
+@media(min-width:701px) and (pointer:coarse){
+ html body.mb681-teaching-dock #mb19-quick-dock button{min-width:44px;min-height:44px}
+}
+</style>
+<script id="mb681-complementary-dock-script">
+(()=>{'use strict';
+ const $=id=>document.getElementById(id);let stamp,home,stampBtn,stampText,queued=false;
+ const mq=matchMedia('(min-width:701px)');
+ function sync(){
+  const dock=$('mb19-quick-dock'),box=dock?.querySelector('.mb19-dock-items'),source=$('mb681-card-source');
+  if(!dock||!box||!source)return;
+  if(!stamp){stamp=source.querySelector('.mb18-dd');if(!stamp)return;stampBtn=stamp.querySelector('button');if(!stampBtn)return;stampText=stampBtn.textContent;home=document.createComment('mb681-stamp-home');stamp.before(home);}
+  const enabled=mq.matches&&document.body.classList.contains('mb669-active')&&!document.body.matches('.mb1708-mobile,.lesson-presenting,.mb939-classroom,.mb128-student-mode');
+  if(enabled){
+   if(stamp.parentElement!==box){stampBtn.click&&stampBtn.getAttribute('aria-expanded')==='true'&&stampBtn.click();stamp.classList.add('mb681-stamp-picker');const laser=box.querySelector('[data-dtool="laser"]');box.insertBefore(stamp,laser||null);stampBtn.textContent='★';stampBtn.setAttribute('aria-label','Штампи');}
+  }else if(stamp.parentElement===box){
+   if(stampBtn.getAttribute('aria-expanded')==='true')stampBtn.click();home.after(stamp);stamp.classList.remove('mb681-stamp-picker');stampBtn.textContent=stampText;stampBtn.removeAttribute('aria-label');
+  }
+  document.body.classList.toggle('mb681-teaching-dock',enabled);
+  dock.setAttribute('aria-label',enabled?'Додаткові інструменти уроку':'Швидкий пенал на полотні');
+  const collapse=dock.querySelector(':scope > button');if(collapse){collapse.title=enabled?'Згорнути або розгорнути інструменти уроку':'Згорнути або розгорнути швидкий пенал';if(dock.classList.contains('collapsed')){const label=enabled?'Інструменти уроку ▴':'✎ Пенал ▴';if(collapse.textContent!==label)collapse.textContent=label}}
+ }
+ function queue(){if(!queued){queued=true;requestAnimationFrame(()=>{queued=false;sync()})}}
+ function boot(){new MutationObserver(queue).observe(document.body,{attributes:true,attributeFilter:['class','data-mb141-layout'],childList:true,subtree:false});const dock=$('mb19-quick-dock');if(dock){new MutationObserver(queue).observe(dock,{attributes:true,attributeFilter:['class']})}window.addEventListener('resize',queue);mq.addEventListener('change',queue);document.addEventListener('click',queue);queue();}
+ if(document.readyState==='complete')boot();else window.addEventListener('load',boot,{once:true});
 })();
 </script>
 </body></html>
