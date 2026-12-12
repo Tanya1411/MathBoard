@@ -14131,7 +14131,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
 
     function placeBox(box, trigger, widthPx) {
       const compact=box.id==='mb674-view-pop'||box.id==='mb18-lesson-pop';const vh=window.visualViewport?.height||window.innerHeight;
-      if(window.mb621Menus.anchored(box,trigger,{width:compact?Math.min(widthPx,300):widthPx,height:compact?Math.min(345,Math.floor(vh*.46)):Math.min(530,vh)}))return;
+      if(window.mb621Menus.anchored(box,trigger,{width:compact?Math.max(widthPx,320):widthPx,height:Math.min(530,vh)}))return;
       if(portalledMenus.has(box))restoreMenu(box);else{box.hidden=true;trigger?.setAttribute('aria-expanded','false');}
     }
 
@@ -14147,9 +14147,6 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
       trigger.setAttribute('aria-controls', id);
       document.body.appendChild(pop);
       popovers.add(pop);
-      if(id==='mb674-view-pop'||id==='mb18-lesson-pop'){
-        const head=document.createElement('div');head.className='mb677-pop-head';const title=document.createElement('strong');title.textContent=id==='mb674-view-pop'?'Вигляд':'Урок';const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label','Закрити');close.onclick=()=>{closeAllMB18();trigger.focus()};head.append(title,close);pop.append(head);
-      }
 
       trigger.addEventListener('click', e => {
         e.stopPropagation();
@@ -18759,10 +18756,9 @@ function init(){
  const menu=(name,items)=>{
  const trigger=document.createElement('button'),list=document.createElement('section');trigger.type='button';trigger.textContent=name;trigger.setAttribute('aria-haspopup','true');trigger.setAttribute('aria-expanded','false');
  list.id=name==='Редагування'?'mb677-edit-pop':'mb677-help-pop';list.className='mb18-popover mb677-app-pop';list.hidden=true;list._trigger=trigger;trigger.setAttribute('aria-controls',list.id);
- const head=document.createElement('div');head.className='mb677-pop-head';const title=document.createElement('strong');title.textContent=name;const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label','Закрити');head.append(title,close);list.append(head);
  function hide(){list.hidden=true;trigger.setAttribute('aria-expanded','false');window.mb621Menus.release(list)}
- function place(){if(!list.hidden&&!window.mb621Menus.anchored(list,trigger,{width:278,height:Math.min(345,Math.floor((window.visualViewport?.height||window.innerHeight)*.46)),gap:6}))hide()}
- close.onclick=()=>{hide();trigger.focus()};const entries=[];
+ function place(){if(!list.hidden&&!window.mb621Menus.anchored(list,trigger,{width:278,height:Math.min(530,window.visualViewport?.height||window.innerHeight),gap:6}))hide()}
+ const entries=[];
  for(const [label,action,target] of items){const b=document.createElement('button');b.type='button';b.textContent=label;if(label==='Очистити дошку')b.classList.add('mb18-danger');b.onclick=()=>{hide();action()};list.append(b);entries.push({b,target})}
  trigger.onclick=e=>{e.stopPropagation();if(!list.hidden){hide();return}for(const p of document.querySelectorAll('.mb18-popover:not([hidden])')){p.hidden=true;p._trigger?.setAttribute('aria-expanded','false');window.mb621Menus.release(p)}for(const {b,target} of entries){const t=target?.();b.disabled=!!target&&(!t||t.disabled)}list.hidden=false;trigger.setAttribute('aria-expanded','true');place();requestAnimationFrame(place)};
  document.addEventListener('pointerdown',e=>{if(!list.hidden&&!list.contains(e.target)&&!trigger.contains(e.target))hide()},true);document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!list.hidden){hide();trigger.focus()}},true);
@@ -18975,8 +18971,8 @@ html body #mb669-menu>details[open]>div>button:hover{border-color:var(--accent)!
 
 <style id="mb677-compact-app-menus">
 html body :is(#mb677-edit-pop,#mb677-help-pop,#mb674-view-pop,#mb18-lesson-pop):not([hidden]){
- position:fixed!important;z-index:10050!important;min-height:0!important;height:auto!important;min-width:0!important;width:min(300px,calc(100vw - 16px))!important;
- max-height:min(345px,46dvh)!important;overflow-y:auto!important;overflow-x:hidden!important;display:flex!important;flex-direction:column!important;justify-content:flex-start!important;align-items:stretch!important;gap:4px!important;padding:8px!important;box-sizing:border-box!important;
+ position:fixed!important;z-index:10050!important;min-height:0!important;height:auto!important;min-width:0!important;width:min(325px,calc(100vw - 16px))!important;
+ max-height:min(530px,85dvh)!important;overflow-y:auto!important;overflow-x:hidden!important;display:flex!important;flex-direction:column!important;justify-content:flex-start!important;align-items:stretch!important;gap:4px!important;padding:8px!important;box-sizing:border-box!important;
 }
 html body :is(#mb677-edit-pop,#mb677-help-pop,#mb674-view-pop,#mb18-lesson-pop)[hidden]{display:none!important}
 html body :is(#mb677-edit-pop,#mb677-help-pop):not([hidden]){width:min(278px,calc(100vw - 16px))!important}
@@ -18989,4 +18985,30 @@ html body .mb677-pop-head{display:flex!important;align-items:center!important;ju
 html body .mb677-pop-head>button{flex:0 0 28px!important;width:28px!important;min-width:28px!important;height:28px!important;min-height:28px!important;padding:0!important;display:grid!important;place-items:center!important;font-size:20px!important;line-height:1!important}
 html body :is(#mb674-view-pop,#mb18-lesson-pop,#mb677-edit-pop,#mb677-help-pop) button[hidden]{display:none!important}
 </style>
+<style id="mb679-menu-clean">
+html body .mb18-popover .mb677-pop-head{display:none!important}
+</style>
+<script id="mb679-menu-clean-script">
+(()=>{
+ const ids=['mb677-edit-pop','mb677-help-pop','mb674-view-pop','mb18-lesson-pop'];
+ const get=()=>ids.map(id=>document.getElementById(id)).filter(Boolean);
+ function place(p){
+  const t=p._trigger;if(p.hidden||!t||!t.getClientRects().length)return;
+  const r=t.getBoundingClientRect(),v=window.visualViewport,x=v?.offsetLeft||0,y=v?.offsetTop||0,w=v?.width||document.documentElement.clientWidth,h=v?.height||innerHeight;
+  const width=Math.min(p.id==='mb677-edit-pop'||p.id==='mb677-help-pop'?278:325,w-16);
+  const top=r.bottom+6,room=y+h-8-top;
+  if(room<1){p.hidden=true;t.setAttribute('aria-expanded','false');return}
+  const css={position:'fixed',inset:'auto',left:Math.round(Math.max(x+8,Math.min(r.left,x+w-8-width)))+'px',top:Math.round(top)+'px',width:width+'px','max-width':width+'px','max-height':Math.min(530,room)+'px',margin:'0',transform:'none',translate:'none'};
+  for(const [k,val] of Object.entries(css)){if(p.style.getPropertyValue(k)!==val||p.style.getPropertyPriority(k)!=='important')p.style.setProperty(k,val,'important')}
+ }
+ function hide(p){p.hidden=true;p._trigger?.setAttribute('aria-expanded','false');window.mb621Menus?.release(p)}
+ function sync(){for(const p of get())if(!p.hidden)place(p)}
+ let queued=false;function queue(){if(!queued){queued=true;requestAnimationFrame(()=>{queued=false;sync()})}}
+ document.addEventListener('pointerdown',e=>{for(const p of get())if(!p.hidden&&!p.contains(e.target)&&!p._trigger?.contains(e.target))hide(p)},true);
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')for(const p of get())if(!p.hidden)hide(p)},true);
+ document.addEventListener('click',queue,true);
+ new MutationObserver(rs=>{if(rs.some(r=>ids.includes(r.target.id)))queue()}).observe(document.body,{subtree:true,attributes:true,attributeFilter:['hidden']});
+ window.addEventListener('resize',queue);window.visualViewport?.addEventListener('resize',queue);window.visualViewport?.addEventListener('scroll',queue);
+})();
+</script>
 </body></html>
