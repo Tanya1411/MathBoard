@@ -27,3 +27,13 @@
 
 /google-drive.js
   Cache-Control: no-cache
+
+/manifest.webmanifest
+  Cache-Control: no-cache
+/privacy
+  Cache-Control: no-cache
+/privacy.html
+  Cache-Control: no-cache
+
+/google-workspace.js
+  Cache-Control: no-cache

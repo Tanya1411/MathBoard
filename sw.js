@@ -1,22 +1,48 @@
 // MathBoard v78 — Cloudflare canonical routes.
 const PREFIX='mmco-mathboard:'+self.registration.scope+':';
-const CACHE=PREFIX+'v403-site2';
-const ASSETS=["./", "./board", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./site.css", "./site.js", "./assets/board.webp", "./assets/export.webp", "./assets/geometry.webp", "./assets/graphs.webp", "./assets/help.webp", "./assets/import.webp", "./assets/mobile.webp", "./assets/practice.webp", "./assets/presentation.webp", "./assets/writing.webp", "./assets/current.webp", "./assets/mmco-logo.svg", "./site.js?v=403", "./google-config.js", "./google-drive.js", "./privacy", "./rooms.js", "./rooms-config.js"];
+const CACHE=PREFIX+'v660-site2';
+const ASSETS=["./", "./board", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./site.css", "./site.js", "./assets/board.webp", "./assets/export.webp", "./assets/geometry.webp", "./assets/graphs.webp", "./assets/help.webp", "./assets/import.webp", "./assets/mobile.webp", "./assets/practice.webp", "./assets/presentation.webp", "./assets/writing.webp", "./assets/current.webp", "./assets/mmco-logo.svg", "./site.js?v=660", "./google-config.js", "./google-drive.js", "./google-workspace.js", "./privacy", "./rooms.js", "./rooms-config.js"];
 const url=p=>new URL(p,self.registration.scope).href;
 const allowed=new Set(ASSETS.map(url));
 const aliases=new Map([['./index.html','./'],['./board.html','./board'],['./privacy.html','./privacy']].map(([a,b])=>[url(a),url(b)]));
-const fresh=new Set(['./','./board','./privacy','./manifest.webmanifest','./google-config.js','./google-drive.js','./site.js','./site.js?v=403','./site.css','./rooms.js','./rooms-config.js'].map(url));
-self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS))));
+const fresh=new Set(['./','./board','./privacy','./manifest.webmanifest','./google-config.js','./google-drive.js','./google-workspace.js','./site.js','./site.js?v=660','./site.css','./rooms.js','./rooms-config.js'].map(url));
+// Install atomically for the essential application; a missing optional illustration
+// or integration script must not prevent the new worker from installing.
+const CORE=['./','./board','./site.css','./site.js','./site.js?v=660','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+const OPTIONAL=ASSETS.filter(p=>!CORE.includes(p));
+// Only complete, public same-origin runtime responses may replace an offline resource.
+function cacheable(response){const cc=response.headers.get('Cache-Control')||'';return response.status===200&&!/(?:^|,)\s*(?:private|no-store)(?:\s*(?:=|,|$))/i.test(cc)&&!(response.headers.get('Vary')||'').split(',').some(v=>['*','cookie','authorization'].includes(v.trim().toLowerCase()))&&!response.headers.has('Content-Range')&&(!response.url||new URL(response.url).origin===self.location.origin);}
+async function remember(key,response){try{const c=await caches.open(CACHE);if(cacheable(response))await c.put(key,response.clone());else if(response.status===200)await c.delete(key);}catch{/* storage failure must not hide the network response */}}
+// v653: validate precache responses before writing; all essential downloads must succeed.
+async function precacheResponse(path){
+ const response=await fetch(url(path),{cache:'reload',credentials:'omit',redirect:'follow'});
+ if(!cacheable(response))throw Error('Offline resource unavailable: '+path);
+ return response;
+}
+self.addEventListener('install',e=>e.waitUntil((async()=>{
+ const c=await caches.open(CACHE);
+ const responses=await Promise.all(CORE.map(precacheResponse));
+ await Promise.all(CORE.map((p,i)=>c.put(url(p),responses[i])));
+ await Promise.allSettled(OPTIONAL.map(async p=>c.put(url(p),await precacheResponse(p))));
+})()));
 self.addEventListener('message',e=>{if(e.data?.type==='MB_ACTIVATE_UPDATE')e.waitUntil(self.skipWaiting())});
-self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(PREFIX)&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
+self.addEventListener('activate',e=>e.waitUntil((async()=>{
+ // Cleanup is best effort: a storage failure must not prevent the new worker taking control.
+ try{const keys=await caches.keys();await Promise.allSettled(keys.filter(k=>k.startsWith(PREFIX)&&k!==CACHE).map(k=>Promise.resolve().then(()=>caches.delete(k))));}catch{/* keep existing caches if listing fails */}
+ await self.clients.claim();
+})()));
 self.addEventListener('fetch',e=>{
- const r=e.request,u=new URL(r.url);if(r.method!=='GET'||u.origin!==self.location.origin)return;
+ const r=e.request,u=new URL(r.url);if(r.method!=='GET'||u.origin!==self.location.origin||r.cache==='no-store'||r.headers?.has('Range')||r.headers?.has('Authorization'))return;
  const key=aliases.get(u.href)||u.href;if(!allowed.has(key))return;
  e.respondWith((async()=>{
-   const cached=async()=>{const hit=await (await caches.open(CACHE)).match(key);if(!hit)return null;return hit.redirected&&r.redirect!=='follow'?new Response(hit.body,{status:hit.status,statusText:hit.statusText,headers:hit.headers}):hit;};
+   const cached=async()=>{let hit;try{hit=await (await caches.open(CACHE)).match(key)}catch{return null}if(!hit)return null;return hit.redirected&&r.redirect!=='follow'?new Response(hit.body,{status:hit.status,statusText:hit.statusText,headers:hit.headers}):hit;};
    if(r.mode==='navigate'||fresh.has(key)){
-     try{const response=await fetch(aliases.has(u.href)?key:r,{cache:"no-cache"});if([502,503,504].includes(response.status)){const hit=await cached();if(hit)return hit;}if(response.ok){try{await (await caches.open(CACHE)).put(key,response.clone());}catch(cacheError){/* network response remains usable */}}return response;}catch(err){const hit=await cached();if(hit)return hit;throw err;}
+     try{const response=await fetch(aliases.has(u.href)?key:r,{cache:"no-cache"});if([502,503,504].includes(response.status)){const hit=await cached();if(hit)return hit;}if(response.ok)await remember(key,response);return response;}catch(err){const hit=await cached();if(hit)return hit;throw err;}
    }
-   return await cached()||fetch(r);
+   const hit=await cached();if(hit)return hit;
+   // Recover optional assets missed during installation on their first successful request.
+   const response=await fetch(r);
+   if(response.ok)await remember(key,response);
+   return response;
  })());
 });
