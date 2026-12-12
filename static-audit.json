@@ -1,0 +1,9 @@
+{
+  "inline_js": 73,
+  "external_js": 7,
+  "syntax_fail": [],
+  "duplicate_board_ids": [],
+  "missing_cache_assets": [],
+  "cache_entries": 25,
+  "browser": "blocked: ERR_BLOCKED_BY_ADMINISTRATOR on local file navigation (v635 baseline); new browser smoke script not executed on deployment"
+}

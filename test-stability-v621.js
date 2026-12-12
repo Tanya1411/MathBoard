@@ -1,0 +1,14 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const html=fs.readFileSync(__dirname+'/board.html','utf8');const source=html.match(/<script id="mb621-menu-layout">([\s\S]*?)<\/script>/)[1];
+const window={innerWidth:900,innerHeight:600},document={documentElement:{clientWidth:900}};vm.runInNewContext(source,{window,document});const M=window.mb621Menus;let n=0;const ok=(v)=>{assert.ok(v);n++},eq=(a,b)=>{assert.equal(a,b);n++};
+for(const w of [1,32,100,320,834,1920])for(const h of [1,32,100,375,1080])for(const x of [-20,0,w/2,w-10,w+20])for(const y of [-20,0,h/2,h-10,h+20]){
+ const b=M.bounds(w,h),a={left:x,top:y,right:x+50,bottom:y+30};for(const q of [M.fit(a,420,530,b),M.fit(a,420,530,b,'right'),M.point(x,y,420,530,b)]){ok(q.left>=b.left-1e-8&&q.top>=b.top-1e-8&&q.left+q.width<=b.right+1e-8&&q.top+q.height<=b.bottom+1e-8);ok(q.width>=1&&q.height>=1)}
+}
+let b=M.bounds(800,600);let q=M.fit({left:740,right:780,top:550,bottom:580},300,250,b);eq(q.top,294);eq(q.left,492);q=M.fit({left:20,right:70,top:200,bottom:230},300,900,b);eq(q.top,236);eq(q.height,356);
+function makeBox(w,h){const p=new Map();const style={setProperty(k,v){p.set(k,v)},removeProperty(k){p.delete(k)}};return {style,p,get offsetWidth(){return Math.min(w,parseFloat(p.get('max-width'))||Infinity)},get offsetHeight(){return Math.min(h,parseFloat(p.get('max-height'))||Infinity)}}}
+let box=makeBox(390,800),a={isConnected:true,getClientRects:()=>[1],getBoundingClientRect:()=>({left:770,right:810,top:25,bottom:65})};ok(M.anchored(box,a));eq(box.style.left,'502px');eq(box.style.top,'71px');eq(box.p.get('max-height'),'521px');M.release(box);eq(box.p.size,0);
+window.visualViewport={width:280,height:180,offsetLeft:100,offsetTop:200};a.getBoundingClientRect=()=>({left:320,right:340,top:210,bottom:240});ok(M.anchored(box,a));eq(box.style.left,'108px');eq(box.style.top,'246px');eq(box.p.get('max-height'),'126px');a.isConnected=false;ok(!M.anchored(box,a));a.isConnected=true;a.getClientRects=()=>[];ok(!M.anchored(box,a));
+a.getClientRects=()=>[1];a.closest=()=>({getBoundingClientRect:()=>({left:110,top:210,right:200,bottom:270})});ok(!M.anchored(box,a));a.closest=()=>({getBoundingClientRect:()=>({left:300,top:210,right:360,bottom:270})});ok(M.anchored(box,a));
+let local=makeBox(202,240);q=M.local(local,290,60,300,100);ok(q.left+q.width<=292&&q.top+q.height<=92);eq(local.style.maxHeight,'84px');
+ok(html.includes("if(e.target.matches?.('input,select,textarea,[contenteditable=true]'))return;"));ok(html.includes("graphInspector?.classList.remove('mb621-graph-temporary-hidden')"));ok(!html.includes('graphInspectorWasOpen'));ok(html.includes('if(graphPage!==items||!window.mb621Menus.anchored'));
+console.log(`${n} assertions passed: viewport geometry, menu sizing, hidden anchors, cleanup, canvas bounds`);
