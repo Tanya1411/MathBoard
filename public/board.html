@@ -14595,6 +14595,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
     [
       ['План уроку', () => q('.lesson-plan-btn', lessonActions || document)?.click()],
       ['Кроки уроку', () => $('mb953-open')?.click()],
+      ['Провести урок', () => presentBtn?.click()],
       ['Центр проведення', () => $('mb169-button')?.click()]
     ].forEach(([lbl, fn]) => {
       const b = document.createElement('button');
@@ -18722,9 +18723,9 @@ if(!init()){let tries=0;const timer=setInterval(()=>{if(init()||++tries>40)clear
 #mb669-ribbon .mb669-tool>span{display:none!important}
 #mb669-ribbon .mb669-tool{min-width:44px;min-height:44px}
 #mb669-menu .mb670-service{white-space:nowrap;padding:6px 9px}
-html body.mb669-active .bar>.top>#mb661-google-btn{display:none!important}
+html body.mb669-active .bar>.top>#mb661-google-btn:not([hidden]){display:inline-flex!important}
 </style>
-<script>(()=>{function init(){const n=document.getElementById('mb669-menu');if(!n)return false; if(n.querySelector('.mb670-service'))return true; for(const [label,id] of [['Google','mb661-google-btn'],['Спільна робота','mb138-room-button']]){const b=document.createElement('button');b.type='button';b.className='mb670-service';b.textContent=label;b.title=label;b.onclick=()=>document.getElementById(id)?.click();n.append(b)}return true}if(!init()){let i=0;const t=setInterval(()=>{if(init()||++i>50)clearInterval(t)},100)}})();</script>
+<script>(()=>{function init(){const n=document.getElementById('mb669-menu');if(!n)return false; if(n.querySelector('.mb670-service'))return true; for(const [label,id] of [['Спільна робота','mb138-room-button']]){const b=document.createElement('button');b.type='button';b.className='mb670-service';b.textContent=label;b.title=label;b.onclick=()=>document.getElementById(id)?.click();n.append(b)}return true}if(!init()){let i=0;const t=setInterval(()=>{if(init()||++i>50)clearInterval(t)},100)}})();</script>
 <style id="mb671-desktop">
 #mb669-ribbon .mb669-tool{position:relative;width:42px;min-width:42px;height:42px;min-height:42px;padding:4px}
 #mb669-ribbon .mb669-tool svg{width:25px;height:25px;stroke-width:1.8}
@@ -18766,6 +18767,81 @@ function fix(){
 let pending=false;function queue(){if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;fix()})}
 function boot(){const nav=document.getElementById('mb669-menu');if(!nav)return false;new MutationObserver(queue).observe(nav,{childList:true,subtree:true});new MutationObserver(queue).observe(document.body,{attributes:true,attributeFilter:['class']});queue();return true}
 if(!boot()){let tries=0;const t=setInterval(()=>{if(boot()||++tries>50)clearInterval(t)},100)}
+})();
+</script>
+
+<style id="mb673-brush-preview">
+html body.mb669-active .bar>.top .lesson-present-btn{display:none!important}
+html body.mb669-active:not(.mb1708-mobile) .bar>.top>#mb661-google-btn:not([hidden]){display:inline-flex!important}
+html body.mb669-active .bar>.top #mb661-google-btn[hidden]{display:none!important}
+#mb673-size{display:inline-flex;align-items:center;gap:5px;align-self:center;padding:3px 5px;min-width:0;border:1px solid var(--line);border-radius:8px;color:var(--ink);font:600 12px system-ui;white-space:nowrap}
+#mb673-size[hidden],#mb673-tip[hidden]{display:none!important}
+#mb673-size input{width:68px;min-width:44px;max-width:90px;accent-color:var(--accent,#0d9488);margin:0;cursor:pointer}
+#mb673-size output{min-width:43px;text-align:right;font-variant-numeric:tabular-nums}
+#mb673-size .mb673-sample{display:grid;place-items:center;width:22px;height:24px;overflow:hidden}
+#mb673-size .mb673-sample i{display:block;border-radius:50%;background:currentColor;min-width:1px;min-height:1px}
+#mb673-tip{position:absolute;z-index:60;box-sizing:border-box;border-radius:50%;pointer-events:none;transform:translate(-50%,-50%);box-shadow:inset 0 0 0 1px #fff,0 0 0 1px #263343;opacity:.9}
+#mb673-tip[data-tool="marker"]{border-radius:2px}
+.mb673-native-width{font-size:11px;white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(pointer:coarse){#mb673-size input{height:38px}}
+</style>
+<script id="mb673-brush-preview-script">
+(()=>{
+'use strict';
+const $=id=>document.getElementById(id);
+const labels={pen:'Олівець',marker:'Маркер',eraser:'Гумка',line:'Відрізок','straight-line':'Пряма',arrow:'Стрілка',rect:'Прямокутник',tri:'Трикутник',rtri:'Прямокутний трикутник',ellipse:'Еліпс',circle:'Коло'};
+const brush=new Set(['pen','marker','eraser']);
+const effective=(t,n)=>t==='eraser'?n*4:t==='marker'?n*3+10:n;
+function boot(){
+ const canvas=$('c'),wrap=$('wrap'),ribbon=$('mb669-ribbon'),api=window.mb19;
+ if(!canvas||!wrap||!ribbon||!api)return false;
+ if($('mb673-size'))return true;
+ const host=ribbon.querySelectorAll('.mb669-group')[1];if(!host)return false;
+ const control=document.createElement('label');control.id='mb673-size';control.innerHTML='<span class="mb673-sample" aria-hidden="true"><i></i></span><input type="range" min="1" max="30" step="1" aria-label="Розмір інструмента"><output></output>';host.append(control);
+ const slider=control.querySelector('input'),output=control.querySelector('output'),sample=control.querySelector('i');
+ const tip=document.createElement('div');tip.id='mb673-tip';tip.hidden=true;tip.setAttribute('aria-hidden','true');wrap.append(tip);
+ let point=null,touchId=null;
+ const state=()=>api.getState();
+ const permitted=st=>!st.handMode&&!window.spaceHeld&&!window.panDrag&&!document.body.matches('.lesson-presenting,.mb939-classroom,.mb128-student-mode')&&!document.querySelector('dialog[open]');
+ function hide(){tip.hidden=true;}
+ function paint(){
+  const st=state();
+  if(!point||!brush.has(st.tool)||!permitted(st)||!canvas.isConnected||getComputedStyle(canvas).cursor==='grab'||getComputedStyle(canvas).cursor==='grabbing'){hide();return}
+  const c=canvas.getBoundingClientRect(),w=wrap.getBoundingClientRect();
+  if(point.x<c.left||point.x>c.right||point.y<c.top||point.y>c.bottom){hide();return}
+  const z=Number(window.viewZoom)||1,d=effective(st.tool,Number(st.size)||3)*z;
+  tip.style.width=d+'px';tip.style.height=d+'px';tip.style.left=(point.x-w.left-wrap.clientLeft)+'px';tip.style.top=(point.y-w.top-wrap.clientTop)+'px';
+  tip.dataset.tool=st.tool;tip.hidden=false;
+ }
+ function sync(){
+  const st=state(),n=Number(st.size)||3,d=effective(st.tool,n),label=labels[st.tool];
+  control.hidden=!label||st.handMode;
+  slider.value=String(n);slider.setAttribute('aria-valuetext',d+' пікселів при масштабі 100%');
+  output.value=d+' px';control.title=(label||'Інструмент')+': '+d+' px при масштабі 100%';
+  const s=Math.max(1,Math.min(22,d));sample.style.width=s+'px';sample.style.height=s+'px';sample.style.borderRadius=st.tool==='marker'?'2px':'50%';
+  sample.style.background=st.tool==='eraser'?'transparent':st.tool==='marker'&&st.color==='#1d2433'?'#ffd400':st.color;
+  sample.style.boxShadow=st.tool==='eraser'?'inset 0 0 0 1px currentColor':'none';
+  for(const palette of document.querySelectorAll('.mb20-pen-palette')){
+   let o=palette.querySelector('.mb673-native-width');if(!o){o=document.createElement('output');o.className='mb673-native-width';palette.append(o)}if(o.textContent!==d+' px')o.textContent=d+' px';
+  }
+  paint();
+ }
+ slider.addEventListener('input',()=>api.setSize(Number(slider.value)));
+ function track(e){if(e.pointerType==='touch'&&touchId!==e.pointerId)return;point={x:e.clientX,y:e.clientY};paint()}
+ canvas.addEventListener('pointerenter',track);canvas.addEventListener('pointermove',track);
+ canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')touchId=e.pointerId;track(e)},true);
+ function clear(){point=null;touchId=null;hide()}
+ canvas.addEventListener('pointerleave',clear);canvas.addEventListener('pointercancel',clear);canvas.addEventListener('lostpointercapture',e=>{if(e.pointerType==='touch')clear()});
+ window.addEventListener('pointerup',e=>{if(e.pointerType==='touch')clear()},true);
+ window.addEventListener('blur',clear);window.addEventListener('resize',paint);
+ canvas.addEventListener('wheel',()=>requestAnimationFrame(paint),{passive:true});
+ document.addEventListener('keydown',()=>requestAnimationFrame(paint));document.addEventListener('keyup',()=>requestAnimationFrame(paint));
+ window.addEventListener('mb-style-sync',sync);$('size')?.addEventListener('input',sync);
+ document.addEventListener('click',()=>requestAnimationFrame(sync));
+ new MutationObserver(()=>requestAnimationFrame(paint)).observe(document.body,{attributes:true,attributeFilter:['class']});
+ sync();return true;
+}
+if(!boot()){let attempts=0;const t=setInterval(()=>{if(boot()||++attempts>50)clearInterval(t)},100)}
 })();
 </script>
 </body></html>
