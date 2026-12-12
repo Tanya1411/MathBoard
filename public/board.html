@@ -14534,6 +14534,22 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
     lessonMenuBtn.textContent = 'Урок ▾';
     lessonMenuBtn.title = 'План і кроки уроку, режим учителя/учня, шкільна дошка та щільність панелі';
 
+    /* v661: dedicated Google services popover, separate from MMCo file menu. */
+    const googleBtn = document.createElement('button');
+    googleBtn.id = 'mb661-google-btn';
+    googleBtn.type = 'button';
+    googleBtn.className = 'mb18-pill-btn';
+    googleBtn.textContent = 'Google ▾';
+    googleBtn.title = 'Сервіси Google: Drive, Classroom, Calendar';
+    googleBtn.setAttribute('aria-label', 'Сервіси Google');
+    const googlePop = makeHeaderPopover('mb661-google-pop', googleBtn, 280);
+    const googleSec = document.createElement('div');
+    googleSec.className = 'mb18-pop-sec';
+    googleSec.innerHTML = '<span class="mb18-pop-title">Сервіси Google</span><div class="mb18-pop-grid" style="grid-template-columns:1fr"></div>';
+    googlePop.append(googleSec);
+    googlePop.addEventListener('click', e => {
+      if(e.target.closest('button:not(:disabled)')) closeAllMB18();
+    }, true);
     const modeProxies = [];
     function syncModeProxies() {
       const curMode = window.mb128?.getMode?.() || 'teacher';
@@ -14641,6 +14657,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
       styleBtn,
       layerTopBtn,
       searchBtn,
+      googleBtn,
       lessonMenuBtn,
       presentBtn,
       saveBadge,
