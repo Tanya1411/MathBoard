@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MathBoard — математична дошка · v682 UI 01</title>
+<title>MathBoard — математична дошка · v683 UI 01</title>
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <script id="mb621-menu-layout">
 (function(){'use strict';
@@ -18989,12 +18989,12 @@ html body .mb18-popover .mb677-pop-head{display:none!important}
 </style>
 <script id="mb679-menu-clean-script">
 (()=>{
- const ids=['mb677-edit-pop','mb677-help-pop','mb674-view-pop','mb18-lesson-pop'];
+ const ids=['mb677-edit-pop','mb677-help-pop','mb674-view-pop','mb18-lesson-pop','mb18-style-pop'];
  const get=()=>ids.map(id=>document.getElementById(id)).filter(Boolean);
  function place(p){
   const t=p._trigger;if(p.hidden||!t||!t.getClientRects().length)return;
   const r=t.getBoundingClientRect(),v=window.visualViewport,x=v?.offsetLeft||0,y=v?.offsetTop||0,w=v?.width||document.documentElement.clientWidth,h=v?.height||innerHeight;
-  const width=Math.min(p.id==='mb677-edit-pop'||p.id==='mb677-help-pop'?278:325,w-16);
+  const width=Math.min(p.id==='mb18-style-pop'?290:(p.id==='mb677-edit-pop'||p.id==='mb677-help-pop'?278:325),w-16);
   const top=r.bottom+6,room=y+h-8-top;
   if(room<1){p.hidden=true;t.setAttribute('aria-expanded','false');return}
   const css={position:'fixed',inset:'auto',left:Math.round(Math.max(x+8,Math.min(r.left,x+w-8-width)))+'px',top:Math.round(top)+'px',width:width+'px','max-width':width+'px','max-height':Math.min(530,room)+'px',margin:'0',transform:'none',translate:'none'};
@@ -19057,5 +19057,10 @@ html body.mb669-active #mb673-size #mb18-style-btn>span:not(#mb18-color-dot){dis
 html body.mb669-active #mb673-size #mb18-color-dot{display:block!important;width:15px!important;height:15px!important;min-width:15px!important;border-radius:50%!important;border:1px solid #8795a8!important;box-sizing:border-box!important}
 #mb673-size input[hidden],#mb673-size output[hidden]{display:none!important}
 @media(pointer:coarse){html body.mb669-active #mb673-size #mb682-color-slot,html body.mb669-active #mb673-size #mb18-style-btn{width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important}}
+</style>
+
+<style id="mb683-color-popover-anchor">
+html body #mb18-style-pop:not([hidden]){position:fixed!important;box-sizing:border-box!important;min-width:0!important;height:auto!important;min-height:0!important;overflow-y:auto!important;overflow-x:hidden!important;z-index:10050!important}
+html body #mb18-style-pop[hidden]{display:none!important}
 </style>
 </body></html>
