@@ -18714,8 +18714,8 @@ function init(){
    const el=$(id);if(el&&bar.contains(el))quick.append(el);
  }
  const search=Array.from(top.querySelectorAll('button')).find(b=>/Пошук інструментів і лабораторій/.test(b.title));if(search&&!quick.contains(search))quick.append(search);
- const icons={'Малювання':'✎','Фігури':'△','Побудови':'∠','Функції':'ƒ','Математичні моделі':'▦'};
- function labelTabs(){for(const b of tabs.querySelectorAll('[role=tab]')){const key=b.textContent.trim();if(icons[key]&&b.dataset.mb666Icon!==icons[key])b.dataset.mb666Icon=icons[key]}}
+ const icons={'Малювання':'✎','Фігури':'△','Побудови':'∠','Функції':'ƒ','Математичні моделі':'Σ'};
+ function labelTabs(){for(const b of tabs.querySelectorAll('[role=tab]')){const key=b.textContent.trim();if(!icons[key])continue;if(b.dataset.mb666Icon!==icons[key])b.dataset.mb666Icon=icons[key];if(b.title!==key)b.title=key;if(b.getAttribute('aria-label')!==key)b.setAttribute('aria-label',key)}}
  const toggle=$('mb18-ribbon-toggle');if(toggle){toggle.title='Згорнути або розгорнути панель інструментів';toggle.setAttribute('aria-label',toggle.title)}
  // Repeated selection of the same category collapses only its tool panel.
  let previousTab=null,previousOpen=false;
@@ -18790,5 +18790,18 @@ html body.mb666-side.mb666-hide-rail .bar>.top>.tabs{display:none!important}
 #mb666-main-menu summary::-webkit-details-marker{display:none}
 @media (min-width:701px) and (max-width:1100px){html body.mb666-side:not(.mb666-hide-rail){--mb666-rail:188px}}
 @media(pointer:coarse){html body.mb666-side .bar>.top>.tabs>.tab{min-height:44px!important}}
+</style>
+
+<style id="mb669-icon-only-menu">
+/* Desktop side dock: one pictogram per category; keep native text in DOM for tab logic. */
+html body.mb666-side .bar>.top>.tabs>.tab[data-mb666-icon]{font-size:0!important;gap:0!important;min-height:42px!important;justify-content:center!important;align-items:center!important}
+html body.mb666-side .bar>.top>.tabs>.tab[data-mb666-icon]::before{font-size:24px!important;line-height:1!important;display:block!important;margin:0!important}
+html body.mb666-side .bar>.top>.tabs>.tab[data-mb666-icon]::after{content:none!important;display:none!important}
+/* Mathematical models: sigma plus a connected dependency diagram, not a table. */
+html body.mb666-side .bar>.top>.tabs>.tab[data-mb70-models]::before{content:""!important;width:26px;height:26px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.65' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 3H3l5 5-5 5h8M6 13v5h8m3-11v5m0 4v3'/%3E%3Ccircle cx='17' cy='5' r='2'/%3E%3Ccircle cx='17' cy='14' r='2'/%3E%3Ccircle cx='17' cy='21' r='2'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.65' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 3H3l5 5-5 5h8M6 13v5h8m3-11v5m0 4v3'/%3E%3Ccircle cx='17' cy='5' r='2'/%3E%3Ccircle cx='17' cy='14' r='2'/%3E%3Ccircle cx='17' cy='21' r='2'/%3E%3C/svg%3E") center/contain no-repeat}
+/* Shape menu items already provide accessible names and title tooltips. */
+html body.mb666-side .bar .ddp .mb20-shape-menu-item>span:not(.mb20-mi-ico){display:none!important}
+html body.mb666-side .bar .ddp .mb20-shape-menu-item{justify-content:center!important;min-width:38px}
+@media(pointer:coarse){html body.mb666-side .bar>.top>.tabs>.tab[data-mb666-icon]{min-height:44px!important}}
 </style>
 </body></html>
