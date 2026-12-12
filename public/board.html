@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MathBoard — математична дошка · v684 UI 01</title>
+<title>MathBoard — математична дошка · v685 UI 01</title>
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <script id="mb621-menu-layout">
 (function(){'use strict';
@@ -12308,7 +12308,7 @@ setTimeout(function(){refreshStandardGraphList()},0);
   function restore(menu){
     var st=states.get(menu);if(!st)return;
     menu.classList.remove('dd-portal-open');
-    ['position','left','right','top','bottom','z-index','min-width','max-width','max-height','overflow','overflow-y','margin','width','box-sizing'].forEach(function(k){menu.style.removeProperty(k)});
+    ['position','left','right','top','bottom','z-index','min-width','max-width','max-height','overflow','overflow-y','margin','width','box-sizing','transform','translate'].forEach(function(k){menu.style.removeProperty(k)});
     if(st.placeholder&&st.placeholder.parentNode){st.placeholder.parentNode.insertBefore(menu,st.placeholder);st.placeholder.parentNode.removeChild(st.placeholder);}
     states.delete(menu);
     if(st.trigger){st.trigger.setAttribute('aria-expanded','false');}
@@ -19063,38 +19063,4 @@ html body.mb669-active #mb673-size #mb18-color-dot{display:block!important;width
 html body #mb18-style-pop:not([hidden]){position:fixed!important;box-sizing:border-box!important;min-width:0!important;height:auto!important;min-height:0!important;overflow-y:auto!important;overflow-x:hidden!important;z-index:10050!important}
 html body #mb18-style-pop[hidden]{display:none!important}
 </style>
-<style id="mb684-shape-panel-anchor">
-html body.mb669-active.mb669-extra:not(.mb18-ribbon-collapsed) .bar>.panel[data-k="5"].on:not([hidden]){
- position:fixed!important;inset:auto!important;left:var(--mb684-shape-left,8px)!important;top:var(--mb684-shape-top,0px)!important;
- width:var(--mb684-shape-width,390px)!important;max-width:var(--mb684-shape-width,390px)!important;min-width:0!important;
- height:auto!important;min-height:0!important;max-height:var(--mb684-shape-height,530px)!important;
- display:flex!important;flex-wrap:wrap!important;align-content:flex-start!important;justify-content:flex-start!important;
- box-sizing:border-box!important;overflow:auto!important;z-index:90!important;margin:0!important;transform:none!important;
- background:var(--panel)!important;border:1px solid var(--line)!important;border-radius:12px!important;box-shadow:0 10px 30px #0003!important;padding:8px!important;gap:6px!important;
- visibility:hidden;
-}
-html body.mb669-active.mb669-extra:not(.mb18-ribbon-collapsed) .bar>.panel[data-k="5"].on.mb684-positioned:not([hidden]){visibility:visible}
-</style>
-<script id="mb684-shape-panel-script">
-(()=>{
- const body=document.body,trigger=()=>document.querySelector('#mb669-ribbon [aria-label="Фігури"]'),panel=()=>document.querySelector('.bar>.panel[data-k="5"]');
- function active(p,t){return p&&t&&body.classList.contains('mb669-active')&&body.classList.contains('mb669-extra')&&!body.classList.contains('mb18-ribbon-collapsed')&&p.classList.contains('on')&&!p.hidden&&t.getClientRects().length}
- function place(){const p=panel(),t=trigger();if(!active(p,t)){p?.classList.remove('mb684-positioned');return}
- const r=t.getBoundingClientRect(),v=window.visualViewport,x=v?.offsetLeft||0,y=v?.offsetTop||0,w=v?.width||document.documentElement.clientWidth,h=v?.height||innerHeight;
- const width=Math.min(390,Math.max(1,w-16)),top=r.bottom+6,room=y+h-8-top;
- if(room<1){p.classList.remove('mb684-positioned');return}
- const vals={left:Math.round(Math.max(x+8,Math.min(r.left,x+w-8-width))),top:Math.round(top),width:Math.floor(width),height:Math.floor(Math.min(530,room))};
- for(const [k,n] of Object.entries(vals)){const key='--mb684-shape-'+k,val=n+'px';if(p.style.getPropertyValue(key)!==val)p.style.setProperty(key,val)}
- p.classList.add('mb684-positioned');
- }
- function close(){body.classList.remove('mb669-extra');trigger()?.setAttribute('aria-expanded','false');panel()?.classList.remove('mb684-positioned');window.dispatchEvent(new Event('resize'))}
- let queued=false;function queue(){if(!queued){queued=true;requestAnimationFrame(()=>{queued=false;place()})}}
- document.addEventListener('pointerdown',e=>{const p=panel(),t=trigger();if(!active(p,t))return;if(p.contains(e.target)||t.contains(e.target)||e.target.closest('#mb669-ribbon,.ddp.dd-portal-open,#mb1706-menu,dialog,[popover]:popover-open'))return;close()},true);
- document.addEventListener('click',queue,true);
- window.addEventListener('resize',queue);window.visualViewport?.addEventListener('resize',queue);window.visualViewport?.addEventListener('scroll',queue);
- new MutationObserver(queue).observe(body,{attributes:true,attributeFilter:['class']});
- const bar=document.querySelector('.bar');if(bar)new MutationObserver(rs=>{if(rs.some(r=>r.target.matches?.('.panel[data-k="5"],#mb669-ribbon [aria-label="Фігури"]')))queue()}).observe(bar,{subtree:true,attributes:true,attributeFilter:['class','hidden','aria-expanded']});
- queue();
-})();
-</script>
 </body></html>
