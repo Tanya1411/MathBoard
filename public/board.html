@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MathBoard — математична дошка v662</title>
+<title>MathBoard — математична дошка v663</title>
 <script id="mb621-menu-layout">
 (function(){'use strict';
  const clamp=(v,lo,hi)=>Math.min(Math.max(v,lo),Math.max(lo,hi));
@@ -18496,4 +18496,51 @@ window.mb626Accessibility={nameDialog};
  html body:not(.mb1708-mobile) .bar>.panel.on .its button:not(.sw){min-height:40px!important;height:auto!important}
 }
 </style>
+
+<style id="mb663-tablet-flow">
+/* Tablet ribbon: fit individual drawing controls rather than wrapping an entire group. */
+#wrap>#msg{pointer-events:none}
+#wrap>#msg[data-mb663-success]{color:#166534;background:#f0fdf4;border-color:#bbf7d0}
+@media (min-width:701px) and (max-width:1100px), (min-width:701px) and (max-width:1366px) and (any-pointer:coarse){
+ html body:not(.mb1708-mobile) .bar.mb996-compact>.top{
+  display:grid!important;grid-template-columns:max-content minmax(0,1fr) max-content max-content;align-items:center!important;gap:4px!important;padding:4px 6px!important;
+ }
+ html body:not(.mb1708-mobile) .bar.mb996-compact>.top>.mb18-left-cluster{grid-column:1;grid-row:1;justify-self:start;min-width:0}
+ html body:not(.mb1708-mobile) .bar.mb996-compact>.top>.tabs{grid-column:2;grid-row:1;display:flex!important;width:100%!important;min-width:0!important;justify-content:center!important;gap:3px!important;align-content:center!important;flex-wrap:wrap!important}
+ html body:not(.mb1708-mobile) .bar.mb996-compact>.top>#mb661-google-btn{grid-column:3;grid-row:1;justify-self:end}
+ html body:not(.mb1708-mobile) .bar.mb996-compact>.top>#mb996-more{grid-column:4;grid-row:1;justify-self:end}
+ html body:not(.mb1708-mobile) .bar.mb996-compact>.top>.tabs .tab{flex:0 0 auto!important;min-width:0!important;padding:0 6px!important;font-size:12px!important;min-height:38px!important;height:38px!important}
+ html body:not(.mb1708-mobile):not(.mb18-ribbon-collapsed):not([data-mb141-layout="compact"]):not([data-mb141-layout="focus"]) .bar>.panel.on{
+  flex-direction:row!important;align-items:center!important;align-content:flex-start!important;justify-content:flex-start!important;height:auto!important;min-height:0!important;max-height:min(32dvh,200px)!important;gap:4px!important;padding:4px 6px!important;scrollbar-gutter:auto!important;
+ }
+ html body:not(.mb1708-mobile):not([data-mb141-layout="compact"]):not([data-mb141-layout="focus"]) .bar>.panel[data-k="0"].on>.grp:not([hidden]):not(.mb1704-hidden):not([style*="display: none"]):not([style*="display:none"]),
+ html body:not(.mb1708-mobile):not([data-mb141-layout="compact"]):not([data-mb141-layout="focus"]) .bar>.panel[data-k="0"].on>.grp:not([hidden]):not(.mb1704-hidden):not([style*="display: none"]):not([style*="display:none"])>.its:not([hidden]):not([style*="display: none"]):not([style*="display:none"]){display:contents!important}
+ html body:not(.mb1708-mobile):not([data-mb141-layout="compact"]):not([data-mb141-layout="focus"]) .bar>.panel[data-k="0"].on :is([data-mb278],#mbRelease112-tools,#mb138-room-button){order:5}
+ html body:not(.mb1708-mobile) .bar>.panel[data-k="0"].on .mb20-pen-palette{flex:0 1 auto;max-width:100%;height:auto!important;min-height:38px;flex-wrap:wrap;gap:4px!important;padding:2px 5px!important;box-sizing:border-box}
+ html body:not(.mb1708-mobile) .bar>.panel.on .its>button:not(.sw):not(.mb20-sz-btn):not(.mb20-color-custom){padding-inline:7px!important;min-height:40px!important}
+ html body:not(.mb1708-mobile) .bar>.panel.on .its>button[data-tool]:has(svg):not(:has(.mb352-icon)){min-width:40px}
+ html body:not(.mb1708-mobile) .bar>.panel.on .grp{max-width:100%!important}
+}
+@media (min-width:701px) and (max-width:899px){
+ html body:not(.mb1708-mobile) .bar.mb996-compact>.top{grid-template-columns:minmax(0,1fr) max-content max-content}
+ html body:not(.mb1708-mobile) .bar.mb996-compact>.top>.tabs{grid-column:1/-1;grid-row:2;justify-content:flex-start!important}
+ html body:not(.mb1708-mobile) .bar.mb996-compact>.top>#mb661-google-btn{grid-column:2}
+ html body:not(.mb1708-mobile) .bar.mb996-compact>.top>#mb996-more{grid-column:3}
+}
+</style>
+<script id="mb663-message-expiry">
+(()=>{
+ const msg=document.getElementById('msg');if(!msg)return;
+ let timer=0;
+ msg.setAttribute('role','status');msg.setAttribute('aria-live','polite');msg.setAttribute('aria-atomic','true');
+ function schedule(){
+  clearTimeout(timer);const value=msg.textContent.trim();
+  const deleted=/^Видалено об’єктів:\s*\d+$/.test(value);
+  msg.toggleAttribute('data-mb663-success',deleted);
+  if(!value)return;
+  timer=setTimeout(()=>{if(msg.textContent.trim()===value)msg.textContent='';},deleted?2500:8000);
+ }
+ new MutationObserver(schedule).observe(msg,{childList:true,characterData:true,subtree:true});schedule();
+})();
+</script>
 </body></html>
