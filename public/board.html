@@ -18714,9 +18714,12 @@ function init(){
  function labelTabs(){for(const b of tabs.querySelectorAll('[role=tab]')){const key=b.textContent.trim();if(icons[key]&&b.dataset.mb666Icon!==icons[key])b.dataset.mb666Icon=icons[key]}}
  const toggle=$('mb18-ribbon-toggle');if(toggle){toggle.title='Згорнути або розгорнути панель інструментів';toggle.setAttribute('aria-label',toggle.title)}
  // Repeated selection of the same category collapses only its tool panel.
- let wasActive=false,wasCollapsed=false;
- tabs.addEventListener('pointerdown',e=>{const b=e.target.closest('[role=tab]');wasActive=!!b?.classList.contains('on');wasCollapsed=body.classList.contains('mb18-ribbon-collapsed')},true);
- tabs.addEventListener('click',e=>{if(body.classList.contains('mb666-side')&&e.target.closest('[role=tab]')&&wasActive&&!wasCollapsed&&!body.classList.contains('mb18-ribbon-collapsed'))toggle?.click();wasActive=false;wasCollapsed=false;schedule()});
+ let previousTab=null,previousOpen=false;
+ tabs.addEventListener('click',e=>{const b=e.target.closest('[role=tab]');if(!b)return;previousTab=tabs.querySelector('[role=tab].on');previousOpen=body.classList.contains('mb667-panel-open');},true);
+ tabs.addEventListener('click',e=>{const b=e.target.closest('[role=tab]');if(!b||!body.classList.contains('mb666-side'))return;body.classList.toggle('mb667-panel-open',!(previousOpen&&previousTab===b));schedule();});
+ toggle?.addEventListener('click',()=>{if(!body.classList.contains('mb666-side'))return;body.classList.toggle('mb667-panel-open',!body.classList.contains('mb18-ribbon-collapsed'));schedule();});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&body.classList.contains('mb666-side')&&body.classList.contains('mb667-panel-open')){body.classList.remove('mb667-panel-open');schedule();}});
+
  document.addEventListener('click',e=>{if(!nav.contains(e.target))nav.querySelectorAll('details[open]').forEach(d=>d.open=false)});
  document.addEventListener('keydown',e=>{if(e.key==='Escape')nav.querySelectorAll('details[open]').forEach(d=>d.open=false)});
  let phone=$('mb666-phone-tools');
@@ -18744,5 +18747,28 @@ function init(){
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();setTimeout(init,800);
 })();
 </script>
+
+
+<style id="mb667-compact-side-tools">
+/* Keep only the compact rail reserved until a category is explicitly opened. */
+html body.mb666-side{--mb666-rail:84px;--mb666-panel:clamp(250px,23vw,310px)}
+html body.mb666-side:not(.mb18-ribbon-collapsed):not(.mb666-hide-rail):not(.mb667-panel-open){--mb666-reserve:calc(var(--mb666-rail) + 6px)}
+html body.mb666-side:not(.mb18-ribbon-collapsed):not(.mb666-hide-rail):not(.mb667-panel-open) .bar>.panel.on:not([hidden]){display:none!important}
+html body.mb666-side .bar>.top>#mb665-quick-edit{padding:4px!important;gap:3px!important;max-height:38dvh!important}
+html body.mb666-side .bar>.top>#mb665-quick-edit button{min-width:32px!important;min-height:32px!important;padding:3px!important}
+html body.mb666-side .bar>.top>#mb665-quick-edit #mb18-style-btn{font-size:11px!important}
+html body.mb666-side .bar>.top>.tabs,html body.mb666-side .bar.mb996-compact>.top>.tabs{height:auto!important;max-height:max(0px,calc(var(--mb666-h) - var(--mb666-qh) - 5px))!important;padding:4px!important;gap:3px!important}
+html body.mb666-side .bar>.top>.tabs>.tab{font-size:11px!important;min-height:44px!important;text-align:center!important;justify-content:center!important;padding:5px 2px!important}
+html body.mb666-side .bar>.top>.tabs>.tab::before{display:block;margin:0 0 3px;font-size:17px}
+html body.mb666-side:not(.mb18-ribbon-collapsed):not(.mb666-hide-rail).mb667-panel-open .bar>.panel.on:not([hidden]){height:auto!important;max-height:var(--mb666-h)!important;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior:contain;padding:8px!important}
+html body.mb666-side .bar>.panel.on>.grp{align-self:stretch!important}
+html body.mb666-side .bar>.panel.on .mb20-pen-palette{display:inline-flex!important;flex:0 1 auto!important;flex-wrap:wrap!important;max-width:100%!important;min-width:0!important;height:auto!important;gap:4px!important;padding:4px!important;box-sizing:border-box}
+html body.mb666-side .bar>.panel.on .mb20-pen-palette[hidden]{display:none!important}
+html body.mb666-side .bar>.panel.on>.grp>.its{box-sizing:border-box}
+html body.mb666-side:not(.mb667-panel-open) .bar>.top>.tabs>.tab.on{background:transparent!important}
+html body.mb666-side:not(.mb667-panel-open) .bar>.top>.tabs>.tab.on:not(:focus-visible){box-shadow:none!important;border-color:transparent!important}
+@media (min-width:701px) and (max-width:1100px){html body.mb666-side{--mb666-rail:76px;--mb666-panel:250px}}
+@media(pointer:coarse){html body.mb666-side .bar>.top>#mb665-quick-edit button{min-height:44px!important;min-width:44px!important}}
+</style>
 
 </body></html>
