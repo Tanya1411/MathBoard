@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MathBoard — математична дошка · v676 UI 01</title>
+<title>MathBoard — математична дошка · v677 UI 01</title>
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <script id="mb621-menu-layout">
 (function(){'use strict';
@@ -14112,7 +14112,8 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
     }
 
     function placeBox(box, trigger, widthPx) {
-      if(window.mb621Menus.anchored(box,trigger,{width:widthPx,height:Math.min(530,window.innerHeight)}))return;
+      const compact=box.id==='mb674-view-pop'||box.id==='mb18-lesson-pop';const vh=window.visualViewport?.height||window.innerHeight;
+      if(window.mb621Menus.anchored(box,trigger,{width:compact?Math.min(widthPx,300):widthPx,height:compact?Math.min(345,Math.floor(vh*.46)):Math.min(530,vh)}))return;
       if(portalledMenus.has(box))restoreMenu(box);else{box.hidden=true;trigger?.setAttribute('aria-expanded','false');}
     }
 
@@ -14128,6 +14129,9 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
       trigger.setAttribute('aria-controls', id);
       document.body.appendChild(pop);
       popovers.add(pop);
+      if(id==='mb674-view-pop'||id==='mb18-lesson-pop'){
+        const head=document.createElement('div');head.className='mb677-pop-head';const title=document.createElement('strong');title.textContent=id==='mb674-view-pop'?'Вигляд':'Урок';const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label','Закрити');close.onclick=()=>{closeAllMB18();trigger.focus()};head.append(title,close);pop.append(head);
+      }
 
       trigger.addEventListener('click', e => {
         e.stopPropagation();
@@ -18733,9 +18737,22 @@ function init(){
  ribbon.id='mb669-ribbon';ribbon.setAttribute('role','toolbar');ribbon.setAttribute('aria-label','Стрічка інструментів');
  nav.id='mb669-menu';nav.setAttribute('aria-label','Головне меню');
  left.append(nav);top.append(ribbon);
- const menu=(name,items)=>{const d=document.createElement('details'),s=document.createElement('summary'),list=document.createElement('div');s.textContent=name;for(const [label,action] of items){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{d.open=false;action()};list.append(b)}d.append(s,list);d.addEventListener('toggle',()=>{if(d.open)nav.querySelectorAll('details[open]').forEach(x=>{if(x!==d)x.open=false})});nav.append(d)};
+ const menu=(name,items)=>{
+ const trigger=document.createElement('button'),list=document.createElement('section');trigger.type='button';trigger.textContent=name;trigger.setAttribute('aria-haspopup','true');trigger.setAttribute('aria-expanded','false');
+ list.id=name==='Редагування'?'mb677-edit-pop':'mb677-help-pop';list.className='mb18-popover mb677-app-pop';list.hidden=true;list._trigger=trigger;trigger.setAttribute('aria-controls',list.id);
+ const head=document.createElement('div');head.className='mb677-pop-head';const title=document.createElement('strong');title.textContent=name;const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label','Закрити');head.append(title,close);list.append(head);
+ function hide(){list.hidden=true;trigger.setAttribute('aria-expanded','false');window.mb621Menus.release(list)}
+ function place(){if(!list.hidden&&!window.mb621Menus.anchored(list,trigger,{width:278,height:Math.min(345,Math.floor((window.visualViewport?.height||window.innerHeight)*.46)),gap:6}))hide()}
+ close.onclick=()=>{hide();trigger.focus()};const entries=[];
+ for(const [label,action,target] of items){const b=document.createElement('button');b.type='button';b.textContent=label;if(label==='Очистити дошку')b.classList.add('mb18-danger');b.onclick=()=>{hide();action()};list.append(b);entries.push({b,target})}
+ trigger.onclick=e=>{e.stopPropagation();if(!list.hidden){hide();return}for(const p of document.querySelectorAll('.mb18-popover:not([hidden])')){p.hidden=true;p._trigger?.setAttribute('aria-expanded','false');window.mb621Menus.release(p)}for(const {b,target} of entries){const t=target?.();b.disabled=!!target&&(!t||t.disabled)}list.hidden=false;trigger.setAttribute('aria-expanded','true');place()};
+ document.addEventListener('pointerdown',e=>{if(!list.hidden&&!list.contains(e.target)&&!trigger.contains(e.target))hide()},true);document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!list.hidden){hide();trigger.focus()}},true);
+ window.addEventListener('resize',place);window.visualViewport?.addEventListener('resize',place);window.visualViewport?.addEventListener('scroll',place);
+ new MutationObserver(()=>{if(!list.hidden&&!body.classList.contains('mb669-active'))hide()}).observe(body,{attributes:true,attributeFilter:['class']});
+ document.body.append(list);nav.append(trigger)
+ };
  const click=id=>$(id)?.click();
- menu('Редагування',[['Очистити дошку',()=>click('clear')]]);
+ menu('Редагування',[['Скасувати дію',()=>click('undo'),()=>$('undo')],['Повернути дію',()=>click('redo'),()=>$('redo')],['Дублювати об’єкт',()=>document.querySelector('#object-inspector [data-action="duplicate"]')?.click(),()=>document.querySelector('#object-inspector [data-action="duplicate"]')],['Видалити вибране',()=>document.querySelector('#object-inspector [data-action="delete"]')?.click(),()=>document.querySelector('#object-inspector [data-action="delete"]')],['Очистити дошку',()=>click('clear'),()=>$('clear')]]);
  const moves=[];function move(node,parent,cls){if(!node)return;const mark=document.createComment('mb669-original');node.before(mark);moves.push({node,mark,parent,cls})}
  const view=$('mb674-view-btn');move(view,nav);
  const lesson=$('mb18-lesson-btn');move(lesson,nav);
@@ -18936,4 +18953,21 @@ html body #mb669-menu>details[open]>div>button:hover{border-color:var(--accent)!
  if(!boot()){let n=0;const t=setInterval(()=>{if(boot()||++n>50)clearInterval(t)},100)}
 })();
 </script>
+
+<style id="mb677-compact-app-menus">
+html body :is(#mb677-edit-pop,#mb677-help-pop,#mb674-view-pop,#mb18-lesson-pop):not([hidden]){
+ position:fixed!important;z-index:10050!important;min-height:0!important;height:auto!important;min-width:0!important;width:min(300px,calc(100vw - 16px))!important;
+ max-height:min(345px,46dvh)!important;overflow-y:auto!important;overflow-x:hidden!important;display:flex!important;flex-direction:column!important;justify-content:flex-start!important;align-items:stretch!important;gap:4px!important;padding:8px!important;box-sizing:border-box!important;
+}
+html body :is(#mb677-edit-pop,#mb677-help-pop,#mb674-view-pop,#mb18-lesson-pop)[hidden]{display:none!important}
+html body :is(#mb677-edit-pop,#mb677-help-pop):not([hidden]){width:min(278px,calc(100vw - 16px))!important}
+html body :is(#mb677-edit-pop,#mb677-help-pop,#mb674-view-pop,#mb18-lesson-pop)>*{flex-shrink:0!important}
+html body :is(#mb674-view-pop,#mb18-lesson-pop) .mb18-pop-sec{min-height:0!important;gap:4px!important;padding:5px 0!important}
+html body :is(#mb674-view-pop,#mb18-lesson-pop) .mb18-pop-grid{gap:4px!important}
+html body #mb674-view-pop #mb141-settings{display:flex!important;flex-wrap:wrap!important;gap:4px!important;max-width:100%!important}
+html body #mb674-view-pop #mb141-settings [hidden]{display:none!important}
+html body .mb677-pop-head{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;position:sticky;top:-8px;z-index:1;background:var(--panel);padding:3px 0 5px;border-bottom:1px solid var(--line)}
+html body .mb677-pop-head>button{flex:0 0 28px!important;width:28px!important;min-width:28px!important;height:28px!important;min-height:28px!important;padding:0!important;display:grid!important;place-items:center!important;font-size:20px!important;line-height:1!important}
+html body :is(#mb674-view-pop,#mb18-lesson-pop,#mb677-edit-pop,#mb677-help-pop) button[hidden]{display:none!important}
+</style>
 </body></html>
