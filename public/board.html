@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MathBoard — математична дошка v666 (preview)</title>
+<title>MathBoard — математична дошка v668 (preview)</title>
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <script id="mb621-menu-layout">
 (function(){'use strict';
@@ -18700,10 +18700,14 @@ function init(){
  const nav=document.createElement('nav');nav.id='mb666-main-menu';nav.setAttribute('aria-label','Головне меню');
  function btn(label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.addEventListener('click',e=>{e.stopPropagation();fn();});return b}
  function menu(name,items){const d=document.createElement('details'),s=document.createElement('summary'),list=document.createElement('div');s.textContent=name;for(const [label,fn] of items)list.append(btn(label,()=>{d.open=false;fn()}));d.append(s,list);d.addEventListener('toggle',()=>{if(d.open)nav.querySelectorAll('details[open]').forEach(x=>{if(x!==d)x.open=false})});nav.append(d);return d}
- nav.append(btn('Файл',()=>m.click()));
+ // File actions are available only in M.
  menu('Редагування',[['Скасувати',()=>$('undo')?.click()],['Повернути',()=>$('redo')?.click()],['Очистити дошку',()=>$('clear')?.click()]]);
  menu('Вигляд',[['Показати / приховати інструменти',()=>{if(body.classList.contains('mb1708-mobile'))$('mb1708-toolbar')?.querySelector('[data-menu]')?.click();else{body.classList.toggle('mb666-hide-rail');schedule()}}],['Параметри полотна',()=>{m.click();$('mb18-board-pop')?.querySelector('.mb18-pop-sec:last-child')?.scrollIntoView({block:'nearest'})}],['На весь екран',()=>$('fs')?.click()]]);
  const lesson=$('mb18-lesson-btn');if(lesson)nav.append(lesson);
+ function nativeAction(pattern){const el=Array.from(bar.querySelectorAll('button')).find(b=>!nav.contains(b)&&pattern.test((b.textContent||'').trim()+' '+(b.title||'')));if(el)el.click();else m.click();}
+ menu('Вставка',[['Зображення',()=>nativeAction(/Вставити зображення/i)],['PDF',()=>nativeAction(/Імпорт PDF|Вставити PDF/i)]]);
+ menu('Довідка',[['Пошук інструментів',()=>$('mb18-search-btn')?.click()]]);
+ const close=document.createElement('button');close.type='button';close.id='mb668-close';close.textContent='×';close.title='Закрити панель інструментів';close.setAttribute('aria-label',close.title);close.onclick=()=>{body.classList.remove('mb667-panel-open');schedule()};bar.append(close);
  left.append(nav);
  // Keep the originals and all their existing event handlers. No duplicated drawing tools.
  for(const id of ['mb18-style-btn','v921-layer-top','mb18-search-btn','mb18-ribbon-toggle']){
@@ -18738,10 +18742,10 @@ function init(){
    const active=!body.matches('.mb1708-mobile,.lesson-presenting,.mb939-classroom,.mb128-student-mode,[data-mb141-layout="focus"]')&&bar.getClientRects().length>0&&top.getClientRects().length>0;
    body.classList.toggle('mb666-side',active);if(!active)return;
    const wr=wrap.getBoundingClientRect();put('--mb666-y',wr.top);put('--mb666-h',wr.height);
-   const q=quick.getBoundingClientRect();if(q.height>0)put('--mb666-qh',q.height);
+   const q=quick.getBoundingClientRect();if(q.height>0)put('--mb666-qh',q.height);const tr=tabs.getBoundingClientRect();if(tr.height>0)put('--mb668-tabs-bottom',tr.bottom-wr.top+5);
  }
  const observer=new MutationObserver(schedule);observer.observe(body,{attributes:true,attributeFilter:['class','data-mb141-layout']});observer.observe(tabs,{childList:true,subtree:true});observer.observe(bar,{attributes:true,attributeFilter:['class']});
- if(typeof ResizeObserver==='function'){const ro=new ResizeObserver(schedule);for(const node of [wrap,top,quick])ro.observe(node)}
+ if(typeof ResizeObserver==='function'){const ro=new ResizeObserver(schedule);for(const node of [wrap,top,quick,tabs])ro.observe(node)}
  window.addEventListener('resize',schedule);schedule();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();setTimeout(init,800);
@@ -18771,4 +18775,20 @@ html body.mb666-side:not(.mb667-panel-open) .bar>.top>.tabs>.tab.on:not(:focus-v
 @media(pointer:coarse){html body.mb666-side .bar>.top>#mb665-quick-edit button{min-height:44px!important;min-width:44px!important}}
 </style>
 
+<style id="mb668-single-dock">
+/* A single fixed-width dock, using native controls and theme tokens. */
+html body.mb666-side:not(.mb666-hide-rail){--mb666-rail:clamp(196px,18vw,244px);--mb666-reserve:calc(var(--mb666-rail) + 6px)}
+html body.mb666-side .bar>.top>#mb665-quick-edit{max-height:22dvh!important;justify-content:flex-start!important;border-radius:8px!important}
+html body.mb666-side .bar>.top>.tabs,html body.mb666-side .bar.mb996-compact>.top>.tabs{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;align-items:stretch!important;max-height:30dvh!important;gap:3px!important;border-radius:8px!important}
+html body.mb666-side .bar>.top>.tabs>.tab{font-size:11px!important;min-height:38px!important;padding:5px 3px!important;display:flex!important;align-items:center!important;justify-content:center!important;gap:3px!important}
+html body.mb666-side .bar>.top>.tabs>.tab::before{display:inline-block!important;margin:0!important;font-size:14px!important}
+html body.mb666-side:not(.mb18-ribbon-collapsed):not(.mb666-hide-rail).mb667-panel-open .bar>.panel.on:not([hidden]){left:7px!important;top:calc(var(--mb666-y) + var(--mb668-tabs-bottom,210px))!important;width:var(--mb666-rail)!important;height:auto!important;max-height:max(0px,calc(var(--mb666-h) - var(--mb668-tabs-bottom,210px)))!important;padding:30px 6px 6px!important;border-radius:8px!important}
+#mb668-close{display:none}
+html body.mb666-side.mb667-panel-open:not(.mb666-hide-rail):not(.mb18-ribbon-collapsed) #mb668-close{display:block!important;position:fixed;left:calc(var(--mb666-rail) - 24px);top:calc(var(--mb666-y) + var(--mb668-tabs-bottom,210px) + 3px);z-index:21;width:25px;height:25px;min-width:0;padding:0;font-size:20px;line-height:1;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:5px}
+html body.mb666-side.mb666-hide-rail .bar>.top>.tabs{display:none!important}
+#mb666-main-menu summary{list-style:none;border-color:transparent;background:transparent}
+#mb666-main-menu summary::-webkit-details-marker{display:none}
+@media (min-width:701px) and (max-width:1100px){html body.mb666-side:not(.mb666-hide-rail){--mb666-rail:188px}}
+@media(pointer:coarse){html body.mb666-side .bar>.top>.tabs>.tab{min-height:44px!important}}
+</style>
 </body></html>
