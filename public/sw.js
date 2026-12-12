@@ -1,14 +1,14 @@
 // MathBoard v78 — Cloudflare canonical routes.
 const PREFIX='mmco-mathboard:'+self.registration.scope+':';
-const CACHE=PREFIX+'v661-google-ui2';
-const ASSETS=["./", "./board", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./site.css", "./site.js", "./assets/board.webp", "./assets/export.webp", "./assets/geometry.webp", "./assets/graphs.webp", "./assets/help.webp", "./assets/import.webp", "./assets/mobile.webp", "./assets/practice.webp", "./assets/presentation.webp", "./assets/writing.webp", "./assets/current.webp", "./assets/mmco-logo.svg", "./site.js?v=661", "./google-config.js", "./google-drive.js", "./google-workspace.js", "./privacy", "./rooms.js", "./rooms-config.js"];
+const CACHE=PREFIX+'v662-import-fix';
+const ASSETS=["./", "./board", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./site.css", "./site.js", "./assets/board.webp", "./assets/export.webp", "./assets/geometry.webp", "./assets/graphs.webp", "./assets/help.webp", "./assets/import.webp", "./assets/mobile.webp", "./assets/practice.webp", "./assets/presentation.webp", "./assets/writing.webp", "./assets/current.webp", "./assets/mmco-logo.svg", "./site.js?v=662", "./google-config.js", "./google-drive.js", "./google-workspace.js", "./privacy", "./rooms.js", "./rooms-config.js"];
 const url=p=>new URL(p,self.registration.scope).href;
 const allowed=new Set(ASSETS.map(url));
 const aliases=new Map([['./index.html','./'],['./board.html','./board'],['./privacy.html','./privacy']].map(([a,b])=>[url(a),url(b)]));
-const fresh=new Set(['./','./board','./privacy','./manifest.webmanifest','./google-config.js','./google-drive.js','./google-workspace.js','./site.js','./site.js?v=661','./site.css','./rooms.js','./rooms-config.js'].map(url));
+const fresh=new Set(['./','./board','./privacy','./manifest.webmanifest','./google-config.js','./google-drive.js','./google-workspace.js','./site.js','./site.js?v=662','./site.css','./rooms.js','./rooms-config.js'].map(url));
 // Install atomically for the essential application; a missing optional illustration
 // or integration script must not prevent the new worker from installing.
-const CORE=['./','./board','./site.css','./site.js','./site.js?v=661','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+const CORE=['./','./board','./site.css','./site.js','./site.js?v=662','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 const OPTIONAL=ASSETS.filter(p=>!CORE.includes(p));
 // Only complete, public same-origin runtime responses may replace an offline resource.
 function cacheable(response){const cc=response.headers.get('Cache-Control')||'';return response.status===200&&!/(?:^|,)\s*(?:private|no-store)(?:\s*(?:=|,|$))/i.test(cc)&&!(response.headers.get('Vary')||'').split(',').some(v=>['*','cookie','authorization'].includes(v.trim().toLowerCase()))&&!response.headers.has('Content-Range')&&(!response.url||new URL(response.url).origin===self.location.origin);}
