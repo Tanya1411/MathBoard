@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MathBoard — математична дошка · v685 UI 01</title>
+<title>MathBoard — математична дошка · v686 UI 01</title>
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <script id="mb621-menu-layout">
 (function(){'use strict';
@@ -12330,7 +12330,22 @@ setTimeout(function(){refreshStandardGraphList()},0);
     if(!anchor.getClientRects().length||a.bottom<=0||a.top>=vh){menu.classList.remove('open');restore(menu);return;}
     var scroll=anchor.closest('.panel');if(scroll){var r=scroll.getBoundingClientRect();if(a.bottom<=r.top||a.top>=r.bottom){menu.classList.remove('open');restore(menu);return;}}
     menu.style.position='fixed';menu.style.zIndex='10000';menu.style.margin='0';menu.style.overflow='auto';
-    if(!window.mb621Menus.anchored(menu,st.trigger||anchor,{width:420,height:vh,align:anchor.closest('.panel[data-k="5"]')?'left':(menu.classList.contains('grid')?'right':'left'),gap:5,below:!!anchor.closest('.panel[data-k="5"]')})){menu.classList.remove('open');restore(menu);}
+    var trigger=st.trigger||anchor,shape=!!(trigger.matches?.('[data-shape-picker]')||anchor.querySelector('[data-shape-picker]'));
+    if(shape){
+      // All four shape pickers open strictly below their own button, even after responsive toolbar moves.
+      var v=window.visualViewport,x=v?.offsetLeft||0,y=v?.offsetTop||0,w=v?.width||document.documentElement.clientWidth,h=v?.height||window.innerHeight;
+      var t=trigger.getBoundingClientRect(),top=t.bottom+5,room=Math.floor(y+h-8-top);
+      if(room<1){menu.classList.remove('open');restore(menu);return;}
+      var maxW=Math.max(1,Math.floor(Math.min(420,w-16)));
+      menu.style.setProperty('max-width',maxW+'px','important');
+      menu.style.setProperty('min-width',Math.min(180,maxW)+'px','important');
+      menu.style.setProperty('max-height',room+'px','important');
+      var mw=Math.min(maxW,menu.getBoundingClientRect().width||180);
+      var css={position:'fixed',left:Math.round(Math.max(x+8,Math.min(t.left,x+w-8-mw)))+'px',top:Math.round(top)+'px',right:'auto',bottom:'auto',margin:'0',transform:'none',translate:'none','overflow-y':'auto'};
+      for(var k in css)menu.style.setProperty(k,css[k],'important');
+      return;
+    }
+    if(!window.mb621Menus.anchored(menu,trigger,{width:420,height:vh,align:menu.classList.contains('grid')?'right':'left',gap:5,below:!!anchor.closest('.panel[data-k="5"]')})){menu.classList.remove('open');restore(menu);}
   }
   function portal(menu,dd,trigger){
     if(!menu||!menu.classList.contains('open'))return;
