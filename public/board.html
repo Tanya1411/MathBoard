@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MathBoard — математична дошка · v672 UI 01</title>
+<title>MathBoard — математична дошка · v676 UI 01</title>
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <script id="mb621-menu-layout">
 (function(){'use strict';
@@ -14583,7 +14583,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
     lessonMenuBtn.id = 'mb18-lesson-btn';
     lessonMenuBtn.type = 'button';
     lessonMenuBtn.className = 'mb18-pill-btn';
-    lessonMenuBtn.textContent = 'Урок ▾';
+    lessonMenuBtn.textContent = 'Урок';
     lessonMenuBtn.setAttribute('aria-label','Урок');
 
     const modeProxies = [];
@@ -14660,7 +14660,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
     viewMenuBtn.id = 'mb674-view-btn';
     viewMenuBtn.type = 'button';
     viewMenuBtn.className = 'mb18-pill-btn';
-    viewMenuBtn.textContent = 'Вигляд ▾';
+    viewMenuBtn.textContent = 'Вигляд';
     viewMenuBtn.setAttribute('aria-label','Вигляд');
     const viewPop = makeHeaderPopover('mb674-view-pop', viewMenuBtn, 325, syncModeProxies);
     const viewQuick = document.createElement('div');
@@ -18891,4 +18891,49 @@ if(!boot()){let attempts=0;const t=setInterval(()=>{if(boot()||++attempts>50)cle
 })();
 </script>
 <style id="mb675-lesson-menu-style">#mb141-settings button[hidden],#mb674-view-pop button[hidden]{display:none!important}#mb18-lesson-pop #mb675-plan-session{max-width:100%}#mb18-lesson-pop .mb18-pop-grid>button{text-align:left}#mb18-lesson-pop .mb18-pop-sec>button{min-height:36px}</style>
+
+<style id="mb676-menu-frames">
+/* One visual language for application-menu triggers, separate from drawing tools. */
+html body #mb669-menu>details>summary,
+html body #mb669-menu>button,
+html body .bar>.top>#mb661-google-btn:not([hidden]){
+ box-sizing:border-box!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:5px!important;height:34px!important;min-height:34px!important;padding:0 10px!important;border:1px solid var(--line)!important;border-radius:8px!important;background:var(--panel)!important;color:var(--ink)!important;font:650 12px/1.2 system-ui,sans-serif!important;white-space:nowrap!important;cursor:pointer;list-style:none!important;box-shadow:none!important;
+}
+#mb669-menu>details>summary::-webkit-details-marker{display:none!important}
+#mb669-menu>details>summary::marker{content:""}
+html body #mb669-menu>details>summary:hover,
+html body #mb669-menu>details[open]>summary,
+html body #mb669-menu>button:is(:hover,[aria-expanded="true"]),
+html body .bar>.top>#mb661-google-btn:is(:hover,[aria-expanded="true"]){border-color:var(--accent)!important;background:var(--accent-soft,var(--panel))!important;color:var(--ink)!important}
+html body #mb669-menu>details>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+html body #mb669-menu>details:not([open])>div{display:none!important}
+html body #mb669-menu>details[open]>div{
+ position:fixed!important;z-index:10050!important;box-sizing:border-box!important;width:min(325px,calc(100vw - 16px));min-width:0!important;max-height:calc(100dvh - 16px);overflow-y:auto;overscroll-behavior:contain;display:grid;gap:6px;padding:11px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);box-shadow:0 14px 40px #0004;
+}
+html body #mb669-menu>details[open]>div>button{min-height:34px;height:auto!important;padding:5px 9px!important;border:1px solid var(--line)!important;border-radius:8px!important;background:var(--bg)!important;color:var(--ink)!important;font:inherit!important;font-size:12px!important;white-space:normal!important;text-align:left;justify-content:flex-start}
+html body #mb669-menu>details[open]>div>button:hover{border-color:var(--accent)!important;background:var(--accent-soft)!important}
+@media(pointer:coarse){html body #mb669-menu>details>summary,html body #mb669-menu>button,html body .bar>.top>#mb661-google-btn:not([hidden]){min-height:44px!important;height:44px!important}}
+</style>
+<script id="mb676-menu-frames-script">
+(()=>{
+ 'use strict';
+ function boot(){
+  const nav=document.getElementById('mb669-menu');if(!nav)return false;
+  if(nav.dataset.mb676Ready)return true;nav.dataset.mb676Ready='1';
+  const menus=()=>Array.from(nav.querySelectorAll(':scope > details'));
+  const place=d=>{if(!d.open)return;const summary=d.querySelector(':scope > summary'),box=d.querySelector(':scope > div');if(!summary||!box)return;if(!window.mb621Menus.anchored(box,summary,{width:325,height:Math.min(530,window.innerHeight),gap:6}))d.open=false};
+  for(const d of menus())d.addEventListener('toggle',()=>{const summary=d.querySelector(':scope > summary'),box=d.querySelector(':scope > div');summary?.setAttribute('aria-expanded',String(d.open));if(d.open)place(d);else if(box)window.mb621Menus.release(box)});
+  nav.addEventListener('click',e=>{
+   const summary=e.target.closest('summary'),button=e.target.closest('button');
+   if(summary&&summary.parentElement?.parentElement===nav){
+    for(const p of document.querySelectorAll('.mb18-popover:not([hidden])')){p.hidden=true;p._trigger?.setAttribute('aria-expanded','false');window.mb621Menus.release(p)}
+   }else if(button&&button.parentElement===nav){for(const d of menus())d.open=false}
+  },true);
+  document.addEventListener('pointerdown',e=>{for(const d of menus())if(d.open&&!d.contains(e.target))d.open=false},true);
+  const reposition=()=>menus().forEach(place);window.addEventListener('resize',reposition);window.visualViewport?.addEventListener('resize',reposition);window.visualViewport?.addEventListener('scroll',reposition);
+  return true;
+ }
+ if(!boot()){let n=0;const t=setInterval(()=>{if(boot()||++n>50)clearInterval(t)},100)}
+})();
+</script>
 </body></html>
