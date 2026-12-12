@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MathBoard — математична дошка · v681 UI 01</title>
+<title>MathBoard — математична дошка · v682 UI 01</title>
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <script id="mb621-menu-layout">
 (function(){'use strict';
@@ -18783,9 +18783,9 @@ function init(){
  let g=group();button(g,'Вибір','select',()=>tool('select'));button(g,'Рука','hand',()=>bar.querySelector('.view-hand-btn'));button(g,'Скасувати','undo',()=>$('undo'));button(g,'Повторити','redo',()=>$('redo'));
  g=group();button(g,'Олівець','pen',()=>tool('pen'));button(g,'Маркер','marker',()=>tool('marker'));button(g,'Гумка','eraser',()=>tool('eraser'));button(g,'Текст','text',()=>tool('text'));button(g,'Формула','formula',()=>tool('formula'));button(g,'Інші інструменти малювання','draw',()=>category('Малювання'),true);
  g=group();button(g,'Відрізок','line',()=>tool('line'));button(g,'Пряма','straight',()=>tool('straight-line'));button(g,'Фігури','shapes',()=>category('Фігури'),true);button(g,'Побудови','build',()=>category('Побудови'),true);
- g=group();button(g,'Функції','func',()=>category('Функції'),true);button(g,'Моделі','model',()=>category('Математичні моделі'),true);move($('mb18-style-btn'),g,'mb669-style');
+ g=group();button(g,'Функції','func',()=>category('Функції'),true);button(g,'Моделі','model',()=>category('Математичні моделі'),true);move($('mb18-style-btn'),ribbon.querySelectorAll('.mb669-group')[1],'mb669-style');
  let queued=false;function sync(){const enabled=!body.matches('.mb1708-mobile,.lesson-presenting,.mb939-classroom,.mb128-student-mode,[data-mb141-layout="focus"],[data-mb141-layout="compact"]');body.classList.toggle('mb669-active',enabled);
- for(const {node,mark,parent,cls} of moves){if(enabled){if(node.parentNode!==parent)parent.append(node);if(cls)node.classList.add(cls)}else{if(mark.parentNode&&node.previousSibling!==mark)mark.after(node);if(cls)node.classList.remove(cls)}}
+ for(const {node,mark,parent,cls} of moves){if(enabled){const dest=node.id==='mb18-style-btn'?($('mb682-color-slot')||parent):parent;if(node.parentNode!==dest)dest.append(node);if(cls)node.classList.add(cls)}else{if(mark.parentNode&&node.previousSibling!==mark)mark.after(node);if(cls)node.classList.remove(cls)}}
  if(enabled){const service=nav.querySelector('.mb670-service');if(service){if(helpMenu.nextElementSibling!==service)nav.insertBefore(helpMenu,service)}else if(nav.lastElementChild!==helpMenu)nav.append(helpMenu);const y=Math.round(left.getBoundingClientRect().bottom+5)+'px';if(body.style.getPropertyValue('--mb669-menu-bottom')!==y)body.style.setProperty('--mb669-menu-bottom',y)}
  for(const {b,target,isCategory} of refs){const t=target();b.disabled=!t||t.disabled;if(isCategory)b.setAttribute('aria-expanded',String(!!t&&t.classList.contains('on')&&body.classList.contains('mb669-extra')));else b.setAttribute('aria-pressed',String(!!t&&(t.classList.contains('on')||t.getAttribute('aria-pressed')==='true')))}
  }
@@ -18876,8 +18876,8 @@ function boot(){
  if(!canvas||!wrap||!ribbon||!api)return false;
  if($('mb673-size'))return true;
  const host=ribbon.querySelectorAll('.mb669-group')[1];if(!host)return false;
- const control=document.createElement('label');control.id='mb673-size';control.innerHTML='<span class="mb673-sample" aria-hidden="true"><i></i></span><input type="range" min="1" max="30" step="1" aria-label="Розмір інструмента"><output></output>';host.append(control);
- const slider=control.querySelector('input'),output=control.querySelector('output'),sample=control.querySelector('i');
+ const control=document.createElement('div');control.id='mb673-size';control.innerHTML='<span class="mb673-sample" id="mb682-color-slot"></span><input type="range" min="1" max="30" step="1" aria-label="Розмір інструмента"><output></output>';host.append(control);const colorButton=$('mb18-style-btn');if(colorButton){$('mb682-color-slot').append(colorButton);colorButton.setAttribute('aria-label','Колір і стиль');}
+ const slider=control.querySelector('input'),output=control.querySelector('output');
  const tip=document.createElement('div');tip.id='mb673-tip';tip.hidden=true;tip.setAttribute('aria-hidden','true');wrap.append(tip);
  let point=null,touchId=null;
  const state=()=>api.getState();
@@ -18894,12 +18894,10 @@ function boot(){
  }
  function sync(){
   const st=state(),n=Number(st.size)||3,d=effective(st.tool,n),label=labels[st.tool];
-  control.hidden=!label||st.handMode;
+  control.hidden=false;slider.hidden=output.hidden=!label||st.handMode;
   slider.value=String(n);slider.setAttribute('aria-valuetext',d+' пікселів при масштабі 100%');
   output.value=d+' px';control.title=(label||'Інструмент')+': '+d+' px при масштабі 100%';
-  const s=Math.max(1,Math.min(22,d));sample.style.width=s+'px';sample.style.height=s+'px';sample.style.borderRadius=st.tool==='marker'?'2px':'50%';
-  sample.style.background=st.tool==='eraser'?'transparent':st.tool==='marker'&&st.color==='#1d2433'?'#ffd400':st.color;
-  sample.style.boxShadow=st.tool==='eraser'?'inset 0 0 0 1px currentColor':'none';
+  const dot=$('mb18-color-dot');if(dot)dot.style.background=st.color;
   for(const palette of document.querySelectorAll('.mb20-pen-palette')){
    let o=palette.querySelector('.mb673-native-width');if(!o){o=document.createElement('output');o.className='mb673-native-width';palette.append(o)}if(o.textContent!==d+' px')o.textContent=d+' px';
   }
@@ -19051,4 +19049,13 @@ html body .mb18-popover .mb677-pop-head{display:none!important}
  if(document.readyState==='complete')boot();else window.addEventListener('load',boot,{once:true});
 })();
 </script>
+<style id="mb682-color-control">
+html body.mb669-active #mb673-size #mb682-color-slot{width:30px;height:30px;overflow:visible;display:grid;place-items:center;flex:none}
+html body.mb669-active #mb673-size #mb18-style-btn{display:grid!important;place-items:center!important;width:30px!important;min-width:30px!important;height:30px!important;min-height:30px!important;padding:0!important;margin:0!important;background:transparent!important;border:1px solid var(--line)!important;border-radius:7px!important;box-shadow:none!important;cursor:pointer}
+html body.mb669-active #mb673-size #mb18-style-btn:hover,html body.mb669-active #mb673-size #mb18-style-btn[aria-expanded="true"]{border-color:var(--accent)!important;background:var(--accent-soft,var(--panel))!important}
+html body.mb669-active #mb673-size #mb18-style-btn>span:not(#mb18-color-dot){display:none!important}
+html body.mb669-active #mb673-size #mb18-color-dot{display:block!important;width:15px!important;height:15px!important;min-width:15px!important;border-radius:50%!important;border:1px solid #8795a8!important;box-sizing:border-box!important}
+#mb673-size input[hidden],#mb673-size output[hidden]{display:none!important}
+@media(pointer:coarse){html body.mb669-active #mb673-size #mb682-color-slot,html body.mb669-active #mb673-size #mb18-style-btn{width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important}}
+</style>
 </body></html>
