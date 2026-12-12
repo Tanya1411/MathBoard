@@ -965,7 +965,7 @@ function mb618ClearPage(){
  if(!mb618PageEditingAllowed()){msg.textContent='Очищення сторінки недоступне в поточному режимі.';return false}
  try{mb618PageRemovalCheck(items,pages,mbGroupRefs,mb618Protected);if(!items.length||!confirm('Очистити поточну сторінку?'))return false;mb86Start();mb618PageRemovalCheck(items,pages,mbGroupRefs,mb618Protected);pages[pi]=items=[];sel=null;FACE=null;AP=null;geoConstructionState=null;editingStandardGraph=null;cur=null;tp=null;LK=null;LKq=null;geoSetPrompt();v917Group?.clear();mb86Finish();msg.textContent='Сторінку очищено.';return true}catch(e){msg.textContent=e.message;return false}
 }
-function mb410Plan(roots){globalThis.window?.mb645Drag?.cancel();if(!mb618PageEditingAllowed()||presenting)throw Error('Редагування недоступне.');const selectedRoots=new Set(roots);return mb410DeletePlan(items,pages,roots,mbGroupRefs,o=>mb65Locked(o)||o.mb328Given||o.mb329Ref||o.layerHidden||(selectedRoots.has(o)&&layerHidden(o)));}
+function mb410Plan(roots){globalThis.window?.mb645Drag?.cancel();if(!mb618PageEditingAllowed())throw Error('Редагування недоступне.');const selectedRoots=new Set(roots);return mb410DeletePlan(items,pages,roots,mbGroupRefs,o=>mb65Locked(o)||o.mb328Given||o.mb329Ref||o.layerHidden||(selectedRoots.has(o)&&layerHidden(o)));}
  // Shared deletion entry point: keyboard and canvas actions must not depend on the inspector DOM.
  function mb410RemoveRoots(roots,onRemoved){
   if(!roots.length)return false;
