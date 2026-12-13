@@ -19513,7 +19513,9 @@ html body.mb1708-mobile.mb669-active #mb1708-toolbar>#mb18-board-btn .mb18-mmco-
 html body.mb1708-mobile.mb669-active #mb1708-toolbar>[data-mb-mobile-ribbon-hidden]{display:none!important}
 html body.mb1708-mobile.mb669-active #mb1708-toolbar>[data-mb-mobile-primary]>svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-ribbon .mb669-tool[data-mb-mobile-primary-source]{display:none!important}
-html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-ribbon .mb669-tool:is([aria-label="Відрізок"],[aria-label="Пряма"],[aria-label="Стрілка"]){display:inline-flex!important}
+html body.mb1708-mobile.mb669-active #mb1708-toolbar>[data-mb-mobile-primary][aria-expanded]{position:relative}
+html body.mb1708-mobile.mb669-active #mb1708-toolbar>[data-mb-mobile-primary][aria-expanded]::after{content:"";position:absolute;right:4px;bottom:7px;width:5px;height:5px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg)}
+html body.mb1708-mobile.mb669-active #mb1708-toolbar>[data-mb-mobile-primary][aria-expanded="true"]{background:var(--accent-soft);color:var(--accent)}
 @media(min-width:340px) and (max-width:619px){
  html body.mb1708-mobile.mb669-active #mb1708-toolbar{grid-template-columns:repeat(7,minmax(0,1fr))}
 }
@@ -19521,7 +19523,7 @@ html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-ribbon .mb669-tool:is
 <script id="mb-mobile-pc-toolbar-order-script">
 (()=>{
  'use strict';
- const labels=['Вибір','Рука','Скасувати','Повторити','Олівець','Охайне письмо','Маркер','Гумка','Видалити','Текст','Формула'];
+ const labels=['Вибір','Рука','Скасувати','Повторити','Олівець','Охайне письмо','Маркер','Гумка','Видалити','Текст','Формула','Відрізок','Пряма','Стрілка','Фігури'];
  const body=document.body;
  let header,ribbon,m,home,queued=false;
  const proxies=new Map();
@@ -19550,13 +19552,14 @@ html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-ribbon .mb669-tool:is
    if(!b){
     b=document.createElement('button');b.type='button';b.dataset.fast='';b.dataset.mbMobilePrimary='';
     b.title=label;b.setAttribute('aria-label',label);b.innerHTML=source.innerHTML;
-    b.addEventListener('click',()=>{if(!active()||source.disabled)return;closeFile();body.classList.remove('mb1708-open');source.click();queue();});
+    b.addEventListener('click',()=>{if(!active()||source.disabled)return;closeFile();if(source.classList.contains('mb671-category')){const open=body.classList.contains('mb1708-open');if(!open)body.classList.remove('mb669-extra');source.click();const expanded=source.getAttribute('aria-expanded')==='true';if(expanded!==open)header.querySelector('[data-menu]')?.click();}else{body.classList.remove('mb1708-open');source.click();}queue();});
     proxies.set(label,b);header.append(b);
    }
    if(b.hidden)b.hidden=false;
    if(b.disabled!==source.disabled)b.disabled=source.disabled;
    const pressed=source.getAttribute('aria-pressed');
    if(pressed!==null&&b.getAttribute('aria-pressed')!==pressed)b.setAttribute('aria-pressed',pressed);
+   if(source.hasAttribute('aria-expanded')){const expanded=String(body.classList.contains('mb1708-open')&&source.getAttribute('aria-expanded')==='true');if(b.getAttribute('aria-expanded')!==expanded)b.setAttribute('aria-expanded',expanded);}
    ordered.push(b);
   }
   const classroom=document.getElementById('mb654-classroom'),menu=header.querySelector('[data-menu]');
@@ -19570,7 +19573,7 @@ html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-ribbon .mb669-tool:is
   const h=document.getElementById('mb1708-toolbar'),r=document.getElementById('mb669-ribbon');
   if(!h||!r||!document.getElementById('mb18-board-btn'))return false;
   new MutationObserver(queue).observe(h,{childList:true});
-  new MutationObserver(queue).observe(r,{subtree:true,attributes:true,attributeFilter:['aria-pressed','disabled']});
+  new MutationObserver(queue).observe(r,{subtree:true,attributes:true,attributeFilter:['aria-pressed','aria-expanded','disabled']});
   new MutationObserver(queue).observe(body,{attributes:true,attributeFilter:['class']});
   window.addEventListener('resize',queue);sync();return true;
  }
