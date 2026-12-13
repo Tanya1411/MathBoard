@@ -13,22 +13,23 @@
  function point(x,y,w,h,b){w=clamp(w,1,b.right-b.left);h=clamp(h,1,b.bottom-b.top);return {left:clamp(x,b.left,b.right-w),top:clamp(y,b.top,b.bottom-h),width:w,height:h};}
  function viewport(){const v=window.visualViewport;return v&&v.width>0&&v.height>0?bounds(v.width,v.height,v.offsetLeft,v.offsetTop):bounds(document.documentElement.clientWidth||window.innerWidth,window.innerHeight);}
  function anchorVisible(a,b){if(!a?.isConnected||!a.getClientRects().length)return false;const r=a.getBoundingClientRect();const panel=a.closest?.('.panel');if(panel){const p=panel.getBoundingClientRect();b={left:Math.max(b.left,p.left),right:Math.min(b.right,p.right),top:Math.max(b.top,p.top),bottom:Math.min(b.bottom,p.bottom)};}return b.right>b.left&&b.bottom>b.top&&r.right>b.left&&r.left<b.right&&r.bottom>b.top&&r.top<b.bottom;}
- function anchored(box,trigger,{width=420,height=530,align='left',gap=6,below=false}={}){
+ function anchored(box,trigger,{width=420,height=530,align='left',gap=6,below=false,above=false}={}){
   const b=viewport();if(!anchorVisible(trigger,b))return false;
   const app=below||box.classList.contains('mb18-popover');
-  const a=trigger.getBoundingClientRect(),room=Math.floor(b.bottom-a.bottom-gap);
-  if(app&&room<1)return false;
+  const a=trigger.getBoundingClientRect(),room=Math.floor(above?a.top-gap-b.top:b.bottom-a.bottom-gap);
+  if((app||above)&&room<1)return false;
   const maxW=Math.max(1,Math.floor(Math.min(width,b.right-b.left)));
-  const maxH=Math.max(1,Math.floor(Math.min(height,app?room:b.bottom-b.top)));
+  const maxH=Math.max(1,Math.floor(Math.min(height,(app||above)?room:b.bottom-b.top)));
   box.style.setProperty('box-sizing','border-box');
   box.style.setProperty('min-width','0','important');
   box.style.setProperty('max-width',maxW+'px','important');
   box.style.setProperty('max-height',maxH+'px','important');
   box.style.setProperty('overflow-y','auto');
   const w=box.offsetWidth||maxW,h=box.offsetHeight||maxH;
-  const q=app?{left:clamp(align==='right'?a.right-w:a.left,b.left,b.right-w),top:a.bottom+gap,height:maxH}:fit(a,w,h,b,align,gap);
+  const x=align==='center'?a.left+(a.width-w)/2:align==='right'?a.right-w:a.left;
+  const q=above?{left:clamp(x,b.left,b.right-w),top:a.top-gap-Math.min(h,maxH),height:maxH}:app?{left:clamp(x,b.left,b.right-w),top:a.bottom+gap,height:maxH}:fit(a,w,h,b,align,gap);
   box.style.setProperty('max-height',Math.max(1,Math.floor(q.height))+'px','important');
-  if(app){box.style.setProperty('position','fixed','important');box.style.setProperty('margin','0','important');box.style.setProperty('transform','none','important');box.style.setProperty('translate','none','important');}
+  if(app||above){box.style.setProperty('position','fixed','important');box.style.setProperty('margin','0','important');box.style.setProperty('transform','none','important');box.style.setProperty('translate','none','important');}
   for(const [k,v] of Object.entries({left:Math.round(q.left)+'px',top:Math.round(q.top)+'px',right:'auto',bottom:'auto'}))box.style.setProperty(k,v,'important');
   return true;
  }
@@ -15846,8 +15847,8 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
     itemsBox.appendChild(sep1);
 
     [
-      ['🗒', 'Додати стікер-нотатку (1 клік)', () => window.mb19.addSticky()],
-      ['▓', 'Додати шторку приховування відповіді (1 клік)', () => window.mb19.addCover()],
+      ['🗒', 'Стікер', () => window.mb19.addSticky()],
+      ['▓', 'Шторка', () => window.mb19.addCover()],
       ['⌖', 'Лазерна указка', () => { window.mb19.selectTool('laser'); syncDock(); }]
     ].forEach(([ic, tip, fn]) => {
       const b = document.createElement('button');
@@ -16274,6 +16275,11 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
       }
     }
 
+    function placeMB20(menu,btn,width){
+      const docked=!!btn.closest('#mb19-quick-dock .mb681-stamp-picker');
+      return window.mb621Menus.anchored(menu,btn,{width,height:530,gap:6,above:docked,align:docked?'center':'left'});
+    }
+
     function makePortalDropdown(label, contentNode, { title = '', widthPx = 360, autoClose = true } = {}) {
       const wrap = document.createElement('div');
       wrap.className = 'dd mb18-dd';
@@ -16303,7 +16309,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
           menu.classList.add('mb20-open');
           btn.setAttribute('aria-expanded', 'true');
           openMenus.set(menu, { ph, btn, widthPx });
-          if(!window.mb621Menus.anchored(menu,btn,{width:widthPx,height:530}))closeMB20Menus();
+          if(!placeMB20(menu,btn,widthPx))closeMB20Menus();
         }
       });
 
@@ -16326,7 +16332,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
       if (e.key === 'Escape') closeMB20Menus();
     }, true);
 
-    const repositionMB20=()=>{for(const [menu,st] of openMenus){if(!window.mb621Menus.anchored(menu,st.btn,{width:st.widthPx,height:530})){closeMB20Menus();break}}};window.addEventListener('resize',repositionMB20);window.addEventListener('scroll',e=>{if(!e.target?.nodeType||![...openMenus.keys()].some(m=>m.contains(e.target)))repositionMB20()},true);window.visualViewport?.addEventListener('resize',repositionMB20);window.visualViewport?.addEventListener('scroll',repositionMB20);
+    const repositionMB20=()=>{for(const [menu,st] of openMenus){if(!placeMB20(menu,st.btn,st.widthPx)){closeMB20Menus();break}}};window.addEventListener('resize',repositionMB20);window.addEventListener('scroll',e=>{if(!e.target?.nodeType||![...openMenus.keys()].some(m=>m.contains(e.target)))repositionMB20()},true);window.visualViewport?.addEventListener('resize',repositionMB20);window.visualViewport?.addEventListener('scroll',repositionMB20);
     qa('.panel', bar).forEach(p => {
       p.addEventListener('wheel', e => {
         if (!p.closest('#mb1708-drawer') && p.scrollWidth > p.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
@@ -17199,7 +17205,7 @@ html body.mb18-ribbon-collapsed .bar>.panel.on:not([hidden]),html body.mb18-ribb
 #wrap.mb69-narrow #mb18-page-pill [data-mb18-bg]{display:none!important}
 body:not(.mb1708-mobile) #wrap.mb69-stacked>#msg{bottom:var(--mb69-message-bottom,120px)!important;max-width:calc(100% - 16px)!important;pointer-events:none}
 body:not(.mb1708-mobile) #wrap.mb69-stacked #mb19-quick-dock button{flex:none}
-#mb69-tip{position:fixed;z-index:10060;max-width:min(320px,calc(100vw - 16px));padding:6px 9px;border-radius:7px;background:var(--panel,#0b1022);color:var(--ink,#e2e8f0);border:1px solid var(--line,#475569);box-shadow:0 4px 14px #0003;font:12px/1.35 system-ui;pointer-events:none;overflow-wrap:anywhere}
+#mb69-tip{position:fixed;z-index:10060;max-width:min(320px,calc(100vw - 16px));padding:6px 9px;border-radius:7px;background:var(--panel,#0b1022);color:var(--ink,#e2e8f0);border:1px solid var(--line,#475569);box-shadow:0 4px 14px #0003;font:750 14px/1.2 system-ui;pointer-events:none;overflow-wrap:anywhere}
 #mb69-tip[hidden]{display:none!important}
 @media(pointer:coarse){#mb69-tip{display:none!important}}
 </style>
@@ -17207,7 +17213,7 @@ body:not(.mb1708-mobile) #wrap.mb69-stacked #mb19-quick-dock button{flex:none}
 (()=>{function init(){const wrap=document.getElementById('wrap');if(!wrap)return;const dock=document.getElementById('mb19-quick-dock');let pending=false;function update(){pending=false;let w=wrap.clientWidth;wrap.classList.toggle('mb69-stacked',w<1360);wrap.classList.toggle('mb69-narrow',w<565);wrap.classList.toggle('mb69-tight',w<820);const wr=wrap.getBoundingClientRect(),dr=dock?.getBoundingClientRect();wrap.style.setProperty('--mb69-message-bottom',Math.ceil(dr?.height?wr.bottom-dr.top+8:(w<565?112:60))+'px')};function queue(){if(!pending){pending=true;requestAnimationFrame(update)}}const ro=new ResizeObserver(queue);ro.observe(wrap);if(dock)ro.observe(dock);window.addEventListener('resize',queue);queue();
 // Use existing Ukrainian labels, not duplicate tool-specific help content.
 const tip=document.createElement('div');tip.id='mb69-tip';tip.setAttribute('role','tooltip');tip.hidden=true;document.body.append(tip);let current=null,timer;const selector='.bar button,#mb19-quick-dock button,#view-controls button,#mb18-page-pill button,#mb1708-toolbar button,#mb139-lab button,#mb99-sticky-panel button';
-function hide(){clearTimeout(timer);tip.hidden=true;current=null}function label(b){return String(b||'').trim().replace(/\s+/g,' ')}function redundant(b){if(!b)return false;const visible=label(b.textContent),hint=label(b.getAttribute('title')||b.getAttribute('aria-label'));return !!visible&&(b.matches('#mb18-lesson-btn,#mb674-view-btn,.mb670-service')||!!b.closest('#mb669-menu')||visible===hint)}function show(b){if(!b?.isConnected||!b.getClientRects().length||redundant(b))return;let t=b.getAttribute('title')||b.getAttribute('aria-label');if(!t||b.matches('.sw,.mb20-color-sw,.mb20-color-custom,.mb19-dot'))return;tip.textContent=t;tip.hidden=false;const r=b.getBoundingClientRect(),tr=tip.getBoundingClientRect();tip.style.left=Math.max(8,Math.min(innerWidth-tr.width-8,r.left+(r.width-tr.width)/2))+'px';tip.style.top=(r.bottom+7+tr.height<innerHeight? r.bottom+7:Math.max(8,r.top-tr.height-7))+'px'}
+function hide(){clearTimeout(timer);tip.hidden=true;current=null}function label(b){return String(b||'').trim().replace(/\s+/g,' ')}function redundant(b){if(!b)return false;const visible=label(b.textContent),hint=label(b.getAttribute('title')||b.getAttribute('aria-label'));return !!visible&&(b.matches('#mb18-lesson-btn,#mb674-view-btn,.mb670-service')||!!b.closest('#mb669-menu')||visible===hint)}function show(b){if(!b?.isConnected||!b.getClientRects().length||redundant(b))return;let t=b.closest('#mb19-quick-dock')?(b.getAttribute('aria-label')||b.getAttribute('title')):(b.getAttribute('title')||b.getAttribute('aria-label'));if(!t||b.getAttribute('aria-expanded')==='true'||b.matches('.sw,.mb20-color-sw,.mb20-color-custom,.mb19-dot'))return;tip.textContent=t;tip.hidden=false;const r=b.getBoundingClientRect(),tr=tip.getBoundingClientRect();tip.style.left=Math.max(8,Math.min(innerWidth-tr.width-8,r.left+(r.width-tr.width)/2))+'px';tip.style.top=(r.bottom+7+tr.height<innerHeight? r.bottom+7:Math.max(8,r.top-tr.height-7))+'px'}
 function start(e){const b=e.target.closest?.(selector);if(!b||current===b)return;hide();if(redundant(b))return;current=b;timer=setTimeout(()=>{if(current===b)show(b)},450)}
 document.addEventListener('pointerover',e=>{if(e.pointerType==='mouse')start(e)});document.addEventListener('pointerout',e=>{if(current&&!current.contains(e.relatedTarget))hide()});document.addEventListener('focusin',e=>{if(e.target.matches?.(':focus-visible'))start(e)});document.addEventListener('focusout',hide);document.addEventListener('pointerdown',hide,true);document.addEventListener('keydown',e=>{if(e.key==='Escape')hide()});window.addEventListener('resize',hide);
 // Give icon-only commands a programmatic name when the existing title is available.
@@ -19127,9 +19133,9 @@ html body .mb18-popover .mb677-pop-head{display:none!important}
   if(!stamp){stamp=source.querySelector('.mb18-dd');if(!stamp)return;stampBtn=stamp.querySelector('button');if(!stampBtn)return;stampText=stampBtn.textContent;home=document.createComment('mb681-stamp-home');stamp.before(home);}
   const enabled=mq.matches&&document.body.classList.contains('mb669-active')&&!document.body.matches('.mb1708-mobile,.lesson-presenting,.mb939-classroom,.mb128-student-mode');
   if(enabled){
-   if(stamp.parentElement!==box){stampBtn.click&&stampBtn.getAttribute('aria-expanded')==='true'&&stampBtn.click();stamp.classList.add('mb681-stamp-picker');const laser=box.querySelector('[data-dtool="laser"]');box.insertBefore(stamp,laser||null);stampBtn.textContent='★';stampBtn.setAttribute('aria-label','Штампи');}
+   if(stamp.parentElement!==box){stampBtn.click&&stampBtn.getAttribute('aria-expanded')==='true'&&stampBtn.click();stamp.classList.add('mb681-stamp-picker');const laser=box.querySelector('[data-dtool="laser"]');box.insertBefore(stamp,laser||null);stampBtn.textContent='★';stampBtn.title='Штампи';stampBtn.setAttribute('aria-label','Штампи');}
   }else if(stamp.parentElement===box){
-   if(stampBtn.getAttribute('aria-expanded')==='true')stampBtn.click();home.after(stamp);stamp.classList.remove('mb681-stamp-picker');stampBtn.textContent=stampText;stampBtn.removeAttribute('aria-label');
+   if(stampBtn.getAttribute('aria-expanded')==='true')stampBtn.click();home.after(stamp);stamp.classList.remove('mb681-stamp-picker');stampBtn.textContent=stampText;stampBtn.title='Швидкі вчительські штампи на полотно в 1 клік';stampBtn.removeAttribute('aria-label');
   }
   document.body.classList.toggle('mb681-teaching-dock',enabled);
   dock.setAttribute('aria-label',enabled?'Додаткові інструменти уроку':'Швидкий пенал на полотні');
