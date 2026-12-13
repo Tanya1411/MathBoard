@@ -15494,7 +15494,8 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
       const bSticky = document.createElement('button');
       bSticky.type = 'button';
       bSticky.dataset.mb92Insert='sticky';
-      bSticky.textContent = '🗒 Стікер';
+      bSticky.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3.5h16.5V14l-6.5 6.5H4z"/><path d="M14 20.5V14h6.5M7.5 8h9M7.5 11.5h5"/></svg><span>Стікер</span>';
+      bSticky.setAttribute('aria-label','Стікер');
       bSticky.title = 'Додати кольоровий стікер-нотатку одразу на полотно';
       bSticky.onclick = () => window.mb19.addSticky();
 
@@ -15854,7 +15855,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
       const b = document.createElement('button');
       b.type = 'button';
       if (ic === '⌖') b.dataset.dtool = 'laser';
-      b.textContent = ic;
+      if(tip==='Стікер'){b.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3.5h16.5V14l-6.5 6.5H4z"/><path d="M14 20.5V14h6.5M7.5 8h9M7.5 11.5h5"/></svg>';b.setAttribute('aria-label',tip);}else b.textContent = ic;
       b.title = tip;
       b.onclick = fn;
       itemsBox.appendChild(b);
@@ -19299,5 +19300,10 @@ html body .mb20-portal-menu.mb-stamp-dock-pop.mb20-open{position:fixed!important
 html body .mb-stamp-dock-pop .mb20-grid>button{font-family:inherit!important;font-size:14px!important;font-weight:750!important;line-height:1.2!important;color:var(--ink)!important;opacity:1!important;letter-spacing:0!important;min-height:40px!important}
 @media(max-width:1100px){html body .mb-stamp-dock-pop .mb20-grid>button{font-size:13px!important}}
 @media(pointer:coarse){html body .mb-stamp-dock-pop .mb20-grid>button{min-height:44px!important}}
+</style>
+<style id="mb-sticky-note-icon">
+html body #mb19-quick-dock button[aria-label="Стікер"]{display:inline-grid;place-items:center}
+html body button[data-mb92-insert="sticky"]{display:inline-flex;align-items:center;justify-content:center;gap:5px}
+html body :is(#mb19-quick-dock button[aria-label="Стікер"],button[data-mb92-insert="sticky"])>svg{width:22px;height:22px;flex:none;pointer-events:none}
 </style>
 </body></html>
