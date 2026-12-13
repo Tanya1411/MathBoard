@@ -19142,7 +19142,7 @@ html body:not(.mb1708-mobile) #wrap #mb19-quick-dock .mb19-dock-items>*{flex-shr
 </script>
 
 <style id="mb691-tablet-bottom-fit">
-/* Tablet only. Use the actual canvas width, not a fixed viewport breakpoint, to
+/* Desktop and tablet. Use the actual canvas width, not a fixed viewport breakpoint, to
    decide whether the three independent controls fit without clipping. */
 html body:not(.mb1708-mobile) #wrap.mb691-tablet-row :is(#view-controls,#mb19-quick-dock,#mb18-page-pill){
  bottom:8px!important;height:52px!important;box-sizing:border-box!important;flex-wrap:nowrap!important;align-items:center!important;gap:3px!important;padding:3px!important;min-width:0!important;max-width:none!important;margin:0!important;width:max-content!important;
@@ -19180,12 +19180,10 @@ html body:not(.mb1708-mobile) #wrap.mb691-tablet-wide:not(.mb691-tablet-row) #vi
 (()=>{
  const wrap=document.getElementById('wrap');
  if(!wrap)return;
- const range=matchMedia('(min-width:701px) and (max-width:1366px)');
- const touch=matchMedia('(any-pointer:coarse)');
  const ids=['view-controls','mb19-quick-dock','mb18-page-pill'];
  const seen=new WeakSet();
  let pending=false;
- const isTablet=()=>range.matches&&(touch.matches||navigator.maxTouchPoints>1||/iPad|Android|Tablet/i.test(navigator.userAgent))&&!document.body.classList.contains('mb1708-mobile');
+ const eligible=()=>!document.body.classList.contains('mb1708-mobile');
  function queue(){if(!pending){pending=true;requestAnimationFrame(sync)}}
  const ro=new ResizeObserver(queue);
  const changes=new MutationObserver(queue);
@@ -19195,9 +19193,9 @@ html body:not(.mb1708-mobile) #wrap.mb691-tablet-wide:not(.mb691-tablet-row) #vi
   for(const node of controls)if(node&&!seen.has(node)){
    seen.add(node);ro.observe(node);changes.observe(node,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class','hidden','style']});
   }
-  const w=wrap.clientWidth,tablet=isTablet(),row='mb691-tablet-row';
-  wrap.classList.toggle('mb691-tablet-wide',tablet&&w>=565);
-  if(!tablet||!w||controls.some(node=>!node||node.parentElement!==wrap||getComputedStyle(node).display==='none')){
+  const w=wrap.clientWidth,canUseRow=eligible(),row='mb691-tablet-row';
+  wrap.classList.toggle('mb691-tablet-wide',canUseRow&&w>=565);
+  if(!canUseRow||!w||controls.some(node=>!node||node.parentElement!==wrap||getComputedStyle(node).display==='none')){
    wrap.classList.remove(row);return;
   }
   // Measure the compact, unwrapped candidate synchronously before paint.
@@ -19213,7 +19211,6 @@ html body:not(.mb1708-mobile) #wrap.mb691-tablet-wide:not(.mb691-tablet-row) #vi
  ro.observe(wrap);
  new MutationObserver(queue).observe(wrap,{childList:true});
  new MutationObserver(queue).observe(document.body,{attributes:true,attributeFilter:['class']});
- range.addEventListener('change',queue);touch.addEventListener('change',queue);
  window.addEventListener('resize',queue);window.addEventListener('load',queue,{once:true});
  document.fonts?.ready.then(queue);
  queue();
