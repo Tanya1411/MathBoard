@@ -11381,11 +11381,39 @@ var mb18v14Drafts=new WeakMap(),mb18v14Pending=null;
 function mb18v14Eligible(o){return o?.type==='geo-construction'&&['perpendicular','parallel','midperp','bisector','circle-center','circumcircle','tangent','intersection'].includes(o.kind)}
 function mb18v14Allowed(o){return mb18v14Eligible(o)&&items.includes(o)&&!layerHidden(o)&&!o.locked&&!o.layerLocked&&!o.groupLocked&&!document.body.classList.contains('lesson-presenting')&&window.mb128?.getMode()!=='student'&&!!geoConstructionGeometry(o)}
 function mb18v14Name(a,fallback){let o=a?.item;if(a?.kind==='vertex'&&Number.isInteger(a.index))return mb18v26VertexName(a.item,a.index);let n=String(o?.layerName||'').trim();return /^[A-Za-zА-Яа-яІіЇїЄєҐґΑ-Ωα-ω][0-9₀-₉′']{0,4}$/u.test(n)?n:fallback}
+function mbCircleCenterAllocate(entries,reserved){
+ const used=new Set(Array.from(reserved,v=>String(v).replace(/[₀-₉]/g,ch=>String('₀₁₂₃₄₅₆₇₈₉'.indexOf(ch))))),groups=[],names=new Map();
+ for(const [owner,p] of entries){
+  if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))continue;
+  let group=groups.find(g=>Math.hypot(g.p.x-p.x,g.p.y-p.y)<1e-7);
+  if(!group){let i=0;while(used.has(i?'O'+i:'O'))i++;used.add(i?'O'+i:'O');group={p,name:'O'+(i?String(i).replace(/\d/g,d=>'₀₁₂₃₄₅₆₇₈₉'[Number(d)]):'')};groups.push(group)}
+  names.set(owner,group.name);
+ }return names
+}
+function mbCircleCenterPoint(o){
+ if(o?.type==='circle')return o.a;
+ if(o?.type!=='geo-construction'||!['circle-center','circumcircle','incircle','tangent'].includes(o.kind))return null;
+ const g=geoConstructionGeometry(o);return o.kind==='incircle'?g?.incenter:g?.c;
+}
+function mbCircleCenterName(o){
+ const entries=[],reserved=[];
+ for(const q of items){
+  if(!q||q.face)continue;
+  const p=mbCircleCenterPoint(q);
+  if(p)entries.push([q,p]);
+  if(q.mb18v14Label&&q.mb18v14Role==='center')continue;
+  for(const n of [q.text,q.layerName,...(q.mb18EndpointNames||[]),...(q.mb18v14Names||[]).slice(p?1:0)])if(n)reserved.push(n);
+  if(PK[q.type]){const v=verts(q);for(let i=0;i<v.length;i++)reserved.push(mb18v26VertexName(q,i))}
+ }
+ if(!entries.some(e=>e[0]===o))entries.push([o,mbCircleCenterPoint(o)]);
+ return mbCircleCenterAllocate(entries,reserved).get(o)||'O';
+}
+
 function mb18v15UsedNames(){let used=new Set();items.forEach(it=>{let n=String(it?.text||it?.layerName||'').trim();if(n)used.add(n);if(Array.isArray(it.mb18v14Names))it.mb18v14Names.forEach(v=>used.add(v));if(Array.isArray(it.mb18EndpointNames))it.mb18EndpointNames.forEach(v=>used.add(v))});return used}
 function mb18v15NextLetter(used,upper){let base=upper?'ABCDEFGHIJKLMNOPQRSTUVWXYZ':'abcdefghijklmnopqrstuvwxyz';for(let ch of base)if(!used.has(ch))return used.add(ch),ch;let i=1;while(true){for(let ch of base){let v=ch+i;if(!used.has(v))return used.add(v),v}i++}}
 function mb18v18Refs(o){let A=o.anchors||[],self={kind:'geo-line',item:o};switch(o.kind){case 'parallel':case 'perpendicular':return [o.base,self];case 'midperp':return [A[0],A[1],self,null];case 'bisector':return [A[1],A[0],A[2],null];case 'circle-center':return [A[0],A[1]];case 'circumcircle':return [null,A[0],A[1],A[2]];case 'tangent':return [null,A[0],null,null];case 'intersection':return [{kind:'geo-point',item:o},o.refs?.[0],o.refs?.[1]];default:return []}}
 function mb18v18Same(a,b){if(a?.kind==="static"&&b?.kind==="static")return Number.isFinite(a.x)&&Number.isFinite(a.y)&&a.x===b.x&&a.y===b.y;return !!(a?.item&&b?.item&&a.item===b.item&&a.kind===b.kind&&a.index===b.index&&a.key===b.key)}
-function mb18v15DefaultsFor(o){let spec=mb18v14Spec(o);if(!spec)return [];if(Array.isArray(o.mb18v14Names)&&o.mb18v14Names.length===spec.fields.length)return o.mb18v14Names.map((v,i)=>o.kind==='circumcircle'&&i===0?'O':mb18v22RefName(mb18v18Refs(o)[i])||v);let used=mb18v15UsedNames(),refs=mb18v18Refs(o),lineIndexes=({parallel:[0,1],perpendicular:[0,1],midperp:[2],tangent:spec.fields.length===3?[2]:[],intersection:[1,2]})[o.kind]||[];return spec.fields.map((r,i)=>{if(o.kind==='circumcircle'&&i===0){used.add('O');return 'O'}let ref=refs[i],line=lineIndexes.includes(i),canonical=mb18v22RefName(ref);if(canonical)return canonical;for(let q of items){if(q===o||!Array.isArray(q.mb18v14Names))continue;let ix=mb18v18Refs(q).findIndex(a=>mb18v18Same(a,ref));if(ix>=0&&q.mb18v14Names[ix])return q.mb18v14Names[ix]}if(ref?.kind==='vertex'&&Number.isInteger(ref.index))return mb18v26VertexName(ref.item,ref.index);if(ref?.kind==='polygon-edge'&&ref.item)return r[1];let n=String(ref?.item?.layerName||'').trim();if(ref?.item!==o&&/^[A-Za-z][0-9₀-₉′']{0,4}$/.test(n)&&((line&&/^[a-z]/.test(n))||(!line&&/^[A-Z]/.test(n))))return n;return mb18v15NextLetter(used,!line)})}
+function mb18v15DefaultsFor(o){let spec=mb18v14Spec(o);if(!spec)return [];if(Array.isArray(o.mb18v14Names)&&o.mb18v14Names.length===spec.fields.length)return o.mb18v14Names.map((v,i)=>['circumcircle','circle-center','tangent'].includes(o.kind)&&i===0?mbCircleCenterName(o):mb18v22RefName(mb18v18Refs(o)[i])||v);let used=mb18v15UsedNames(),refs=mb18v18Refs(o),lineIndexes=({parallel:[0,1],perpendicular:[0,1],midperp:[2],tangent:spec.fields.length===3?[2]:[],intersection:[1,2]})[o.kind]||[];return spec.fields.map((r,i)=>{if(['circumcircle','circle-center','tangent'].includes(o.kind)&&i===0){let n=mbCircleCenterName(o);used.add(n);return n}let ref=refs[i],line=lineIndexes.includes(i),canonical=mb18v22RefName(ref);if(canonical)return canonical;for(let q of items){if(q===o||!Array.isArray(q.mb18v14Names))continue;let ix=mb18v18Refs(q).findIndex(a=>mb18v18Same(a,ref));if(ix>=0&&q.mb18v14Names[ix])return q.mb18v14Names[ix]}if(ref?.kind==='vertex'&&Number.isInteger(ref.index))return mb18v26VertexName(ref.item,ref.index);if(ref?.kind==='polygon-edge'&&ref.item)return r[1];let n=String(ref?.item?.layerName||'').trim();if(ref?.item!==o&&/^[A-Za-z][0-9₀-₉′']{0,4}$/.test(n)&&((line&&/^[a-z]/.test(n))||(!line&&/^[A-Z]/.test(n))))return n;return mb18v15NextLetter(used,!line)})}
 function mb18v14Spec(o){if(!mb18v14Eligible(o))return null;let g=geoConstructionGeometry(o);if(!g)return null;let A=o.anchors||[],base=o.base,source=base?.kind==='polygon-edge'&&Number.isInteger(base.index)&&base.item?mb18v26EdgeName(base.item,base.index):mb18v14Name(base,'a');let fields=[],make;
  switch(o.kind){
  case 'parallel':case 'perpendicular':{let coincident=o.kind==='parallel'&&Math.hypot(g.foot.x-g.through.x,g.foot.y-g.through.y)<1e-7;fields=[['Вихідна пряма / сторона',source],['Побудована пряма','b']];make=([a,b])=>coincident?`${a} = ${b}`:`${a} ${o.kind==='parallel'?'∥':'⊥'} ${b}`;break}
@@ -11425,18 +11453,18 @@ function mb18v14LabelObjects(o,values){let spec=mb18v14Spec(o),g=geoConstruction
    add(vals[3],mb18v14PointPos({x:g.vertex.x+(g.localB.x-g.vertex.x)*0.56,y:g.vertex.y+(g.localB.y-g.vertex.y)*0.56},8,-8),'bisector-point');
    break;
   case 'circle-center':
-   add(vals[0],mb18v14PointPos(g.c,10,-14),'center');
+   add(mbCircleCenterName(o),mb18v14PointPos(g.c,10,-14),'center');
    add(vals[1],mb18v14PointPos(g.radiusPoint),'radius-point');
    break;
   case 'circumcircle':
-   add('O',mb18v14PointPos(g.c,10,-14),'center');
+   add(mbCircleCenterName(o),mb18v14PointPos(g.c,10,-14),'center');
    if(g.through?.[0])add(vals[1],mb18v14PointPos(g.through[0]),'A');
    if(g.through?.[1])add(vals[2],mb18v14PointPos(g.through[1]),'B');
    if(g.through?.[2])add(vals[3],mb18v14PointPos(g.through[2]),'C');
    break;
   case 'tangent':
-   if(vals.length===4){add(vals[0],mb18v14PointPos(g.c,10,-14),'center');add(vals[1],mb18v14PointPos(g.point),'external');if(g.contacts?.[0])add(vals[2],mb18v14PointPos(g.contacts[0]),'contact1');if(g.contacts?.[1])add(vals[3],mb18v14PointPos(g.contacts[1]),'contact2');}
-   else{add(vals[0],mb18v14PointPos(g.c,10,-14),'center');if(g.contacts?.[0])add(vals[1],mb18v14PointPos(g.contacts[0]),'contact');if(g.segments?.[0])add(vals[2],mb18v14LinePos(g.segments[0].a,g.segments[0].b,g.c,16),'tangent-line');}
+   if(vals.length===4){add(mbCircleCenterName(o),mb18v14PointPos(g.c,10,-14),'center');add(vals[1],mb18v14PointPos(g.point),'external');if(g.contacts?.[0])add(vals[2],mb18v14PointPos(g.contacts[0]),'contact1');if(g.contacts?.[1])add(vals[3],mb18v14PointPos(g.contacts[1]),'contact2');}
+   else{add(mbCircleCenterName(o),mb18v14PointPos(g.c,10,-14),'center');if(g.contacts?.[0])add(vals[1],mb18v14PointPos(g.contacts[0]),'contact');if(g.segments?.[0])add(vals[2],mb18v14LinePos(g.segments[0].a,g.segments[0].b,g.c,16),'tangent-line');}
    break;
   case 'intersection':
    add(vals[0],mb18v14PointPos(g.point,8,-12),'point');
@@ -11489,7 +11517,7 @@ function mb18v14Cancel(){if(!mb18v14Pending)return;mb18v14Pending=null;updateVie
 function mb18v14Arm(o,v,values){if(!mb18v14Allowed(o)||!mb18v14Text(v))throw Error('Запис недоступний.');mb18v14Pending={o,v,values,page:items};cv.style.cursor='crosshair';msg.textContent='Клацніть на полотні, де має бути запис. Esc — скасувати.';}
 document.addEventListener('pointerdown',e=>{let z=mb18v14Pending;if(!z)return;if(z.page!==items||sel!==z.o||!mb18v14Allowed(z.o)||tool!=='select'){mb18v14Cancel();return}if(e.target!==cv||e.button!==0||handMode||spaceHeld)return;e.preventDefault();e.stopImmediatePropagation();let p=pos(e,false);mb18v14Cancel();try{mb18v14Insert(z.o,z.v,p,z.values)}catch(err){msg.textContent=err.message}},true);
 document.addEventListener('keydown',e=>{if(mb18v14Pending&&e.key==='Escape'){mb18v14Cancel();msg.textContent='Вставлення запису скасовано.';e.preventDefault();e.stopImmediatePropagation()}},true);
-function mb18v14Panel(host,o){let spec=mb18v14Spec(o);if(!host||!spec)return;let d=mb18v14Drafts.get(o);if(!d||d.values.length!==spec.fields.length){d={values:mb18v15DefaultsFor(o),value:null};mb18v14Drafts.set(o,d)}let el=(p,t,txt)=>{let x=document.createElement(t);if(txt!==undefined)x.textContent=txt;p.append(x);return x};host.className='oi-geometry-metrics mb18v14-record';el(host,'strong','Математичний запис');host.append(mb18v17MakeToggle());mb18v17SyncButtons();let row=el(host,'div');row.className='mb18v14-names';let input,preview;function currentValues(){return spec.fields.map((r,i)=>mb18v22RefName(mb18v18Refs(o)[i])||String(d.values[i]??'').trim()||r[1])}function refresh(){if(d.value===null)input.value=spec.make(currentValues());preview.textContent=mb18v14Text(input.value)||'—'}spec.fields.forEach(([name,def],i)=>{let l=el(row,'label',name),x=el(l,'input');x.type='text';x.maxLength=12;x.value=d.values[i];let canonical=mb18v22RefName(mb18v18Refs(o)[i]);if(canonical){x.value=d.values[i]=canonical;x.readOnly=true;x.title='Назва визначається кінцевими точками відрізка';}x.setAttribute('aria-label',name);x.oninput=()=>{d.values[i]=x.value;d.value=null;refresh()}});let l=el(host,'label','Запис (можна редагувати)');input=el(l,'input');input.type='text';input.maxLength=160;input.setAttribute('aria-label','Математичний запис');if(d.value!==null)input.value=d.value;input.oninput=()=>{d.value=input.value;refresh()};preview=el(host,'div');preview.className='mb18v14-preview';preview.setAttribute('aria-live','polite');refresh();let buttons=el(host,'div');buttons.className='mb18v14-actions';let status=el(host,'div');status.className='oi-note';status.setAttribute('role','status');function button(t,action){let b=el(buttons,'button',t);b.type='button';b.disabled=!mb18v14Allowed(o);b.onclick=()=>{try{action();status.textContent=''}catch(e){status.textContent=e.message}};return b}button('Поруч із кресленням',()=>{let v=mb18v14Text(input.value),vals=currentValues();if(!v)throw Error('Введіть запис.');let p=mb18v14Place(o,v);if(!p){mb18v14Arm(o,v,vals);status.textContent='Клацніть у вільному місці полотна.';return}mb18v14Cancel();mb18v14Insert(o,v,p,vals)});button('Вказати місце',()=>mb18v14Arm(o,input.value,currentValues()));let relabel=el(buttons,'button','Оновити назви на кресленні');relabel.type='button';relabel.disabled=!mb18v14Allowed(o);relabel.onclick=()=>{try{let vals=currentValues();commitText();clearTimeout(htm);commitHist();mb18v14SyncLabels(o,vals);redo=[];sel=o;draw();commitHist();window.mathboardRefreshInspector?.();window.mathboardRefreshPageStrip?.();status.textContent='Назви на кресленні оновлено.'}catch(e){status.textContent=e.message}};let reset=el(host,'button','Відновити шаблон');reset.type='button';reset.onclick=()=>{d.value=null;d.values=mb18v15DefaultsFor(o);[...row.querySelectorAll('input')].forEach((x,i)=>x.value=d.values[i]);refresh()};el(host,'small','Назви з’являються автоматично та рухаються разом із побудовою. Змінюйте їх у цих полях. Математичний запис залишається окремою формулою.');}
+function mb18v14Panel(host,o){let spec=mb18v14Spec(o);if(!host||!spec)return;let d=mb18v14Drafts.get(o);if(!d||d.values.length!==spec.fields.length){d={values:mb18v15DefaultsFor(o),value:null};mb18v14Drafts.set(o,d)}let el=(p,t,txt)=>{let x=document.createElement(t);if(txt!==undefined)x.textContent=txt;p.append(x);return x};host.className='oi-geometry-metrics mb18v14-record';el(host,'strong','Математичний запис');host.append(mb18v17MakeToggle());mb18v17SyncButtons();let row=el(host,'div');row.className='mb18v14-names';let input,preview;function currentValues(){return spec.fields.map((r,i)=>i===0&&['circumcircle','circle-center','tangent'].includes(o.kind)?mbCircleCenterName(o):mb18v22RefName(mb18v18Refs(o)[i])||String(d.values[i]??'').trim()||r[1])}function refresh(){if(d.value===null)input.value=spec.make(currentValues());preview.textContent=mb18v14Text(input.value)||'—'}spec.fields.forEach(([name,def],i)=>{let l=el(row,'label',name),x=el(l,'input');x.type='text';x.maxLength=12;x.value=d.values[i];let canonical=i===0&&['circumcircle','circle-center','tangent'].includes(o.kind)?mbCircleCenterName(o):mb18v22RefName(mb18v18Refs(o)[i]);if(canonical){x.value=d.values[i]=canonical;x.readOnly=true;x.title='Назва визначається кінцевими точками відрізка';}x.setAttribute('aria-label',name);x.oninput=()=>{d.values[i]=x.value;d.value=null;refresh()}});let l=el(host,'label','Запис (можна редагувати)');input=el(l,'input');input.type='text';input.maxLength=160;input.setAttribute('aria-label','Математичний запис');if(d.value!==null)input.value=d.value;input.oninput=()=>{d.value=input.value;refresh()};preview=el(host,'div');preview.className='mb18v14-preview';preview.setAttribute('aria-live','polite');refresh();let buttons=el(host,'div');buttons.className='mb18v14-actions';let status=el(host,'div');status.className='oi-note';status.setAttribute('role','status');function button(t,action){let b=el(buttons,'button',t);b.type='button';b.disabled=!mb18v14Allowed(o);b.onclick=()=>{try{action();status.textContent=''}catch(e){status.textContent=e.message}};return b}button('Поруч із кресленням',()=>{let v=mb18v14Text(input.value),vals=currentValues();if(!v)throw Error('Введіть запис.');let p=mb18v14Place(o,v);if(!p){mb18v14Arm(o,v,vals);status.textContent='Клацніть у вільному місці полотна.';return}mb18v14Cancel();mb18v14Insert(o,v,p,vals)});button('Вказати місце',()=>mb18v14Arm(o,input.value,currentValues()));let relabel=el(buttons,'button','Оновити назви на кресленні');relabel.type='button';relabel.disabled=!mb18v14Allowed(o);relabel.onclick=()=>{try{let vals=currentValues();commitText();clearTimeout(htm);commitHist();mb18v14SyncLabels(o,vals);redo=[];sel=o;draw();commitHist();window.mathboardRefreshInspector?.();window.mathboardRefreshPageStrip?.();status.textContent='Назви на кресленні оновлено.'}catch(e){status.textContent=e.message}};let reset=el(host,'button','Відновити шаблон');reset.type='button';reset.onclick=()=>{d.value=null;d.values=mb18v15DefaultsFor(o);[...row.querySelectorAll('input')].forEach((x,i)=>x.value=d.values[i]);refresh()};el(host,'small','Назви з’являються автоматично та рухаються разом із побудовою. Змінюйте їх у цих полях. Математичний запис залишається окремою формулою.');}
 
 // v18.0-v17: a reversible workspace-wide geometry-name visibility switch.
 var mb18v17Hidden=false;
@@ -11524,7 +11552,8 @@ function mb639SameLabel(t,q){
  if(t.text!==q.text||Math.abs(t.scale-q.scale)>=.001)return false;
  const sameRef=t.ref&&q.ref&&mb18v18Same(t.ref,q.ref);
  const sameOwner=t.owner&&t.owner===q.owner&&t.key===q.key;
- if(!sameRef&&!sameOwner)return false;
+ const sameCenter=t.key==='role:center'&&q.key==='role:center'&&Math.hypot(t.anchorWorld.x-q.anchorWorld.x,t.anchorWorld.y-q.anchorWorld.y)<1e-7;
+ if(!sameRef&&!sameOwner&&!sameCenter)return false;
  return Math.hypot(t.a.x-q.a.x,t.a.y-q.a.y)<Math.max(1,Math.min(q.scale,t.scale)*1.5);
 }
 function mb639LabelOrigin(q,bw,bh,w,h){
@@ -11545,7 +11574,7 @@ function mb18v19Flush(pass){let c=pass.c,raw=pass.geoNames||[];if(!raw.length)re
 // v18.0-v20: contextual multi-selection operations, and draggable geometry labels.
 var mb18v20Drawing=null,mb18v20Labels=[],mb18v20Drag=null;
 function mb18v20RefKey(r){if(r.kind==='geo-point'||r.kind==='point')return 'point';return 'ref:'+r.kind+':'+(r.index??r.key??'')}
-var mb18v20DrawF=drawItemF;drawItemF=function(c,it){let prev=mb18v20Drawing;mb18v20Drawing=it;try{let r=mb18v20DrawF(c,it);if(!it.face&&!layerHidden(it)&&mb18v17NamesVisible()){let center=it.type==='circle'?it.a:null;if(it.type==='geo-construction'&&it.kind==='incircle')center=geoConstructionGeometry(it)?.incenter;if(center&&Number.isFinite(center.x)&&Number.isFinite(center.y))mb18v19Emit(c,'O',center,{x:center.x+12,y:center.y-12},true,null,null,'center');}return r}finally{mb18v20Drawing=prev}};
+var mb18v20DrawF=drawItemF;drawItemF=function(c,it){let prev=mb18v20Drawing;mb18v20Drawing=it;try{let r=mb18v20DrawF(c,it);if(!it.face&&!layerHidden(it)&&mb18v17NamesVisible()){let center=it.type==='circle'?it.a:null;if(it.type==='geo-construction'&&it.kind==='incircle')center=geoConstructionGeometry(it)?.incenter;if(center&&Number.isFinite(center.x)&&Number.isFinite(center.y))mb18v19Emit(c,mbCircleCenterName(it),center,{x:center.x+12,y:center.y-12},true,null,null,'center');}return r}finally{mb18v20Drawing=prev}};
 function mb18v20CanEdit(){return !document.body.classList.contains('lesson-presenting')&&window.mb128?.getMode()!=='student'&&!document.querySelector('dialog[open]')}
 function mb96LabelCovered(q,x,y){
  let ownerIndex=items.indexOf(q.owner);if(ownerIndex<0)return false;
