@@ -267,7 +267,7 @@ function registerGoogleService(id,label,title,action){
  b.title=title;b.setAttribute('aria-label',label);
  if(classroom){
   b.className='mb18-pill-btn mb-google-direct';
-  b.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="2" y="3" width="20" height="17" rx="2" fill="#F4B400"/><rect x="4" y="5" width="16" height="13" rx="1" fill="#188038"/><circle cx="12" cy="9" r="2" fill="#fff"/><path d="M8 15c0-3 8-3 8 0v1H8z" fill="#fff"/><path d="M5 13c0-2 2-3 3-2M19 13c0-2-2-3-3-2" stroke="#A8DAB5" stroke-width="1.5" fill="none"/><path d="M15 19h4" stroke="#fff" stroke-width="1.5"/></svg>';
+  b.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" style="flex:none;stroke:none!important"><g style="stroke:none!important"><rect x="1" y="2.5" width="22" height="19" rx="2" fill="#F4B400" style="stroke:none!important"/><rect x="2.5" y="4" width="19" height="16" rx="1" fill="#188038" style="stroke:none!important"/><circle cx="12" cy="9" r="2.3" fill="#E8F5E9" style="stroke:none!important"/><path d="M7.5 16.5v-1.2a4.5 3 0 0 1 9 0v1.2z" fill="#E8F5E9" style="stroke:none!important"/><circle cx="5.8" cy="10.5" r="1.4" fill="#A8DAB5" style="stroke:none!important"/><circle cx="18.2" cy="10.5" r="1.4" fill="#A8DAB5" style="stroke:none!important"/><path d="M3.6 15.4v-.7a2.2 2 0 0 1 3.3-1.7l-.6 2.4zm16.8 0v-.7a2.2 2 0 0 0-3.3-1.7l.6 2.4z" fill="#A8DAB5" style="stroke:none!important"/><rect x="16.8" y="19.3" width="3.5" height="1.2" rx=".3" fill="#E8F5E9" style="stroke:none!important"/></g></svg>';
  }else{
   b.textContent=label;
   if(b.parentNode!==grid){
