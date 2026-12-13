@@ -1164,7 +1164,42 @@ cv.addEventListener('pointerdown',function(e){
  if(tool==='text'){if(window.mb19?.editStickyAt?.(ip)){e.preventDefault();return}commitText();startText(pos(e,true));e.preventDefault();return}
  cv.setPointerCapture(e.pointerId);var free=tool==='pen'||tool==='eraser'||tool==='marker',p=pos(e,!free);SE=(tool==='pen'||tool==='marker'||tool==='line')?edgeAt(p):null;if(SE)p=SE.pr(p);
  cur=free?{type:tool,color:color,size:tool==='eraser'?size*4:size,pts:[p]}:{type:tool==='disc'?'circle':tool==='straight-line'?'line':tool,infinite:tool==='straight-line'||undefined,color:color,size:size,a:p,b:{x:p.x,y:p.y},dash:dash,fill:fillOn||tool==='disc',disc:tool==='disc',sx:SX,sy:SY,aux:{},vl:false,n:+((document.getElementById('ngn')||{}).value)||7,m:+((document.getElementById('n3d')||{}).value)||4,yaw:30,pit:25,hh:1,rot:0};draw()});
-cv.addEventListener('pointermove',function(e){var q=pos(e,false);if(mb18v13Motion(q,e))return;if(tool==='laser'){lzAdd(q);return}if(tool==='link'){LKq=q;mb995MotionDraw();return}if(tool==='select'&&!drag&&!idrag&&!cur){var rr=insts.ruler,rz=rr&&rulerResizePos(rr);cv.style.cursor=rulerEdgeAt(rr,q)?rulerEdgeCursor(rr):mb18v13Cursor(q)||((hit(q)||hitInst(q))?'move':'default');}if(rsizeDrag){cv.style.cursor=rulerEdgeCursor(rsizeDrag.r);rulResizeMove(q);mb995MotionDraw();return}if(kdrag){rulMove(q);mb995MotionDraw();return}if(fdrag){rotMove(q,e.shiftKey);mb995MotionDraw();return}if(adrag){adrag.it[adrag.k]={x:q.x,y:q.y};mb995MotionDraw();return}if(pdrag){protMove(q);mb995MotionDraw();return}if(rdrag){rszMove(q,e.shiftKey);mb995MotionDraw();return}if(cdrag){compMove(q);mb995MotionDraw();return}hoverProt(q,e);if(edrag){dragEnd(q,e.shiftKey);mb995MotionDraw();return}if(odrag){setOrigin(odrag,q.x,q.y);mb995MotionDraw();return}if(idrag&&inst){inst.x+=q.x-idrag.x;inst.y+=q.y-idrag.y;idrag=q;mb995MotionDraw();return}if(drag&&sel){move(sel,q.x-drag.p.x,q.y-drag.p.y);drag.p=q;mb995MotionDraw();return}if(!cur)return;var free=!!cur.pts,p=pos(e,!free);if(SE)p=SE.pr(p);if(free){let batch=e.pointerType==='pen'&&!SE?e.getCoalescedEvents?.():null,changed=false;if(batch?.length)for(const sample of batch)if(mb650AppendInk(cur.pts,pos(sample,false)))changed=true;if(mb650AppendInk(cur.pts,p))changed=true;if(!changed)return}else{if(cur.b?.x===p.x&&cur.b?.y===p.y)return;cur.b=p}mb995MotionDraw()});
+// Hover cursors share the same geometry and hit tolerances as the drag handlers.
+const mbHoverRotateCursor='url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28"><path d="M22 11A9 9 0 1 0 21 20M22 5v6h-6" fill="none" stroke="white" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 11A9 9 0 1 0 21 20M22 5v6h-6" fill="none" stroke="#202a38" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>')+'") 14 14, grab';
+function mbHoverDiagonal(dx,dy){return dx*dy>=0?'nwse-resize':'nesw-resize'}
+function mbHoverSelectionCursor(q,e){
+ if(handMode||spaceHeld||panDrag)return panDrag?'grabbing':'grab';
+ if(rsizeDrag)return rulerEdgeCursor(rsizeDrag.r);
+ if(fdrag||kdrag)return mbHoverRotateCursor;
+ if(mb304Drag)return mbHoverDiagonal(mb304Drag.h.x-mb304Drag.a.x,mb304Drag.h.y-mb304Drag.a.y);
+ if(rdrag)return mbHoverDiagonal(q.x-rdrag.fx,q.y-rdrag.fy);
+ if(vertexDrag||adrag||edrag||odrag)return 'move';
+ if(drag||idrag)return 'move';
+ const rr=insts.ruler;
+ if(rr&&rulerEdgeAt(rr,q))return rulerEdgeCursor(rr);
+ if(rr&&mb294Handle(q,e,[['close',mb686RulerClosePos(rr),14]]))return 'pointer';
+ if(rr&&mb294Handle(q,e,[['rotate',rulPos(rr),14]]))return mbHoverRotateCursor;
+ const it=sel,editable=it&&items.includes(it)&&!mb65Locked(it)&&!layerHidden(it);
+ if(editable){
+  if(mb304Eligible(it)&&!mb103Covered(it,q)){
+   const cs=mb304Corners(it),tol=(e.pointerType==='touch'?19:10)/Math.max(.005,viewZoom||1);
+   for(let i=0;i<cs.length;i++)if(Math.hypot(q.x-cs[i].x,q.y-cs[i].y)<=tol)return i%2?'nesw-resize':'nwse-resize';
+  }
+  if(isEditablePolygon(it)&&!mb103Covered(it,q)){
+   const lp=it.face&&it.m0?toLocalF(it,q):q,tol=(e.pointerType==='touch'?22:14)/Math.max(.005,viewZoom||1);
+   if(verts(it).some(p=>Math.hypot(lp.x-p.x,lp.y-p.y)<=tol))return 'move';
+  }
+  if(rotOK(it)&&!it.face&&near(q,rotPos(it),14))return mbHoverRotateCursor;
+  if(rszOK(it)&&!it.face){const cn=cornerAt(it,q);if(cn)return mbHoverDiagonal(q.x-cn.fx,q.y-cn.fy)}
+  if(it.type==='seg'){const ps=segPts(it);if(ps&&ps.some(p=>Math.hypot(q.x-p.x,q.y-p.y)<=11))return 'move'}
+  if(it.type==='angle'&&['p1','p2'].some(k=>it[k]&&near(q,it[k],11)))return 'move';
+ }
+ const lineCursor=mb18v13Cursor(q);if(lineCursor)return lineCursor;
+ const pl=activePl();if(pl&&!pl.groupLocked){const g=pln(pl);if(Math.hypot(q.x-g.ox,q.y-g.oy)<=10)return 'move'}
+ if(mb18v20CanEdit()&&!v917Group?.active()&&mb18v20LabelHit(e))return 'move';
+ const picked=hit(q);return picked?(mb65Locked(picked)?'not-allowed':'move'):hitInst(q)?'move':'default';
+}
+cv.addEventListener('pointermove',function(e){var q=pos(e,false);if(mb18v13Motion(q,e))return;if(tool==='laser'){lzAdd(q);return}if(tool==='link'){LKq=q;mb995MotionDraw();return}if(tool==='select'&&!cur)cv.style.cursor=mbHoverSelectionCursor(q,e);if(rsizeDrag){cv.style.cursor=rulerEdgeCursor(rsizeDrag.r);rulResizeMove(q);mb995MotionDraw();return}if(kdrag){rulMove(q);mb995MotionDraw();return}if(fdrag){rotMove(q,e.shiftKey);mb995MotionDraw();return}if(adrag){adrag.it[adrag.k]={x:q.x,y:q.y};mb995MotionDraw();return}if(pdrag){protMove(q);mb995MotionDraw();return}if(rdrag){rszMove(q,e.shiftKey);mb995MotionDraw();return}if(cdrag){compMove(q);mb995MotionDraw();return}hoverProt(q,e);if(edrag){dragEnd(q,e.shiftKey);mb995MotionDraw();return}if(odrag){setOrigin(odrag,q.x,q.y);mb995MotionDraw();return}if(idrag&&inst){inst.x+=q.x-idrag.x;inst.y+=q.y-idrag.y;idrag=q;mb995MotionDraw();return}if(drag&&sel){move(sel,q.x-drag.p.x,q.y-drag.p.y);drag.p=q;mb995MotionDraw();return}if(!cur)return;var free=!!cur.pts,p=pos(e,!free);if(SE)p=SE.pr(p);if(free){let batch=e.pointerType==='pen'&&!SE?e.getCoalescedEvents?.():null,changed=false;if(batch?.length)for(const sample of batch)if(mb650AppendInk(cur.pts,pos(sample,false)))changed=true;if(mb650AppendInk(cur.pts,p))changed=true;if(!changed)return}else{if(cur.b?.x===p.x&&cur.b?.y===p.y)return;cur.b=p}mb995MotionDraw()});
 function end(){if(!cur)return;if(cur.infinite===true&&cur.type==='line'){if(Math.hypot(cur.b.x-cur.a.x,cur.b.y-cur.a.y)<1e-6){cur=null;draw();msg.textContent='Задайте дві різні точки прямої.';return}cur.nl=true;cur.layerName=mb18v15NextLetter(mb18v15UsedNames(),false);}if(cur.type==='arc'&&Math.abs(cur.a1-cur.a0)<.03){cur=null;draw();return}if(cur.type==='plane'){var g=pln(cur);if(g.w<80||g.h<80){cur=null;msg.textContent='Окресліть більшу область для площини';draw();return}msg.textContent='';setAP(cur)}var lattice=mb694GridVertices(cur);if(lattice)mb303Store(cur,lattice);var nw=cur;items.push(cur);if(mb18v22Segment(cur))mb18v22Ensure(cur);if(window.loadFig&&(PK[cur.type]||S3[cur.type]))loadFig(cur);cur=null;redo=[];if(nw.face&&mb80Poly(nw.face.s)&&FACE?.s===nw.face.s&&FACE.i===nw.face.i){sel=nw.face.s}else if(autoSel(nw.type)){sel=nw;setTool('select')}draw();if(nw.type==='plane')refreshStandardGraphList()}
 function up(e){if(mb18v13End(e,e.type==='pointercancel'))return;if(panDrag)return;if(e.type==='pointerup'&&Array.isArray(cur?.pts)){let p=pos(e,false);if(SE)p=SE.pr(p);mb650AppendInk(cur.pts,p)}if(drag&&sel&&sel.type==='pt'&&!sel.mb944&&snapOn.checked){sel.X=r6(Math.round(sel.X/sel.pl.sx)*sel.pl.sx);sel.Y=r6(Math.round(sel.Y/sel.pl.sy)*sel.pl.sy);draw()}drag=null;idrag=null;odrag=null;edrag=null;cdrag=null;rdrag=null;pdrag=null;kdrag=null;fdrag=null;adrag=null;rsizeDrag=null;SE=null;end()}cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',function(e){cur=null;up(e);draw()});
 cv.addEventListener('wheel',function(e){e.preventDefault();var r=cv.getBoundingClientRect(),sx=e.clientX-r.left,sy=e.clientY-r.top;
@@ -5905,7 +5940,7 @@ cv.addEventListener('pointerdown',function(e){
  vertexDrag={id:e.pointerId,it:sel,index:idx,V:V,offset:{x:V[idx].x-lp.x,y:V[idx].y-lp.y},saved:{a:{...sel.a},b:{...sel.b},vertices:sel.vertices?.map(p=>({...p}))},changed:false};cv.setPointerCapture(e.pointerId);e.preventDefault();e.stopImmediatePropagation();
 },true);
 cv.addEventListener('pointermove',function(e){
- if(mb304Motion(e))return;if(!vertexDrag||vertexDrag.id!==e.pointerId)return;const d=vertexDrag,it=d.it,ip=pos(e,false),lp=it.face&&it.m0?toLocalF(it,ip):ip,P={x:lp.x+d.offset.x,y:lp.y+d.offset.y};
+ if(mb304Drag&&mb304Drag.id===e.pointerId)cv.style.cursor=mbHoverDiagonal(mb304Drag.h.x-mb304Drag.a.x,mb304Drag.h.y-mb304Drag.a.y);if(mb304Motion(e))return;if(!vertexDrag||vertexDrag.id!==e.pointerId)return;cv.style.cursor='move';const d=vertexDrag,it=d.it,ip=pos(e,false),lp=it.face&&it.m0?toLocalF(it,ip):ip,P={x:lp.x+d.offset.x,y:lp.y+d.offset.y};
  if(Math.hypot(P.x-d.V[d.index].x,P.y-d.V[d.index].y)<1e-9&&!d.changed){e.preventDefault();e.stopImmediatePropagation();return;}
  if(!it.face){const q=mb694SnapPoint(P);P.x=q.x;P.y=q.y;}
  if(mb302Typed(it)){const Q=mb303Vertex(d.V,it.type,d.index,P);if(Q&&mb303Respects(Q,it.constraints)){mb303Store(it,Q);d.changed=true;}}
@@ -5914,7 +5949,7 @@ cv.addEventListener('pointermove',function(e){
  mb995MotionDraw();window.mathboardUpdateGeometryPanel?.(it);e.preventDefault();e.stopImmediatePropagation();
 },true);
 function finishVertexDrag(e){if(mb304Finish(e,e.type==='pointercancel'))return;if(!vertexDrag||vertexDrag.id!==e.pointerId)return;const d=vertexDrag,it=d.it;vertexDrag=null;if(e.type==='pointercancel'){it.a=d.saved.a;it.b=d.saved.b;if(d.saved.vertices)it.vertices=d.saved.vertices;else delete it.vertices;}else if(d.changed){redo=[];commitHist();}draw();window.mathboardUpdateGeometryPanel?.(it);window.mathboardRefreshInspector?.();window.mathboardRefreshPageStrip?.();e.preventDefault();e.stopImmediatePropagation();}
-cv.addEventListener('pointerup',finishVertexDrag,true);cv.addEventListener('pointercancel',finishVertexDrag,true);
+cv.addEventListener('pointerup',finishVertexDrag,true);cv.addEventListener('pointercancel',finishVertexDrag,true);cv.addEventListener('pointerleave',()=>{if(!mb304Drag&&!vertexDrag&&!drag&&!rdrag&&!fdrag&&!panDrag)updateViewUI()});
 // V7.7.1: dockable, non-modal quadratic explorer with live graph preview.
 (function(){
  var panel=document.getElementById('fn')&&document.getElementById('fn').closest('.panel');if(!panel)return;
