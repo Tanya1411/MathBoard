@@ -5238,7 +5238,7 @@ function manager346(){
  btn(actions,'Роз’єднати',run(()=>{if(!confirm('Залишити зображення без зв’язку з лабораторією?'))return;commitHist();list.forEach(o=>{delete o.mb344Group;delete o.mb344Role;delete o.mb343Lab;delete o.mb346Name});finish();render()}));
  btn(actions,'Видалити',run(()=>{const set=new Set(list);if(list.some(o=>o.boardGroup)||pages.flat().some(o=>!set.has(o)&&[...mbGroupRefs(o)].some(r=>set.has(r))))throw Error('Комплект має зовнішні зв’язки.');if(!confirm('Видалити всі компоненти дослідження?'))return;commitHist();v917Group?.clear();if(set.has(sel))sel=null;for(let i=items.length-1;i>=0;i--)if(set.has(items[i]))items.splice(i,1);finish();render()}));
  }}render();d.showModal();}
-function install(){let g=document.querySelector('#mb18-board-pop .mb18-pop-grid');if(g&&!document.getElementById('mb346-author')){let b=btn(g,'Дослідження на полотні',()=>{document.getElementById('mb18-board-btn')?.click();manager346()});b.id='mb346-author'}if(g&&!document.getElementById('mb336-author')){let b=btn(g,'Пакети завдань',()=>{document.getElementById('mb18-board-btn')?.click();packageOpen336()});b.id='mb336-author'}if(g&&!document.getElementById('mb335-author')){let b=btn(g,'Математичні місії',()=>{document.getElementById('mb18-board-btn')?.click();missionOpen335()});b.id='mb335-author'}if(g&&!document.getElementById('mb328-author')){let b=btn(g,'Завдання на полотні',()=>{document.getElementById('mb18-board-btn')?.click();permitted()?edit():read()});b.id='mb328-author'}if(g&&!document.getElementById('mb332-author')){let b=btn(g,'Диференційовані завдання',()=>{document.getElementById('mb18-board-btn')?.click();permitted()?levelEditor():read()});b.id='mb332-author'}if(g&&!document.getElementById('mb333-author')){let b=btn(g,'Математична лабораторія',()=>{document.getElementById('mb18-board-btn')?.click();labOpen333()});b.id='mb333-author'}if(g&&!document.getElementById('mb334-author')){let b=btn(g,'Лабораторія функцій',()=>{document.getElementById('mb18-board-btn')?.click();fnOpen334()});b.id='mb334-author'}let student=document.querySelector('#mb128-student [data-tools]')?.parentElement;if(student&&!document.getElementById('mb335-student')){let b=btn(student,'Місії',missionOpen335);b.id='mb335-student'}if(student&&!document.getElementById('mb334-student')){let b=btn(student,'Функції',fnOpen334);b.id='mb334-student'}if(student&&!document.getElementById('mb333-student')){let b=btn(student,'Лабораторія',labOpen333);b.id='mb333-student'}if(student&&!document.getElementById('mb328-student')){let b=btn(student,'Умова побудови',read);b.id='mb328-student'}let bar=document.getElementById('lesson-present-notes')?.parentElement;if(bar&&!document.getElementById('mb328-present')){let b=btn(bar,'Умова побудови',read);b.id='mb328-present'}}
+function install(){let g=document.querySelector('#mb-m-lesson-tools');if(g&&!document.getElementById('mb346-author')){let b=btn(g,'Дослідження на полотні',()=>{document.getElementById('mb18-lesson-btn')?.click();manager346()});b.id='mb346-author'}if(g&&!document.getElementById('mb336-author')){let b=btn(g,'Пакети завдань',()=>{document.getElementById('mb18-lesson-btn')?.click();packageOpen336()});b.id='mb336-author'}if(g&&!document.getElementById('mb335-author')){let b=btn(g,'Математичні місії',()=>{document.getElementById('mb18-lesson-btn')?.click();missionOpen335()});b.id='mb335-author'}if(g&&!document.getElementById('mb328-author')){let b=btn(g,'Завдання на полотні',()=>{document.getElementById('mb18-lesson-btn')?.click();permitted()?edit():read()});b.id='mb328-author'}if(g&&!document.getElementById('mb332-author')){let b=btn(g,'Диференційовані завдання',()=>{document.getElementById('mb18-lesson-btn')?.click();permitted()?levelEditor():read()});b.id='mb332-author'}if(g&&!document.getElementById('mb333-author')){let b=btn(g,'Математична лабораторія',()=>{document.getElementById('mb18-lesson-btn')?.click();labOpen333()});b.id='mb333-author'}if(g&&!document.getElementById('mb334-author')){let b=btn(g,'Лабораторія функцій',()=>{document.getElementById('mb18-lesson-btn')?.click();fnOpen334()});b.id='mb334-author'}let student=document.querySelector('#mb128-student [data-tools]')?.parentElement;if(student&&!document.getElementById('mb335-student')){let b=btn(student,'Місії',missionOpen335);b.id='mb335-student'}if(student&&!document.getElementById('mb334-student')){let b=btn(student,'Функції',fnOpen334);b.id='mb334-student'}if(student&&!document.getElementById('mb333-student')){let b=btn(student,'Лабораторія',labOpen333);b.id='mb333-student'}if(student&&!document.getElementById('mb328-student')){let b=btn(student,'Умова побудови',read);b.id='mb328-student'}let bar=document.getElementById('lesson-present-notes')?.parentElement;if(bar&&!document.getElementById('mb328-present')){let b=btn(bar,'Умова побудови',read);b.id='mb328-present'}}
 window.mb332Levels={normalize:normalizeLevel,active:activeLevel,rows:levelRows,editor:levelEditor};window.mb331Assessment={summary:assessmentSummary,feedback:feedbackFor};window.mb330Hints={steps:c=>hintSteps(c),normalize:normalizeHints};window.mb328Tasks={normalize,get,save,remove,counts,edit,read};window.mb329Geometry={catalog:()=>catalog().map(r=>({key:r.key,name:r.name,part:r.part,g:r.g,given:r.o.mb328Given===true})),check:(k,r,keys)=>{const rows=catalog();return evaluate(k,r,keys.map((key,i)=>r.fixed[i]?fixedRow(r.fixed[i],rows):rows.find(x=>x.key===key)))}};for(const ms of [0,500,1500,3200])setTimeout(install,ms);
 })();
 
@@ -14214,8 +14214,8 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
     }
 
     function placeBox(box, trigger, widthPx) {
-      const compact=box.id==='mb674-view-pop'||box.id==='mb18-lesson-pop';const vh=window.visualViewport?.height||window.innerHeight;
-      if(window.mb621Menus.anchored(box,trigger,{width:compact?Math.max(widthPx,320):widthPx,height:Math.min(530,vh)}))return;
+      const boardMenu=box.id==='mb18-board-pop';const compact=box.id==='mb674-view-pop'||box.id==='mb18-lesson-pop';const vh=window.visualViewport?.height||window.innerHeight;
+      if(window.mb621Menus.anchored(box,trigger,{width:compact?Math.max(widthPx,320):widthPx,height:Math.min(530,vh),below:boardMenu,gap:6}))return;
       if(portalledMenus.has(box))restoreMenu(box);else{box.hidden=true;trigger?.setAttribute('aria-expanded','false');}
     }
 
@@ -14520,22 +14520,22 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
     boardBtn.type = 'button';
     boardBtn.className = 'mb18-mmco-logo-btn';
     boardBtn.innerHTML = '<svg class="mb18-mmco-m" xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 197 128" aria-hidden="true"><path d="M96.46,74.6c1.77.51,5.79-1.74,4.87,3.05-.5,2.6,3.05,7.52-2.86,7.43-2.45-.04-7.55,3.54-7.73-3.03-.2-7.32-.14-7.32,5.72-7.44Z M126.43,41.65c-.08,3.37,1.14,6.57-4.02,6.23-7.09-.46-6.97-.12-7.12-7.17-.13-6.04,4.35-3.02,6.88-3.63,4.76-1.15,4.52,2.08,4.25,4.56Z M88.93,43.62c.05,1.65.86,4.68-4.17,4.29-6.33-.48-6.08-.15-6.43-7.34-.27-5.62,3.65-3.33,5.98-3.47,4.63-.27,4.64-.07,4.62,6.52Z M88.9,105.37c-.47,2.06,1.62,5.69-3.69,5.35-6.78-.44-6.45-.16-6.9-6.99-.37-5.51,3.23-3.98,5.97-4.04,4.63-.1,4.63-.02,4.62,5.68Z M167.64,104.97c.17-5.89-1.3-5.3,6.13-5.29,5.39,0,4.17-.8,4.56,6.56.19,3.64-.9,4.67-4.51,4.49-6.17-.31-6.18-.09-6.18-5.75Z M96.93,122.82c-6.22-.01-6.08-.02-6.26-6.62-.08-2.91.46-4.17,3.79-4.04,7,.28,6.62.12,7.11,6.38.39,4.83-2.23,4.53-4.65,4.28Z M96.14,47.8c-6.19-.1-5.44,1.07-5.4-6.39.03-5.23-.91-4.07,7.05-4.46,5.95-.29,3.38,3.97,3.56,6.4.33,4.46.08,4.48-5.21,4.46Z M167.63,79.57c.54-1.37-1.2-4.09.97-4.65,2.79-.72,5.9-.27,8.88-.2.72.02.74.87.76,1.48.02.99.02,1.98.02,2.98q0,6.93-6.79,6.85-3.82-.05-3.83-6.46Z M190.86,105.11q-.02,5.56-4.88,5.55c-5.81,0-5.86,0-5.77-6.8.06-4.71-1.02-3.84,6.88-4.31,5.07-.3,3.56,3.02,3.77,5.56Z M190.87,79.76c-.11,6.41.8,5.47-6.27,5.53-5.07.04-4.33.83-4.42-6.29-.06-4.62,0-4.44,7.42-4.65,5.15-.14,2.58,3.58,3.27,5.41Z M109.7,47.72c-1.5,0-2.5-.08-3.48.02-2.06.19-2.93-.62-2.87-2.74.26-9.88-1.47-7.63,7.96-8.01,2.49-.1,2.99,1.14,2.86,3.13-.07,1.1-.46,2.21-.33,3.28.44,3.64-.39,5.76-4.14,4.32Z M180.19,92.29c.01-5.28.02-5.06,6.93-5.31,6.53-.23,3.01,4.5,3.68,7.02,1.12,4.21-1.93,3.81-4.63,3.77-5.98-.08-5.99-.04-5.97-5.48Z M88.91,17.15c-.46,1.82,1.51,5.83-3.22,4.73-2.48-.58-7.72,3.31-7.07-3.19.24-2.41-3.41-7.27,3.15-7.26,7.06.01,7.06-.05,7.13,5.72Z M95.97,11.46c2.7.15,6.01-1.26,5.57,4.03-.55,6.54-.14,6.62-4.6,6.55-7.12-.12-6.15.82-6.21-4.44-.07-6.15,0-6.15,5.24-6.14Z M178.27,16.68c0,5.38,0,5.15-5.98,5.46-3.7.19-4.94-.76-4.7-4.63.38-6.03.09-6.05,5.72-6.05q4.95,0,4.96,5.22Z M180.26,16.57q0-5.12,6.56-5.11c4.07,0,4.11,0,4.04,6.54-.05,4.65.84,4.05-6.23,4.03-5.2-.01-4.27.74-4.37-5.46Z M173.03,87.03c5.22,0,4.99,0,5.31,6.83.17,3.51-1.13,4.05-4.19,3.95-6.51-.21-6.56-.06-6.51-6.36.05-5.25-.69-4.33,5.38-4.42Z M185.32,72.75c-5.15,0-4.94-.01-5.23-5.74-.18-3.66.57-5.21,4.7-4.94,6.08.41,5.73.13,6.21,6.81.38,5.36-3.11,3.61-5.68,3.86Z M173.08,24.19c6.05.1,5.11-.68,5.17,4.64.06,5.98.02,6.04-5.28,5.97-6.17-.08-5.3.78-5.36-4.44-.07-6.17,0-6.17,5.47-6.17Z M185.39,34.79c-5.16,0-4.86-.02-5.27-6.93-.23-3.96,1.77-3.73,4.43-3.7,6.33.09,6.35.03,6.32,6.18-.03,5.37.39,4.35-5.47,4.44Z M167.58,54.64c.3-2.19-1.48-5.48,3.5-5.2,8.34.48,7.09-.52,7.15,4.37.08,6.53.02,6.53-5.64,6.53q-4.99,0-5-5.71Z M172.69,72.75q-5.05,0-5.05-5.8,0-4.77,6.13-4.77,4.49,0,4.48,5.65,0,4.92-5.56,4.92Z M84.04,62.26c5.22.13,4.83-1.05,4.87,4.63.04,5.86,0,5.86-5.1,5.86-5.37,0-4.93-.04-5.5-6.29-.5-5.46,2.93-4.06,5.74-4.2Z M147.69,37.05c5.63.17,5.17-1.23,5.14,6.29-.02,5.07.86,4.03-6.65,4.48-5.38.32-3.77-3.3-3.79-5.84-.04-5.91-.55-4.84,5.3-4.92Z M160.13,47.72c-6.07-.04-5.23.76-5.26-5.41-.03-6.05-.55-5.31,4.65-5.22,2.59.05,6.45-1.86,6.07,3.86-.44,6.73-.09,6.75-5.46,6.77Z M178.24,42.4c0,5.38-.02,5.14-6.92,5.43-6.5.27-3.31-4.43-3.63-6.92-.5-3.84-.09-3.54,6.57-3.99,5.22-.35,3.84,2.95,3.99,5.48Z M186.74,36.99c1.9-.18,4.55-.6,4.22,4.06-.5,7.15.74,6.71-4.11,6.66-7.88-.09-6.54.89-6.61-5.54-.07-6.19-.6-4.98,6.51-5.19Z M78.42,80.03c.21-6.27-1.6-5.01,7.11-5.53,5.07-.3,3.14,3.38,3.28,5.61.15,2.4,1.37,5.59-3.53,5.31-6.81-.4-6.83-.1-6.85-5.39Z M88.9,117.55c-.15,2.58,1.22,5.77-3.88,5.38-6.55-.51-6.48-.13-6.63-5.57-.09-3.2-.33-5.64,4.4-5.24,6.06.51,6.09.12,6.1,5.43Z M178.24,117.21c-.01,5.6-.03,5.37-6.87,5.67-6.57.29-3.26-4.43-3.61-6.9-.92-6.45,4.25-3.07,6.78-3.65,5.12-1.17,3.34,2.91,3.71,4.89Z M186.54,49.53c2.23-.3,4.71-.43,4.4,4.13-.5,7.44.97,6.59-5.27,6.64-2.47.02-5.91,1.47-5.59-3.67.51-8.14-.94-6.88,6.46-7.1Z M78.4,29.41c.03-5.24.03-5.27,6.42-5.2,4.82.05,4.11-.61,4.05,6.22-.04,5.23.94,4.04-7.05,4.44-5.43.27-2.72-3.61-3.42-5.45Z M114.02,29.92c-.14,6.33.86,5.18-6.08,5.49-2.96.13-4.88-.02-4.67-4.01.35-6.63.07-6.64,6.79-6.68q3.94-.02,3.96,5.21Z M159.23,60.15c-3.11.81-4.75-.21-4.48-4.46.4-6.1.1-6.17,6.55-6.09,4.95.06,4.11-.86,4.17,6.01.04,4.55,0,4.55-6.24,4.55Z M185.3,122.8c-5.09.02-5.2.01-5.06-4.69.08-2.66-1.62-6.35,3.98-5.96,6.59.46,6.62.1,6.63,4.49q.02,6.14-5.55,6.16Z M129.36,67.29c0-5.14.02-4.85,6.55-5.26,3.95-.25,4.53,1.65,3.91,4.53-.47,2.2,2.3,6.17-3.18,6.03-7.27-.19-7.28-.03-7.28-5.3Z M134.01,60.17q-4.67.01-4.68-5.14c-.01-5.45,0-5.26,5.97-5.55,3.44-.16,4.87.58,4.67,4.39-.33,6.28-.08,6.29-5.96,6.31Z M146.84,60.22c-1.78-.58-5.85,1.62-4.85-3.16.55-2.62-3.18-7.91,3.47-7.36,2.5.21,7.27-3.02,7.16,3.42-.15,8.67.66,6.7-5.78,7.09Z M134.5,84.53c-2.43-.15-6.22,1.2-4.99-3.54.61-2.35-3.06-7.41,3.22-6.64,2.44.3,7.26-3.16,7.12,3.32-.17,7.96.76,6.67-5.36,6.86Z M108.6,60.17c-2.43-.19-5.59,1.26-5.31-3.58.45-7.62-.77-7.23,4.08-6.93,2.44.15,6.94-2.66,6.77,3.49-.19,6.95.01,6.95-5.55,7.01Z M165.49,30.16c-.62,1.82,1.83,5.49-3.35,5.2-8.53-.48-7.11.38-7.2-4.8-.1-5.91-.02-5.95,7.06-5.9,4.03.03,3.44-.72,3.49,5.5Z M127.02,54.89c0,5.3-.02,5-6.92,5.38-4.79.27-3.66-2.75-3.63-5.22.09-6.53-.99-5.01,6.73-5.61,5.11-.4,3.64,2.89,3.82,5.44Z M95.89,60.29c-2.22-.2-6.13,1.34-5-3.46.58-2.46-3.13-7.38,2.87-7.08,2.52.13,7.69-3.33,7.66,3.28-.04,8.58.79,7.05-5.53,7.25Z M96.53,62.19c4.87-.01,4.89-.01,4.88,5.34,0,2.67,1.03,5.67-3.9,5.34-6.71-.46-6.73-.11-6.75-5.82q-.01-4.85,5.77-4.86Z M96.15,34.8c-5.9-.09-5.4.79-5.38-4.5.04-6.86-.85-6.11,4.07-6.08,7.29.04,6.5-1.02,6.57,4.82.07,5.75.01,5.75-5.26,5.76Z M88.86,92.08c-.07,2.93,1.15,6.07-3.84,5.78-7.87-.47-6.61.54-6.47-4.52.07-2.33-2.51-6.64,3.46-6.37,7.78.36,6.68-1.05,6.85,5.11Z M83.46,60.25c-5.02.02-4.96.02-5.08-5.79-.06-3.01-.3-5.39,4.23-5.04,6.21.47,6.24.1,6.25,4.16q.01,6.65-5.41,6.67Z M90.76,105.05c0-5.33,0-5.06,7.09-5.43,5.34-.28,3.36,3.4,3.47,5.71.11,2.34,1.44,5.61-3.49,5.35-7.05-.37-7.06-.09-7.07-5.63Z M123.17,62.24c2.75-.65,4.9.04,4.15,4.23-.4,2.21,1.24,5.8-3.39,4.84-2.39-.5-6.65,2.3-6.28-3.61.41-6.5-.45-5.31,5.52-5.46Z M48.75,36.03c3.88-1.09,4.69.84,4.48,4.27-.32,5.37.51,4.29-4.84,4.83-4.59.47-4.06-2.11-4.28-5.05-.28-3.71,1.1-4.98,4.64-4.05Z M71.9,25.53c1.38,4.42-1.47,4.2-4.78,4.5-4.64.41-3.44-2.55-3.85-5.06-.77-4.79,2.4-3.76,5.15-4.07,3.9-.45,3.95,1.72,3.48,4.64Z M90.76,92.85c0-1.01.14-1.77-.02-2.49-.79-3.37,2.15-3.29,5.65-3.42,3.97-.14,5.5.71,4.91,3.49-.25,1.21-.21,2.47,0,3.69.5,2.98-.99,3.95-5.53,4.13-7.66.3-4.13-3.48-5.01-5.41Z M146.82,62.31c4.34-1.37,4.53,1.08,4.78,4.59.31,4.35-1.64,4.75-5.12,4.58-4.78-.24-4.49-.09-4.86-4.84-.33-4.24,1.44-5.24,5.2-4.33Z M67.28,60.21c-2.11.34-4.55.29-3.8-3.59.46-2.4-1.83-6.6,3.68-5.8,2.36.34,6-1.78,5.67,3.52-.43,6.95.51,5.63-5.54,5.86Z M49.71,75.09c3.54-1,4.47.55,4.26,3.98-.37,5.97.73,4.54-6.18,4.97-4.65.3-2.69-2.96-3.1-4.96-.93-4.45,1.79-4.57,5.02-3.99Z M67.79,90.81c3.63-1.03,4.73.47,4.51,4.07-.29,4.66-.11,4.31-4.97,4.78-4.62.45-3.6-2.4-3.89-4.99-.38-3.5.83-4.86,4.35-3.86Z M29.77,21.33c2.93-.71,3.92.65,3.77,3.97-.14,2.93-.14,4.64-4.08,4.68-4.13.04-4.77-1.53-4.54-4.97.24-3.66.06-3.67,4.86-3.67Z M27.34,70.41c-4.1,1.25-4.06-1.11-4.34-4.27-.44-4.8,2.55-3.74,5.25-4.01,3.21-.32,3.74.98,3.85,3.93.14,3.76-.88,5.36-4.75,4.35Z M47.57,8.52c-3.62,1.07-3.42-1.47-3.58-4.33C43.81,1.01,44.61-.01,48.01,0c3.56.01,4.83.89,4.52,4.54-.33,3.95-.07,3.97-4.96,3.98Z M11.29,41.09c1.38,4.56-1.97,3.66-4.68,3.91-4.01.37-2.61-2.49-2.94-4.42-.65-3.76,1.76-3.38,4.26-3.55,3.15-.21,4.08,1.02,3.36,4.05Z M67.24,77.78c-3.6.89-3.39-1.3-3.63-3.7-.35-3.39,1.48-3.23,3.93-3.46,3.63-.33,3.13,1.84,3.28,4.1.2,2.96-1.07,3.77-3.58,3.05Z M5,86.93c-2.26.42-3.31-.17-3.3-2.82,0-2.58,1.19-2.69,3.17-2.72,2.17-.03,3.39.21,3.31,2.95-.08,2.52-1.11,2.96-3.18,2.59Z M56.41,109.48c2.53-.44,2.43,1.15,2.53,2.92.15,2.52-1.15,2.73-3.18,2.78-2.43.07-2.41-1.27-2.52-3.05-.15-2.53,1.13-2.97,3.16-2.65Z M3.51,12.15c2.4-.46,1.97,1.4,2.13,3.01.24,2.48-1.27,2.35-3.02,2.48C-.1,17.83.11,16.18,0,14.34c-.15-2.73,1.73-2.1,3.5-2.19Z M33.23,103.32c-2.28.47-2.93-.41-2.98-2.53-.06-2.33.75-2.88,3-2.93,2.52-.05,2.74,1.07,2.81,3.12.08,2.4-1.08,2.72-2.82,2.35Z"/></svg><span class="mb18-mmco-caret" aria-hidden="true">▾</span>';
-    boardBtn.title = 'MMCo — меню дошки (урок, архів, експорт, тло та оформлення)';
+    boardBtn.title = 'MMCo — відкрити, зберегти та експортувати урок';
     boardBtn.setAttribute('aria-label', 'Меню дошки MMCo');
-    const boardPop = makeHeaderPopover('mb18-board-pop', boardBtn, 320);
+    const boardPop = makeHeaderPopover('mb18-board-pop', boardBtn, 260);
 
     const pageMenu = $('mb1701-page-menu');
     const findMenuBtn = txt => qa('button', pageMenu || document).find(b => b.textContent.trim().includes(txt));
 
     const secFile = document.createElement('div');
     secFile.className = 'mb18-pop-sec';
-    secFile.innerHTML = '<span class="mb18-pop-title">Урок та архів</span><div class="mb18-pop-grid"></div>';
+    secFile.innerHTML = '<span class="mb18-pop-title">Урок</span><div class="mb18-pop-grid"></div>';
     const gridFile = q('.mb18-pop-grid', secFile);
     [
-      ['Відкрити JSON', () => findMenuBtn('Відкрити урок')?.click()],
-      ['Зберегти JSON', () => findMenuBtn('Зберегти урок')?.click()],
+      ['Відкрити урок', () => findMenuBtn('Відкрити урок')?.click()],
+      ['Зберегти урок', () => findMenuBtn('Зберегти урок')?.click()],
       ['Архів уроків', () => $('mb129-button')?.click()],
-      ['Резерв і статус', () => $('mb932-save-status')?.click()]
+      ['Резервні копії та стан', () => $('mb932-save-status')?.click()]
     ].forEach(([lbl, fn]) => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -14546,13 +14546,11 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
 
     const secExp = document.createElement('div');
     secExp.className = 'mb18-pop-sec';
-    secExp.innerHTML = '<span class="mb18-pop-title">Експорт і сторінка</span><div class="mb18-pop-grid"></div>';
+    secExp.innerHTML = '<span class="mb18-pop-title">Експорт</span><div class="mb18-pop-grid"></div>';
     const gridExp = q('.mb18-pop-grid', secExp);
     [
       ['Експорт PNG', () => $('save')?.click()],
-      ['Експорт PDF', () => findMenuBtn('Експорт PDF')?.click()],
-      ['Зображення', () => findMenuBtn('Вставити зображення')?.click()],
-      ['Очистити аркуш', () => $('clear')?.click(), true]
+      ['Експорт PDF', () => findMenuBtn('Експорт PDF')?.click()]
     ].forEach(([lbl, fn, danger]) => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -14601,7 +14599,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
       uiGrid.appendChild(b);
     });
     secCanvas.appendChild(uiGrid);
-    boardPop.append(secFile, secExp, secCanvas);
+    boardPop.append(secFile, secExp);
 
     /* Left cluster: MMCo "M" Logo Menu + Вибір + Рука + Скасувати + Повернути */
     const selectBtn = q('[data-tool="select"]', top);
@@ -14759,7 +14757,12 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
     startLesson.style.cssText = 'width:100%;background:var(--accent);color:#fff;border-color:var(--accent);font-weight:650';
     startLesson.onclick = () => { closeAllMB18(); presentBtn?.click(); };
     secRun.appendChild(startLesson);
-    lessonPop.append(secPrep, secRun);
+    const lessonMore = document.createElement('details');
+    lessonMore.className = 'mb18-pop-sec mb-m-menu-lesson-more';
+    lessonMore.innerHTML = '<summary>Завдання та дослідження</summary><div id="mb-m-lesson-tools" class="mb18-pop-grid"></div>';
+    lessonPop.append(secPrep, secRun, lessonMore);
+    lessonMenuBtn.addEventListener('click', () => { if (lessonPop.hidden) lessonMore.open = false; });
+    
     const viewMenuBtn = document.createElement('button');
     viewMenuBtn.id = 'mb674-view-btn';
     viewMenuBtn.type = 'button';
@@ -15717,7 +15720,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
       });
 
       const expGrid = expBtns[0]?.parentElement;
-      if (expGrid && !q('[data-mb19-exp-opts]', expGrid)) {
+      if (expGrid && boardPop.id !== 'mb18-board-pop' && !q('[data-mb19-exp-opts]', expGrid)) {
         const optBtn = document.createElement('button');
         optBtn.type = 'button';
         optBtn.dataset.mb19ExpOpts = '1';
@@ -17186,7 +17189,7 @@ function open(initialFile){if(!allowed())return;let guard;try{guard=window.mb54B
  q('parse').onclick=()=>{serial++;busy=false;lastFile=null;q('pdf-reload').hidden=true;try{let p=split(q('paste').value,'Матеріал уроку');if(!p.length)throw Error('Вставте текст.');window.mb54Board.validateParts(p);load({parts:p,title:'Вставлений текст',warn:[]})}catch(e){status(e.message);render()}};q('add').onclick=()=>{if(busy||parts.length>=150)return;parts.push({title:'Нова частина',kind:'Матеріал',body:'',notes:''});render();q('list').lastElementChild?.scrollIntoView({block:'nearest'})};q('commit').onclick=()=>{try{if(busy)return;window.mb54Board.assertImportEdit(d);guard();if(parts.some(p=>!p.title.trim()))throw Error('Заповніть назви сторінок.');if(parts.reduce((n,p)=>n+p.body.length,0)>MAXTEXT)throw Error('Забагато тексту.');let r=window.mb54Board.add(parts,source);d.close();}catch(e){status(e.message)}};q('close').onclick=()=>d.close();d.onclose=()=>{serial++;d.remove()};d.showModal();render();if(initialFile instanceof File)readFile(initialFile);}
 function notes(){if(!allowed())return;let p=window.mb54Board.current(),d=el('dialog');d.id='mb54-notes';d.innerHTML='<header><h2>Підказки до сторінки</h2><button data-close>×</button></header><p data-title></p><label>Нотатки вчителя<textarea rows="12"></textarea></label><p>Не відображаються на полотні.</p><button data-save>Зберегти</button>';document.body.append(d);d.querySelector('[data-title]').textContent=p.title;d.querySelector('textarea').value=p.notes;d.querySelector('[data-save]').onclick=()=>{window.mb54Board.notes(p.index,d.querySelector('textarea').value);d.close()};d.querySelector('[data-close]').onclick=()=>d.close();d.onclose=()=>d.remove();d.showModal()}
 function install(){let menu=document.getElementById('mb1701-page-menu');if(!menu||document.getElementById('mb54-import-btn'))return;let g=el('div');g.className='grp';let cap=el('div','Власний урок');cap.className='cap';let its=el('div');its.className='its';let b=el('button','Імпорт уроку');b.id='mb54-import-btn';b.type='button';b.title='Завантажити власний матеріал і розподілити по сторінках';b.onclick=open;let n=el('button','Підказки до сторінки');n.type='button';n.onclick=notes;its.append(b,n);g.append(cap,its);menu.append(g)}
-function installVisible(){install();const grid=document.querySelector('#mb18-board-pop .mb18-pop-grid');if(!grid||document.getElementById('mb54-main-notes'))return;for(let [id,label,fn] of [['mb54-main-notes','Підказки до сторінки',notes]]){let b=el('button',label);b.id=id;b.type='button';b.onclick=()=>{document.getElementById('mb18-board-btn')?.click();fn()};grid.append(b)}}
+function installVisible(){install();const grid=document.querySelector('#mb18-lesson-pop .mb18-pop-grid');if(!grid||document.getElementById('mb54-main-notes'))return;for(let [id,label,fn] of [['mb54-main-notes','Підказки до сторінки',notes]]){let b=el('button',label);b.id=id;b.type='button';b.onclick=()=>{document.getElementById('mb18-lesson-btn')?.click();fn()};grid.append(b)}}
 installVisible();setTimeout(installVisible,750);setTimeout(installVisible,1800);setTimeout(installVisible,3200);window.mb54Import={parse,split,hints,open};
 })();
 
@@ -18882,7 +18885,7 @@ function init(){
  document.body.append(list);nav.append(trigger)
  };
  const click=id=>$(id)?.click();
- menu('Редагування',[['Скасувати дію',()=>click('undo'),()=>$('undo')],['Повернути дію',()=>click('redo'),()=>$('redo')],['Дублювати об’єкт',()=>document.querySelector('#object-inspector [data-action="duplicate"]')?.click(),()=>document.querySelector('#object-inspector [data-action="duplicate"]')],['Видалити вибране',()=>document.querySelector('#object-inspector [data-action="delete"]')?.click(),()=>document.querySelector('#object-inspector [data-action="delete"]')],['Очистити дошку',()=>click('clear'),()=>$('clear')]]);
+ menu('Редагування',[['Скасувати дію',()=>click('undo'),()=>$('undo')],['Повернути дію',()=>click('redo'),()=>$('redo')],['Дублювати об’єкт',()=>document.querySelector('#object-inspector [data-action="duplicate"]')?.click(),()=>document.querySelector('#object-inspector [data-action="duplicate"]')],['Видалити вибране',()=>document.querySelector('#object-inspector [data-action="delete"]')?.click(),()=>document.querySelector('#object-inspector [data-action="delete"]')],['Вставити зображення',()=>Array.from($('mb1701-page-menu')?.querySelectorAll('button')||[]).find(b=>b.textContent.trim()==='Вставити зображення')?.click()],['Очистити дошку',()=>click('clear'),()=>$('clear')]]);
  const moves=[];function move(node,parent,cls){if(!node)return;const mark=document.createComment('mb669-original');node.before(mark);moves.push({node,mark,parent,cls})}
  const view=$('mb674-view-btn');move(view,nav);
  const lesson=$('mb18-lesson-btn');move(lesson,nav);
@@ -19106,12 +19109,12 @@ html body .mb18-popover .mb677-pop-head{display:none!important}
 </style>
 <script id="mb679-menu-clean-script">
 (()=>{
- const ids=['mb677-edit-pop','mb677-help-pop','mb674-view-pop','mb18-lesson-pop','mb18-style-pop'];
+ const ids=['mb18-board-pop','mb677-edit-pop','mb677-help-pop','mb674-view-pop','mb18-lesson-pop','mb18-style-pop'];
  const get=()=>ids.map(id=>document.getElementById(id)).filter(Boolean);
  function place(p){
   const t=p._trigger;if(p.hidden||!t||!t.getClientRects().length)return;
   const r=t.getBoundingClientRect(),v=window.visualViewport,x=v?.offsetLeft||0,y=v?.offsetTop||0,w=v?.width||document.documentElement.clientWidth,h=v?.height||innerHeight;
-  const width=Math.min(p.id==='mb18-style-pop'?290:(p.id==='mb677-edit-pop'||p.id==='mb677-help-pop'?278:325),w-16);
+  const width=Math.min(p.id==='mb18-board-pop'?260:p.id==='mb18-style-pop'?290:(p.id==='mb677-edit-pop'||p.id==='mb677-help-pop'?278:325),w-16);
   const top=r.bottom+6,room=y+h-8-top;
   if(room<1){p.hidden=true;t.setAttribute('aria-expanded','false');return}
   const css={position:'fixed',inset:'auto',left:Math.round(Math.max(x+8,Math.min(r.left,x+w-8-width)))+'px',top:Math.round(top)+'px',width:width+'px','max-width':width+'px','max-height':Math.min(530,room)+'px',margin:'0',transform:'none',translate:'none'};
@@ -19314,5 +19317,16 @@ html body :is(#mb19-quick-dock button[aria-label="Стікер"],#mb19-quick-doc
 html body button[data-mb-stamp-icon]{display:inline-flex;align-items:center;justify-content:center;gap:5px}
 html body #mb19-quick-dock .mb681-stamp-picker>button{display:inline-grid;place-items:center}
 html body :is(button[data-mb-stamp-icon],#mb19-quick-dock .mb681-stamp-picker>button)>svg{width:22px;height:22px;flex:none;pointer-events:none}
+</style>
+<style id="mb-m-menu-compact">
+html body #mb18-board-pop:not([hidden]){position:fixed!important;z-index:10050!important;box-sizing:border-box!important;width:min(260px,calc(100vw - 16px))!important;min-width:0!important;height:auto!important;min-height:0!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;overflow:auto!important;gap:4px!important;padding:8px!important}
+html body #mb18-board-pop[hidden]{display:none!important}
+html body #mb18-board-pop .mb18-pop-sec{flex-shrink:0!important;gap:4px!important;padding:5px 0!important}
+html body #mb18-board-pop .mb18-pop-grid{grid-template-columns:1fr!important;gap:3px!important}
+html body #mb18-board-pop .mb18-pop-grid>button{display:flex!important;align-items:center!important;justify-content:flex-start!important;text-align:left!important;min-height:34px!important;font-size:14px!important;font-weight:650!important;line-height:1.2!important}
+html body #mb18-lesson-pop .mb-m-menu-lesson-more>summary{cursor:pointer;font-weight:700;font-size:13px;padding:7px 4px;color:var(--ink)}
+html body #mb18-lesson-pop .mb-m-menu-lesson-more:not([open])>#mb-m-lesson-tools{display:none!important}
+html body #mb-m-lesson-tools{grid-template-columns:1fr!important}
+@media(pointer:coarse){html body #mb18-board-pop .mb18-pop-grid>button{min-height:44px!important}}
 </style>
 </body></html>
