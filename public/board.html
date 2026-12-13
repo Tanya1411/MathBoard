@@ -18911,7 +18911,7 @@ function init(){
  function place(){if(!list.hidden&&!window.mb621Menus.anchored(list,trigger,{width:278,height:Math.min(530,window.visualViewport?.height||window.innerHeight),gap:6}))hide()}
  const entries=[];
  for(const [label,action,target] of items){const b=document.createElement('button');b.type='button';b.textContent=label;if(label==='Очистити дошку')b.classList.add('mb18-danger');b.onclick=()=>{hide();if(name==='Математика')body.classList.remove('mb1708-open');action()};list.append(b);entries.push({b,target})}
- trigger.onclick=e=>{e.stopPropagation();if(name==='Математика'&&body.classList.contains('mb1708-mobile'))body.classList.remove('mb1708-open');if(!list.hidden){hide();return}for(const p of document.querySelectorAll('.mb18-popover:not([hidden])')){p.hidden=true;p._trigger?.setAttribute('aria-expanded','false');window.mb621Menus.release(p)}for(const {b,target} of entries){const t=target?.();b.disabled=!!target&&(!t||t.disabled)}list.hidden=false;trigger.setAttribute('aria-expanded','true');place();requestAnimationFrame(place)};
+ trigger.onclick=e=>{e.stopPropagation();if(name==='Математика'&&body.classList.contains('mb1708-mobile')&&!body.classList.contains('mb669-active'))body.classList.remove('mb1708-open');if(!list.hidden){hide();return}for(const p of document.querySelectorAll('.mb18-popover:not([hidden])')){p.hidden=true;p._trigger?.setAttribute('aria-expanded','false');window.mb621Menus.release(p)}for(const {b,target} of entries){const t=target?.();b.disabled=!!target&&(!t||t.disabled)}list.hidden=false;trigger.setAttribute('aria-expanded','true');place();requestAnimationFrame(place)};
  document.addEventListener('pointerdown',e=>{if(!list.hidden&&!list.contains(e.target)&&!trigger.contains(e.target))hide()},true);document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!list.hidden){hide();trigger.focus()}},true);
  window.addEventListener('resize',place);window.visualViewport?.addEventListener('resize',place);window.visualViewport?.addEventListener('scroll',place);
  new MutationObserver(()=>{if(!list.hidden&&!body.classList.contains('mb669-active')&&!body.classList.contains('mb1708-mobile'))hide()}).observe(body,{attributes:true,attributeFilter:['class']});
@@ -18934,7 +18934,7 @@ function init(){
  g=group();paths.neat='M4 15l9-9 4 4-9 9-5 1 1-5M12 7l4 4M17 3l4 4M13 20h8M16 16h5';paths.arrow='M4 20L20 4M10 4h10v10';button(g,'Олівець','pen',()=>tool('pen'));button(g,'Охайне письмо','neat',()=>$('mb27-write-btn'));button(g,'Маркер','marker',()=>tool('marker'));button(g,'Гумка','eraser',()=>tool('eraser'));button(g,'Текст','text',()=>tool('text'));button(g,'Формула','formula',()=>tool('formula'));
  g=group();button(g,'Відрізок','line',()=>tool('line'));button(g,'Пряма','straight',()=>tool('straight-line'));button(g,'Стрілка','arrow',()=>tool('arrow'));button(g,'Фігури','model',()=>category('Фігури'),true);button(g,'Побудови','build',()=>category('Побудови'),true);
  g=group();button(g,'Функції','func',()=>category('Функції'),true);button(g,'Моделі','shapes',()=>category('Математичні моделі'),true);move($('mb18-style-btn'),ribbon.querySelectorAll('.mb669-group')[1],'mb669-style');
- let queued=false;function sync(){const enabled=!body.matches('.mb1708-mobile,.lesson-presenting,.mb939-classroom,.mb128-student-mode,[data-mb141-layout="focus"],[data-mb141-layout="compact"]');body.classList.toggle('mb669-active',enabled);
+ let queued=false;function sync(){const enabled=!body.matches('.lesson-presenting,.mb939-classroom,.mb128-student-mode')&&(body.classList.contains('mb1708-mobile')||!body.matches('[data-mb141-layout="focus"],[data-mb141-layout="compact"]'));body.classList.toggle('mb669-active',enabled);
  for(const {node,mark,parent,cls} of moves){if(enabled){const dest=node.id==='mb18-style-btn'?($('mb682-color-slot')||parent):parent;if(node.parentNode!==dest)dest.append(node);if(cls)node.classList.add(cls)}else{if(mark.parentNode&&node.previousSibling!==mark)mark.after(node);if(cls)node.classList.remove(cls)}}
  if(!enabled&&body.classList.contains('mb1708-mobile')){const header=$('mb1708-toolbar');if(header&&helpMenu.parentNode!==header)header.insertBefore(helpMenu,header.querySelector('[data-menu]'));}else if(helpMenu.parentNode!==nav)nav.append(helpMenu);if(enabled){const service=nav.querySelector('.mb670-service');if(service&&nav.lastElementChild!==service)nav.append(service);if(view?.parentNode===nav&&view.nextElementSibling!==helpMenu)nav.insertBefore(helpMenu,view.nextSibling);if(lesson?.parentNode===nav&&helpMenu.nextElementSibling!==lesson)nav.insertBefore(lesson,helpMenu.nextSibling);const y=Math.round(left.getBoundingClientRect().bottom+5)+'px';if(body.style.getPropertyValue('--mb669-menu-bottom')!==y)body.style.setProperty('--mb669-menu-bottom',y)}
  for(const {b,target,isCategory} of refs){const t=target();b.disabled=!t||t.disabled;if(isCategory)b.setAttribute('aria-expanded',String(!!t&&t.classList.contains('on')&&body.classList.contains('mb669-extra')));else b.setAttribute('aria-pressed',String(!!t&&(t.classList.contains('on')||t.getAttribute('aria-pressed')==='true')))}
@@ -19427,5 +19427,20 @@ html body.mb1708-mobile #mb1708-drawer .bar>.panel.on{max-height:none!important;
 @media(orientation:landscape) and (max-height:600px){
  html body.mb1708-mobile.mb1708-open:not(.lesson-presenting):not(.mb939-classroom) #mb1708-drawer{max-height:min(60dvh,calc(100dvh - var(--mb1708-top,53px) - 12px))!important}
 }
+</style>
+
+<style id="mb-mobile-shared-menu">
+/* One menu and one tool registry on phones, tablets and desktop. Keep native tabs as action targets only. */
+html body.mb1708-mobile.mb669-active #mb1708-drawer .bar>.top :is(.tabs,#mb665-quick-edit,#mb996-more){display:none!important}
+html body.mb1708-mobile.mb669-active #mb1708-drawer .bar>.top>.mb18-left-cluster{display:flex!important;flex:1 1 100%!important;flex-wrap:wrap!important;width:100%;min-width:0;gap:4px}
+html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-menu{display:flex!important;flex:1 1 100%;flex-wrap:wrap!important;gap:4px;min-width:0}
+html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-menu>button{min-height:44px!important;height:44px!important;white-space:normal}
+html body.mb1708-mobile.mb669-active #mb1708-drawer .bar>.top>.right{display:flex!important;position:static!important;order:4!important;flex:1 1 auto!important;flex-wrap:wrap!important;width:auto!important;max-width:100%!important;max-height:none!important;overflow:visible!important;padding:0!important;border:0!important;box-shadow:none!important;background:transparent!important;transform:none!important}
+html body.mb1708-mobile.mb669-active #mb1708-drawer .bar>.top>.right>.mb664-close-row{display:none!important}
+html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-ribbon{display:flex!important;flex-wrap:wrap!important;gap:4px}
+html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-ribbon .mb669-group{flex-wrap:wrap;max-width:100%;gap:3px}
+html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-ribbon .mb669-tool{min-width:44px!important;min-height:44px!important;height:auto!important}
+html body.mb1708-mobile.mb669-active:not(.mb669-extra) #mb1708-drawer .bar>.panel.on:not([hidden]),
+html body.mb1708-mobile.mb669-active:not(.mb669-extra) #mb1708-drawer #v80-construction-panel.on{display:none!important}
 </style>
 </body></html>
