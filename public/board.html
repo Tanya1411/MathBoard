@@ -15719,21 +15719,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
         btn.onclick = ev => {origClick?.(ev);};
       });
 
-      const expGrid = expBtns[0]?.parentElement;
-      if (expGrid && boardPop.id !== 'mb18-board-pop' && !q('[data-mb19-exp-opts]', expGrid)) {
-        const optBtn = document.createElement('button');
-        optBtn.type = 'button';
-        optBtn.dataset.mb19ExpOpts = '1';
-        optBtn.textContent = 'Параметри експорту ⚙';
-        optBtn.style.gridColumn = '1 / -1';
-        optBtn.onclick = () => {
-          boardPop.hidden = true;
-          $('mb18-board-btn')?.setAttribute('aria-expanded', 'false');
-          $('mb935-export')?.classList.remove('mb19-silent-export');
-          $('save')?.click();
-        };
-        expGrid.appendChild(optBtn);
-      }
+
     }
 
     /* ---------- 8. 1-Click Background & Board Theme Switcher on Bottom Page Pill ---------- */
