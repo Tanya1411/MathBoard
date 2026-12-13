@@ -16277,7 +16277,22 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
 
     function placeMB20(menu,btn,width){
       const docked=!!btn.closest('#mb19-quick-dock .mb681-stamp-picker');
-      return window.mb621Menus.anchored(menu,btn,{width,height:530,gap:6,above:docked,align:docked?'center':'left'});
+      menu.classList.toggle('mb-stamp-dock-pop',docked);
+      if(!docked)return window.mb621Menus.anchored(menu,btn,{width,height:530,gap:6,align:'left'});
+      const place=()=>{
+        if(!menu.classList.contains('mb20-open'))return false;
+        const v=window.visualViewport, x=v?.offsetLeft||0,y=v?.offsetTop||0,w=v?.width||document.documentElement.clientWidth;
+        const a=btn.getBoundingClientRect(), room=Math.floor(a.top-y-16);
+        if(!btn.isConnected||!btn.getClientRects().length||room<1)return false;
+        const set=(k,val)=>menu.style.setProperty(k,val,'important');
+        set('position','fixed');set('transform','none');set('translate','none');set('margin','0');
+        set('inset','auto');set('min-width','0');set('width',Math.min(width,Math.max(1,w-16))+'px');
+        set('max-width',Math.max(1,w-16)+'px');set('max-height',room+'px');
+        const mw=menu.offsetWidth,mh=menu.offsetHeight;
+        set('left',Math.round(Math.max(x+8,Math.min(a.left+(a.width-mw)/2,x+w-8-mw)))+'px');
+        set('top',Math.round(a.top-8-mh)+'px');return true;
+      };
+      const ok=place();if(ok)requestAnimationFrame(place);return ok;
     }
 
     function makePortalDropdown(label, contentNode, { title = '', widthPx = 360, autoClose = true } = {}) {
@@ -19278,5 +19293,11 @@ html body.mb1708-mobile #mb1708-toolbar>button[aria-controls="mb677-help-pop"]{
 html body #mb18v24-demo>header,html body #mb87-table-demo>header{position:relative!important;box-sizing:border-box!important;min-height:36px!important;padding-inline-end:44px!important;flex-wrap:wrap!important;align-items:center!important}
 html body #mb18v24-demo>header>.mb664-close-x,html body #mb87-table-demo>header>.mb664-close-x{position:absolute!important;inset-inline-end:0!important;top:0!important;margin:0!important;z-index:2}
 @media(pointer:coarse){html body #mb18v24-demo>header,html body #mb87-table-demo>header{min-height:44px!important;padding-inline-end:52px!important}}
+</style>
+<style id="mb-stamp-dock-fix">
+html body .mb20-portal-menu.mb-stamp-dock-pop.mb20-open{position:fixed!important;z-index:10060!important;overflow-y:auto!important;overflow-x:hidden!important}
+html body .mb-stamp-dock-pop .mb20-grid>button{font-family:inherit!important;font-size:14px!important;font-weight:750!important;line-height:1.2!important;color:var(--ink)!important;opacity:1!important;letter-spacing:0!important;min-height:40px!important}
+@media(max-width:1100px){html body .mb-stamp-dock-pop .mb20-grid>button{font-size:13px!important}}
+@media(pointer:coarse){html body .mb-stamp-dock-pop .mb20-grid>button{min-height:44px!important}}
 </style>
 </body></html>
