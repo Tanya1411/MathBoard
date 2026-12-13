@@ -88,7 +88,7 @@ function beginAuth(){const host=dialog;if(!host?.open||authAttempt||authOK()||!v
  const finish=(r,error)=>{if(authAttempt!==attempt)return;cancelAuth(host);if(dialog!==host||!host.open){refresh();return;}
   if(error||!r||r.error||typeof r.access_token!=='string'||!r.access_token||!google.accounts.oauth2.hasGrantedAllScopes(r,scope)){status(error||'Google не надав дозвіл на вибрані файли Drive.');refresh();return;}
   const seconds=Number(r.expires_in);if(!Number.isFinite(seconds)||seconds<=30){status('Google повернув недійсний термін сеансу. Повторіть підключення.');refresh();return;}
-  adoptSession(r.access_token,Date.now()+Math.min(seconds-30,86400)*1000);watchExpiry();status('Доступ отримано. Оберіть дію.');refresh();if(host.dataset.view==='lessons')run(()=>list());};
+  adoptSession(r.access_token,Date.now()+Math.min(seconds-30,86400)*1000);watchExpiry();status('Доступ отримано. Оберіть дію.');refresh();if(host.dataset.view==='lessons')run(pickerConfig()?pick:()=>list());};
  attempt.timer=setTimeout(()=>finish(null,'Час входу в Google вичерпано. Повторіть підключення.'),120000);
  try{const client=google.accounts.oauth2.initTokenClient({client_id:cfg.clientId,scope,callback:r=>finish(r),error_callback:e=>finish(null,e?.type==='popup_failed_to_open'?'Браузер заблокував вікно Google. Дозвольте спливні вікна для MathBoard.':'Вхід у Google скасовано або не завершено.')});client.requestAccessToken({prompt:'select_account'});}catch(e){finish(null,'Не вдалося відкрити вхід Google. Повторіть підключення.');}}
 function requireAuth(){if(!authOK()){endSession('Сеанс Google завершився. Підключіть Drive повторно.');throw Error('Сеанс Google завершився. Підключіть Drive повторно.')}}
@@ -213,61 +213,92 @@ async function pick(){const account=token,host=dialog;if(!pickerConfig())throw E
 async function run(fn){if(busy||syncing||archiving)return;busy=true;refresh();try{await fn()}catch(e){status(e.message||'Не вдалося виконати дію.')}finally{busy=false;refresh()}}
 function simplifyDrive(d,mode){
  const q=s=>d.querySelector(s), make=(tag,txt)=>{const n=document.createElement(tag);if(txt)n.textContent=txt;return n;}, group=(title,nodes)=>{const x=make('details'),s=make('summary',title);x.append(s,...nodes.filter(Boolean));return x;};
- const names={lessons:'Відкрити з Google Drive',save:'Зберегти в Google Drive',pick:'Імпортувати матеріали',settings:'Налаштування Google Drive'};q('h2').textContent=names[mode]||names.lessons;
+ const names={lessons:'Відкрити з Google Drive',save:'Зберегти в Google Drive',pick:'Імпортувати матеріали',settings:'Налаштування Google Drive'};q('h2').textContent=names[mode]||names.lessons;q('[data-close]').textContent='×';q('[data-close]').setAttribute('aria-label','Закрити');
  const intro=q('[data-profile]').nextElementSibling, account=q('[data-op=connect]').parentNode, connect=q('[data-op=connect]'), disconnect=q('[data-op=disconnect]'), profile=q('[data-op=profile]'), sync=q('[data-sync]'), name=q('[data-name]').closest('label'), save=q('[data-op=save]'), list=q('[data-op=list]'), pick=q('[data-op=pick]'), search=q('[data-search]').closest('label'), sort=q('[data-sort]').closest('label'), star=q('[data-starred]').closest('label'), prefs=q('[data-op=prefs-save]').parentNode, note=prefs.nextElementSibling, count=q('[data-count]'), files=q('[data-list]'), more=q('[data-op=more]');
  const settings=group('Налаштування та довідка',[profile,disconnect,sync,prefs,note,intro]);settings.open=mode==='settings';
  const saveBox=make('section'), listBox=make('section'), pickBox=make('section');saveBox.append(name,save);listBox.append(search,list,group('Фільтри',[sort,star]),count,files,more);pickBox.append(pick);
  save.textContent='Зберегти копію';list.textContent='Оновити уроки';pick.textContent='Вибрати матеріал';connect.textContent='Підключити Google';search.firstChild.textContent='Пошук уроку';
- const content=make('div');content.dataset.driveContent='';content.append(...(mode==='save'?[saveBox,group('Відкрити з Google Drive',[listBox]),group('Імпорт',[pickBox])]:mode==='pick'?[pickBox,group('Відкрити з Google Drive',[listBox]),group('Збереження',[saveBox])]:mode==='settings'?[settings,group('Відкрити з Google Drive',[listBox]),group('Збереження',[saveBox]),group('Імпорт',[pickBox])]:[listBox,group('Збереження',[saveBox]),group('Імпорт',[pickBox])]));
- if(mode!=='settings')content.append(settings);q('[data-status]').before(content);const localExport=q('[data-op=student-export]');const local=group('Локальні дії',[localExport]);content.after(local);
+ const content=make('div');content.dataset.driveContent='';
+ const hidden=make('div');hidden.hidden=true;
+ const localExport=q('[data-op=student-export]');
+ if(mode==='save'){
+  content.append(saveBox);hidden.append(listBox,pickBox,localExport);
+  // Keep account and sync controls available without crowding the save action.
+  settings.open=false;content.append(settings);
+ }else if(mode==='lessons'||mode==='pick'){
+  pick.textContent='Вибрати файл Google Drive';
+  if(pickerConfig()){content.append(pickBox);hidden.append(listBox);}
+  else{content.append(listBox);hidden.append(pickBox);}
+  hidden.append(saveBox,settings,localExport);
+ }else{
+  content.append(settings,group('Відкрити з Google Drive',[listBox]),group('Збереження',[saveBox]),group('Імпорт',[pickBox]),group('Локальні дії',[localExport]));
+ }
+ q('[data-status]').before(content);content.after(hidden);
  const config=q('[data-config]');config.style.marginBlock='6px';const style=make('style');style.textContent='#mb78-google [hidden]{display:none!important}#mb78-google details{margin:8px 0;padding:8px;border:1px solid var(--line);border-radius:8px}#mb78-google summary{cursor:pointer;font-weight:600}#mb78-google details[open]>summary{margin-bottom:8px}#mb78-google [data-drive-content]>section{margin:8px 0}#mb78-google p:empty{display:none}';d.append(style);
 }
-function open(mode='lessons'){if(typeof mode!=='string')mode='lessons';if(new URLSearchParams(location.search).has('mbOnlineRoom')){alert('У спільній кімнаті Google Drive вимкнено, щоб уникнути конфліктів. Завантажте JSON і відкрийте його на особистій дошці.');return;}if(dialog||document.querySelector('dialog[open]')||document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom'))return;dialog=document.createElement('dialog');dialog.id='mb78-google';dialog.dataset.view=mode;lessons=[];nextPage='';listed=false;dialog.innerHTML=`<header class="mb324-dialog-head"><h2>Мій кабінет · Google Drive</h2><button type="button" data-close>Закрити ×</button></header><p data-state></p><p data-profile></p><p>Підтримуються особисті акаунти Google і Google Workspace, якщо організація дозволяє доступ. Створюйте, відкривайте та впорядковуйте хмарні уроки. Доступ лише до вибраних і створених через застосунок файлів. Автозбереження доступне для прив’язаного уроку за вашою згодою. Обрані уроки синхронізуються через зірочки Google Drive. Одночасне редагування ще не підтримується.</p><p data-config></p><div class="mb78-row"><button type="button" data-op="connect">Підключити Google Drive</button><button type="button" data-op="disconnect">Відключити</button><button type="button" data-op="profile">Мій акаунт</button></div><section data-sync><strong>Хмарне автозбереження</strong><p data-sync-name></p><p data-sync-note role="status" aria-live="polite"></p><div class="mb78-row"><button type="button" data-sync-toggle>Увімкнути автозбереження</button><button type="button" data-sync-now>Зберегти зараз</button><button type="button" data-sync-detach>Відв’язати файл</button></div><small>До 5 МБ. Один редактор. Перезапис лише за наявності сильного ETag. Якщо він недоступний або виник конфлікт, збережіть нову копію.</small></section><label>Назва копії<input data-name value="MathBoard — урок" maxlength="120"></label><div class="mb78-row"><button type="button" data-op="save">Зберегти нову копію</button><button type="button" data-op="list">Оновити список</button><button type="button" data-op="pick">Вибрати файл Google Drive</button></div><label>Пошук за назвою серед завантажених уроків<input data-search type="search" placeholder="Назва уроку…" maxlength="120"></label><label>Сортування завантажених уроків<select data-sort><option value="new">Спочатку нові</option><option value="old">Спочатку старі</option><option value="name">За назвою</option></select></label><label><span><input type="checkbox" data-starred> Лише обрані в Google Drive</span></label><div class="mb78-row"><button type="button" data-op="prefs-save">Зберегти налаштування в Drive</button><button type="button" data-op="prefs-load">Відновити налаштування з Drive</button><button type="button" data-op="student-export">Учнівська копія JSON</button></div><small>Налаштування: сортування та фільтр обраного. Копія JSON не поширюється автоматично.</small><p data-count aria-live="polite"></p><div data-list class="mb78-list"></div><button type="button" data-op="more" hidden>Завантажити ще</button><p data-status role="status" aria-live="polite"></p>`;document.body.append(dialog);simplifyDrive(dialog,mode);dialog.querySelector('[data-config]').textContent=!validConfig()?'Google Drive ще не налаштовано. Зверніться до адміністратора.':!pickerConfig()?'Імпорт матеріалів наразі недоступний. Збереження уроків працює.':'';dialog.querySelector('[data-op=connect]').onclick=beginAuth;dialog.querySelector('[data-op=disconnect]').onclick=()=>{let old=token;endSession('Локальний сеанс завершено.');try{if(old)google.accounts.oauth2.revoke(old,()=>{})}catch{}};for(let [op,fn] of [['save',save],['list',()=>list()],['more',()=>list(true)],['pick',pick],['profile',showProfile],['prefs-save',saveCabinet],['prefs-load',loadCabinet],['student-export',exportStudent]])dialog.querySelector('[data-op='+op+']').onclick=()=>run(fn);dialog.querySelector('[data-sync-toggle]').onclick=()=>{if(binding?.enabled)pause('Автозбереження призупинено користувачем.');else enable()};dialog.querySelector('[data-sync-now]').onclick=()=>{cancelSyncTimer();syncNow()};dialog.querySelector('[data-sync-detach]').onclick=()=>{if(confirm('Відв’язати файл? Поточний урок залишиться локально. Незбережені зміни не буде надіслано в хмару.'))detach()};dialog.querySelector('[data-search]').oninput=renderList;dialog.querySelector('[data-sort]').onchange=renderList;dialog.querySelector('[data-starred]').onchange=renderList;dialog.querySelector('[data-close]').onclick=()=>{if(!busy)dialog.close()};dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault()});dialog.addEventListener('close',()=>{if(suspended)return;cancelAuth(dialog);dialog.remove();dialog=null});dialog.showModal();refresh();if(authOK()&&mode==='lessons')run(()=>list());if(validConfig()&&!authOK())prepare().catch(e=>status(e.message));}
+function open(mode='lessons'){if(typeof mode!=='string')mode='lessons';if(new URLSearchParams(location.search).has('mbOnlineRoom')){alert('У спільній кімнаті Google Drive вимкнено, щоб уникнути конфліктів. Завантажте JSON і відкрийте його на особистій дошці.');return;}if(dialog||document.querySelector('dialog[open]')||document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom'))return;dialog=document.createElement('dialog');dialog.id='mb78-google';dialog.dataset.view=mode;lessons=[];nextPage='';listed=false;dialog.innerHTML=`<header class="mb324-dialog-head"><h2>Мій кабінет · Google Drive</h2><button type="button" data-close>Закрити ×</button></header><p data-state></p><p data-profile></p><p>Підтримуються особисті акаунти Google і Google Workspace, якщо організація дозволяє доступ. Створюйте, відкривайте та впорядковуйте хмарні уроки. Доступ лише до вибраних і створених через застосунок файлів. Автозбереження доступне для прив’язаного уроку за вашою згодою. Обрані уроки синхронізуються через зірочки Google Drive. Одночасне редагування ще не підтримується.</p><p data-config></p><div class="mb78-row"><button type="button" data-op="connect">Підключити Google Drive</button><button type="button" data-op="disconnect">Відключити</button><button type="button" data-op="profile">Мій акаунт</button></div><section data-sync><strong>Хмарне автозбереження</strong><p data-sync-name></p><p data-sync-note role="status" aria-live="polite"></p><div class="mb78-row"><button type="button" data-sync-toggle>Увімкнути автозбереження</button><button type="button" data-sync-now>Зберегти зараз</button><button type="button" data-sync-detach>Відв’язати файл</button></div><small>До 5 МБ. Один редактор. Перезапис лише за наявності сильного ETag. Якщо він недоступний або виник конфлікт, збережіть нову копію.</small></section><label>Назва копії<input data-name value="MathBoard — урок" maxlength="120"></label><div class="mb78-row"><button type="button" data-op="save">Зберегти нову копію</button><button type="button" data-op="list">Оновити список</button><button type="button" data-op="pick">Вибрати файл Google Drive</button></div><label>Пошук за назвою серед завантажених уроків<input data-search type="search" placeholder="Назва уроку…" maxlength="120"></label><label>Сортування завантажених уроків<select data-sort><option value="new">Спочатку нові</option><option value="old">Спочатку старі</option><option value="name">За назвою</option></select></label><label><span><input type="checkbox" data-starred> Лише обрані в Google Drive</span></label><div class="mb78-row"><button type="button" data-op="prefs-save">Зберегти налаштування в Drive</button><button type="button" data-op="prefs-load">Відновити налаштування з Drive</button><button type="button" data-op="student-export">Учнівська копія JSON</button></div><small>Налаштування: сортування та фільтр обраного. Копія JSON не поширюється автоматично.</small><p data-count aria-live="polite"></p><div data-list class="mb78-list"></div><button type="button" data-op="more" hidden>Завантажити ще</button><p data-status role="status" aria-live="polite"></p>`;document.body.append(dialog);simplifyDrive(dialog,mode);dialog.querySelector('[data-config]').textContent=!validConfig()?'Google Drive ще не налаштовано. Зверніться до адміністратора.':!pickerConfig()?'Імпорт матеріалів наразі недоступний. Збереження уроків працює.':'';dialog.querySelector('[data-op=connect]').onclick=beginAuth;dialog.querySelector('[data-op=disconnect]').onclick=()=>{let old=token;endSession('Локальний сеанс завершено.');try{if(old)google.accounts.oauth2.revoke(old,()=>{})}catch{}};for(let [op,fn] of [['save',save],['list',()=>list()],['more',()=>list(true)],['pick',pick],['profile',showProfile],['prefs-save',saveCabinet],['prefs-load',loadCabinet],['student-export',exportStudent]])dialog.querySelector('[data-op='+op+']').onclick=()=>run(fn);dialog.querySelector('[data-sync-toggle]').onclick=()=>{if(binding?.enabled)pause('Автозбереження призупинено користувачем.');else enable()};dialog.querySelector('[data-sync-now]').onclick=()=>{cancelSyncTimer();syncNow()};dialog.querySelector('[data-sync-detach]').onclick=()=>{if(confirm('Відв’язати файл? Поточний урок залишиться локально. Незбережені зміни не буде надіслано в хмару.'))detach()};dialog.querySelector('[data-search]').oninput=renderList;dialog.querySelector('[data-sort]').onchange=renderList;dialog.querySelector('[data-starred]').onchange=renderList;dialog.querySelector('[data-close]').onclick=()=>{if(!busy)dialog.close()};dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault()});dialog.addEventListener('close',()=>{if(suspended)return;cancelAuth(dialog);dialog.remove();dialog=null});dialog.showModal();refresh();if(authOK()&&mode==='lessons')run(pickerConfig()?pick:()=>list());if(validConfig()&&!authOK())prepare().catch(e=>status(e.message));}
 
-/* Shared Google launcher in the right-hand header, independent of the MMCo file menu. */
-let googleMenu=null;
+/* File actions live in M; Classroom is a direct toolbar action. */
+const googleButtons=new Map();
+let googleLayoutReady=false;
+const googleBlocked=()=>new URLSearchParams(location.search).has('mbOnlineRoom')||document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom');
+function syncGoogleButtons(){
+ const right=document.querySelector('.bar .top .right'),bar=right?.closest('.bar');
+ if(!right)return;
+ const toolbar=document.getElementById('mb1708-toolbar'),more=document.getElementById('mb996-more');
+ const mobile=document.body.classList.contains('mb1708-mobile');
+ const target=mobile&&toolbar?toolbar:bar?.classList.contains('mb996-compact')&&more?more.parentNode:right;
+ const anchor=target===toolbar?toolbar.querySelector('[data-menu]'):target===more?.parentNode?more.nextSibling:document.getElementById('mb18-ribbon-toggle');
+ const classroom=googleButtons.get('mb654-classroom');
+ if(classroom){
+  if(classroom.parentNode!==target)target.insertBefore(classroom,anchor?.parentNode===target?anchor:null);
+ }
+ for(const b of googleButtons.values())if(b.hidden!==googleBlocked())b.hidden=googleBlocked();
+}
 function registerGoogleService(id,label,title,action){
  const right=document.querySelector('.bar .top .right');
- if(!right||!document.getElementById('mb18-style-btn')||!window.mb621Menus)return false;
- if(!googleMenu){
-  const trigger=document.createElement('button'),pop=document.createElement('section'),heading=document.createElement('span'),grid=document.createElement('div');
-  trigger.type='button';trigger.id='mb661-google-btn';trigger.className='mb18-pill-btn';
-  trigger.title='Сервіси Google';trigger.setAttribute('aria-label','Сервіси Google');trigger.setAttribute('aria-haspopup','true');trigger.setAttribute('aria-expanded','false');trigger.setAttribute('aria-controls','mb661-google-pop');
-  trigger.innerHTML='<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" style="flex:none"><path fill="#4285F4" d="M21.8 12.2c0-.7-.1-1.4-.2-2.1H12v4h5.5a4.7 4.7 0 0 1-2 3v2.6h3.3c1.9-1.8 3-4.4 3-7.5z"/><path fill="#34A853" d="M12 22c2.7 0 5-.9 6.8-2.3l-3.3-2.6c-.9.6-2.1 1-3.5 1-2.6 0-4.8-1.8-5.6-4.1H3v2.7A10 10 0 0 0 12 22z"/><path fill="#FBBC05" d="M6.4 14a6 6 0 0 1 0-4V7.3H3a10 10 0 0 0 0 9.4z"/><path fill="#EA4335" d="M12 5.9c1.5 0 2.8.5 3.8 1.5l2.9-2.9A9.7 9.7 0 0 0 12 2a10 10 0 0 0-9 5.3L6.4 10C7.2 7.6 9.4 5.9 12 5.9z"/></svg><span class="mb661-google-label">Google</span><span aria-hidden="true">▾</span>';
-  pop.id='mb661-google-pop';pop.className='mb18-popover';pop._trigger=trigger;pop.dataset.mb664Ready='1';pop.hidden=true;pop.style.width='min(248px, calc(100vw - 16px))';pop.setAttribute('aria-label','Сервіси Google');
-  heading.className='mb18-pop-title';heading.textContent='Сервіси Google';grid.className='mb18-pop-grid';grid.style.gridTemplateColumns='minmax(0,1fr)';pop.append(heading,grid);
-  const style=document.createElement('style');style.textContent='#mb661-google-btn{flex:0 0 auto;white-space:nowrap} .bar.mb996-compact>.top>#mb661-google-btn{order:2!important;margin-left:0!important;min-height:34px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:4px 8px}#mb661-google-btn[hidden]{display:none!important}@media(max-width:1350px){#mb661-google-btn{gap:3px!important;padding:0 6px!important}#mb661-google-btn .mb661-google-label{display:none}}body.mb1708-mobile #mb1708-toolbar #mb661-google-btn{width:44px!important;min-width:44px!important;flex:0 0 44px!important;padding:0!important;gap:0!important;justify-content:center!important}body.mb1708-mobile #mb661-google-btn>span{display:none!important}@media(max-width:768px){#mb661-google-btn{width:44px!important;min-width:44px!important;padding:0!important;gap:0!important;justify-content:center!important}#mb661-google-btn>span{display:none!important}}';document.head.append(style);
-  const anchor=document.getElementById('mb18-ribbon-toggle');right.insertBefore(trigger,anchor?.parentNode===right?anchor:null);document.body.append(pop);
-  const blocked=()=>new URLSearchParams(location.search).has('mbOnlineRoom')||document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom');
-  const close=(restore=false)=>{if(pop.hidden)return;pop.hidden=true;trigger.setAttribute('aria-expanded','false');window.mb621Menus.release(pop);if(restore&&!trigger.hidden)trigger.focus({preventScroll:true});};
-  // The Google menu belongs to its own trigger, including after ribbon reflow.
-  const place=()=>{
-   if(pop.hidden)return;
-   const v=window.visualViewport,x=v?.offsetLeft||0,y=v?.offsetTop||0,w=v?.width||document.documentElement.clientWidth,h=v?.height||window.innerHeight;
-   const a=trigger.getBoundingClientRect();
-   if(!trigger.getClientRects().length||a.width<=0||a.height<=0||a.right<=x||a.left>=x+w||a.bottom<=y||a.top>=y+h){close();return;}
-   const width=Math.max(1,Math.min(306,w-16)),top=a.bottom+6,room=y+h-8-top;
-   if(room<1){close();return;}
-   const left=Math.max(x+8,Math.min(a.right-width,x+w-8-width));
-   const css={position:'fixed',inset:'auto',left:Math.round(left)+'px',top:Math.round(top)+'px',width:width+'px','min-width':'0','max-width':width+'px','max-height':Math.min(530,room)+'px',margin:'0',transform:'none',translate:'none','box-sizing':'border-box','overflow-y':'auto','overflow-x':'hidden'};
-   for(const [key,value] of Object.entries(css))if(pop.style.getPropertyValue(key)!==value||pop.style.getPropertyPriority(key)!=='important')pop.style.setProperty(key,value,'important');
-  };
-  const sync=()=>{const hide=blocked();if(trigger.hidden!==hide)trigger.hidden=hide;if(hide)close();const mobile=document.body.classList.contains('mb1708-mobile');const bar=right.closest('.bar');const more=document.getElementById('mb996-more');const toolbar=document.getElementById('mb1708-toolbar');const target=mobile&&toolbar?toolbar:bar?.classList.contains('mb996-compact')&&more?more.parentNode:right;const anchor=target===toolbar?toolbar.querySelector('[data-menu]'):target===more?.parentNode?more.nextSibling:document.getElementById('mb18-ribbon-toggle');if(trigger.parentNode!==target){close();target.insertBefore(trigger,anchor?.parentNode===target?anchor:null);} };
-  trigger.addEventListener('click',()=>{if(blocked()||document.querySelector('dialog[open]'))return;if(!pop.hidden){close();return;}pop.hidden=false;trigger.setAttribute('aria-expanded','true');place();requestAnimationFrame(place);});
-  document.addEventListener('pointerdown',e=>{if(!pop.contains(e.target)&&!trigger.contains(e.target))close();},true);
-  document.addEventListener('click',e=>{if(!pop.contains(e.target)&&!trigger.contains(e.target))close();},true);
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!pop.hidden){close(true);}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k')close();},true);
-  window.addEventListener('resize',place);window.addEventListener('scroll',e=>{if(!e.target?.nodeType||!pop.contains(e.target))place();},true);window.visualViewport?.addEventListener('resize',place);window.visualViewport?.addEventListener('scroll',place);
-  const layoutObserver=new MutationObserver(sync);layoutObserver.observe(document.body,{attributes:true,attributeFilter:['class']});const bar=right.closest('.bar');if(bar)layoutObserver.observe(bar,{attributes:true,attributeFilter:['class']});window.addEventListener('resize',sync);sync();
-  googleMenu={trigger,pop,grid,close};
- }
- let b=document.getElementById(id);
+ const classroom=id==='mb654-classroom',calendar=id==='mb654-calendar';
+ const popId=calendar?'mb18-lesson-pop':'mb18-board-pop';
+ const grid=document.querySelector('#'+popId+' .mb18-pop-grid');
+ if(classroom?!right:!grid)return false;
+ let b=googleButtons.get(id)||document.getElementById(id);
  if(!b){b=document.createElement('button');b.type='button';b.id=id;}
- if(b.parentNode!==googleMenu.grid)googleMenu.grid.append(b);
- b.textContent=label;b.title=title;b.style.order=String(id==='mb661-google-settings'?99:id==='mb78-google-btn'?0:id==='mb661-google-save'?1:id==='mb661-google-import'?2:3);b.onclick=()=>{googleMenu.close();action();};
- return true;
+ googleButtons.set(id,b);
+ b.title=title;b.setAttribute('aria-label',label);
+ if(classroom){
+  b.className='mb18-pill-btn mb-google-direct';
+  b.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="2" y="3" width="20" height="17" rx="2" fill="#F4B400"/><rect x="4" y="5" width="16" height="13" rx="1" fill="#188038"/><circle cx="12" cy="9" r="2" fill="#fff"/><path d="M8 15c0-3 8-3 8 0v1H8z" fill="#fff"/><path d="M5 13c0-2 2-3 3-2M19 13c0-2-2-3-3-2" stroke="#A8DAB5" stroke-width="1.5" fill="none"/><path d="M15 19h4" stroke="#fff" stroke-width="1.5"/></svg>';
+ }else{
+  b.textContent=label;
+  if(b.parentNode!==grid){
+   const localSave=[...grid.children].find(n=>n.textContent.trim()==='Зберегти урок');
+   if(!calendar&&localSave){
+    const after=id==='mb661-google-save'?document.getElementById('mb78-google-btn')||localSave:localSave;
+    after.after(b);
+   }else grid.append(b);
+  }
+ }
+ b.onclick=()=>{
+  if(googleBlocked()||document.querySelector('dialog[open]'))return;
+  if(!classroom){
+   const pop=document.getElementById(popId);
+   if(pop&&!pop.hidden)document.getElementById(calendar?'mb18-lesson-btn':'mb18-board-btn')?.click();
+  }
+  document.body.classList.remove('mb1708-open');
+  action();
+ };
+ if(!googleLayoutReady){
+  googleLayoutReady=true;
+  const style=document.createElement('style');style.textContent='html body #mb654-classroom.mb-google-direct{flex:0 0 auto;min-width:34px;min-height:34px;padding:4px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink)}html body #mb654-classroom.mb-google-direct[hidden],html body #mb78-google-btn[hidden],html body #mb661-google-save[hidden],html body #mb654-calendar[hidden]{display:none!important}.bar.mb996-compact>.top>#mb654-classroom{order:2!important;margin-left:0!important}html body #mb654-classroom.mb-google-direct:hover{border-color:var(--accent,#4285f4)}@media(max-width:768px){html body #mb654-classroom.mb-google-direct{min-width:44px;min-height:44px}}';document.head.append(style);
+  const observer=new MutationObserver(syncGoogleButtons);observer.observe(document.body,{attributes:true,attributeFilter:['class']});const bar=right?.closest('.bar');if(bar)observer.observe(bar,{attributes:true,attributeFilter:['class']});window.addEventListener('resize',syncGoogleButtons);
+ }
+ syncGoogleButtons();return true;
 }
 window.mb661GoogleMenu={register:registerGoogleService};
-function install(){if(!badge){let host=document.getElementById('mb932-save-status');if(host){badge=document.createElement('button');badge.type='button';badge.id='mb309-cloud-badge';badge.hidden=true;badge.onclick=open;host.after(badge);syncUI();}}if(registerGoogleService('mb78-google-btn','Відкрити з Google Drive','Відкрити уроки з Google Drive',()=>open('lessons'))){registerGoogleService('mb661-google-save','Зберегти в Google Drive','Зберегти копію в Google Drive',()=>open('save'));registerGoogleService('mb661-google-import','Імпортувати матеріали','Вибрати матеріал Google Drive',()=>open('pick'));registerGoogleService('mb661-google-settings','Налаштування підключення','Акаунт, автозбереження та налаштування',()=>open('settings'));return;}let grid=document.querySelector('#mb18-board-pop .mb18-pop-grid');if(!grid||document.getElementById('mb78-google-btn'))return;let b=document.createElement('button');b.type='button';b.id='mb78-google-btn';b.textContent='Google Drive';b.title='Менеджер уроків та імпорт документів із Google Drive';b.onclick=()=>{document.getElementById('mb18-board-btn')?.click();open()};grid.append(b)}
+function install(){
+ if(!badge){let host=document.getElementById('mb932-save-status');if(host){badge=document.createElement('button');badge.type='button';badge.id='mb309-cloud-badge';badge.hidden=true;badge.onclick=()=>open('settings');host.after(badge);syncUI();}}
+ registerGoogleService('mb78-google-btn','Відкрити з Google Drive','Відкрити файл Google Drive',()=>open('lessons'));
+ registerGoogleService('mb661-google-save','Зберегти в Google Drive','Зберегти копію в Google Drive',()=>open('save'));
+}
 install();for(let t of [500,1500,3200])setTimeout(install,t);
 })();
