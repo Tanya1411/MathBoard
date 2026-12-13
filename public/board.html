@@ -13234,6 +13234,8 @@ function refresh(d){if(!d.matches(selector))return;
  let bar=d.querySelector(':scope > .mb151-tools');if(!bar){d.querySelector(':scope > .mb122-tools')?.remove();bar=document.createElement('div');bar.className='mb151-tools';bar.setAttribute('role','group');bar.setAttribute('aria-label','Керування вікном');
  const wide=document.createElement('button');wide.type='button';wide.dataset.mb151Wide='1';const sync=()=>{const w=d.classList.contains('mb122-wide');wide.textContent=w?'Звичайний розмір':'Розширити вікно';wide.setAttribute('aria-pressed',String(w))};wide.onclick=()=>{d.classList.toggle('mb122-wide');sync()};sync();
  const top=document.createElement('button');top.type='button';top.textContent='До початку';top.onclick=()=>d.scrollTo({top:0,behavior:'instant'});bar.append(wide,top);d.prepend(bar)}
+ const close=d.querySelector(':scope > .mb664-close-row > .mb664-close-x,:scope > header .mb664-close-x,:scope > h2 > .mb664-close-x,:scope > h3 > .mb664-close-x,:scope > form > header .mb664-close-x,:scope > form > h2 > .mb664-close-x,:scope > form > h3 > .mb664-close-x');
+ if(close){const oldRow=close.closest('.mb664-close-row');bar.append(close);if(oldRow&&!oldRow.children.length)oldRow.remove();}
  for(const b of d.querySelectorAll('button')){const primary=/^(Вставити (на полотно|картку|модель|місію|аркуш|креслення)|На полотно|Оновити модель|Перевірити відповідь|Перевірити і додати|Застосувати зміни)$/.test(b.textContent.trim());b.classList.toggle('mb151-primary',primary)}
  if(!observed.has(d)){observed.add(d);d.addEventListener('close',()=>{d.classList.remove('mb122-wide');const b=d.querySelector('[data-mb151-wide]');if(b){b.textContent='Розширити вікно';b.setAttribute('aria-pressed','false')}})}
 }
@@ -18660,6 +18662,8 @@ html body .mb664-close-row{display:flex!important;justify-content:flex-end!impor
 html body .mb664-close-row[data-mb664-actions]{display:none!important}
 html body .mb996-more-open .mb664-close-row[data-mb664-actions]{display:flex!important}
 @media(pointer:coarse){html body .mb664-close-x{width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;flex-basis:44px!important}}
+
+html body dialog .mb151-tools>.mb664-close-x{margin:0!important;align-self:center!important;order:999!important;flex-shrink:0!important}
 </style>
 <script id="mb664-close-standard">
 (()=>{
@@ -18672,14 +18676,17 @@ html body .mb996-more-open .mb664-close-row[data-mb664-actions]{display:flex!imp
   if(!box||box.querySelector(':scope > .mb664-close-row'))return;
   const h=box.querySelector(':scope > header,:scope > form > header,:scope > .oi-head,:scope > .sgm-head,:scope > .model-dialog-head,:scope > .geo-build-head,:scope > .qe-head,:scope > .mb1708-heading');
   const buttons=Array.from(box.querySelectorAll('button')).filter(b=>own(box,b)&&!b.classList.contains('mb664-close-x'));
+  const tools=box.querySelector(':scope > .mb151-tools');
   const existing=h&&Array.from(h.querySelectorAll('button')).find(b=>own(box,b)&&explicitClose(b)&&!b.hidden);
-  if(existing){decorate(existing);h.classList.add('mb664-close-head');return;}
-  if(h?.querySelector('.mb664-close-x'))return;
+  if(existing){decorate(existing);if(tools)tools.append(existing);else h.classList.add('mb664-close-head');return;}
+  const decorated=h?.querySelector('.mb664-close-x');
+  if(decorated){if(tools)tools.append(decorated);return;}
   const heading=!menu&&!h&&box.querySelector(':scope > h2,:scope > h3,:scope > form > h2,:scope > form > h3');
   if(heading?.querySelector('.mb664-close-x'))return;
   const b=document.createElement('button');b.type='button';b.textContent='×';decorate(b);
   b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const original=buttons.find(x=>x.isConnected&&!x.disabled&&!x.hidden&&explicitClose(x)&&x!==b);if(original){original.click();return;}action?.();});
-  if(h||heading){const host=h||heading;host.classList.add('mb664-close-head');host.append(b);}
+  if(tools){tools.append(b);}
+  else if(h||heading){const host=h||heading;host.classList.add('mb664-close-head');host.append(b);}
   else{const row=document.createElement('div');row.className='mb664-close-row';if(box.id==='mb996-actions')row.setAttribute('data-mb664-actions','');row.append(b);box.prepend(row);}
  }
  function requestClose(d){if(!d.open)return;if(typeof d.requestClose==='function'){d.requestClose();return;}if(d.dispatchEvent(new Event('cancel',{cancelable:true})))d.close();}
