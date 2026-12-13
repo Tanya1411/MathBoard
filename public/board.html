@@ -19096,4 +19096,21 @@ html body:not(.mb1708-mobile) #wrap #mb19-quick-dock .mb19-dock-items>*{flex-shr
 <script id="mb684-math-menu-script">
 (()=>{const mobile=()=>document.body.classList.contains('mb1708-mobile');function install(){const header=document.getElementById('mb1708-toolbar');if(!header)return;for(const [key,label,svg,selector] of [['neat','Охайне письмо','M4 15l9-9 4 4-9 9-5 1 1-5M12 7l4 4M17 3l4 4M13 20h8M16 16h5','#mb27-write-btn'],['arrow','Стрілка','M4 20L20 4M10 4h10v10','.bar [data-tool="arrow"]']]){if(header.querySelector('[data-mb684="'+key+'"]'))continue;const b=document.createElement('button');b.type='button';b.dataset.mb684=key;b.dataset.fast='';b.setAttribute('aria-label',label);b.title=label;b.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+svg+'"/></svg>';b.onclick=()=>{document.body.classList.remove('mb1708-open');document.querySelector(selector)?.click()};header.insertBefore(b,header.querySelector('[data-menu]'));} }if(document.readyState==='complete')install();else window.addEventListener('load',install,{once:true});})();
 </script>
+
+<style id="mb688-tablet-all-bottom-row">
+/* Tablet only: three separate control groups share one baseline. */
+@media (min-width:701px) and (max-width:1024px) and (any-pointer:coarse), (min-width:1025px) and (max-width:1366px) and (any-pointer:coarse){
+ html body:not(.mb1708-mobile) #wrap.mb100-tablet-room :is(#view-controls,#mb19-quick-dock,#mb18-page-pill){
+  bottom:8px!important;height:52px!important;box-sizing:border-box!important;flex-wrap:nowrap!important;align-items:center!important;gap:3px!important;padding:3px!important;min-width:0!important;max-width:none!important;
+ }
+ html body:not(.mb1708-mobile) #wrap.mb100-tablet-room #view-controls{left:8px!important;right:auto!important;width:min(300px,calc(30% - 8px))!important}
+ html body:not(.mb1708-mobile) #wrap.mb100-tablet-room #mb19-quick-dock{left:45.5%!important;right:auto!important;transform:translateX(-50%)!important;width:min(245px,calc(31% - 8px))!important;justify-content:center!important}
+ html body:not(.mb1708-mobile) #wrap.mb100-tablet-room #mb18-page-pill{right:8px!important;left:auto!important;width:min(360px,calc(39% - 8px))!important}
+ html body:not(.mb1708-mobile) #wrap.mb100-tablet-room #mb19-quick-dock .mb19-dock-items{flex:0 1 auto!important;min-width:0!important;max-width:100%!important;flex-wrap:nowrap!important;overflow-x:auto!important;scrollbar-width:none;justify-content:flex-start!important;gap:3px!important}
+ html body:not(.mb1708-mobile) #wrap.mb100-tablet-room #mb19-quick-dock button{box-sizing:border-box!important;width:clamp(32px,4.6vw,44px)!important;min-width:clamp(32px,4.6vw,44px)!important;height:44px!important;min-height:44px!important;padding:0!important;flex:none!important}
+ html body:not(.mb1708-mobile) #wrap.mb100-tablet-room #mb18-page-count{flex:1.5 1 0!important;min-width:0!important}
+ html body:not(.mb1708-mobile) #wrap.mb100-tablet-room.mb69-tight #mb18-page-pill [data-mb18-bg]{display:inline-flex!important;align-items:center;justify-content:center}
+ html body:not(.mb1708-mobile) #wrap.mb100-tablet-room>#msg{bottom:68px!important}
+}
+</style>
 </body></html>
