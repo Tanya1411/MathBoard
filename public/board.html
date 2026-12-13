@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MathBoard — математична дошка · v687 UI 01</title>
+<title>MathBoard — математична дошка · v689 UI 01</title>
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <script id="mb621-menu-layout">
 (function(){'use strict';
@@ -19111,6 +19111,30 @@ html body:not(.mb1708-mobile) #wrap #mb19-quick-dock .mb19-dock-items>*{flex-shr
  html body:not(.mb1708-mobile) #wrap.mb100-tablet-room #mb18-page-count{flex:1.5 1 0!important;min-width:0!important}
  html body:not(.mb1708-mobile) #wrap.mb100-tablet-room.mb69-tight #mb18-page-pill [data-mb18-bg]{display:inline-flex!important;align-items:center;justify-content:center}
  html body:not(.mb1708-mobile) #wrap.mb100-tablet-room>#msg{bottom:68px!important}
+}
+</style>
+<style id="mb689-menu-legibility">
+/* High-contrast application labels, retaining the existing theme palette. */
+html body.mb669-active #mb669-menu>details>summary,
+html body.mb669-active #mb669-menu>button,
+html body.mb669-active .bar>.top>#mb661-google-btn:not([hidden]){
+ font-size:14px!important;font-weight:750!important;line-height:1.2!important;color:var(--ink)!important;opacity:1!important;letter-spacing:0!important;
+}
+html body.mb669-active #mb669-menu>button:not(:disabled):is(:hover,[aria-expanded="true"]),
+html body.mb669-active #mb669-menu>details[open]>summary,
+html body.mb669-active .bar>.top>#mb661-google-btn:not([hidden]):is(:hover,[aria-expanded="true"]){
+ color:var(--ink)!important;background:var(--accent-soft,var(--panel))!important;
+}
+html body.mb669-active #mb669-menu>button:not(:disabled)>span,
+html body.mb669-active .bar>.top>#mb661-google-btn:not([hidden])>span{font-size:inherit!important;font-weight:inherit!important;color:inherit!important}
+html body.mb1708-mobile #mb1708-toolbar>button[data-menu],
+html body.mb1708-mobile #mb1708-toolbar>button[aria-controls="mb677-help-pop"]{
+ font-size:13px!important;font-weight:750!important;line-height:1.2!important;color:var(--ink)!important;opacity:1!important;
+}
+@media(max-width:1100px){
+ html body.mb669-active #mb669-menu>details>summary,
+ html body.mb669-active #mb669-menu>button,
+ html body.mb669-active .bar>.top>#mb661-google-btn:not([hidden]){font-size:13px!important;padding-inline:8px!important}
 }
 </style>
 </body></html>
