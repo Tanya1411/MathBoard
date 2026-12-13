@@ -19357,4 +19357,38 @@ html body #mb18-lesson-pop .mb-m-menu-lesson-more:not([open])>#mb-m-lesson-tools
 html body #mb-m-lesson-tools{grid-template-columns:1fr!important}
 @media(pointer:coarse){html body #mb18-board-pop .mb18-pop-grid>button{min-height:44px!important}}
 </style>
+<style id="mb-dialog-close-repair">
+html body dialog>.mb151-tools{position:sticky!important;top:0!important;z-index:20!important;display:flex!important;justify-content:flex-end!important;align-items:center!important;flex-wrap:wrap!important}
+html body dialog>.mb151-tools>button.mb664-close-x{display:inline-flex!important;visibility:visible!important;opacity:1!important;font-size:0!important;padding:0!important;order:999!important;margin:0 0 0 4px!important;flex-shrink:0!important}
+html body dialog button.mb-dialog-close-duplicate{display:none!important}
+</style>
+<script id="mb-dialog-close-repair-script">
+(()=>{
+ const selector='dialog';
+ const own=(d,b)=>b.closest('dialog,[role="dialog"]')===d;
+ const label=b=>(b.getAttribute('aria-label')||b.textContent||'').trim();
+ const plain=b=>b.matches('[data-close]')||/^закрити$/iu.test(label(b));
+ function fix(d){
+  if(!d.open)return;
+  const bar=d.querySelector(':scope > .mb151-tools');
+  if(!bar)return;
+  let x=bar.querySelector('.mb664-close-x');
+  const originals=[...d.querySelectorAll('button')].filter(b=>own(d,b)&&!b.classList.contains('mb664-close-x')&&!b.closest('.mb151-tools')&&plain(b));
+  if(!x){
+   x=[...d.querySelectorAll('.mb664-close-x')].find(b=>own(d,b));
+   if(x){const row=x.closest('.mb664-close-row');bar.append(x);if(row&&!row.children.length)row.remove();}
+   else{
+    x=document.createElement('button');x.type='button';x.className='mb664-close-x';x.textContent='×';x.title='Закрити';x.setAttribute('aria-label','Закрити');
+    x.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const original=[...d.querySelectorAll('button')].find(b=>own(d,b)&&!b.classList.contains('mb664-close-x')&&plain(b)&&!b.disabled);if(original)original.click();else if(typeof d.requestClose==='function')d.requestClose();else if(d.dispatchEvent(new Event('cancel',{cancelable:true})))d.close();});
+    bar.append(x);
+   }
+  }
+  for(const b of originals)if(!b.disabled)b.classList.add('mb-dialog-close-duplicate');
+ }
+ let queued=false;
+ function schedule(){if(queued)return;queued=true;queueMicrotask(()=>{queued=false;document.querySelectorAll('dialog[open]').forEach(fix);});}
+ new MutationObserver(records=>{if(records.some(r=>r.type==='attributes'?r.target.matches(selector):r.target.closest?.(selector)||[...r.addedNodes].some(n=>n.nodeType===1&&(n.matches(selector)||n.querySelector(selector)))))schedule();}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open']});
+ schedule();
+})();
+</script>
 </body></html>
