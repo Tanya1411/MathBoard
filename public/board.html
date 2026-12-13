@@ -15502,7 +15502,8 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
       const bCover = document.createElement('button');
       bCover.type = 'button';
       bCover.dataset.mb92Insert='cover';
-      bCover.textContent = '▓ Шторка';
+      bCover.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="3.5" rx="1.5"/><path d="M5 6.5v12h14v-12M5 18.5h14M12 18.5V21"/><circle cx="12" cy="21.5" r="0.7"/></svg><span>Шторка</span>';
+      bCover.setAttribute('aria-label','Шторка');
       bCover.title = 'Накрити відповідь інтерактивною шторкою (відкривається в 1 клік на полотні)';
       bCover.onclick = () => window.mb19.addCover();
 
@@ -15855,7 +15856,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
       const b = document.createElement('button');
       b.type = 'button';
       if (ic === '⌖') b.dataset.dtool = 'laser';
-      if(tip==='Стікер'){b.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3.5h16.5V14l-6.5 6.5H4z"/><path d="M14 20.5V14h6.5M7.5 8h9M7.5 11.5h5"/></svg>';b.setAttribute('aria-label',tip);}else b.textContent = ic;
+      if(tip==='Стікер'){b.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3.5h16.5V14l-6.5 6.5H4z"/><path d="M14 20.5V14h6.5M7.5 8h9M7.5 11.5h5"/></svg>';b.setAttribute('aria-label',tip);}else if(tip==='Шторка'){b.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="3.5" rx="1.5"/><path d="M5 6.5v12h14v-12M5 18.5h14M12 18.5V21"/><circle cx="12" cy="21.5" r="0.7"/></svg>';b.setAttribute('aria-label',tip);}else b.textContent = ic;
       b.title = tip;
       b.onclick = fn;
       itemsBox.appendChild(b);
@@ -19302,8 +19303,8 @@ html body .mb-stamp-dock-pop .mb20-grid>button{font-family:inherit!important;fon
 @media(pointer:coarse){html body .mb-stamp-dock-pop .mb20-grid>button{min-height:44px!important}}
 </style>
 <style id="mb-sticky-note-icon">
-html body #mb19-quick-dock button[aria-label="Стікер"]{display:inline-grid;place-items:center}
-html body button[data-mb92-insert="sticky"]{display:inline-flex;align-items:center;justify-content:center;gap:5px}
-html body :is(#mb19-quick-dock button[aria-label="Стікер"],button[data-mb92-insert="sticky"])>svg{width:22px;height:22px;flex:none;pointer-events:none}
+html body #mb19-quick-dock button:is([aria-label="Стікер"],[aria-label="Шторка"]){display:inline-grid;place-items:center}
+html body button:is([data-mb92-insert="sticky"],[data-mb92-insert="cover"]){display:inline-flex;align-items:center;justify-content:center;gap:5px}
+html body :is(#mb19-quick-dock button[aria-label="Стікер"],#mb19-quick-dock button[aria-label="Шторка"],button[data-mb92-insert="sticky"],button[data-mb92-insert="cover"])>svg{width:22px;height:22px;flex:none;pointer-events:none}
 </style>
 </body></html>
