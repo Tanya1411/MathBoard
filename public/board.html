@@ -19105,7 +19105,7 @@ function init(){
  nav.id='mb669-menu';nav.setAttribute('aria-label','Головне меню');
  left.append(nav);top.append(ribbon);
  const menu=(name,items)=>{
- const trigger=document.createElement('button'),list=document.createElement('section');trigger.type='button';trigger.textContent=name;trigger.setAttribute('aria-haspopup','true');trigger.setAttribute('aria-expanded','false');
+ const trigger=document.createElement('button'),list=document.createElement('section');trigger.type='button';trigger.textContent=name;trigger.setAttribute('aria-label',name);trigger.setAttribute('aria-haspopup','true');trigger.setAttribute('aria-expanded','false');
  list.id=name==='Редагування'?'mb677-edit-pop':'mb677-help-pop';list.className='mb18-popover mb677-app-pop';list.hidden=true;list._trigger=trigger;trigger.setAttribute('aria-controls',list.id);
  function hide(){list.hidden=true;trigger.setAttribute('aria-expanded','false');window.mb621Menus.release(list)}
  function place(){if(!list.hidden&&!window.mb621Menus.anchored(list,trigger,{width:278,height:Math.min(530,window.visualViewport?.height||window.innerHeight),gap:6}))hide()}
@@ -19824,5 +19824,34 @@ html body button.mb664-close-x:hover:not(:disabled)::before,html body button.mb6
 #mb18v24-demo .mb-demo-zoom>span{margin-right:auto;font-size:12px}
 #mb18v24-demo .mb-demo-zoom>button{min-width:34px;padding:4px 7px!important;margin:0!important;font-size:12px}
 #mb18v24-demo .mb268-dock,#mb18v24-demo .mb268-reveal{display:none!important}
+</style>
+
+<style id="mb-mobile-compact-menu-row">
+/* The Menu toggle and outside tap already close the drawer; omit its duplicate header. */
+html body.mb1708-mobile.mb669-active #mb1708-drawer>.mb1708-heading{display:none!important}
+html body.mb1708-mobile.mb669-active #mb1708-drawer .bar>.top{gap:3px!important;padding:4px 5px 0!important}
+html body.mb1708-mobile.mb669-active #mb1708-drawer .bar>.top>.mb18-left-cluster{flex:1 1 0!important;width:auto!important;min-width:0!important;flex-wrap:nowrap!important;gap:0!important}
+html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-menu{flex:1 1 0!important;min-width:0!important;flex-wrap:nowrap!important;gap:3px!important}
+html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-menu>button{
+ flex:1 1 auto!important;min-width:0!important;min-height:44px!important;height:44px!important;
+ padding:0 3px!important;margin:0!important;gap:0!important;white-space:nowrap!important;font-size:12px!important;
+}
+html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-menu>button:is([aria-controls="mb677-edit-pop"],[aria-controls="mb677-help-pop"],.mb670-service){font-size:0!important}
+html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-menu>button:is([aria-controls="mb677-edit-pop"],[aria-controls="mb677-help-pop"],.mb670-service)::after{font:750 12px/1.2 system-ui,sans-serif}
+html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-menu>button[aria-controls="mb677-edit-pop"]::after{content:"Ред."}
+html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-menu>button[aria-controls="mb677-help-pop"]::after{content:"Мат."}
+html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-menu>button.mb670-service::after{content:"Разом"}
+html body.mb1708-mobile.mb669-active #mb1708-drawer .bar>.top>.right{flex:0 0 auto!important;flex-wrap:nowrap!important;gap:3px!important;margin:0!important;min-width:0!important}
+html body.mb1708-mobile.mb669-active #mb1708-drawer .bar>.top>.right>:is(.help-btn,#v921-layer-top){
+ box-sizing:border-box!important;flex:0 0 auto!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;
+ width:auto!important;min-width:32px!important;height:44px!important;min-height:44px!important;padding:0 4px!important;margin:0!important;
+ font:750 12px/1.2 system-ui,sans-serif!important;white-space:nowrap!important;
+}
+@media(max-width:350px){
+ html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-menu>button{padding-inline:2px!important}
+ html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-menu>button:not(:is([aria-controls="mb677-edit-pop"],[aria-controls="mb677-help-pop"],.mb670-service)),
+ html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-menu>button::after,
+ html body.mb1708-mobile.mb669-active #mb1708-drawer .bar>.top>.right>:is(.help-btn,#v921-layer-top){font-size:11px!important}
+}
 </style>
 </body></html>
