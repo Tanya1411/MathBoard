@@ -4455,9 +4455,23 @@ function mb651ScanZeros(fn,a,b,n=384){
 
   // Show page names in the filmstrip. Double-click a thumbnail to edit its title.
   function mb1702PagesAllowed(){return mb618PageEditingAllowed()}
-  function mb1702Rename(index){if(!mb1702PagesAllowed()||index<0||index>=pages.length)return;ensureLessonPages();var old=lessonMeta.pages[index].title;var name=prompt('Нова назва сторінки (до 70 символів)',old);if(name===null)return;name=name.trim().slice(0,70);if(!name||name===old)return;commitText();clearTimeout(htm);commitHist();lessonMeta.pages[index].title=name;commitHist();persistLessonMeta();renderPageStrip()}
+  function mb1702Rename(index){
+    if(!mb1702PagesAllowed()||index<0||index>=pages.length)return;ensureLessonPages();
+    const pg=pages[index],card=mbPageCards.get(pg),label=card?.querySelector('.page-card-name');if(!label||!label.getClientRects().length)return;
+    const current=card.querySelector('.mb1702-inline-name');if(current){current.focus();current.select();return}
+    const existing=cards.querySelector('.mb1702-inline-name');if(existing)existing.blur();
+    const original=lessonMeta.pages[index].title,box=label.getBoundingClientRect(),outer=card.getBoundingClientRect(),input=document.createElement('input');
+    input.type='text';input.className='mb1702-inline-name';input.maxLength=70;input.value=original;input.setAttribute('aria-label','Назва сторінки');
+    input.style.cssText='position:absolute;z-index:4;box-sizing:border-box;min-width:0;padding:0 2px;margin:0;border:1px solid var(--accent);border-radius:3px;background:var(--panel);color:var(--ink);font:inherit;font-size:'+getComputedStyle(label).fontSize+';font-weight:700;left:'+(box.left-outer.left-card.clientLeft)+'px;top:'+(box.top-outer.top-card.clientTop-2)+'px;width:'+Math.max(24,box.width)+'px;height:'+(box.height+4)+'px';
+    label.style.visibility='hidden';card.append(input);
+    let done=false;
+    function finish(save){if(done)return;done=true;const name=input.value.trim().slice(0,70),i=pages.indexOf(pg);input.remove();label.style.visibility='';if(save&&i>=0&&mb1702PagesAllowed()&&name){ensureLessonPages();if(name!==lessonMeta.pages[i].title){commitText();clearTimeout(htm);commitHist();lessonMeta.pages[i].title=name;commitHist();persistLessonMeta();renderPageStrip();}}}
+    input.addEventListener('keydown',e=>{e.stopPropagation();if(e.isComposing)return;if(e.key==='Enter'||e.key==='Escape'){e.preventDefault();finish(e.key==='Enter');card.querySelector('.mb1702-page-open')?.focus({preventScroll:true})}});
+    for(const ev of ['click','dblclick','pointerdown','pointerup','contextmenu','keyup'])input.addEventListener(ev,e=>e.stopPropagation());
+    input.addEventListener('blur',()=>finish(true),{once:true});input.focus({preventScroll:true});input.select();
+  }
 (function(){
- const launch=document.createElement('button');launch.type='button';launch.textContent='Огляд сторінок';launch.title='Візуальний менеджер сторінок';cards.parentElement.insertBefore(launch,cards);
+ const launch=document.createElement('button');launch.type='button';const compactPageAction=(button,label,paths)=>{button.title=label;button.setAttribute('aria-label',label);button.style.cssText='box-sizing:border-box!important;flex:0 0 auto!important;width:auto!important;min-width:34px!important;max-width:none!important;height:34px!important;min-height:34px!important;padding:0 6px!important;display:inline-flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap';button.innerHTML='<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+paths+'</svg>';};compactPageAction(launch,'Огляд сторінок','<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>');cards.parentElement.insertBefore(launch,cards);
  const d=document.createElement('dialog');d.id='mb370-pages';d.innerHTML='<header><strong>Сторінки уроку</strong><button type="button" data-close>Закрити</button></header><input type="search" placeholder="Пошук за назвою" aria-label="Пошук сторінок"><div data-actions><button data-all>Вибрати видимі</button><button data-clear>Скинути вибір</button><button data-up>Вище</button><button data-down>Нижче</button><button data-export-pages>Експорт вибраних</button></div><details><summary>Імпорт сторінок</summary><input data-file type="file" accept=".json,application/json"><select data-position><option value="end">У кінець</option><option value="after">Після поточної</option></select><button data-import disabled>Додати</button><p data-transfer aria-live="polite"></p></details><p data-status aria-live="polite"></p><div data-grid></div><section data-preview hidden><strong data-name></strong><canvas></canvas></section>';document.body.append(d);
  const q=s=>d.querySelector(s), grid=q('[data-grid]'), search=q('input'), selected=new Set();let dragged=null,observer;
  const title=i=>lessonMeta.pages[i]?.title||`Сторінка ${i+1}`;
@@ -4534,7 +4548,7 @@ builder.addEventListener('input',saveDraft378);
 B('plan').onclick=()=>builderAction(exportPlan);B('save').onclick=()=>builderAction(()=>{const raw=buildPacket();writeLib([...readLib(),{id:uid(),name:B('title').value.trim(),grade:B('grade').value.trim(),tags:'',template:true,favorite:false,raw}]);renderLib();refreshBuilder();B('status').textContent='Шаблон збережено'});B('export').onclick=()=>builderAction(()=>{const raw=buildPacket(),u=URL.createObjectURL(new Blob([raw],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='MathBoard-lesson.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);B('status').textContent='Новий урок сформовано; поточний не змінено'});
 
 // v376: non-overlay lesson timer in the page controls
-const timerButton=document.createElement('button');timerButton.type='button';timerButton.textContent='Таймер уроку';launch.after(timerButton);
+const timerButton=document.createElement('button');timerButton.type='button';compactPageAction(timerButton,'Таймер уроку','<circle cx="12" cy="14" r="8"/><path d="M12 14V9M9 2h6M12 2v4M18 6l2 2"/>');const compactTime=document.createElement('span');compactTime.hidden=true;compactTime.style.fontVariantNumeric='tabular-nums';timerButton.append(compactTime);launch.after(timerButton);
 const timer=document.createElement('section');timer.hidden=true;timer.style.cssText='display:none;flex-wrap:wrap;align-items:center;gap:6px;padding:4px;color:var(--ink);background:var(--panel)';timer.innerHTML='<strong data-time>00:00</strong><span data-stage></span><button type="button" data-toggle>Почати</button><button type="button" data-next>Наступний етап</button><button type="button" data-notes>Нотатки</button><button type="button" data-close>Закрити</button><span data-note hidden style="white-space:pre-wrap;max-width:100%;overflow-wrap:anywhere"></span>';timerButton.after(timer);
 let elapsed=0,start=null,lastStage=null,interval=0,lessonRef=null;const spent=new Map();const T=k=>timer.querySelector('[data-'+k+']');const fmt=ms=>{const n=Math.floor(Math.max(0,ms)/1000);return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')};
 timer.insertAdjacentHTML('beforeend','<select data-jump aria-label="Перейти до етапу"></select><progress data-progress max="100" value="0" aria-label="Проходження уроку"></progress><span data-diff role="status"></span><button type="button" data-report>Звіт</button><button type="button" data-reset>Скинути</button>');
@@ -4542,7 +4556,7 @@ function stages377(){const out=[];for(let i=0;i<pages.length;i++){const m=lesson
 function currentStage(){return stages377().filter(s=>s.i<=pi).pop()||{i:pi,name:'Сторінка',minutes:null}}
 function accrue377(now){if(start!==null){const delta=Math.max(0,now-start);elapsed+=delta;if(lastStage!==null)spent.set(lastStage,(spent.get(lastStage)||0)+delta);start=now}}
 function reset377(){elapsed=0;start=null;lastStage=null;spent.clear();T('toggle').textContent='Почати'}
-function tick376(){if(lessonRef!==pages){reset377();lessonRef=pages}const now=performance.now(),st=currentStage();accrue377(now);lastStage=st.i;const actual=spent.get(st.i)||0,all=stages377();T('time').textContent='Урок '+fmt(elapsed)+' · етап '+fmt(actual)+(st.minutes===null?'':' / '+st.minutes+' хв');T('stage').textContent=st.name+' · '+(pi+1)+'/'+pages.length;T('note').textContent=lessonMeta.pages[pi]?.notes||'Нотаток немає';const diff=st.minutes===null?null:actual-st.minutes*60000;T('diff').textContent=diff===null?'Без ліміту':diff>=0?'Час вичерпано · +'+fmt(diff):'Залишилось '+fmt(-diff);T('diff').style.fontWeight=diff!==null&&diff>=0?'bold':'normal';T('progress').value=100*(pi+1)/Math.max(1,pages.length);const key=JSON.stringify(all);if(T('jump').dataset.key!==key){T('jump').replaceChildren(...all.map(s=>{const o=document.createElement('option');o.value=s.i;o.textContent=s.name;return o}));T('jump').dataset.key=key}T('jump').value=String(st.i)}
+function tick376(){if(lessonRef!==pages){reset377();lessonRef=pages}const now=performance.now(),st=currentStage();accrue377(now);lastStage=st.i;const actual=spent.get(st.i)||0,all=stages377();compactTime.hidden=!(start!==null||elapsed>0);compactTime.textContent=fmt(elapsed);T('time').textContent='Урок '+fmt(elapsed)+' · етап '+fmt(actual)+(st.minutes===null?'':' / '+st.minutes+' хв');T('stage').textContent=st.name+' · '+(pi+1)+'/'+pages.length;T('note').textContent=lessonMeta.pages[pi]?.notes||'Нотаток немає';const diff=st.minutes===null?null:actual-st.minutes*60000;T('diff').textContent=diff===null?'Без ліміту':diff>=0?'Час вичерпано · +'+fmt(diff):'Залишилось '+fmt(-diff);T('diff').style.fontWeight=diff!==null&&diff>=0?'bold':'normal';T('progress').value=100*(pi+1)/Math.max(1,pages.length);const key=JSON.stringify(all);if(T('jump').dataset.key!==key){T('jump').replaceChildren(...all.map(s=>{const o=document.createElement('option');o.value=s.i;o.textContent=s.name;return o}));T('jump').dataset.key=key}T('jump').value=String(st.i)}
 function pause376(){tick376();start=null;T('toggle').textContent='Продовжити'}
 timerButton.onclick=()=>{if(!mb1702PagesAllowed())return;timer.hidden=false;timer.style.display='flex';if(!interval)interval=setInterval(tick376,250);tick376()};T('toggle').onclick=()=>{if(start!==null)pause376();else{tick376();start=performance.now();T('toggle').textContent='Пауза'}};T('next').onclick=()=>{if(!mb1702PagesAllowed())return;const n=stages377().find(s=>s.i>pi);if(n){tick376();showPage(n.i);tick376()}};T('jump').onchange=()=>{if(!mb1702PagesAllowed())return;const n=Number(T('jump').value);if(stages377().some(s=>s.i===n)){tick376();showPage(n);tick376()}};T('notes').onclick=()=>{T('note').hidden=!T('note').hidden;tick376()};T('close').onclick=()=>{pause376();clearInterval(interval);interval=0;timer.hidden=true;timer.style.display='none'};T('reset').onclick=()=>{if(confirm('Скинути час усіх етапів?')){reset377();tick376()}};T('report').onclick=()=>{tick376();const report={totalSeconds:Math.floor(elapsed/1000),stages:stages377().map(s=>({...s,actualSeconds:Math.floor((spent.get(s.i)||0)/1000)}))};const u=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='MathBoard-lesson-time.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
 q('[data-up]').onclick=()=>move(-1);q('[data-down]').onclick=()=>move(1);q('[data-all]').onclick=()=>{visible().forEach(({p})=>selected.add(p));render()};q('[data-clear]').onclick=()=>{selected.clear();render()};search.oninput=render;q('[data-close]').onclick=()=>d.close();d.addEventListener('close',()=>observer?.disconnect());launch.onclick=()=>{if(!mb1702PagesAllowed())return;commitText();ensureLessonPages();selected.clear();search.value='';d.showModal();render()};
@@ -4554,7 +4568,7 @@ q('[data-up]').onclick=()=>move(-1);q('[data-down]').onclick=()=>move(1);q('[dat
     [].forEach.call(cards.querySelectorAll('.page-card'),function(card,i){
       var m=lessonMeta.pages[i];var n=card.querySelector('.page-card-name');if(n){n.textContent=m?m.title:('Сторінка '+(i+1));n.title=n.textContent+' · подвійне клацання для перейменування';}
       card.title='Подвійне клацання назви — перейменувати; Delete — видалити вибрану сторінку; правий клік — дії сторінки';
-      card.ondblclick=function(e){if(!mb1702PagesAllowed()||e.target.closest?.('.mb1702-page-delete'))return;e.preventDefault();var index=pages.indexOf(card.mbPage);if(index>=0){if(e.isTrusted)mb1702Rename(index);else openLessonSetup(index)}};
+      card.ondblclick=function(e){if(!mb1702PagesAllowed()||!e.target.closest?.('.page-card-name'))return;e.preventDefault();e.stopPropagation();var index=pages.indexOf(card.mbPage);if(index>=0)mb1702Rename(index)};
       var opener=card.querySelector('.mb1702-page-open'),del=card.querySelector('.mb1702-page-delete');opener.setAttribute('aria-label','Відкрити сторінку '+(i+1)+': '+(m?m.title:('Сторінка '+(i+1))));del.setAttribute('aria-label','Видалити: '+(m?m.title:('Сторінка '+(i+1))));del.title=pages.length<=1?'Останню сторінку не можна видалити':'Видалити сторінку';
       card.setAttribute('aria-label','Відкрити сторінку '+(i+1)+': '+(m?m.title:('Сторінка '+(i+1))));
     });
@@ -4978,7 +4992,6 @@ mb323Q('search').oninput=mb323List;mb323Q('close').onclick=()=>mb323Dialog.close
     if(kind==='delete'){
       if(pages.length<=1){msg.textContent='Останню сторінку не можна видалити. Її можна очистити.';return false}
       try{mb618PageRemovalCheck(items,pages,mbGroupRefs,mb618Protected)}catch(e){msg.textContent=e.message;return false}
-      if(!confirm('Видалити цю сторінку?'))return false;
     }
     commitText();clearTimeout(htm);commitHist();ensureLessonPages();
     const old=pi;
@@ -4993,7 +5006,7 @@ mb323Q('search').oninput=mb323List;mb323Q('close').onclick=()=>mb323Dialog.close
       pi=Math.min(old,pages.length-1);items=pages[pi];showPage(pi);
     }else return false;
     FACE=null;AP=null;geoConstructionState=null;geoSetPrompt();
-    commitHist();renderPageStrip();refreshInspector();return true;
+    commitHist();renderPageStrip();refreshInspector();if(kind==='delete')msg.textContent='Сторінку видалено. Ctrl+Z — повернути.';return true;
   };
 
   window.mb982Lesson={get(){ensureLessonPages();return lessonMeta.pages[pi]?.mb982Task||''},mode(){return lessonMeta.pages[pi]?.mb985Mode||''},presenting(){return presenting},set(id){if(presenting)return false;commitHist();ensureLessonPages();if(id!==lessonMeta.pages[pi].mb982Task)delete lessonMeta.pages[pi].mb985Mode;if(id)lessonMeta.pages[pi].mb982Task=id;else delete lessonMeta.pages[pi].mb982Task;commitHist();persistLessonMeta();return true}};
@@ -11886,8 +11899,24 @@ window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount};window.mb18v26={ver
  function reset(){clearTimeout(timer);records=[];live=null;owner=null;atPage=null;corrected=false;lastLines=[];liveMap=null;options();paint()}
  function points(ss){let a=copy(ss);if(a.length===1)a.push({x:a[0].x+.01,y:a[0].y});return a}
  function saveStroke(ss){commitHist();let o={type:'pen',color,size,pts:points(ss),dash:false};items.push(o);records.push({raw:liveMap?ss.map(v=>({x:liveMap.sourceLeft+(v.x-liveMap.left)/liveMap.factor,y:liveMap.sourceBase+(v.y-liveMap.base-(liveMap.localDy||0))/liveMap.factor})):copy(ss),obj:o});liveMap=null;corrected=false;redo=[];commitHist();draw();options()}
- function apply(){clearTimeout(timer);if(!hasInk()||live)return;let r=layout(records.map(r=>r.raw),opts()),old=lastLines.slice(),g=grid().g;commitHist();for(let l of r.lines){let prior=old.map(o=>({o,n:l.ids.filter(i=>o.ids.includes(i)).length})).sort((a,b)=>b.n-a.n)[0];if(prior?.n){let o=prior.o;for(let i of l.ids){if(o.ids.includes(i)){r.ss[i]=copy(records[i].obj.pts);continue}// Preserve the position actually written on the already aligned row; never shift one stroke of a symbol independently.
- r.ss[i]=smoothStroke(records[i].obj.pts,autoCfg.level,g);}Object.assign(l,{base:o.base,left:o.left,sourceBase:o.sourceBase,sourceLeft:o.sourceLeft,factor:o.factor,maps:[...(o.maps||[]),...l.ids.filter(i=>!o.ids.includes(i)).map(i=>({ids:[i],dy:0,box:bounds([r.ss[i]])}))],box:bounds(l.ids.map(i=>r.ss[i]))});}}records.forEach((v,i)=>{v.obj.pts=points(r.ss[i])});corrected=true;lastLines=r.lines;redo=[];commitHist();draw();msg.textContent='Охайне письмо: запис вирівняно, попередні штрихи залишено на місці.';status.textContent='';}
+ function alignAdded(ss,ids,prior,g,vertical){
+ // A new independent symbol may settle onto an existing baseline; never move old ink
+ // or detach strokes added to an existing symbol (crossbars, dots, powers, fractions).
+ const old=new Set(prior.ids),maps=[],parts=fragments(ss,ids,g);
+ for(const p of parts){const fresh=p.ids.filter(i=>!old.has(i));if(!fresh.length)continue;
+  let dy=0;const b=p.b;
+  if(vertical&&fresh.length===p.ids.length&&b.h>=g*.42&&b.h<=g*1.25&&Math.abs(prior.base-b.Y)<=g*.48){
+   const near=prior.ids.some(i=>{const q=bounds([ss[i]]);return Math.max(0,b.x-q.X,q.x-b.X)<g*.32&&Math.max(0,b.y-q.Y,q.y-b.Y)<g*.55});
+   if(!near)dy=prior.base-b.Y;
+  }
+  for(const i of fresh){if(dy)ss[i]=ss[i].map(v=>({x:v.x,y:v.y+dy}));}
+  maps.push({ids:fresh,dy,box:bounds(fresh.map(i=>ss[i]))});
+ }
+ return maps;
+ }
+ function apply(){clearTimeout(timer);if(!hasInk()||live)return;let r=layout(records.map(r=>r.raw),opts()),old=lastLines.slice(),g=grid().g;commitHist();for(let l of r.lines){let prior=old.map(o=>({o,n:l.ids.filter(i=>o.ids.includes(i)).length})).sort((a,b)=>b.n-a.n)[0];if(prior?.n){let o=prior.o;for(let i of l.ids){r.ss[i]=o.ids.includes(i)?copy(records[i].obj.pts):smoothStroke(records[i].obj.pts,autoCfg.level,g);}
+ const added=alignAdded(r.ss,l.ids,o,g,autoCfg.vertical);
+ Object.assign(l,{base:o.base,left:o.left,sourceBase:o.sourceBase,sourceLeft:o.sourceLeft,factor:o.factor,maps:[...(o.maps||[]),...added],box:bounds(l.ids.map(i=>r.ss[i]))});}}records.forEach((v,i)=>{v.obj.pts=points(r.ss[i])});corrected=true;lastLines=r.lines;redo=[];commitHist();draw();msg.textContent='Охайне письмо: запис вирівняно, попередні штрихи залишено на місці.';status.textContent='';}
  function keep(){clearTimeout(timer);if(hasInk()){commitHist();records.forEach(v=>v.obj.pts=points(v.raw));redo=[];commitHist()}reset();draw();msg.textContent='Охайне письмо: оригінальний рукопис залишено без змін.';}
  function finish(){if(!hasInk())return reset();if(autoCfg.auto&&!corrected&&!live)apply();reset();}
  function schedule(){clearTimeout(timer);if(!hasInk())return;msg.textContent='Охайне письмо: після короткої паузи запис вирівнюється автоматично.';if(autoCfg.auto)timer=setTimeout(()=>{if(tool==='smartwrite'&&!live)apply()},1200)}
@@ -11902,7 +11931,7 @@ window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount};window.mb18v26={ver
  const oldSet=setTool;setTool=function(t){if(tool==='smartwrite'&&t!=='smartwrite'){window.mb19?.finishStickyNeat?.();finish();picking=false;pinned=null;hover=null}oldSet(t);refresh();if(t==='smartwrite')msg.textContent='Охайне письмо: просто пишіть на полотні — вирівнювання і прив’язка до сітки виконуються автоматично, без додаткових вікон.';};
  const oldDraw=draw;draw=function(){oldDraw();if(tool==='smartwrite'){if(atPage&&(atPage!==items||records.some(v=>!items.includes(v.obj))))reset();paint()}};
  new ResizeObserver(()=>{if(tool==='smartwrite')paint()}).observe(wrap);
- function install(){let pen=document.querySelector('.bar .panel[data-k="0"] [data-tool="pen"]')||document.querySelector('[data-tool="pen"]');if(!pen)return;if(!button){button=el('button',{id:'mb27-write-btn',type:'button',title:'Охайне письмо — згладжування і прив’язка до сітки'});button.setAttribute('aria-label','Охайне письмо');button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 15 9-9 4 4-9 9-5 1 1-5zM12 7l4 4M17 3l4 4M13 20h8M16 16h5"/></svg>';button.onclick=()=>setTool(tool==='smartwrite'?'pen':'smartwrite')}if(button.previousElementSibling!==pen)pen.after(button);p.hidden=true;refresh()}
+ function install(){let pen=document.querySelector('.bar .panel[data-k="0"] [data-tool="pen"]')||document.querySelector('[data-tool="pen"]');if(!pen)return;if(!button){button=el('button',{id:'mb27-write-btn',type:'button',title:'Охайне письмо — згладжування і прив’язка до сітки'});button.setAttribute('aria-label','Охайне письмо');button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 15 9-9 4 4-9 9-5 1 1-5zM12 7l4 4M17 3l4 4M13 20h8M16 16h5"/></svg>';button.onclick=()=>{if(tool!=='smartwrite')setTool('smartwrite')}}if(button.previousElementSibling!==pen)pen.after(button);p.hidden=true;refresh()}
  install();setTimeout(install,850);setTimeout(install,1800);window.mb36Neat={layout,smoothStroke,groupRows,baseline,fragments,finish};window.mb19?.bindStickyInk(overlay);
 })();
 
@@ -13389,7 +13418,7 @@ const pageGroup=pgGroup.closest('.grp');pageGroup.classList.add('mb1701-page-act
 const duplicate=[...pgGroup.querySelectorAll('button')].find(b=>b.textContent.trim()==='Дублювати сторінку');
 const remove=[...pgGroup.querySelectorAll('button')].find(b=>b.textContent.trim()==='Видалити сторінку');
 for(const el of [...pgGroup.children])el.hidden=true;
-rename.textContent='Назва та нотатки';for(const el of [rename,duplicate,clearBtn,remove]){el.hidden=false;pgGroup.append(el)}
+rename.textContent='Перейменувати';for(const el of [rename,duplicate,clearBtn,remove]){el.hidden=false;pgGroup.append(el)}
 // Keep legacy file command nodes for the M, Edit and View menu handlers, but never display them here.
 for(const group of groups)group.hidden=true;
 let source=null;const active=()=>strip.querySelector('.page-card.active');
@@ -13399,7 +13428,7 @@ function open(card,anchor){if(!permitted())return false;const background=anchor=
 trigger.onclick=()=>{if(menu.hidden)open(active(),trigger);else close(true)};bgTrigger.onclick=()=>{if(!menu.hidden)close();if(open(active(),bgTrigger)){bgSelect.scrollIntoView({block:'nearest'});bgSelect.focus({preventScroll:true})}};
 strip.addEventListener('contextmenu',e=>{const card=e.target.closest('.page-card');if(card&&permitted()){e.preventDefault();open(card,card)}});
 strip.addEventListener('keydown',e=>{const card=e.target.closest('.page-card');if(card&&(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))&&permitted()){e.preventDefault();e.stopPropagation();open(card,card)}});
-rename.onclick=()=>{const card=active();card?.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,cancelable:true}))};
+rename.onclick=()=>{const card=active();card?.querySelector('.page-card-name')?.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,cancelable:true}))};
 menu.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;if(!permitted()){e.preventDefault();e.stopImmediatePropagation();close();return}close(b.hasAttribute('data-close'))},true);
 menu.addEventListener('change',()=>close(true));document.addEventListener('pointerdown',e=>{if(!menu.hidden&&!menu.contains(e.target)&&!trigger.contains(e.target)&&!bgTrigger.contains(e.target))close()},true);
 document.addEventListener('keydown',e=>{if(!menu.hidden&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();close(true)}},true);window.addEventListener('resize',place);new MutationObserver(()=>{if(!permitted()||!strip.getClientRects().length)close()}).observe(document.body,{attributes:true,attributeFilter:['class','data-mb141-layout']});
@@ -19328,7 +19357,6 @@ html body #mb18-lesson-pop .mb-m-menu-lesson-more:not([open])>#mb-m-lesson-tools
 html body #mb-m-lesson-tools{grid-template-columns:1fr!important}
 @media(pointer:coarse){html body #mb18-board-pop .mb18-pop-grid>button{min-height:44px!important}}
 </style>
-
 <style id="mb-dialog-close-repair">
 html body dialog>.mb151-tools{position:sticky!important;top:0!important;z-index:20!important;display:flex!important;justify-content:flex-end!important;align-items:center!important;flex-wrap:wrap!important}
 html body dialog>.mb151-tools>button.mb664-close-x{display:inline-flex!important;visibility:visible!important;opacity:1!important;font-size:0!important;padding:0!important;order:999!important;margin:0 0 0 4px!important;flex-shrink:0!important}
