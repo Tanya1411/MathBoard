@@ -11929,21 +11929,24 @@ function mb18v26Paint(c,p,i,progress,px,py,z,w,h){let project=q=>({x:px+q.x*z,y:
  const room=(q,u)=>{let r=Infinity;if(u.x>1e-8)r=Math.min(r,(w-q.x)/u.x);if(u.x<-1e-8)r=Math.min(r,-q.x/u.x);if(u.y>1e-8)r=Math.min(r,(h-q.y)/u.y);if(u.y<-1e-8)r=Math.min(r,-q.y/u.y);return Math.max(0,r)};
  const frame=f=>{let u={x:Math.cos(f.angle),y:Math.sin(f.angle)},n={x:-u.y,y:u.x};return {f,u,n,space:Math.min(room(f.start,n),room(f.end,n))}};
  let side=frame(F),other=frame({start:F.end,end:F.start,angle:F.angle+Math.PI});
- if(side.space<48&&other.space>side.space)side=other;
+ if(side.space<60&&other.space>side.space)side=other;
  F=side.f;const {u,n,space}=side;
- approach=Math.min(approach,Math.max(0,space-46));
- const H=Math.min(44,Math.max(0,space-approach-1));if(H<2)return;
+ approach=Math.min(approach,Math.max(0,space-58));
+ const H=Math.min(56,Math.max(0,space-approach-1));if(H<2)return;
  const far=d=>({x:F.end.x+n.x*d,y:F.end.y+n.y*d});
  const extra=Math.max(0,Math.min(14,room(far(approach),u)-1,room(far(approach+H),u)-1));
  const L=len+extra,scale=Math.max(.01,z),tick=3.78*scale,{count,stride,labelStride}=mb625RulerTicks(L/scale,scale);
  c.save();c.translate(F.start.x,F.start.y);c.rotate(F.angle);c.translate(0,approach);
- c.fillStyle='rgba(255,226,122,.78)';c.strokeStyle='#967000';c.lineWidth=1;
+ // Match the familiar board ruler while retaining the fitted screen-space geometry.
+ c.fillStyle='rgba(255,226,122,.58)';c.strokeStyle='#967000';c.lineWidth=1;
  c.fillRect(0,0,L,H);c.strokeRect(.5,.5,Math.max(0,L-1),Math.max(0,H-1));
- c.beginPath();for(let j=0;j<=count;j+=stride){let x=j*tick;c.moveTo(x,0);c.lineTo(x,Math.min(H-1,j%10===0?13:j%5===0?9:5))}c.stroke();
- if(H>=23){c.fillStyle='#151525';c.font='11px system-ui,sans-serif';c.textAlign='center';c.textBaseline='middle';
+ c.fillStyle='rgba(255,215,0,.25)';c.fillRect(0,0,Math.min(48,L*.35),H);
+ c.beginPath();for(let j=0;j<=count;j+=stride){let x=j*tick;c.moveTo(x,0);c.lineTo(x,Math.min(H-1,j%10===0?16:j%5===0?11:7))}
+ c.moveTo(L-.5,0);c.lineTo(L-.5,H);c.stroke();
+ if(H>=26){c.fillStyle='#151525';c.font='11px "Trebuchet MS",sans-serif';c.textAlign='center';c.textBaseline='middle';
  const flip=Math.cos(F.angle)<-1e-8, label=(v,x,y)=>{c.save();c.translate(x,y);if(flip)c.rotate(Math.PI);c.fillText(v,0,0);c.restore()};
- for(let j=0;j<=count;j+=labelStride){let x=j*tick;if(x>L-7&&j!==0)continue;label(String(j/10),Math.max(6,x),19)}
- if(H>=36&&L>=42)label('см',17,34)}
+ for(let j=0;j<=count;j+=labelStride){let x=j*tick,v=String(j/10),half=c.measureText(v).width/2+2;if(L<half*2||x>L-half&&j!==0)continue;label(v,Math.max(half,x),24)}
+ if(H>=40&&L>=42){label('см',Math.min(24,L*.19),H-10);c.font='bold 11px sans-serif';const total=String(Math.round(L/scale/37.8*10)/10)+' см',half=c.measureText(total).width/2;if(L>=half*2+48)label(total,L-half-6,H-10)}}
  c.restore();return}let height=Math.min(115,Math.max(85,len+24)*.6);c.save();c.translate(F.start.x,F.start.y);c.rotate(F.angle);c.translate(0,approach);c.globalAlpha=.96;c.lineWidth=1.5;c.fillStyle='#ffe27a';c.strokeStyle='#967000';if(triangle){let length=Math.max(85,len+24);c.beginPath();c.moveTo(-12,1);c.lineTo(length,1);c.lineTo(-12,height);c.closePath();c.moveTo(7,14);c.lineTo(length*.48,14);c.lineTo(7,height*.55);c.closePath();c.fill('evenodd');c.stroke()}else{c.beginPath();c.roundRect(-14,1,len+28,34,3);c.fill();c.stroke()}let tick=z*3.78,n=Math.min(10000,Math.floor(len/tick)),stride=tick>=2?1:tick*5>=2?5:10;for(let j=0;j<=n;j+=stride){let x=j*tick,cap=triangle?Math.max(3,height*(1-x/Math.max(85,len+24))):29;c.beginPath();c.moveTo(x,2);c.lineTo(x,Math.min(cap-1,j%10===0?15:j%5===0?10:6));c.stroke()}c.restore();c.save();c.globalAlpha=.95;c.fillStyle='#151525';c.font='10px sans-serif';c.textAlign='center';c.textBaseline='middle';for(let j=0;j<=n;j+=Math.max(10,10*Math.ceil(24/(tick*10)))){let x=j*tick;if(triangle&&height*(1-x/Math.max(85,len+24))<26)continue;let y=approach+23;c.fillText(String(j/10),F.start.x+x*Math.cos(F.angle)-y*Math.sin(F.angle),F.start.y+x*Math.sin(F.angle)+y*Math.cos(F.angle))}c.restore()}
 
  function compass(center,tip,t){let dx=tip.x-center.x,dy=tip.y-center.y,len=Math.hypot(dx,dy);if(len<.001)return;let m=mix(center,tip,.5),L=Math.max(112,len*.56),lift=Math.sqrt(Math.max(0,L*L-len*len/4)),hinge={x:m.x+dy/len*lift,y:m.y-dx/len*lift};window.mb290Compass.paint(c,center,tip,hinge);}
