@@ -4992,7 +4992,6 @@ mb323Q('search').oninput=mb323List;mb323Q('close').onclick=()=>mb323Dialog.close
     if(kind==='delete'){
       if(pages.length<=1){msg.textContent='Останню сторінку не можна видалити. Її можна очистити.';return false}
       try{mb618PageRemovalCheck(items,pages,mbGroupRefs,mb618Protected)}catch(e){msg.textContent=e.message;return false}
-      if(!confirm('Видалити цю сторінку?'))return false;
     }
     commitText();clearTimeout(htm);commitHist();ensureLessonPages();
     const old=pi;
@@ -5007,7 +5006,7 @@ mb323Q('search').oninput=mb323List;mb323Q('close').onclick=()=>mb323Dialog.close
       pi=Math.min(old,pages.length-1);items=pages[pi];showPage(pi);
     }else return false;
     FACE=null;AP=null;geoConstructionState=null;geoSetPrompt();
-    commitHist();renderPageStrip();refreshInspector();return true;
+    commitHist();renderPageStrip();refreshInspector();if(kind==='delete')msg.textContent='Сторінку видалено. Ctrl+Z — повернути.';return true;
   };
 
   window.mb982Lesson={get(){ensureLessonPages();return lessonMeta.pages[pi]?.mb982Task||''},mode(){return lessonMeta.pages[pi]?.mb985Mode||''},presenting(){return presenting},set(id){if(presenting)return false;commitHist();ensureLessonPages();if(id!==lessonMeta.pages[pi].mb982Task)delete lessonMeta.pages[pi].mb985Mode;if(id)lessonMeta.pages[pi].mb982Task=id;else delete lessonMeta.pages[pi].mb982Task;commitHist();persistLessonMeta();return true}};
