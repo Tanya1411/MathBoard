@@ -18935,7 +18935,7 @@ function init(){
  const category=(name)=>Array.from(tabs.querySelectorAll('[role=tab]')).find(b=>b.textContent.trim()===name);
  function button(g,label,icon,target,isCategory=false){const b=document.createElement('button');b.type='button';b.className='mb669-tool';if(isCategory)b.classList.add('mb671-category');b.setAttribute('aria-label',label);b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[icon]+'"/></svg>';b.onclick=()=>{const t=target();if(!t||t.disabled)return;if(label==='Моделі'){body.classList.remove('mb669-extra');body.classList.remove('mb1708-open');document.querySelector('.panel[data-k="6"] .v3-primary')?.click();sync();return}if(isCategory){const same=body.classList.contains('mb669-extra')&&t.classList.contains('on');if(same){body.classList.remove('mb669-extra')}else{t.click();body.classList.add('mb669-extra')}}else{t.click();body.classList.remove('mb669-extra')}sync();window.dispatchEvent(new Event('resize'))};g.append(b);refs.push({b,target,isCategory});return b}
  let g=group();button(g,'Вибір','select',()=>tool('select'));button(g,'Рука','hand',()=>bar.querySelector('.view-hand-btn'));button(g,'Скасувати','undo',()=>$('undo'));button(g,'Повторити','redo',()=>$('redo'));
- g=group();paths.neat='M4 15l9-9 4 4-9 9-5 1 1-5M12 7l4 4M17 3l4 4M13 20h8M16 16h5';paths.arrow='M4 20L20 4M10 4h10v10';button(g,'Олівець','pen',()=>tool('pen'));button(g,'Охайне письмо','neat',()=>$('mb27-write-btn'));button(g,'Маркер','marker',()=>tool('marker'));button(g,'Гумка','eraser',()=>tool('eraser'));button(g,'Текст','text',()=>tool('text'));button(g,'Формула','formula',()=>tool('formula'));
+ g=group();paths.neat='M4 15l9-9 4 4-9 9-5 1 1-5M12 7l4 4M17 3l4 4M13 20h8M16 16h5';paths.arrow='M4 20L20 4M10 4h10v10';button(g,'Олівець','pen',()=>tool('pen'));button(g,'Охайне письмо','neat',()=>$('mb27-write-btn'));button(g,'Маркер','marker',()=>tool('marker'));button(g,'Гумка','eraser',()=>tool('eraser'));paths.delete='M3 6h18M8 6V3h8v3M5 6l1 15h12l1-15M10 10v7M14 10v7';button(g,'Видалити','delete',()=>document.querySelector('#mb141-focus button[aria-label="Видалити вибраний об’єкт"]'));button(g,'Текст','text',()=>tool('text'));button(g,'Формула','formula',()=>tool('formula'));
  g=group();button(g,'Відрізок','line',()=>tool('line'));button(g,'Пряма','straight',()=>tool('straight-line'));button(g,'Стрілка','arrow',()=>tool('arrow'));button(g,'Фігури','model',()=>category('Фігури'),true);button(g,'Побудови','build',()=>category('Побудови'),true);
  g=group();button(g,'Функції','func',()=>category('Функції'),true);button(g,'Моделі','shapes',()=>category('Математичні моделі'),true);move($('mb18-style-btn'),ribbon.querySelectorAll('.mb669-group')[1],'mb669-style');
  let queued=false;function sync(){const enabled=!body.matches('.lesson-presenting,.mb939-classroom,.mb128-student-mode')&&(body.classList.contains('mb1708-mobile')||!body.matches('[data-mb141-layout="focus"],[data-mb141-layout="compact"]'));body.classList.toggle('mb669-active',enabled);
@@ -19521,7 +19521,7 @@ html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-ribbon .mb669-tool:is
 <script id="mb-mobile-pc-toolbar-order-script">
 (()=>{
  'use strict';
- const labels=['Вибір','Рука','Скасувати','Повторити','Олівець','Охайне письмо','Маркер','Гумка','Текст','Формула'];
+ const labels=['Вибір','Рука','Скасувати','Повторити','Олівець','Охайне письмо','Маркер','Гумка','Видалити','Текст','Формула'];
  const body=document.body;
  let header,ribbon,m,home,queued=false;
  const proxies=new Map();
