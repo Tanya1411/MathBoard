@@ -18771,7 +18771,12 @@ window.mb626Accessibility={nameDialog};
 
 <style id="mb664-close-style">
 html body .mb664-close-x{box-sizing:border-box!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;flex:0 0 36px!important;order:999!important;align-self:flex-start!important;margin:0 0 0 auto!important;width:36px!important;min-width:36px!important;height:36px!important;min-height:36px!important;padding:0!important;border:1px solid var(--line,#cbd5e1)!important;border-radius:8px!important;background:var(--panel,#fff)!important;color:var(--ink,#172033)!important;font-size:0!important;line-height:1!important;cursor:pointer;touch-action:manipulation}
-html body .mb664-close-x::after{content:"×";font:500 25px/1 Arial,sans-serif;color:inherit}
+html body button.mb664-close-x{position:relative;isolation:isolate;display:inline-grid!important;place-items:center!important;box-sizing:border-box!important;min-height:36px!important;max-height:36px!important;overflow:hidden!important;flex-shrink:0!important;font-size:0!important;line-height:1!important}
+html body button.mb664-close-x>*{display:none!important}
+html body button.mb664-close-x::before,html body button.mb664-close-x::after{content:""!important;display:block!important;position:absolute!important;inset:auto!important;top:50%!important;left:50%!important;width:16px!important;height:1.75px!important;border:0!important;border-radius:2px!important;background:currentColor!important;margin:0!important;padding:0!important;box-shadow:none!important;pointer-events:none!important;transform-origin:center!important;translate:none!important;rotate:none!important;scale:none!important}
+html body button.mb664-close-x::before{transform:translate(-50%,-50%) rotate(45deg)!important}
+html body button.mb664-close-x::after{transform:translate(-50%,-50%) rotate(-45deg)!important}
+@media(pointer:coarse){html body button.mb664-close-x{min-height:44px!important;max-height:44px!important}}
 html body .mb664-close-x:hover:not(:disabled){background:var(--soft,#e2e8f0)!important}
 html body .mb664-close-x:focus-visible{outline:2px solid #0d9488!important;outline-offset:2px}
 html body .mb664-close-head{display:flex!important;align-items:flex-start!important;gap:8px!important;justify-content:space-between!important;min-width:0;flex-wrap:nowrap!important}
