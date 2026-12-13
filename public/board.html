@@ -19436,7 +19436,17 @@ html body.mb1708-mobile.mb669-active #mb1708-drawer .bar>.top>.mb18-left-cluster
 html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-menu{display:flex!important;flex:1 1 100%;flex-wrap:wrap!important;gap:4px;min-width:0}
 html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-menu>button{min-height:44px!important;height:44px!important;white-space:normal}
 html body.mb1708-mobile.mb669-active #mb1708-drawer .bar>.top>.right{display:flex!important;position:static!important;order:4!important;flex:1 1 auto!important;flex-wrap:wrap!important;width:auto!important;max-width:100%!important;max-height:none!important;overflow:visible!important;padding:0!important;border:0!important;box-shadow:none!important;background:transparent!important;transform:none!important}
-html body.mb1708-mobile.mb669-active #mb1708-drawer .bar>.top>.right>.mb664-close-row{display:none!important}
+/* Legacy action container is an implementation detail; only unique layer/help controls remain visible. */
+html body.mb1708-mobile.mb669-active #mb1708-drawer .bar>.top>.right>:not(.help-btn):not(#v921-layer-top){display:none!important}
+html body.mb1708-mobile.mb669-active #mb1708-drawer .bar>.top>.right{flex:0 0 auto!important;gap:4px}
+html body.mb1708-mobile.mb669-active #mb1708-drawer #mb324-panel-jump,
+html body.mb1708-mobile.mb669-active #mb1708-drawer #mb128-modes{display:none!important}
+/* Quick tools remain accessible in the phone toolbar even when the drawer is open.
+   The additional ribbon offers only tools that are not already on that toolbar. */
+html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-ribbon .mb669-tool:is([aria-label="Вибір"],[aria-label="Скасувати"],[aria-label="Олівець"],[aria-label="Охайне письмо"],[aria-label="Гумка"],[aria-label="Відрізок"],[aria-label="Пряма"],[aria-label="Стрілка"]){display:none!important}
+html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-ribbon .mb669-group{border:0;padding:0 3px;align-items:center}
+html body.mb1708-mobile.mb669-active #mb1708-drawer .mb1708-heading>button{margin-left:auto}
+html body.mb1708-mobile.mb669-active #mb1708-drawer #mb139-quick>button:first-child{display:none!important}
 html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-ribbon{display:flex!important;flex-wrap:wrap!important;gap:4px}
 html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-ribbon .mb669-group{flex-wrap:wrap;max-width:100%;gap:3px}
 html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-ribbon .mb669-tool{min-width:44px!important;min-height:44px!important;height:auto!important}
@@ -19464,4 +19474,29 @@ html body #model-library.open .model-dialog{position:fixed!important;inset:auto!
 #model-library .model-card[data-long-symbol] .model-symbol{font-size:10px!important;overflow-wrap:anywhere!important}
 @media(pointer:coarse){#model-library .model-card{min-height:48px!important}#model-library .mb940-model-tags button{min-height:40px}}
 </style>
+<script id="mb-mobile-menu-reset">
+(()=>{'use strict';
+ function init(){
+  const body=document.body,drawer=document.getElementById('mb1708-drawer'),header=document.getElementById('mb1708-toolbar');
+  if(!drawer||!header||drawer.dataset.mbMenuReset)return false;
+  drawer.dataset.mbMenuReset='1';
+  let wasOpen=body.classList.contains('mb1708-open');
+  const reset=()=>{
+   const open=body.classList.contains('mb1708-open');
+   if(wasOpen&&!open&&body.classList.contains('mb1708-mobile')&&body.classList.contains('mb669-active')){
+    body.classList.remove('mb669-extra');
+    drawer.scrollTop=0;
+    for(const p of document.querySelectorAll('.mb18-popover:not([hidden])')){
+     if(p._trigger&&drawer.contains(p._trigger)){p.hidden=true;p._trigger.setAttribute('aria-expanded','false');window.mb621Menus?.release(p);}
+    }
+    for(const d of drawer.querySelectorAll('#mb669-menu details[open]'))d.open=false;
+   }
+   wasOpen=open;
+  };
+  new MutationObserver(reset).observe(body,{attributes:true,attributeFilter:['class']});
+  return true;
+ }
+ if(!init())window.addEventListener('load',init,{once:true});
+})();
+</script>
 </body></html>
