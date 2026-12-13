@@ -15513,7 +15513,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
       stampBtn.type = 'button';
       stampBtn.className = 'ddm';
       stampBtn.style.cssText = 'border:1px solid var(--line);border-radius:7px';
-      stampBtn.textContent = '★ Штамп ▾';
+      stampBtn.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 15h10a3 3 0 0 1 3 3v2H4v-2a3 3 0 0 1 3-3Z"/><path d="M9 15v-3c0-2-1-3-1-5a4 4 0 0 1 8 0c0 2-1 3-1 5v3M5 22h14"/></svg><span>Штамп ▾</span>';
       stampBtn.title = 'Швидкі вчительські позначки на полотно в 1 клік';
       const stampPop = document.createElement('div');
       stampPop.className = 'ddp';
@@ -16482,10 +16482,13 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
         const stCol = document.createElement('div');
         stCol.className = 'mb20-grid';
         qa('.ddp button', oldStampDd).forEach(b => stCol.appendChild(b));
-        oldStampDd.replaceWith(makePortalDropdown('★ Штамп', stCol, {
+        const stampPortal=makePortalDropdown('Штамп', stCol, {
           title: 'Швидкі вчительські штампи на полотно в 1 клік',
           widthPx: 300
-        }));
+        });
+        stampPortal.querySelector('button').innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 15h10a3 3 0 0 1 3 3v2H4v-2a3 3 0 0 1 3-3Z"/><path d="M9 15v-3c0-2-1-3-1-5a4 4 0 0 1 8 0c0 2-1 3-1 5v3M5 22h14"/></svg><span>Штамп ▾</span>';
+        stampPortal.querySelector('button').dataset.mbStampIcon='true';
+        oldStampDd.replaceWith(stampPortal);
       }
     }
 
@@ -19147,12 +19150,12 @@ html body .mb18-popover .mb677-pop-head{display:none!important}
  function sync(){
   const dock=$('mb19-quick-dock'),box=dock?.querySelector('.mb19-dock-items'),source=$('mb681-card-source');
   if(!dock||!box||!source)return;
-  if(!stamp){stamp=source.querySelector('.mb18-dd');if(!stamp)return;stampBtn=stamp.querySelector('button');if(!stampBtn)return;stampText=stampBtn.textContent;home=document.createComment('mb681-stamp-home');stamp.before(home);}
+  if(!stamp){stamp=source.querySelector('.mb18-dd');if(!stamp)return;stampBtn=stamp.querySelector('button');if(!stampBtn)return;stampText=stampBtn.innerHTML;home=document.createComment('mb681-stamp-home');stamp.before(home);}
   const enabled=mq.matches&&document.body.classList.contains('mb669-active')&&!document.body.matches('.mb1708-mobile,.lesson-presenting,.mb939-classroom,.mb128-student-mode');
   if(enabled){
-   if(stamp.parentElement!==box){stampBtn.click&&stampBtn.getAttribute('aria-expanded')==='true'&&stampBtn.click();stamp.classList.add('mb681-stamp-picker');const laser=box.querySelector('[data-dtool="laser"]');box.insertBefore(stamp,laser||null);stampBtn.textContent='★';stampBtn.title='Штампи';stampBtn.setAttribute('aria-label','Штампи');}
+   if(stamp.parentElement!==box){stampBtn.click&&stampBtn.getAttribute('aria-expanded')==='true'&&stampBtn.click();stamp.classList.add('mb681-stamp-picker');const laser=box.querySelector('[data-dtool="laser"]');box.insertBefore(stamp,laser||null);stampBtn.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 15h10a3 3 0 0 1 3 3v2H4v-2a3 3 0 0 1 3-3Z"/><path d="M9 15v-3c0-2-1-3-1-5a4 4 0 0 1 8 0c0 2-1 3-1 5v3M5 22h14"/></svg>';stampBtn.title='Штампи';stampBtn.setAttribute('aria-label','Штампи');}
   }else if(stamp.parentElement===box){
-   if(stampBtn.getAttribute('aria-expanded')==='true')stampBtn.click();home.after(stamp);stamp.classList.remove('mb681-stamp-picker');stampBtn.textContent=stampText;stampBtn.title='Швидкі вчительські штампи на полотно в 1 клік';stampBtn.removeAttribute('aria-label');
+   if(stampBtn.getAttribute('aria-expanded')==='true')stampBtn.click();home.after(stamp);stamp.classList.remove('mb681-stamp-picker');stampBtn.innerHTML=stampText;stampBtn.title='Швидкі вчительські штампи на полотно в 1 клік';stampBtn.removeAttribute('aria-label');
   }
   document.body.classList.toggle('mb681-teaching-dock',enabled);
   dock.setAttribute('aria-label',enabled?'Додаткові інструменти уроку':'Швидкий пенал на полотні');
@@ -19306,5 +19309,10 @@ html body .mb-stamp-dock-pop .mb20-grid>button{font-family:inherit!important;fon
 html body #mb19-quick-dock button:is([aria-label="Стікер"],[aria-label="Шторка"]){display:inline-grid;place-items:center}
 html body button:is([data-mb92-insert="sticky"],[data-mb92-insert="cover"]){display:inline-flex;align-items:center;justify-content:center;gap:5px}
 html body :is(#mb19-quick-dock button[aria-label="Стікер"],#mb19-quick-dock button[aria-label="Шторка"],button[data-mb92-insert="sticky"],button[data-mb92-insert="cover"])>svg{width:22px;height:22px;flex:none;pointer-events:none}
+</style>
+<style id="mb-stamp-icon">
+html body button[data-mb-stamp-icon]{display:inline-flex;align-items:center;justify-content:center;gap:5px}
+html body #mb19-quick-dock .mb681-stamp-picker>button{display:inline-grid;place-items:center}
+html body :is(button[data-mb-stamp-icon],#mb19-quick-dock .mb681-stamp-picker>button)>svg{width:22px;height:22px;flex:none;pointer-events:none}
 </style>
 </body></html>
