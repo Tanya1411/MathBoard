@@ -4455,7 +4455,21 @@ function mb651ScanZeros(fn,a,b,n=384){
 
   // Show page names in the filmstrip. Double-click a thumbnail to edit its title.
   function mb1702PagesAllowed(){return mb618PageEditingAllowed()}
-  function mb1702Rename(index){if(!mb1702PagesAllowed()||index<0||index>=pages.length)return;ensureLessonPages();var old=lessonMeta.pages[index].title;var name=prompt('Нова назва сторінки (до 70 символів)',old);if(name===null)return;name=name.trim().slice(0,70);if(!name||name===old)return;commitText();clearTimeout(htm);commitHist();lessonMeta.pages[index].title=name;commitHist();persistLessonMeta();renderPageStrip()}
+  function mb1702Rename(index){
+    if(!mb1702PagesAllowed()||index<0||index>=pages.length)return;ensureLessonPages();
+    const pg=pages[index],card=mbPageCards.get(pg),label=card?.querySelector('.page-card-name');if(!label||!label.getClientRects().length)return;
+    const current=card.querySelector('.mb1702-inline-name');if(current){current.focus();current.select();return}
+    const existing=cards.querySelector('.mb1702-inline-name');if(existing)existing.blur();
+    const original=lessonMeta.pages[index].title,box=label.getBoundingClientRect(),outer=card.getBoundingClientRect(),input=document.createElement('input');
+    input.type='text';input.className='mb1702-inline-name';input.maxLength=70;input.value=original;input.setAttribute('aria-label','Назва сторінки');
+    input.style.cssText='position:absolute;z-index:4;box-sizing:border-box;min-width:0;padding:0 2px;margin:0;border:1px solid var(--accent);border-radius:3px;background:var(--panel);color:var(--ink);font:inherit;font-size:'+getComputedStyle(label).fontSize+';font-weight:700;left:'+(box.left-outer.left-card.clientLeft)+'px;top:'+(box.top-outer.top-card.clientTop-2)+'px;width:'+Math.max(24,box.width)+'px;height:'+(box.height+4)+'px';
+    label.style.visibility='hidden';card.append(input);
+    let done=false;
+    function finish(save){if(done)return;done=true;const name=input.value.trim().slice(0,70),i=pages.indexOf(pg);input.remove();label.style.visibility='';if(save&&i>=0&&mb1702PagesAllowed()&&name){ensureLessonPages();if(name!==lessonMeta.pages[i].title){commitText();clearTimeout(htm);commitHist();lessonMeta.pages[i].title=name;commitHist();persistLessonMeta();renderPageStrip();}}}
+    input.addEventListener('keydown',e=>{e.stopPropagation();if(e.isComposing)return;if(e.key==='Enter'||e.key==='Escape'){e.preventDefault();finish(e.key==='Enter');card.querySelector('.mb1702-page-open')?.focus({preventScroll:true})}});
+    for(const ev of ['click','dblclick','pointerdown','pointerup','contextmenu','keyup'])input.addEventListener(ev,e=>e.stopPropagation());
+    input.addEventListener('blur',()=>finish(true),{once:true});input.focus({preventScroll:true});input.select();
+  }
 (function(){
  const launch=document.createElement('button');launch.type='button';launch.textContent='Огляд сторінок';launch.title='Візуальний менеджер сторінок';cards.parentElement.insertBefore(launch,cards);
  const d=document.createElement('dialog');d.id='mb370-pages';d.innerHTML='<header><strong>Сторінки уроку</strong><button type="button" data-close>Закрити</button></header><input type="search" placeholder="Пошук за назвою" aria-label="Пошук сторінок"><div data-actions><button data-all>Вибрати видимі</button><button data-clear>Скинути вибір</button><button data-up>Вище</button><button data-down>Нижче</button><button data-export-pages>Експорт вибраних</button></div><details><summary>Імпорт сторінок</summary><input data-file type="file" accept=".json,application/json"><select data-position><option value="end">У кінець</option><option value="after">Після поточної</option></select><button data-import disabled>Додати</button><p data-transfer aria-live="polite"></p></details><p data-status aria-live="polite"></p><div data-grid></div><section data-preview hidden><strong data-name></strong><canvas></canvas></section>';document.body.append(d);
@@ -4554,7 +4568,7 @@ q('[data-up]').onclick=()=>move(-1);q('[data-down]').onclick=()=>move(1);q('[dat
     [].forEach.call(cards.querySelectorAll('.page-card'),function(card,i){
       var m=lessonMeta.pages[i];var n=card.querySelector('.page-card-name');if(n){n.textContent=m?m.title:('Сторінка '+(i+1));n.title=n.textContent+' · подвійне клацання для перейменування';}
       card.title='Подвійне клацання назви — перейменувати; Delete — видалити вибрану сторінку; правий клік — дії сторінки';
-      card.ondblclick=function(e){if(!mb1702PagesAllowed()||e.target.closest?.('.mb1702-page-delete'))return;e.preventDefault();var index=pages.indexOf(card.mbPage);if(index>=0){if(e.isTrusted)mb1702Rename(index);else openLessonSetup(index)}};
+      card.ondblclick=function(e){if(!mb1702PagesAllowed()||!e.target.closest?.('.page-card-name'))return;e.preventDefault();e.stopPropagation();var index=pages.indexOf(card.mbPage);if(index>=0)mb1702Rename(index)};
       var opener=card.querySelector('.mb1702-page-open'),del=card.querySelector('.mb1702-page-delete');opener.setAttribute('aria-label','Відкрити сторінку '+(i+1)+': '+(m?m.title:('Сторінка '+(i+1))));del.setAttribute('aria-label','Видалити: '+(m?m.title:('Сторінка '+(i+1))));del.title=pages.length<=1?'Останню сторінку не можна видалити':'Видалити сторінку';
       card.setAttribute('aria-label','Відкрити сторінку '+(i+1)+': '+(m?m.title:('Сторінка '+(i+1))));
     });
@@ -13405,7 +13419,7 @@ const pageGroup=pgGroup.closest('.grp');pageGroup.classList.add('mb1701-page-act
 const duplicate=[...pgGroup.querySelectorAll('button')].find(b=>b.textContent.trim()==='Дублювати сторінку');
 const remove=[...pgGroup.querySelectorAll('button')].find(b=>b.textContent.trim()==='Видалити сторінку');
 for(const el of [...pgGroup.children])el.hidden=true;
-rename.textContent='Назва та нотатки';for(const el of [rename,duplicate,clearBtn,remove]){el.hidden=false;pgGroup.append(el)}
+rename.textContent='Перейменувати';for(const el of [rename,duplicate,clearBtn,remove]){el.hidden=false;pgGroup.append(el)}
 // Keep legacy file command nodes for the M, Edit and View menu handlers, but never display them here.
 for(const group of groups)group.hidden=true;
 let source=null;const active=()=>strip.querySelector('.page-card.active');
@@ -13415,7 +13429,7 @@ function open(card,anchor){if(!permitted())return false;const background=anchor=
 trigger.onclick=()=>{if(menu.hidden)open(active(),trigger);else close(true)};bgTrigger.onclick=()=>{if(!menu.hidden)close();if(open(active(),bgTrigger)){bgSelect.scrollIntoView({block:'nearest'});bgSelect.focus({preventScroll:true})}};
 strip.addEventListener('contextmenu',e=>{const card=e.target.closest('.page-card');if(card&&permitted()){e.preventDefault();open(card,card)}});
 strip.addEventListener('keydown',e=>{const card=e.target.closest('.page-card');if(card&&(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))&&permitted()){e.preventDefault();e.stopPropagation();open(card,card)}});
-rename.onclick=()=>{const card=active();card?.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,cancelable:true}))};
+rename.onclick=()=>{const card=active();card?.querySelector('.page-card-name')?.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,cancelable:true}))};
 menu.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;if(!permitted()){e.preventDefault();e.stopImmediatePropagation();close();return}close(b.hasAttribute('data-close'))},true);
 menu.addEventListener('change',()=>close(true));document.addEventListener('pointerdown',e=>{if(!menu.hidden&&!menu.contains(e.target)&&!trigger.contains(e.target)&&!bgTrigger.contains(e.target))close()},true);
 document.addEventListener('keydown',e=>{if(!menu.hidden&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();close(true)}},true);window.addEventListener('resize',place);new MutationObserver(()=>{if(!permitted()||!strip.getClientRects().length)close()}).observe(document.body,{attributes:true,attributeFilter:['class','data-mb141-layout']});
