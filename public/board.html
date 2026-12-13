@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MathBoard — математична дошка · v689 UI 01</title>
+<title>MathBoard — математична дошка · v690 UI 01</title>
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <script id="mb621-menu-layout">
 (function(){'use strict';
@@ -16335,7 +16335,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
       function sync() {
         const st = window.mb19.getState();
         if (contextualOnly) {
-          box.hidden = st.handMode || (st.tool !== 'pen' && st.tool !== 'marker');
+          box.hidden = st.handMode || (st.tool !== 'pen' && st.tool !== 'smartwrite' && st.tool !== 'marker');
         }
         const curColor = String(st.color || '#1d2433').toLowerCase();
         /* Marker renders #1d2433 as yellow #ffd400, so highlight #ffd400 when marker is active on default dark ink */
@@ -18888,8 +18888,8 @@ html body.mb669-active .bar>.top #mb661-google-btn[hidden]{display:none!importan
 (()=>{
 'use strict';
 const $=id=>document.getElementById(id);
-const labels={pen:'Олівець',marker:'Маркер',eraser:'Гумка',line:'Відрізок','straight-line':'Пряма',arrow:'Стрілка',rect:'Прямокутник',tri:'Трикутник',rtri:'Прямокутний трикутник',ellipse:'Еліпс',circle:'Коло'};
-const brush=new Set(['pen','marker','eraser']);
+const labels={pen:'Олівець',smartwrite:'Охайне письмо',marker:'Маркер',eraser:'Гумка',line:'Відрізок','straight-line':'Пряма',arrow:'Стрілка',rect:'Прямокутник',tri:'Трикутник',rtri:'Прямокутний трикутник',ellipse:'Еліпс',circle:'Коло'};
+const brush=new Set(['pen','smartwrite','marker','eraser']);
 const effective=(t,n)=>t==='eraser'?n*4:t==='marker'?n*3+10:n;
 function boot(){
  const canvas=$('c'),wrap=$('wrap'),ribbon=$('mb669-ribbon'),api=window.mb19;
@@ -18926,6 +18926,9 @@ function boot(){
  slider.addEventListener('input',()=>api.setSize(Number(slider.value)));
  function track(e){if(e.pointerType==='touch'&&touchId!==e.pointerId)return;point={x:e.clientX,y:e.clientY};paint()}
  canvas.addEventListener('pointerenter',track);canvas.addEventListener('pointermove',track);
+ // Smart handwriting consumes canvas pointer events; observe them before its capture handler.
+ window.addEventListener('pointermove',e=>{if(state().tool==='smartwrite'&&e.target===canvas)track(e)},true);
+ window.addEventListener('pointerdown',e=>{if(state().tool==='smartwrite'&&e.target===canvas){if(e.pointerType==='touch')touchId=e.pointerId;track(e)}},true);
  canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')touchId=e.pointerId;track(e)},true);
  function clear(){point=null;touchId=null;hide()}
  canvas.addEventListener('pointerleave',clear);canvas.addEventListener('pointercancel',clear);canvas.addEventListener('lostpointercapture',e=>{if(e.pointerType==='touch')clear()});
