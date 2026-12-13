@@ -11886,8 +11886,24 @@ window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount};window.mb18v26={ver
  function reset(){clearTimeout(timer);records=[];live=null;owner=null;atPage=null;corrected=false;lastLines=[];liveMap=null;options();paint()}
  function points(ss){let a=copy(ss);if(a.length===1)a.push({x:a[0].x+.01,y:a[0].y});return a}
  function saveStroke(ss){commitHist();let o={type:'pen',color,size,pts:points(ss),dash:false};items.push(o);records.push({raw:liveMap?ss.map(v=>({x:liveMap.sourceLeft+(v.x-liveMap.left)/liveMap.factor,y:liveMap.sourceBase+(v.y-liveMap.base-(liveMap.localDy||0))/liveMap.factor})):copy(ss),obj:o});liveMap=null;corrected=false;redo=[];commitHist();draw();options()}
- function apply(){clearTimeout(timer);if(!hasInk()||live)return;let r=layout(records.map(r=>r.raw),opts()),old=lastLines.slice(),g=grid().g;commitHist();for(let l of r.lines){let prior=old.map(o=>({o,n:l.ids.filter(i=>o.ids.includes(i)).length})).sort((a,b)=>b.n-a.n)[0];if(prior?.n){let o=prior.o;for(let i of l.ids){if(o.ids.includes(i)){r.ss[i]=copy(records[i].obj.pts);continue}// Preserve the position actually written on the already aligned row; never shift one stroke of a symbol independently.
- r.ss[i]=smoothStroke(records[i].obj.pts,autoCfg.level,g);}Object.assign(l,{base:o.base,left:o.left,sourceBase:o.sourceBase,sourceLeft:o.sourceLeft,factor:o.factor,maps:[...(o.maps||[]),...l.ids.filter(i=>!o.ids.includes(i)).map(i=>({ids:[i],dy:0,box:bounds([r.ss[i]])}))],box:bounds(l.ids.map(i=>r.ss[i]))});}}records.forEach((v,i)=>{v.obj.pts=points(r.ss[i])});corrected=true;lastLines=r.lines;redo=[];commitHist();draw();msg.textContent='Охайне письмо: запис вирівняно, попередні штрихи залишено на місці.';status.textContent='';}
+ function alignAdded(ss,ids,prior,g,vertical){
+ // A new independent symbol may settle onto an existing baseline; never move old ink
+ // or detach strokes added to an existing symbol (crossbars, dots, powers, fractions).
+ const old=new Set(prior.ids),maps=[],parts=fragments(ss,ids,g);
+ for(const p of parts){const fresh=p.ids.filter(i=>!old.has(i));if(!fresh.length)continue;
+  let dy=0;const b=p.b;
+  if(vertical&&fresh.length===p.ids.length&&b.h>=g*.42&&b.h<=g*1.25&&Math.abs(prior.base-b.Y)<=g*.48){
+   const near=prior.ids.some(i=>{const q=bounds([ss[i]]);return Math.max(0,b.x-q.X,q.x-b.X)<g*.32&&Math.max(0,b.y-q.Y,q.y-b.Y)<g*.55});
+   if(!near)dy=prior.base-b.Y;
+  }
+  for(const i of fresh){if(dy)ss[i]=ss[i].map(v=>({x:v.x,y:v.y+dy}));}
+  maps.push({ids:fresh,dy,box:bounds(fresh.map(i=>ss[i]))});
+ }
+ return maps;
+ }
+ function apply(){clearTimeout(timer);if(!hasInk()||live)return;let r=layout(records.map(r=>r.raw),opts()),old=lastLines.slice(),g=grid().g;commitHist();for(let l of r.lines){let prior=old.map(o=>({o,n:l.ids.filter(i=>o.ids.includes(i)).length})).sort((a,b)=>b.n-a.n)[0];if(prior?.n){let o=prior.o;for(let i of l.ids){r.ss[i]=o.ids.includes(i)?copy(records[i].obj.pts):smoothStroke(records[i].obj.pts,autoCfg.level,g);}
+ const added=alignAdded(r.ss,l.ids,o,g,autoCfg.vertical);
+ Object.assign(l,{base:o.base,left:o.left,sourceBase:o.sourceBase,sourceLeft:o.sourceLeft,factor:o.factor,maps:[...(o.maps||[]),...added],box:bounds(l.ids.map(i=>r.ss[i]))});}}records.forEach((v,i)=>{v.obj.pts=points(r.ss[i])});corrected=true;lastLines=r.lines;redo=[];commitHist();draw();msg.textContent='Охайне письмо: запис вирівняно, попередні штрихи залишено на місці.';status.textContent='';}
  function keep(){clearTimeout(timer);if(hasInk()){commitHist();records.forEach(v=>v.obj.pts=points(v.raw));redo=[];commitHist()}reset();draw();msg.textContent='Охайне письмо: оригінальний рукопис залишено без змін.';}
  function finish(){if(!hasInk())return reset();if(autoCfg.auto&&!corrected&&!live)apply();reset();}
  function schedule(){clearTimeout(timer);if(!hasInk())return;msg.textContent='Охайне письмо: після короткої паузи запис вирівнюється автоматично.';if(autoCfg.auto)timer=setTimeout(()=>{if(tool==='smartwrite'&&!live)apply()},1200)}
@@ -11902,7 +11918,7 @@ window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount};window.mb18v26={ver
  const oldSet=setTool;setTool=function(t){if(tool==='smartwrite'&&t!=='smartwrite'){window.mb19?.finishStickyNeat?.();finish();picking=false;pinned=null;hover=null}oldSet(t);refresh();if(t==='smartwrite')msg.textContent='Охайне письмо: просто пишіть на полотні — вирівнювання і прив’язка до сітки виконуються автоматично, без додаткових вікон.';};
  const oldDraw=draw;draw=function(){oldDraw();if(tool==='smartwrite'){if(atPage&&(atPage!==items||records.some(v=>!items.includes(v.obj))))reset();paint()}};
  new ResizeObserver(()=>{if(tool==='smartwrite')paint()}).observe(wrap);
- function install(){let pen=document.querySelector('.bar .panel[data-k="0"] [data-tool="pen"]')||document.querySelector('[data-tool="pen"]');if(!pen)return;if(!button){button=el('button',{id:'mb27-write-btn',type:'button',title:'Охайне письмо — згладжування і прив’язка до сітки'});button.setAttribute('aria-label','Охайне письмо');button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 15 9-9 4 4-9 9-5 1 1-5zM12 7l4 4M17 3l4 4M13 20h8M16 16h5"/></svg>';button.onclick=()=>setTool(tool==='smartwrite'?'pen':'smartwrite')}if(button.previousElementSibling!==pen)pen.after(button);p.hidden=true;refresh()}
+ function install(){let pen=document.querySelector('.bar .panel[data-k="0"] [data-tool="pen"]')||document.querySelector('[data-tool="pen"]');if(!pen)return;if(!button){button=el('button',{id:'mb27-write-btn',type:'button',title:'Охайне письмо — згладжування і прив’язка до сітки'});button.setAttribute('aria-label','Охайне письмо');button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 15 9-9 4 4-9 9-5 1 1-5zM12 7l4 4M17 3l4 4M13 20h8M16 16h5"/></svg>';button.onclick=()=>{if(tool!=='smartwrite')setTool('smartwrite')}}if(button.previousElementSibling!==pen)pen.after(button);p.hidden=true;refresh()}
  install();setTimeout(install,850);setTimeout(install,1800);window.mb36Neat={layout,smoothStroke,groupRows,baseline,fragments,finish};window.mb19?.bindStickyInk(overlay);
 })();
 
