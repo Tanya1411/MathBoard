@@ -1,9 +1,15 @@
+# Deploy this configuration explicitly from repository root: npx wrangler deploy --config room-worker/wrangler.toml
 name = "mathboard-rooms"
 main = "worker.mjs"
 compatibility_date = "2026-01-01"
+# Preserve runtime variables added through the Cloudflare dashboard.
+keep_vars = true
 
 [vars]
-ALLOWED_ORIGIN = "https://REPLACE-WITH-MATHBOARD-DOMAIN"
+# Exact allowlist: production and existing preview; no wildcard origins.
+# TEACHER_SESSION_SECRET (or existing ROOM_CREATE_KEY) stays in Cloudflare only.
+GOOGLE_CLIENT_ID = "877919715862-cmoduj1c6jc1jlq43c41i99l5pna20eu.apps.googleusercontent.com"
+ALLOWED_ORIGIN = "https://mathboard.pp.ua,https://preview-v666-side-tools-mathboard.tanyushka-solod.workers.dev"
 
 [[durable_objects.bindings]]
 name = "ROOMS"

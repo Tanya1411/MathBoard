@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
+const src=readFileSync(new URL('../public/rooms.js',import.meta.url),'utf8');
+new vm.Script(src);
+const start=src.indexOf('function roomMenuRoute('),end=src.indexOf('let roomScreen=',start);
+const route=vm.runInNewContext('('+src.slice(start,end).trim()+')');
+const cases=[['home',{},'home'],['create',{},'create'],['join',{code:true},'join'],['home',{role:'pending'},'active'],['tasks',{role:'owner'},'tasks'],['join',{role:'owner'},'home'],['home',{workspace:true},'active'],['create',{configured:false},'home'],['active',{},'home'],['create',{role:'viewer'},'active'],['home',{invited:true},'join']];
+for(const [screen,state,expected] of cases)assert.equal(route(screen,state),expected);
+const h=src.slice(src.indexOf('dialog.innerHTML=\x60<header class="mb-room-head"'),src.indexOf('\x60;document.body.append(dialog);initRoomMenu();'));
+assert.ok(h.length>10000);
+const attrs=[...h.matchAll(/\b(data-[a-z-]+)(?=[\s=>])/g)].map(x=>x[1]);
+for(const a of new Set([...src.matchAll(/q\('\[(data-[a-z-]+)\]'\)/g)].map(x=>x[1]))) assert.ok(attrs.includes(a)||a==='data-room-current',a);
+console.log('PASS: 11 menu routes, syntax and selector integrity');

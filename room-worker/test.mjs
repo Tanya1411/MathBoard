@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import worker,{Room} from './worker.mjs';
+import worker,{Room,signTeacherSession} from './worker.mjs';
 const rooms=new Map(), origin='https://mathboard.example', secret='test-secret-only-0123456789';
 const env={ALLOWED_ORIGIN:origin,ROOM_CREATE_KEY:secret,ROOMS:{idFromName:id=>id,get(id){if(!rooms.has(id)){const map=new Map();const storage={get:async k=>structuredClone(map.get(k)),put:async(k,v)=>{if(typeof k==='string')map.set(k,structuredClone(v));else for(const [key,value] of Object.entries(k))map.set(key,structuredClone(value))},setAlarm:async()=>{},deleteAlarm:async()=>{},deleteAll:async()=>map.clear()};let lock=Promise.resolve();rooms.set(id,new Room({storage,blockConcurrencyWhile(fn){const p=lock.then(fn);lock=p.catch(()=>{});return p}}))}return {fetch:(url,opts)=>rooms.get(id).fetch(new Request(url,opts))}}}};
 async function call(body,expect=200,from=origin){const r=await worker.fetch(new Request('https://rooms.example/api/rooms',{method:'POST',headers:{Origin:from,'Content-Type':'application/json'},body:JSON.stringify(body)}),env);assert.equal(r.status,expect);return r.json()}
-await call({action:'create',key:'bad'},403);await call({action:'create',key:secret},403,'https://wrong.example');
-const a=await call({action:'create',key:secret},201);const auth={room:a.room,token:a.token};assert.notEqual(a.token,a.invite);
+await call({action:'create',key:'bad'},401);await call({action:'create',teacherToken:(await signTeacherSession('fixture-account',secret)).teacherToken},403,'https://wrong.example');
+const a=await call({action:'create',teacherToken:(await signTeacherSession('fixture-account',secret)).teacherToken},201);const auth={room:a.room,token:a.token};assert.notEqual(a.token,a.invite);
 await call({action:'status',room:a.room,token:a.invite},403);await call({action:'join',room:a.room,token:a.token},403);
 const b=await call({action:'join',room:a.room,token:a.invite});const guest={room:a.room,token:b.token};
 assert.equal((await call({action:'status',...auth})).members.length,2);await call({action:'close',...guest},403);await call({action:'rotate',...guest},403);
@@ -13,9 +13,9 @@ await call({action:'leave',...guest});await call({action:'status',...guest},403)
 const joins=await Promise.all(Array.from({length:31},()=>call({action:'join',room:a.room,token:invite})));assert.equal(new Set(joins.map(x=>x.token)).size,31);await call({action:'join',room:a.room,token:invite},409);
 await call({action:'close',...auth});await call({action:'status',...auth},410);await call({action:'join',room:a.room,token:invite},410);
 await call({action:'create',key:'x'.repeat(3000)},400);
-const c=await call({action:'create',key:secret},201);const old=Date.now;Date.now=()=>c.expires+1;try{await call({action:'status',room:c.room,token:c.token},410);await rooms.get(c.room).alarm();assert.equal(await rooms.get(c.room).storage.get('room'),undefined)}finally{Date.now=old}
-console.log('PASS: origin, creation key, token isolation, join/status, owner-only, rotate, leave, concurrent capacity, close, body limit, expiry/alarm');
-const r=await call({action:'create',key:secret},201),owner={room:r.room,token:r.token};
+const c=await call({action:'create',teacherToken:(await signTeacherSession('fixture-account',secret)).teacherToken},201);const old=Date.now;Date.now=()=>c.expires+1;try{await call({action:'status',room:c.room,token:c.token},410);await rooms.get(c.room).alarm();assert.equal(await rooms.get(c.room).storage.get('room'),undefined)}finally{Date.now=old}
+console.log('PASS: origin, teacher session, token isolation, join/status, owner-only, rotate, leave, concurrent capacity, close, body limit, expiry/alarm');
+const r=await call({action:'create',teacherToken:(await signTeacherSession('fixture-account',secret)).teacherToken},201),owner={room:r.room,token:r.token};
 const g=await call({action:'join',room:r.room,token:r.invite}),editor={room:r.room,token:g.token};
 const lesson=JSON.stringify({pi:0,pages:[[{_id:1,type:'line',a:{x:0,y:0},b:{x:100,y:10}}]],imgs:{}});
 assert.equal((await call({action:'board-read',...owner})).revision,0);
@@ -38,7 +38,7 @@ await call({action:'board-read',room:r.room,token:r.invite},403);
 await call({action:'close',...owner});assert.equal(await rooms.get(r.room).storage.get('board'),undefined);
 console.log('PASS: owner initial publish, guest read/write, unchanged poll, concurrent CAS, stale write rejection, unsafe key, size limit, invite denial, snapshot cleanup');
 
-const v=await call({action:'create',key:secret},201),own={room:v.room,token:v.token};
+const v=await call({action:'create',teacherToken:(await signTeacherSession('fixture-account',secret)).teacherToken},201),own={room:v.room,token:v.token};
 const j=await call({action:'join',room:v.room,token:v.invite}),view={room:v.room,token:j.token};
 const k=await call({action:'join',room:v.room,token:v.invite}),other={room:v.room,token:k.token};
 const members=(await call({action:'status',...own})).members, id=members[1].id;
@@ -69,7 +69,7 @@ await call({action:'board-write',...view,base:3,raw:shape(8,9)},423);
 await call({action:'close',...own});
 console.log('PASS: viewer default, per-member permission, owner-only administration, demo mode, stale locks, protected object/dependency, unrelated editing, unlock and revoke');
 
-const hroom=await call({action:'create',key:secret},201),ho={room:hroom.room,token:hroom.token};
+const hroom=await call({action:'create',teacherToken:(await signTeacherSession('fixture-account',secret)).teacherToken},201),ho={room:hroom.room,token:hroom.token};
 const hj=await call({action:'join',room:hroom.room,token:hroom.invite}),he={room:hroom.room,token:hj.token};
 const hid=(await call({action:'status',...ho})).members[1].id;
 await call({action:'role-set',...ho,id:hid,role:'editor'});
@@ -109,12 +109,12 @@ const grouped=JSON.stringify({pi:0,pages:[[{_id:1,type:'point',x:0,boardGroup:'g
 console.log('PASS: distinct additions, ID collision, reorder, page count, image metadata, numeric dependencies and group conflicts');
 
 // v315: task rooms have independent seeded snapshots and separate access credentials.
-await call({action:'create-task',key:'wrong',kind:'group',raw:lesson},403);
-await call({action:'create-task',key:secret,kind:'bad',raw:lesson},400);
-await call({action:'create-task',key:secret,kind:'group',raw:'{}'},400);
-await call({action:'create-task',key:secret,kind:'group',raw:'x'.repeat(524289)},400);
-const taskA=await call({action:'create-task',key:secret,kind:'group',raw:lesson},201);
-const taskB=await call({action:'create-task',key:secret,kind:'individual',raw:lesson},201);
+await call({action:'create-task',key:'wrong',kind:'group',raw:lesson},401);
+await call({action:'create-task',teacherToken:(await signTeacherSession('fixture-account',secret)).teacherToken,kind:'bad',raw:lesson},400);
+await call({action:'create-task',teacherToken:(await signTeacherSession('fixture-account',secret)).teacherToken,kind:'group',raw:'{}'},400);
+await call({action:'create-task',teacherToken:(await signTeacherSession('fixture-account',secret)).teacherToken,kind:'group',raw:'x'.repeat(524289)},400);
+const taskA=await call({action:'create-task',teacherToken:(await signTeacherSession('fixture-account',secret)).teacherToken,kind:'group',raw:lesson},201);
+const taskB=await call({action:'create-task',teacherToken:(await signTeacherSession('fixture-account',secret)).teacherToken,kind:'individual',raw:lesson},201);
 const ta={room:taskA.room,token:taskA.token},tb={room:taskB.room,token:taskB.token};
 assert.notEqual(taskA.room,taskB.room);assert.notEqual(taskA.invite,taskB.invite);
 assert.equal((await call({action:'board-read',...ta})).raw,lesson);
@@ -135,7 +135,7 @@ await call({action:'close',...ta});assert.equal((await call({action:'board-read'
 await call({action:'leave',...student});await call({action:'join',room:taskB.room,token:taskB.invite});
 await call({action:'close',...tb});
 console.log('PASS: task key, validation, separate seeded rooms, token isolation, individual seat limit, owner permission, independent writes, close isolation and seat reuse');
-const p316=await call({action:'create-task',key:secret,kind:'group',raw:JSON.stringify({pi:0,pages:[[],[],[]],imgs:{}})},201);
+const p316=await call({action:'create-task',teacherToken:(await signTeacherSession('fixture-account',secret)).teacherToken,kind:'group',raw:JSON.stringify({pi:0,pages:[[],[],[]],imgs:{}})},201);
 const owner316={room:p316.room,token:p316.token},j316=await call({action:'join',room:p316.room,token:p316.invite}),guest316={room:p316.room,token:j316.token};
 await call({action:'page-set',...owner316,base:1,page:1},409);
 await call({action:'mode-set',...owner316,mode:'demo'});
@@ -157,7 +157,7 @@ await call({action:'close',...owner316});console.log('PASS v316: owner-only demo
 // v317: numeric graph/plane dependencies of locked objects are protected on writes.
 {
  const raw=JSON.stringify({pi:0,pages:[[{_id:1,type:'plane',x:0},{_id:2,type:'graph',mb86PlaneId:1},{_id:3,type:'value-table',graphId:2},{_id:4,type:'line',x:0}]]});
- const a=await call({action:'create-task',key:secret,kind:'group',raw},201),own={room:a.room,token:a.token};
+ const a=await call({action:'create-task',teacherToken:(await signTeacherSession('fixture-account',secret)).teacherToken,kind:'group',raw},201),own={room:a.room,token:a.token};
  const g=await call({action:'join',room:a.room,token:a.invite}),ed={room:a.room,token:g.token};
  const id=(await call({action:'status',...own})).members.find(m=>!m.me).id;
  await call({action:'role-set',...own,id,role:'editor'});
@@ -171,7 +171,7 @@ await call({action:'close',...owner316});console.log('PASS v316: owner-only demo
 }
 
 // v320: explicit task submission is tied to confirmed revision, not a grade.
-const task320=await call({action:'create-task',key:secret,kind:'group',raw:lesson},201),own320={room:task320.room,token:task320.token};
+const task320=await call({action:'create-task',teacherToken:(await signTeacherSession('fixture-account',secret)).teacherToken,kind:'group',raw:lesson},201),own320={room:task320.room,token:task320.token};
 const guest320=await call({action:'join',room:task320.room,token:task320.invite}),g320={room:task320.room,token:guest320.token};
 const taskStatus=async(auth=own320)=>(await call({action:'status',...auth})).progress;
 assert.equal((await taskStatus()).state,'initial');
@@ -199,16 +199,16 @@ assert.equal((await taskStatus(g320)).state,'returned');
 assert.equal((await call({action:'task-submit',...g320,base:3})).progress.state,'submitted');
 await call({action:'history-restore',...own320,base:3,revision:2});
 assert.equal((await taskStatus()).state,'changed');
-const private320=await call({action:'create-task',key:secret,kind:'individual',raw:lesson},201);
+const private320=await call({action:'create-task',teacherToken:(await signTeacherSession('fixture-account',secret)).teacherToken,kind:'individual',raw:lesson},201);
 assert.equal((await taskStatus({room:private320.room,token:private320.token})).state,'initial');
 await call({action:'task-submit',room:private320.room,token:g320.token,base:1},403);
-const standard320=await call({action:'create',key:secret},201);
+const standard320=await call({action:'create',teacherToken:(await signTeacherSession('fixture-account',secret)).teacherToken},201);
 await call({action:'task-submit',room:standard320.room,token:standard320.token,base:0},409);
 await call({action:'close',...own320});assert.equal(await rooms.get(task320.room).storage.get('room'),undefined);
 console.log('PASS v320: initial/edited, viewer/owner/demo denial, exact revision, idempotent submit, read/status, changed revision, return permission, resubmit, restore invalidation, room isolation and cleanup');
 
 // v321: feedback is separate from geometry, is scoped to the room and moderated by owner.
-const f321=await call({action:'create-task',key:secret,kind:'group',raw:lesson},201),fo={room:f321.room,token:f321.token};
+const f321=await call({action:'create-task',teacherToken:(await signTeacherSession('fixture-account',secret)).teacherToken,kind:'group',raw:lesson},201),fo={room:f321.room,token:f321.token};
 const fg=await call({action:'join',room:f321.room,token:f321.invite}),fe={room:f321.room,token:fg.token};
 const add=(auth=fo,extra={})=>call({action:'feedback-add',...auth,base:1,id:1,text:'Перевірте побудову',...extra});
 assert.deepEqual((await call({action:'feedback-list',...fe})).threads,[]);
@@ -237,7 +237,7 @@ await call({action:'feedback-reply',...fe,thread,text:'limit'},409);
 await call({action:'board-write',...fe,base:1,raw:updated(42)});
 const stale=await call({action:'feedback-list',...fo});assert.equal(stale.revision,2);assert.equal(stale.threads[0].revision,1);
 await call({action:'feedback-add',...fo,base:1,id:1,text:'stale'},409);
-const private321=await call({action:'create-task',key:secret,kind:'individual',raw:lesson},201);
+const private321=await call({action:'create-task',teacherToken:(await signTeacherSession('fixture-account',secret)).teacherToken,kind:'individual',raw:lesson},201);
 await call({action:'feedback-list',room:private321.room,token:fe.token},403);
 assert.deepEqual((await call({action:'feedback-list',room:private321.room,token:private321.token})).threads,[]);
 await call({action:'feedback-delete',...fo,thread});assert.equal((await call({action:'feedback-list',...fo})).threads.length,0);

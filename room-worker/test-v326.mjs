@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import worker,{Room,mergeBoards} from './worker.mjs';
+import worker,{Room,mergeBoards,signTeacherSession} from './worker.mjs';
 import {performance} from 'node:perf_hooks';
 const origin='https://mathboard.example', secret='test-secret-only-not-production';
 const map=new Map();const storage={get:async k=>structuredClone(map.get(k)),put:async(k,v)=>{if(typeof k==='string')map.set(k,structuredClone(v));else for(const [key,value] of Object.entries(k))map.set(key,structuredClone(value))},setAlarm:async()=>{},deleteAlarm:async()=>{},deleteAll:async()=>map.clear()};
@@ -12,7 +12,7 @@ assert.equal((await send('{}',{'Content-Length':'999999999'})).status,400);
 assert.equal((await send(new Uint8Array([123,34,120,34,58,34,255,34,125]))).status,400);
 const clock=Date.now;let now=clock();Date.now=()=>now;
 try{
- const a=await call({action:'create',key:secret},201),owner={room:a.room,token:a.token};
+ const a=await call({action:'create',teacherToken:(await signTeacherSession('fixture-account',secret)).teacherToken},201),owner={room:a.room,token:a.token};
  const g=await call({action:'join',room:a.room,token:a.invite}),guest={room:a.room,token:g.token};
  await call({action:'board-write',...owner,base:0,raw:'{"pi":0,"pages":[[{"type":"point","_id":1,"x":1e400}]]}'},400);
  const raw=JSON.stringify({pi:0,pages:[[{_id:1,type:'point',x:1}]]});await call({action:'board-write',...owner,base:0,raw});

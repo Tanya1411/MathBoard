@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const file=fs.existsSync('public/board.html')?'public/board.html':'board.html';
+const src=fs.readFileSync(file,'utf8');
+const ctx={};vm.createContext(ctx);vm.runInContext(src.slice(src.indexOf('function mbRoomPatchPlan('),src.indexOf('// v311: isolated room snapshot bridge.')),ctx);
+const a={pi:0,pages:[[{_id:1,type:'line',x:1}]],imgs:{}},b={pi:0,pages:[[{_id:1,type:'line',x:1},{_id:2,type:'line',x:2}]],imgs:{}};
+let plan=ctx.mbRoomPatchPlan(a,b);assert.equal(plan.adds.length,1);assert.equal(plan.changes.length,0);
+const history=[JSON.stringify({pi:0,pages:[[]]}),JSON.stringify({pi:0,pages:a.pages})];const next=ctx.mbRoomHistoryAppend(history,1,a,b,plan);assert.equal(JSON.parse(next[0]).pages[0][0]._id,2);assert.equal(JSON.parse(next[1]).pages[0].length,2);
+assert.equal(ctx.mbRoomPatchPlan(b,a),null);const edit={...b,pages:[[{_id:1,type:'line',x:5},b.pages[0][1]]]};assert.equal(ctx.mbRoomPatchPlan(a,edit).changes.length,1);assert.equal(ctx.mbRoomHistoryAppend(history,1,a,edit,ctx.mbRoomPatchPlan(a,edit)),null);
+const dependent={...b,pages:[a.pages[0].concat({_id:2,type:'line',base:{$id:1}})]};assert.equal(ctx.mbRoomHistoryAppend(history,1,a,dependent,ctx.mbRoomPatchPlan(a,dependent)),null);
+assert.equal(ctx.mbRoomHistoryAppend(history,1,a,{...b,imgs:{i1:'data'}},plan),null);
+console.log('PASS room object patch and safe undo boundary');
