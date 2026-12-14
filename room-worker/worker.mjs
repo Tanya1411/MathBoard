@@ -31,7 +31,7 @@ const hash=async v=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-25
  async function getGoogleKeys(){
   if(googleKeys&&Date.now()<googleKeysUntil)return googleKeys;
   if(!googleKeysRequest)googleKeysRequest=(async()=>{
-   const r=await fetch('https://www.googleapis.com/oauth2/v3/certs',{redirect:'error',signal:AbortSignal.timeout(5000)});
+   const r=await fetch('https://www.googleapis.com/oauth2/v3/certs',{redirect:'manual',signal:AbortSignal.timeout(5000)});
    if(!r.ok)throw Error('Google keys unavailable');
    const data=await r.json();if(!Array.isArray(data.keys)||!data.keys.length)throw Error('Invalid Google keys');
    const ttl=Number(r.headers.get('Cache-Control')?.match(/max-age=(\d+)/)?.[1]||300);
@@ -142,8 +142,8 @@ function taskProgress(s,b){
 const HISTORY_COUNT=10,HISTORY_BYTES=600*1024;
 function nextBoard(board,raw,member,now,kind){const history=[...(board.history||[])];if(board.raw)history.push({revision:board.revision,raw:board.raw,at:board.at||null,by:board.by||'Попередня версія',kind:board.kind||'edit'});let bytes=history.reduce((n,x)=>n+size(x.raw),0);while(history.length>HISTORY_COUNT||bytes>HISTORY_BYTES){bytes-=size(history.shift().raw)}return {revision:board.revision+1,raw,at:now,by:member.label,kind,history,mergeFloor:kind==='restore'?board.revision+1:(board.mergeFloor||0)}}
 export default {async fetch(req,env){
- const origin=req.headers.get('Origin'),allowed=String(env.ALLOWED_ORIGIN||'');
- if(!origin||origin!==allowed||!/^https:\/\/[^/]+$/.test(allowed))return err('Origin not allowed',403);
+ const origin=req.headers.get('Origin'),allowed=String(env.ALLOWED_ORIGIN||'').split(',').map(s=>s.trim()).filter(Boolean);
+ if(!origin||!allowed.includes(origin)||!/^https:\/\/[^/]+$/.test(origin))return err('Origin not allowed',403);
  const cors={'Access-Control-Allow-Origin':origin,'Vary':'Origin','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type','Access-Control-Max-Age':'600','Cache-Control':'no-store'};
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
  if(req.method==='GET'&&req.headers.get('Upgrade')?.toLowerCase()==='websocket'){
