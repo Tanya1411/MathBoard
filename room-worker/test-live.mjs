@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import worker,{Room} from './worker.mjs';
+import worker,{Room,signTeacherSession} from './worker.mjs';
 const realResponse=globalThis.Response;
 // Node lacks Cloudflare's 101 Response and WebSocketPair. Simulate just those runtime primitives.
 globalThis.Response=class extends realResponse{constructor(body,opts={}){if(opts.status===101){super(null,{status:200,headers:opts.headers});Object.defineProperty(this,'status',{value:101});this.webSocket=opts.webSocket}else super(body,opts)}};
@@ -8,7 +8,7 @@ globalThis.WebSocketPair=class{constructor(){this[0]=new Socket();this[1]=new So
 const data=new Map(),sockets=[];const storage={get:async k=>structuredClone(data.get(k)),put:async(k,v)=>{if(typeof k==='string')data.set(k,structuredClone(v));else for(const [key,value] of Object.entries(k))data.set(key,structuredClone(value))},setAlarm:async()=>{},deleteAlarm:async()=>{},deleteAll:async()=>data.clear()};let lock=Promise.resolve();const ctx={storage,blockConcurrencyWhile(fn){const p=lock.then(fn);lock=p.catch(()=>{});return p},getWebSockets:()=>sockets.filter(s=>s.readyState===1),acceptWebSocket:s=>sockets.push(s)};const room=new Room(ctx);const origin='https://mathboard.example';const env={ALLOWED_ORIGIN:origin,ROOM_CREATE_KEY:'test-key-not-real-123456789',ROOMS:{idFromName:x=>x,get:()=>({fetch:(url,opts)=>room.fetch(url instanceof Request?url:new Request(url,opts))})}};
 async function call(body,expect=200){let r=await worker.fetch(new Request('https://worker.example/api/rooms',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)}),env);assert.equal(r.status,expect);return r.json()}
 async function open(id,ticket,expect=101,from=origin){const r=await worker.fetch(new Request('https://worker.example/api/rooms/ws/'+id,{headers:{Origin:from,Upgrade:'websocket','Sec-WebSocket-Protocol':'mb-room-v1, ticket.'+ticket}}),env);assert.equal(r.status,expect);if(expect===101){assert.equal(r.headers.get('Sec-WebSocket-Protocol'),'mb-room-v1');return sockets.at(-1)}}
-const a=await call({action:'create',key:env.ROOM_CREATE_KEY},201),owner={room:a.room,token:a.token};const b=await call({action:'join',room:a.room,token:a.invite}),guest={room:a.room,token:b.token};
+const a=await call({action:'create',teacherToken:(await signTeacherSession('fixture-account',env.ROOM_CREATE_KEY)).teacherToken},201),owner={room:a.room,token:a.token};const b=await call({action:'join',room:a.room,token:a.invite}),guest={room:a.room,token:b.token};
 await call({action:'socket-ticket',room:a.room,token:a.invite},403);
 const t=(await call({action:'socket-ticket',...owner})).ticket;await open(a.room,t,403,'https://other.example');const wa=await open(a.room,t);await open(a.room,t,403);
 const tg=(await call({action:'socket-ticket',...guest})).ticket;const wb=await open(a.room,tg);assert.equal(wb.messages[0].type,'ready');assert.notEqual(wb.a.id,wa.a.id);

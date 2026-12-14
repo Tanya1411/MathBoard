@@ -7,7 +7,8 @@ keep_vars = true
 
 [vars]
 # Permit only the existing test-board origin during the private pilot.
-# ROOM_CREATE_KEY must be configured as a runtime secret in Cloudflare.
+# TEACHER_SESSION_SECRET (or existing ROOM_CREATE_KEY) stays in Cloudflare only.
+GOOGLE_CLIENT_ID = "877919715862-cmoduj1c6jc1jlq43c41i99l5pna20eu.apps.googleusercontent.com"
 ALLOWED_ORIGIN = "https://preview-v666-side-tools-mathboard.tanyushka-solod.workers.dev"
 
 [[durable_objects.bindings]]
