@@ -4,6 +4,27 @@ const TTL=4*60*60*1000, LIVE=90_000, LIMIT=32;
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
 const valid=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 const hash=async v=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v))),x=>x.toString(16).padStart(2,'0')).join('');
+
+const CODE_ALPHABET='23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const CODE_TTL=20*60*1000;
+export function normalizeLessonCode(value){if(typeof value!=='string'||value.length>32)return '';const v=value.toUpperCase().replace(/[\s-]/g,'');return /^[2-9A-HJ-NP-Z]{12}$/.test(v)?v:''}
+function newLessonCode(){return Array.from(crypto.getRandomValues(new Uint8Array(12)),n=>CODE_ALPHABET[n&31]).join('')}
+function codeStub(env,code){return env.ROOMS.get(env.ROOMS.idFromName('lesson-code:'+code))}
+async function roomInternal(env,id,action,data){return env.ROOMS.get(env.ROOMS.idFromName(id)).fetch('https://room.internal/'+action,{method:'POST',body:JSON.stringify(data)})}
+async function codeRequest(d,env){
+ if(d.action==='code-create'){
+  if(!Array.isArray(d.rooms)||d.rooms.length<1||d.rooms.length>40||new Set(d.rooms.map(r=>r?.room)).size!==d.rooms.length||!d.rooms.every(r=>valid(r?.room)&&valid(r?.token)&&valid(r?.invite)))return err('Invalid room list');
+  const entries=[];for(const r of d.rooms){const check=await roomInternal(env,r.room,'code-check',{token:r.token,invite:r.invite});if(!check.ok)return err('Room access not confirmed',403);const data=await check.json();entries.push({room:r.room,invite:r.invite,expires:data.expires});}
+  for(let i=0;i<4;i++){const code=newLessonCode(),revoke=random(),expires=Math.min(Date.now()+CODE_TTL,...entries.map(r=>r.expires));if(expires<=Date.now())return err('Room unavailable',410);
+   const response=await codeStub(env,code).fetch('https://room.internal/code-store',{method:'POST',body:JSON.stringify({entries,expires,revoke:await hash(revoke)})});
+   if(response.status===409)continue;if(!response.ok)return err('Code unavailable',503);return json({code,revoke,expires,rooms:entries.length},201);
+  }return err('Code unavailable',503);
+ }
+ const code=normalizeLessonCode(d.code);if(!code)return err('Code invalid',403);
+ if(d.action==='code-revoke'&&!valid(d.revoke))return err('Code invalid',403);
+ return codeStub(env,code).fetch('https://room.internal/'+(d.action==='code-revoke'?'code-remove':'code-enter'),{method:'POST',body:JSON.stringify(d.action==='code-revoke'?{revoke:d.revoke}:{})});
+}
+
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 const err=(message,status=400)=>json({error:message},status);
 async function smallJSON(req){
@@ -76,20 +97,21 @@ export default {async fetch(req,env){
   else if(new URL(req.url).pathname!=='/api/rooms')res=err('Not found',404);
   else {
    const d=await smallJSON(req);
-   if(!['board-write','create-task'].includes(d.action)&&JSON.stringify(d).length>2048)throw Error('Body too large');
-   if(d.action==='create'||d.action==='create-task'){
+   if(!['board-write','create-task'].includes(d.action)&&JSON.stringify(d).length>(d.action==='code-create'?14000:2048))throw Error('Body too large');
+   if(['code-create','code-join','code-revoke'].includes(d.action))res=await codeRequest(d,env);
+   else if(d.action==='create'||d.action==='create-task'){
     if(typeof env.ROOM_CREATE_KEY!=='string'||env.ROOM_CREATE_KEY.length<24)res=err('Room creation not configured',503);
     else if(typeof d.key!=='string'||await hash(d.key)!==await hash(env.ROOM_CREATE_KEY))res=err('Creation key invalid',403);
     else if(d.action==='create-task'&&(!['group','individual'].includes(d.kind)||typeof d.raw!=='string'||size(d.raw)>MAX_BOARD))res=err('Invalid task',400);
     else {const id=random();res=await env.ROOMS.get(env.ROOMS.idFromName(id)).fetch('https://room.internal/create',{method:'POST',body:JSON.stringify({id,...(d.action==='create-task'?{kind:d.kind,raw:d.raw}:{})})})}
-   }else if(!valid(d.room)||!['join','status','leave','close','rotate','board-read','board-write','socket-ticket','role-set','mode-set','lock-set','history-list','history-restore','page-set','task-submit','task-return','feedback-list','feedback-add','feedback-reply','feedback-resolve','feedback-delete'].includes(d.action))res=err('Invalid room request');
-   else res=await env.ROOMS.get(env.ROOMS.idFromName(d.room)).fetch('https://room.internal/'+d.action,{method:'POST',body:JSON.stringify({token:d.token,...(d.action==='board-read'?{known:d.known}:d.action==='board-write'?{base:d.base,raw:d.raw,merge:d.merge===true}:d.action==='role-set'?{id:d.id,role:d.role}:d.action==='mode-set'?{mode:d.mode}:d.action==='lock-set'?{id:d.id,locked:d.locked,base:d.base}:d.action==='history-restore'?{base:d.base,revision:d.revision}:d.action==='page-set'?{base:d.base,page:d.page}:['task-submit','task-return'].includes(d.action)?{base:d.base}:d.action==='feedback-add'?{base:d.base,id:d.id,text:d.text}:d.action==='feedback-reply'?{thread:d.thread,text:d.text}:d.action==='feedback-resolve'?{thread:d.thread,resolved:d.resolved}:d.action==='feedback-delete'?{thread:d.thread}:{})})});
+   }else if(!valid(d.room)||!['join','status','leave','close','rotate','board-read','board-write','socket-ticket','role-set','pending-reject','mode-set','lock-set','history-list','history-restore','page-set','task-submit','task-return','feedback-list','feedback-add','feedback-reply','feedback-resolve','feedback-delete'].includes(d.action))res=err('Invalid room request');
+   else res=await env.ROOMS.get(env.ROOMS.idFromName(d.room)).fetch('https://room.internal/'+d.action,{method:'POST',body:JSON.stringify({token:d.token,...(d.action==='board-read'?{known:d.known}:d.action==='board-write'?{base:d.base,raw:d.raw,merge:d.merge===true}:d.action==='role-set'?{id:d.id,role:d.role}:d.action==='pending-reject'?{id:d.id}:d.action==='mode-set'?{mode:d.mode}:d.action==='lock-set'?{id:d.id,locked:d.locked,base:d.base}:d.action==='history-restore'?{base:d.base,revision:d.revision}:d.action==='page-set'?{base:d.base,page:d.page}:['task-submit','task-return'].includes(d.action)?{base:d.base}:d.action==='feedback-add'?{base:d.base,id:d.id,text:d.text}:d.action==='feedback-reply'?{thread:d.thread,text:d.text}:d.action==='feedback-resolve'?{thread:d.thread,resolved:d.resolved}:d.action==='feedback-delete'?{thread:d.thread}:{})})});
   }
  }catch{res=err('Request failed',400)}
  const headers=new Headers(res.headers);for(const [k,v] of Object.entries(cors))headers.set(k,v);return new Response(res.body,{status:res.status,headers});
 }};
 export class Room {
- constructor(ctx){this.ctx=ctx;this.storage=ctx.storage;this.requestBudget=new Map()}
+ constructor(ctx,env){this.ctx=ctx;this.env=env;this.storage=ctx.storage;this.requestBudget=new Map();this.codeBudget={at:0,count:0}}
  // Best-effort per-member HTTP token bucket. No durable writes for counters.
  // Instance eviction resets it; edge-level protection is still required before public use.
  allowMember(id,now,members){
@@ -128,8 +150,36 @@ export class Room {
  })}
  webSocketClose(ws){const a=ws.deserializeAttachment();if(a&&!this.sockets().some(other=>other!==ws&&other.readyState===1&&other.deserializeAttachment()?.id===a.id))this.broadcast({type:'cursor-hide',id:a.id},ws);try{ws.close()}catch{}}
  webSocketError(ws){this.webSocketClose(ws)}
- async alarm(){await this.ctx.blockConcurrencyWhile(async()=>{const s=await this.storage.get('room');if(s&&Date.now()<s.expires){await this.storage.setAlarm(s.expires);return}this.closeSockets();await this.storage.deleteAll();await this.storage.deleteAlarm()})}
- async fetch(req){const action=new URL(req.url).pathname.slice(1);if(action==='socket')return this.socket(req);const d=await req.json();return this.ctx.blockConcurrencyWhile(async()=>{
+ async alarm(){await this.ctx.blockConcurrencyWhile(async()=>{const code=await this.storage.get('lesson-code');if(code){if(Date.now()<code.expires){await this.storage.setAlarm(code.expires);return}await this.storage.deleteAll();await this.storage.deleteAlarm();return}const s=await this.storage.get('room');if(s&&Date.now()<s.expires){await this.storage.setAlarm(s.expires);return}this.closeSockets();await this.storage.deleteAll();await this.storage.deleteAlarm()})}
+ 
+ async lessonCode(action,d){
+  return this.ctx.blockConcurrencyWhile(async()=>{
+   const now=Date.now(),stored=await this.storage.get('lesson-code');
+   if(action==='code-store'){
+    if(stored)return err('Code collision',409);
+    if(!Array.isArray(d.entries)||!d.entries.length||d.entries.length>40||!valid(d.revoke)||!Number.isFinite(d.expires)||d.expires<=now||d.expires>now+CODE_TTL)return err('Invalid code');
+    await this.storage.setAlarm(d.expires);await this.storage.put('lesson-code',{entries:d.entries,expires:d.expires,revoke:d.revoke,next:0});return json({created:true},201);
+   }
+   if(!stored||now>=stored.expires)return err('Code invalid or expired',403);
+   if(action==='code-remove'){
+    if(!valid(d.revoke)||await hash(d.revoke)!==stored.revoke)return err('Access denied',403);
+    await this.storage.deleteAll();await this.storage.deleteAlarm();return json({revoked:true});
+   }
+   // Cap bursts for a known code. Public deployment also needs edge-level IP/rate protection.
+   if(now-this.codeBudget.at>=60000)this.codeBudget={at:now,count:0};
+   if(this.codeBudget.count>=80)return err('Too many requests',429);this.codeBudget.count++;
+   for(let i=0;i<stored.entries.length;i++){
+    const index=(stored.next+i)%stored.entries.length,r=stored.entries[index];
+    if(now>=r.expires)continue;
+    const response=await roomInternal(this.env,r.room,'join-code',{token:r.invite});
+    if(response.ok){stored.next=(index+1)%stored.entries.length;await this.storage.put('lesson-code',stored);return response}
+    if(![403,409,410].includes(response.status))return err('Join unavailable',503);
+   }
+   return err('No available room',409);
+  });
+ }
+
+ async fetch(req){const action=new URL(req.url).pathname.slice(1);if(action==='socket')return this.socket(req);const d=await req.json();if(['code-store','code-enter','code-remove'].includes(action))return this.lessonCode(action,d);return this.ctx.blockConcurrencyWhile(async()=>{
   const now=Date.now();let s=await this.storage.get('room');
   if(action==='create'){
    if(s)return err('Room exists',409);
@@ -144,13 +194,17 @@ export class Room {
   const h=await hash(d.token);
   // Remove inactive guests; owner remains until expiry/close. An expired guest can rejoin.
   for(const m of s.members)if(m.role!=='owner'&&now-m.seen>=600000)this.closeSockets(m.id);s.members=s.members.filter(m=>m.role==='owner'||now-m.seen<10*60*1000);
-  if(action==='join'){
+  if(action==='join'||action==='join-code'){
    if(h!==s.invite)return err('Invitation invalid',403);
    if(s.members.length>=(s.kind==='individual'?2:LIMIT))return err('Room full',409);
-   const token=random();s.members.push({id:random(),auth:await hash(token),label:'Учасник '+s.seq++,role:'viewer',seen:now});await this.storage.put('room',s);return json({room:s.id,token,role:'viewer',kind:s.kind||'standard',expires:s.expires});
+   const token=random(),role=action==='join-code'?'pending':'viewer';s.members.push({id:random(),auth:await hash(token),label:'Учасник '+s.seq++,role,seen:now});await this.storage.put('room',s);this.broadcast({type:'policy'});return json({room:s.id,token,role,kind:s.kind||'standard',expires:s.expires});
   }
   const member=s.members.find(m=>m.auth===h);if(!member)return err('Access denied',403);
   if(!['leave','close'].includes(action)&&!this.allowMember(member.id,now,s.members))return json({error:'Too many requests'},429);
+  if(member.role==='pending'&&!['status','leave'].includes(action))return err('Approval required',423);
+  if(member.role==='pending'&&action==='status'){member.seen=now;await this.storage.put('room',s);return json({room:s.id,kind:s.kind,expires:s.expires,role:'pending',canEdit:false,members:[]});}
+  if(action==='code-check'){if(member.role!=='owner'||!valid(d.invite)||await hash(d.invite)!==s.invite)return err('Access denied',403);return json({expires:s.expires});}
+  if(action==='pending-reject'){if(member.role!=='owner')return err('Owner only',403);const target=s.members.find(m=>m.id===d.id&&m.role==='pending');if(!target)return err('Request unavailable',409);s.members=s.members.filter(m=>m!==target);await this.storage.put('room',s);this.broadcast({type:'policy'});return json({removed:true});}
   if(action==='socket-ticket'){const ticket=random();member.ticket=await hash(ticket);member.ticketUntil=now+30000;member.seen=now;await this.storage.put('room',s);return json({ticket});}
   // Feedback belongs to the room, not to the lesson or its revision history.
   if(['feedback-list','feedback-add','feedback-reply','feedback-resolve','feedback-delete'].includes(action)){
