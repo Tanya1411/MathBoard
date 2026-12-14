@@ -369,13 +369,25 @@ function loadTeacherGsi(){
  }).catch(e=>{teacherGsiLoad=null;throw e});
  return teacherGsiLoad;
 }
+function cleanTeacherName(value){
+ return typeof value==='string'?Array.from(value.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,'').trim().replace(/\s+/g,' ')).slice(0,60).join(''):'';
+}
+function teacherDisplayName(credential){
+ // Display only: called after server authentication; never used for access decisions.
+ try{
+  const encoded=credential.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');
+  const bytes=Uint8Array.from(atob(encoded.padEnd(Math.ceil(encoded.length/4)*4,'=')),c=>c.charCodeAt(0));
+  const profile=JSON.parse(new TextDecoder().decode(bytes));
+  return cleanTeacherName(profile.given_name)||cleanTeacherName(profile.name);
+ }catch{return ''}
+}
 async function acceptTeacherCredential(result){
  if(teacherSigningIn||typeof result?.credential!=='string')return;
  teacherSigningIn=true;teacherGsiError='';renderTeacherAuth();
  try{
   const d=await call('teacher-login',{credential:result.credential});
   if(typeof d.teacherToken!=='string'||!Number.isFinite(d.expires)||d.expires<=Date.now())throw Error('Сервер не підтвердив вхід.');
-  teacherLoginSession={teacherToken:d.teacherToken,expires:d.expires,endpoint:endpoint()};
+  teacherLoginSession={teacherToken:d.teacherToken,expires:d.expires,endpoint:endpoint(),displayName:teacherDisplayName(result.credential)};
   try{sessionStorage.setItem(teacherStorageKey,JSON.stringify(teacherLoginSession))}catch{}
   note('Вхід підтверджено. Можна створити заняття.');
  }catch(e){clearTeacherLogin();teacherGsiError=e.message||'Не вдалося увійти.';note(teacherGsiError)}
@@ -393,7 +405,7 @@ function renderTeacherAuth(){
  if(!host||!status||!logout||!retry)return;
  const active=teacherActive();
  host.hidden=active||teacherSigningIn;logout.hidden=!active;retry.hidden=active||teacherSigningIn||!teacherGsiError;
- status.textContent=active?'Вхід через Google підтверджено.':teacherSigningIn?'Перевіряємо вхід…':teacherGsiError||'Увійдіть через Google один раз, щоб створювати заняття.';
+ status.textContent=active?(cleanTeacherName(teacherLoginSession.displayName)?'Ви увійшли як '+cleanTeacherName(teacherLoginSession.displayName)+'.':'Вхід через Google підтверджено.'):teacherSigningIn?'Перевіряємо вхід…':teacherGsiError||'Увійдіть через Google один раз, щоб створювати заняття.';
  for(const b of [q('[data-create]'),q('[data-task-create]')])if(b)b.disabled=busy||!active;
  if(active||teacherSigningIn||teacherGsiHost===host||teacherGsiError)return;
  teacherGsiHost=host;
@@ -645,9 +657,9 @@ function onPointer(e){if(!shareCursor||!liveReady||baseline===null||conflicted||
 window.addEventListener('pointermove',onPointer,true);window.addEventListener('pointerdown',onPointer,true);window.addEventListener('pointerdown',e=>{if(inWorkspace())roomPointers.add(e.pointerId)},true);function finishRoomPointer(e){roomPointers.delete(e.pointerId);if(e.pointerType!=='mouse')hideCursor();if(inWorkspace()&&!stopped){if(!bridge()?.cursorAt(e))roomQuietUntil=performance.now()+120;requestSync();}}window.addEventListener('pointerup',finishRoomPointer,true);window.addEventListener('pointercancel',finishRoomPointer,true);window.addEventListener('blur',()=>{roomPointers.clear();roomQuietUntil=0;hideCursor()});window.addEventListener('mb-room-board-change',()=>{if(inWorkspace()&&!stopped&&canEdit)requestSync()});window.addEventListener('pagehide',stopLive);window.addEventListener('pageshow',()=>{if(inWorkspace()&&!stopped)startLive()});document.addEventListener('visibilitychange',()=>{if(document.hidden){hideCursor();stopLive()}else if(inWorkspace()&&!stopped){startLive();requestSync()}});
 function paintTeacherMenuButton(){
  const b=document.getElementById('mb-teacher-menu-login');if(!b)return;
- const active=teacherActive();
- b.dataset.signedIn=String(active);b.querySelector('span').textContent=active?'Увійшли':'Увійти';
- b.title=active?'Google-вхід підтверджено · керувати входом':'Увійти через Google для створення занять';
+ const active=teacherActive(),name=active?cleanTeacherName(teacherLoginSession.displayName):'';
+ b.dataset.signedIn=String(active);b.querySelector('span').textContent=active?(name||'Акаунт'):'Увійти';
+ b.title=active?(name?name+' · ':'')+'Google-вхід підтверджено · керувати входом':'Увійти через Google для створення занять';
  b.setAttribute('aria-label',b.title);
  b.hidden=!endpoint()||new URLSearchParams(location.search).has('mbOnlineRoom')||!!invitation()||!!codeLink()||!!(session&&session.role!=='owner');
 }
@@ -660,7 +672,7 @@ function installTeacherMenuButton(){
  const css=document.createElement('style');css.id='mb-teacher-menu-login-style';
  css.textContent='html body:not(.lesson-presenting):not(.mb939-classroom):not(.mb128-student-mode) .bar>.top>#mb-teacher-menu-login:not([hidden]){order:8!important;display:inline-flex!important;align-items:center;justify-content:center;gap:5px;flex:0 0 auto;min-width:0;min-height:34px;padding:4px 8px;margin:0 0 0 auto;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:700 13px system-ui;white-space:nowrap}'+
  '#mb-teacher-menu-login[hidden],body:is(.lesson-presenting,.mb939-classroom,.mb128-student-mode) #mb-teacher-menu-login{display:none!important}'+
- '#mb-teacher-menu-login[data-signed-in="true"]{border-color:#d4b849!important}'+
+ '#mb-teacher-menu-login[data-signed-in="true"]{border-color:#d4b849!important}#mb-teacher-menu-login span{display:block;max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#mb-teacher-menu-login svg{flex:none}'+
  '#mb-teacher-menu-login:hover{background:var(--accent-soft,var(--panel))!important}'+
  'body.mb1708-mobile .bar>.top>#mb-teacher-menu-login:not([hidden]){min-height:36px;min-width:32px;padding:3px;margin-left:0}body.mb1708-mobile #mb-teacher-menu-login span{display:none}';
  document.head.append(css);paintTeacherMenuButton();
