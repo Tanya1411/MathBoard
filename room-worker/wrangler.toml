@@ -4,9 +4,9 @@ main = "worker.mjs"
 compatibility_date = "2026-01-01"
 
 [vars]
-# Keep the pilot closed until the exact test-board origin is verified.
+# Permit only the existing test-board origin during the private pilot.
 # ROOM_CREATE_KEY must be configured as a runtime secret in Cloudflare.
-ALLOWED_ORIGIN = "https://REPLACE-WITH-MATHBOARD-DOMAIN"
+ALLOWED_ORIGIN = "https://preview-v666-side-tools-mathboard.tanyushka-solod.workers.dev"
 
 [[durable_objects.bindings]]
 name = "ROOMS"
