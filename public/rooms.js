@@ -658,7 +658,7 @@ function installTeacherMenuButton(){
  b.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.3"/><path d="M5 20v-2a7 7 0 0 1 14 0v2"/></svg><span>Увійти</span>';
  b.onclick=()=>open('auth');top.append(b);
  const css=document.createElement('style');css.id='mb-teacher-menu-login-style';
- css.textContent='html body .bar>.top>#mb-teacher-menu-login:not([hidden]){order:8!important;display:inline-flex!important;align-items:center;justify-content:center;gap:5px;flex:0 0 auto;min-width:0;min-height:34px;padding:4px 8px;margin:0 0 0 auto;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:700 13px system-ui;white-space:nowrap}'+
+ css.textContent='html body:not(.lesson-presenting):not(.mb939-classroom):not(.mb128-student-mode) .bar>.top>#mb-teacher-menu-login:not([hidden]){order:8!important;display:inline-flex!important;align-items:center;justify-content:center;gap:5px;flex:0 0 auto;min-width:0;min-height:34px;padding:4px 8px;margin:0 0 0 auto;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:700 13px system-ui;white-space:nowrap}'+
  '#mb-teacher-menu-login[hidden],body:is(.lesson-presenting,.mb939-classroom,.mb128-student-mode) #mb-teacher-menu-login{display:none!important}'+
  '#mb-teacher-menu-login[data-signed-in="true"]{border-color:#d4b849!important}'+
  '#mb-teacher-menu-login:hover{background:var(--accent-soft,var(--panel))!important}'+
