@@ -19170,7 +19170,7 @@ html body dialog .mb151-tools>.mb664-close-x{margin:0!important;align-self:cente
   if(existing){decorate(existing);if(tools)tools.append(existing);else h.classList.add('mb664-close-head');return;}
   const decorated=h?.querySelector('.mb664-close-x');
   if(decorated){if(tools)tools.append(decorated);return;}
-  const heading=!menu&&!h&&box.querySelector(':scope > h2,:scope > h3,:scope > form > h2,:scope > form > h3');
+  const heading=!menu&&!h?box.querySelector(':scope > h2,:scope > h3,:scope > form > h2,:scope > form > h3'):null;
   if(heading?.querySelector('.mb664-close-x'))return;
   const b=document.createElement('button');b.type='button';b.textContent='×';decorate(b);
   b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const original=buttons.find(x=>x.isConnected&&!x.disabled&&!x.hidden&&explicitClose(x)&&x!==b);if(original){original.click();return;}action?.();});
