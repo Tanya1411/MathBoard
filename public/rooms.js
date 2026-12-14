@@ -97,7 +97,7 @@ function reviewAltitude(page, ref) {
 
  // Lesson review is local to the teacher's tab. It never writes to student rooms.
  const reviewRows=new Map(), reviewCategories=['Висота не перпендикулярна до сторони','Основа висоти не належить прямій сторони','Висоту переплутано з медіаною','Пропущено необхідну побудову','Помилка у позначеннях','Помилка в обчисленнях','Інша математична помилка'];
- let reviewReference=null,reviewTemplate=null,reviewFilter='',reviewLoaded=false,reviewPage=1;
+ let reviewReference=null,reviewTemplate=null,reviewFilter='',reviewLoaded=false,reviewPage=1,reviewFetchedAt=null;
  function reviewEl(tag,txt){const el=document.createElement(tag);if(txt!==undefined)el.textContent=txt;return el}
  function reviewButton(txt,fn){const b=reviewEl('button',txt);b.type='button';b.onclick=fn;return b}
  function reviewReadPage(){const n=Number(q('[data-review-page]').value);if(!Number.isInteger(n)||n<1||n>1000)throw Error('Вкажіть коректний номер сторінки.');return n;}
@@ -147,7 +147,7 @@ function reviewAltitude(page, ref) {
     const old=reviewRows.get(t.room);next.set(t.room,{label:t.label,state:'ready',revision:d.revision,raw,confirmed:old?.revision===d.revision&&old.raw===raw&&old.confirmed===true,tags:old?.revision===d.revision&&old.raw===raw?[...old.tags]:[]});
    }catch(e){next.set(t.room,{label:t.label,state:'unavailable'});}
   }
-  reviewRows.clear();for(const [id,row] of next)reviewRows.set(id,row);reviewLoaded=true;renderReview();
+  reviewRows.clear();for(const [id,row] of next)reviewRows.set(id,row);reviewLoaded=true;reviewFetchedAt=new Date().toISOString();renderReview();
   note('Завантажено подані серверні версії для розбору. Неподані або недоступні роботи не оцінено.');
  }
  function reviewPreview(row){
@@ -160,7 +160,7 @@ function reviewAltitude(page, ref) {
   if(!dialog||!q('[data-review]'))return;
   const list=q('[data-review-results]'),summary=q('[data-review-summary]'),groups=q('[data-review-groups]');list.replaceChildren();groups.replaceChildren();
   if(!reviewLoaded){summary.textContent='Завантажте подані роботи. Аналіз виконується лише у вкладці вчителя.';return;}
-  const s=reviewStats();summary.textContent='Робіт у списку: '+s.total+' · подано: '+s.submitted+' · перевірено: '+s.reviewed+' · без позначених помилок: '+s.withoutErrors+' · з помилками: '+s.withErrors+' · не подано: '+s.notSubmitted+' · немає сторінки: '+s.missing+' · недоступно: '+s.unavailable+'.';
+  const s=reviewStats();summary.textContent='Знімок станом на '+new Date(reviewFetchedAt).toLocaleString('uk-UA')+' · Робіт у списку: '+s.total+' · подано: '+s.submitted+' · перевірено: '+s.reviewed+' · без позначених помилок: '+s.withoutErrors+' · з помилками: '+s.withErrors+' · не подано: '+s.notSubmitted+' · немає сторінки: '+s.missing+' · недоступно: '+s.unavailable+'.';
   if(reviewFilter&&!s.counts.some(x=>x.tag===reviewFilter))reviewFilter='';
   groups.append(reviewButton('Усі роботи',()=>{reviewFilter='';renderReview()}));
   for(const {tag,count} of s.counts){const b=reviewButton(tag+' — '+count+' із '+s.reviewed+' перевірених',()=>{reviewFilter=tag;renderReview()});b.setAttribute('aria-pressed',String(reviewFilter===tag));groups.append(b);}
@@ -172,7 +172,7 @@ function reviewAltitude(page, ref) {
    const preview=reviewEl('div');preview.setAttribute('data-review-preview','');article.append(preview);
    if(reviewFilter){article.open=true;list.append(article);continue;}
    const proposal=reviewReference?.pageNo===reviewPage?reviewAltitude(JSON.parse(row.raw).pages[reviewPage-1],reviewReference):null;
-   const fields=reviewEl('div');let picks=new Set(row.tags);
+   const full=reviewButton('Перегляд повної мініатюри (лише для вчителя)',()=>{try{const p=makePreview(row.raw,reviewPage);preview.replaceChildren();if(p.canvas)preview.append(p.canvas);preview.append(reviewEl('small','Повна спрощена мініатюра може містити текст; не демонструйте її класу.'));}catch{preview.replaceChildren(reviewEl('p','Мініатюра недоступна.'));}});article.append(full,reviewButton('Відкрити кімнату для детального розбору',run(async()=>{if(!taskList().some(t=>t.room===id))throw Error('Кімната більше недоступна.');q('[data-task-select]').value=id;await openTask();})));const fields=reviewEl('div');let picks=new Set(row.tags);
    if(proposal){article.append(reviewEl('p',proposal.reason));if(proposal.tags!==null)article.append(reviewButton('Застосувати автоматичну підказку',()=>{picks=new Set(proposal.tags);for(const input of fields.querySelectorAll('input'))input.checked=picks.has(input.value)}));}
    for(const tag of reviewCategories){const label=reviewEl('label'),input=reviewEl('input');input.type='checkbox';input.value=tag;input.checked=picks.has(tag);input.onchange=()=>input.checked?picks.add(tag):picks.delete(tag);label.append(input,document.createTextNode(' '+tag));fields.append(label);}
    article.append(fields,reviewButton('Підтвердити перевірку',()=>{row.tags=[...picks];row.confirmed=true;renderReview()}),reviewButton('Скинути перевірку',()=>{row.tags=[];row.confirmed=false;renderReview()}));list.append(article);
@@ -181,7 +181,7 @@ function reviewAltitude(page, ref) {
  function addReviewCategory(){const input=q('[data-review-custom]'),tag=input.value.trim();if(!tag||tag.length>80||reviewCategories.length>=30||reviewCategories.includes(tag))throw Error('Введіть нову назву помилки (до 80 символів, максимум 30 категорій).');reviewCategories.push(tag);input.value='';renderReview();}
  function exportReview(){
   if(!reviewLoaded)throw Error('Спочатку завантажте роботи.');
-  const data={schema:'mathboard-error-review-v1',page:reviewPage,exportedAt:new Date().toISOString(),summary:reviewStats(),works:[...reviewRows.values()].filter(r=>r.state==='ready'&&r.confirmed).map((r,i)=>({example:i+1,revision:r.revision,errors:r.tags}))};
+  const data={schema:'mathboard-error-review-v1',page:reviewPage,exportedAt:new Date().toISOString(),snapshotAt:reviewFetchedAt,summary:reviewStats(),works:[...reviewRows.values()].filter(r=>r.state==='ready'&&r.confirmed).map((r,i)=>({example:i+1,revision:r.revision,errors:r.tags}))};
   const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=reviewEl('a');a.href=url;a.download='mathboard-error-review.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }
 
