@@ -654,8 +654,8 @@ body.mb1708-mobile.mb1708-open:not(.lesson-presenting):not(.mb939-classroom) #mb
 <body>
 <div class="bar" role="toolbar" aria-label="Інструменти">
   <div class="group" id="tools">
-    <button data-tool="select" title="S">↖ Вибір</button>
-    <button data-tool="pen" class="on" title="P">Олівець</button>
+    <button data-tool="select" class="on" title="S">↖ Вибір</button>
+    <button data-tool="pen" title="P">Олівець</button>
     <button data-tool="line" title="L">Відрізок</button>
     <button data-tool="rect" title="R">Прямокутник</button>
     <button data-tool="tri" title="V">Трикутник</button>
@@ -776,7 +776,7 @@ function mb86Inspector(host,it){if(!['func','value-table'].includes(it.type)||it
 
 var cv=document.getElementById('c'),ctx=cv.getContext('2d'),wrap=document.getElementById('wrap');
 var txt=document.getElementById('txt'),hint=document.getElementById('hint'),msg=document.getElementById('msg');
-var tool='pen',color='#1d2433',size=3,bg='grid',items=[],pages=[items],pi=0,redo=[],cur=null,dash=false,fillOn=false,sel=null,drag=null,idrag=null,inst=null,insts={ruler:null,prot:null},dpr=window.devicePixelRatio||1,W=0,H=0;
+var tool='select',color='#1d2433',size=3,bg='grid',items=[],pages=[items],pi=0,redo=[],cur=null,dash=false,fillOn=false,sel=null,drag=null,idrag=null,inst=null,insts={ruler:null,prot:null},dpr=window.devicePixelRatio||1,W=0,H=0;
 var mb1271Pass=null,mb1271Suppress=false,mb1271FaceDepth=0;
 var mb159Prefs={};try{mb159Prefs=JSON.parse(localStorage.getItem('mb159-access')||'{}')||{}}catch{}
 var viewZoom=1,viewPanX=0,viewPanY=0,gridOriginX=NaN,gridOriginY=NaN,panDrag=null,spaceHeld=false,handMode=false,handBtn=null,zoomReadout=null;
