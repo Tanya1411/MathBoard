@@ -3,6 +3,8 @@ main = "worker.mjs"
 compatibility_date = "2026-01-01"
 
 [vars]
+# Keep the pilot closed until the exact test-board origin is verified.
+# ROOM_CREATE_KEY must be configured as a runtime secret in Cloudflare.
 ALLOWED_ORIGIN = "https://REPLACE-WITH-MATHBOARD-DOMAIN"
 
 [[durable_objects.bindings]]
