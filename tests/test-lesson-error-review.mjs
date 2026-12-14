@@ -14,3 +14,9 @@ const cstart=src.indexOf('function compareReviewedWork('),cend=src.indexOf('// L
 const compare=vm.runInNewContext('('+src.slice(cstart,cend).trim()+')');
 for(const [a,b,c] of [[{"submittedAt":100,"tags":["a","b"]},{"state":"ready","confirmed":true,"submittedAt":200,"tags":["b","c"]},{"fixed":["a"],"remaining":["b"],"newErrors":["c"]}],[{"submittedAt":100,"tags":["a"]},{"state":"ready","confirmed":true,"submittedAt":200,"tags":[]},{"fixed":["a"],"remaining":[],"newErrors":[]}],[{"submittedAt":100,"tags":["a"]},{"state":"ready","confirmed":true,"submittedAt":100,"tags":[]},null],[{"submittedAt":100,"tags":["a"]},{"state":"ready","confirmed":false,"submittedAt":200,"tags":[]},null],[null,{"state":"ready","confirmed":true,"submittedAt":200,"tags":[]},null]]) assert.equal(JSON.stringify(compare(a,b)),JSON.stringify(c));
 console.log('5 repeat-review cases passed');
+
+const ls=src.indexOf('function lessonScope('),rm=src.indexOf('function reviewRecordMatches(',ls),le=src.indexOf('const lessonSelectionKey',rm);
+const scope=vm.runInNewContext('('+src.slice(ls,rm).trim()+')'),match=vm.runInNewContext('('+src.slice(rm,le).trim()+')');
+for(const [v,n] of [["all",3],["unassigned",1],["a",1],["missing",0]]) assert.equal(scope([{"lessonId":"a"},{"lessonId":"b"},{}],v).length,n);
+for(const [r,v,at,expected] of [[{"revision":1,"submittedAt":22,"tags":[]},1,22,true],[{"revision":1,"submittedAt":22,"tags":[]},1,23,false],[{"revision":1,"submittedAt":22,"tags":[]},2,22,false],[null,1,22,false]]) assert.equal(match(r,v,at),expected);
+console.log('8 lesson-scope and review metadata cases passed');
