@@ -12654,6 +12654,7 @@ window.mb311RoomBoard={
  HLAST=hist[hpos];mbHistImageCache.clear();mbHistImageCache.set(HLAST,mbImageIds(pages));mbPruneImages();
  if(!mbPersist(HLAST))throw Error('Локальне збереження кімнати не підтверджено.');if(typeof refreshInspector==='function')refreshInspector();if(typeof renderPageStrip==='function')renderPageStrip();return true
  }catch(e){restore(old);hist=[snap()];hpos=0;HLAST=hist[0];throw e}}
+};
 
 resize();
 setTimeout(function(){refreshStandardGraphList()},0);
