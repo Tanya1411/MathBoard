@@ -1774,7 +1774,7 @@ function mbRemapImages(d){
   if(queue.length!==deps.size)throw new Error('Циклічна залежність між об’єктами: побудова посилається на себе прямо або через інші об’єкти.');
   return d;
  }
- function mbStatus(state,detail){mbSaveState=state;mbSaveDetail=detail||'';var b=document.getElementById('mb932-save-status');if(b){b.dataset.state=state;var label={idle:'Автозбереження',saved:'Збережено',pending:'Збереження…',error:'Не збережено',warning:'Перевірте збереження'}[state];b.textContent=label;b.title=mbSaveDetail||label;b.setAttribute('aria-label',label+(mbSaveDetail?'. '+mbSaveDetail:''));}}
+ function mbStatus(state,detail){mbSaveState=state;mbSaveDetail=detail||'';var b=document.getElementById('mb932-save-status');if(b){b.dataset.state=state;b.hidden=state!=='warning'&&state!=='error';var label={idle:'Автозбереження',saved:'Збережено',pending:'Збереження…',error:'Не збережено',warning:'Перевірте збереження'}[state];b.textContent=label;b.title=mbSaveDetail||label;b.setAttribute('aria-label',label+(mbSaveDetail?'. '+mbSaveDetail:''));}}
  // v66: reuse the just-committed snapshot; serialize image resources only once.
  function mb66FullFromSnapshot(snapshot){const imgs=Object.create(null);for(const id of mbImageIds(pages))if(IMGS[id])imgs[id]=IMGS[id];return snapshot.slice(0,-1)+',"imgs":'+JSON.stringify(imgs)+'}'}
  function mbPersist(snapshot){if(mbRecoveryBlocked){mbDirty=true;mbStatus('warning',mbStartupWarning);window.mb309Cloud?.localFailure?.();return false}try{var raw=typeof snapshot==='string'?mb66FullFromSnapshot(snapshot):full();const existing=localStorage.getItem(MB_SAVE_KEY);
@@ -7555,7 +7555,7 @@ function mb946Analyze(f,a,b,p){
 })();
 
 (function(){
- var b=document.createElement('button');b.type='button';b.id='mb932-save-status';b.textContent='Автозбереження';
+ var b=document.createElement('button');b.type='button';b.id='mb932-save-status';b.hidden=true;b.textContent='Автозбереження';
  var target=document.getElementById('save');target.parentNode.append(b);
  var d=document.createElement('dialog');d.id='mb932-save-dialog';d.innerHTML='<h2>Збереження уроку</h2><p data-mb-status role="status"></p><p>Автозбереження працює лише в цьому браузері. Для перенесення, архіву або роботи на іншому пристрої завантажуйте JSON.</p><div class="mb932-actions"><button type="button" data-a="save">Зберегти зараз</button><button type="button" data-a="download">Завантажити JSON</button><button type="button" data-a="recover">Відновити копію перед імпортом</button><button type="button" data-a="backup">Завантажити резервну копію</button><button type="button" data-a="damaged" hidden>Завантажити попередню локальну копію</button><button type="button" data-a="close">Закрити</button></div>';document.body.append(d);
  function backup(){try{return localStorage.getItem(MB_BACKUP_KEY)}catch(e){return null}}
@@ -14031,26 +14031,30 @@ body:not(.mb1708-mobile) .bar .tabs {
   }
 }
 
-/* Compact save status dot in header */
-.bar .top #mb932-save-status {
+/* Autosave remains active; the toolbar only displays actionable warnings. */
+html body #mb932-save-status:not([data-state="warning"]):not([data-state="error"]) {
+  display: none !important;
+}
+.bar .top #mb932-save-status:is([data-state="warning"], [data-state="error"]) {
   font-size: 0 !important;
-  width: 28px !important;
-  min-width: 28px !important;
+  width: 34px !important;
+  min-width: 34px !important;
   height: 34px !important;
   padding: 0 !important;
-  border: 1px solid var(--line) !important;
+  border: 1px solid #d97706 !important;
   border-radius: 8px !important;
   display: inline-grid !important;
   place-items: center !important;
 }
-.bar .top #mb932-save-status::before {
-  content: "●";
-  font-size: 12px;
-  color: #16a34a;
-}
 .bar .top #mb932-save-status:is([data-state="warning"], [data-state="error"])::before {
   content: "▲";
+  font-size: 14px;
   color: #d97706;
+}
+@media(pointer:coarse) {
+  .bar .top #mb932-save-status:is([data-state="warning"], [data-state="error"]) {
+    width: 44px !important; min-width: 44px !important; height: 44px !important;
+  }
 }
 
 /* 2. Remove redundant permanent horizontal bars */
