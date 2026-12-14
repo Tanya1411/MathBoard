@@ -1,3 +1,4 @@
+# Deploy this configuration explicitly from repository root: npx wrangler deploy --config room-worker/wrangler.toml
 name = "mathboard-rooms"
 main = "worker.mjs"
 compatibility_date = "2026-01-01"
