@@ -415,7 +415,7 @@ function renderTeacherAuth(){
   if(teacherGsiHost!==host||teacherActive())return;
   const id=window.MMCO_GOOGLE_CONFIG?.clientId;if(!id)throw Error('Google-вхід не налаштовано.');
   if(!teacherGsiReady){google.accounts.id.initialize({client_id:id,callback:acceptTeacherCredential,auto_select:false});teacherGsiReady=true}
-  host.replaceChildren();google.accounts.id.renderButton(host,{theme:'outline',shape:'pill',size:'large',text:'signin_with',locale:'uk',width:Math.min(320,Math.max(1,Math.floor(host.clientWidth||280)))});
+  host.replaceChildren();google.accounts.id.renderButton(host,{theme:getComputedStyle(document.documentElement).colorScheme.includes('dark')||document.documentElement.dataset.theme==='dark'?'outline_dark':'outline',shape:'rectangular',size:'large',text:'signin_with',locale:'uk',width:Math.min(310,Math.max(1,Math.floor(host.clientWidth||280)-10))});
  }).catch(e=>{teacherGsiHost=null;teacherGsiError=e.message;renderTeacherAuth()});
 }
 
@@ -507,12 +507,12 @@ function initRoomMenu(){
  '#mb310-rooms[data-room-screen="auth"] .mb-room-head{position:static;gap:8px;padding:0 0 12px;align-items:center}'+
  '#mb310-rooms[data-room-screen="auth"] .mb-room-head h2{font-size:17px;line-height:1.3}'+
  '#mb310-rooms[data-room-screen="auth"] [data-teacher-auth]{display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;padding:20px 4px 12px;min-width:0}'+
- '#mb310-rooms .mb-auth-emblem{display:grid;place-items:center;width:60px;height:60px;border-radius:17px;background:#FFE27A;color:#151525;box-shadow:0 5px 16px #0002}'+
+ '#mb310-rooms .mb-auth-emblem{display:grid;place-items:center;width:60px;height:60px;border-radius:17px;background:var(--accent-soft,#122840);color:var(--accent,#7dd3fc);border:1px solid var(--accent,#7dd3fc)}'+
  '#mb310-rooms [data-auth-title]{margin:1px 0 0;font-size:18px;font-weight:750;line-height:1.3;overflow-wrap:anywhere}'+
  '#mb310-rooms [data-teacher-status]{margin:0;max-width:290px;font-size:13px;line-height:1.5;color:var(--muted,var(--ink));overflow-wrap:anywhere}'+
- '#mb310-rooms [data-teacher-google]{width:100%;min-width:0;display:grid;justify-items:center;margin:4px 0 0}'+
+ '#mb310-rooms [data-teacher-google]{box-sizing:border-box;width:min(100%,320px);min-width:0;display:grid;justify-items:center;margin:4px 0 0;padding:4px;border:1px solid var(--accent,#7dd3fc);border-radius:10px;background:var(--accent-soft,#122840)}'+
  '#mb310-rooms [data-teacher-auth] :is([data-teacher-retry],[data-teacher-logout]){width:min(100%,290px);margin:4px 0 0;min-height:42px;border-radius:10px;font-weight:650}'+
- '#mb310-rooms [data-teacher-auth] [data-teacher-retry]{background:#FFE27A;color:#151525;border-color:#d4b849}'+
+ '#mb310-rooms [data-teacher-auth] [data-teacher-retry]{background:var(--accent-soft,#122840);color:var(--accent,#7dd3fc);border-color:var(--accent,#7dd3fc)}'+
  '#mb310-rooms[data-room-screen="auth"] [data-status]{text-align:center;overflow-wrap:anywhere}'+
  '#mb310-rooms[data-room-screen="tasks"]:has([data-tasks]){width:min(850px,calc(100vw - 24px));max-height:88dvh;overflow-x:hidden}'+
  '#mb310-rooms[data-room-screen="active"]:not([data-room-screen="tasks"]){width:min(650px,calc(100vw - 24px))}'+
@@ -685,7 +685,7 @@ function installTeacherMenuButton(){
  const css=document.createElement('style');css.id='mb-teacher-menu-login-style';
  css.textContent='html body:not(.lesson-presenting):not(.mb939-classroom):not(.mb128-student-mode) .bar>.top>#mb-teacher-menu-login:not([hidden]){order:8!important;display:inline-flex!important;align-items:center;justify-content:center;gap:5px;flex:0 0 auto;min-width:0;min-height:34px;padding:4px 8px;margin:0 0 0 auto;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:700 13px system-ui;white-space:nowrap}'+
  '#mb-teacher-menu-login[hidden],body:is(.lesson-presenting,.mb939-classroom,.mb128-student-mode) #mb-teacher-menu-login{display:none!important}'+
- '#mb-teacher-menu-login[data-signed-in="true"]{border-color:#d4b849!important}#mb-teacher-menu-login span{display:block;max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#mb-teacher-menu-login svg{flex:none}'+
+ '#mb-teacher-menu-login[data-signed-in="true"]{border-color:var(--accent,#7dd3fc)!important}#mb-teacher-menu-login span{display:block;max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#mb-teacher-menu-login svg{flex:none}'+
  '#mb-teacher-menu-login:hover{background:var(--accent-soft,var(--panel))!important}'+
  'body.mb1708-mobile .bar>.top>#mb-teacher-menu-login:not([hidden]){min-height:36px;min-width:32px;padding:3px;margin-left:0}body.mb1708-mobile #mb-teacher-menu-login span{display:none}';
  document.head.append(css);paintTeacherMenuButton();
