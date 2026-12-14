@@ -415,7 +415,7 @@ function renderTeacherAuth(){
   if(teacherGsiHost!==host||teacherActive())return;
   const id=window.MMCO_GOOGLE_CONFIG?.clientId;if(!id)throw Error('Google-вхід не налаштовано.');
   if(!teacherGsiReady){google.accounts.id.initialize({client_id:id,callback:acceptTeacherCredential,auto_select:false});teacherGsiReady=true}
-  host.replaceChildren();google.accounts.id.renderButton(host,{theme:getComputedStyle(document.documentElement).colorScheme.includes('dark')||document.documentElement.dataset.theme==='dark'?'outline_dark':'outline',shape:'rectangular',size:'large',text:'signin_with',locale:'uk',width:Math.min(310,Math.max(1,Math.floor(host.clientWidth||280)-10))});
+  host.replaceChildren();google.accounts.id.renderButton(host,{theme:getComputedStyle(document.documentElement).colorScheme.includes('dark')||document.documentElement.dataset.theme==='dark'?'outline_dark':'outline',shape:'rectangular',size:'large',text:'signin_with',locale:'uk',width:Math.min(300,Math.max(1,Math.floor(host.clientWidth||280)-24))});
  }).catch(e=>{teacherGsiHost=null;teacherGsiError=e.message;renderTeacherAuth()});
 }
 
@@ -510,7 +510,8 @@ function initRoomMenu(){
  '#mb310-rooms .mb-auth-emblem{display:grid;place-items:center;width:60px;height:60px;border-radius:17px;background:var(--accent-soft,#122840);color:var(--accent,#7dd3fc);border:1px solid var(--accent,#7dd3fc)}'+
  '#mb310-rooms [data-auth-title]{margin:1px 0 0;font-size:18px;font-weight:750;line-height:1.3;overflow-wrap:anywhere}'+
  '#mb310-rooms [data-teacher-status]{margin:0;max-width:290px;font-size:13px;line-height:1.5;color:var(--muted,var(--ink));overflow-wrap:anywhere}'+
- '#mb310-rooms [data-teacher-google]{box-sizing:border-box;width:min(100%,320px);min-width:0;display:grid;justify-items:center;margin:4px 0 0;padding:4px;border:1px solid var(--accent,#7dd3fc);border-radius:10px;background:var(--accent-soft,#122840)}'+
+ '#mb310-rooms [data-teacher-google]{box-sizing:border-box;width:min(100%,320px);min-width:0;display:grid;justify-items:center;margin:4px 0 0;padding:4px;border:1px solid var(--accent,#7dd3fc);border-radius:10px;background:var(--accent-soft,#122840);color-scheme:light!important}'+
+ '#mb310-rooms [data-teacher-google] iframe{color-scheme:light!important;background-color:transparent!important}'+
  '#mb310-rooms [data-teacher-auth] :is([data-teacher-retry],[data-teacher-logout]){width:min(100%,290px);margin:4px 0 0;min-height:42px;border-radius:10px;font-weight:650}'+
  '#mb310-rooms [data-teacher-auth] [data-teacher-retry]{background:var(--accent-soft,#122840);color:var(--accent,#7dd3fc);border-color:var(--accent,#7dd3fc)}'+
  '#mb310-rooms[data-room-screen="auth"] [data-status]{text-align:center;overflow-wrap:anywhere}'+
