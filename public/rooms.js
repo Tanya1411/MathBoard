@@ -482,6 +482,7 @@ function renderRoomMenu(){
 function initRoomMenu(){
  const css=document.createElement('style');css.id='mb-room-menu-style';css.textContent=
  '#mb310-rooms[data-room-screen]:not([data-room-screen="tasks"]){width:min(480px,calc(100vw - 24px));max-height:88dvh;padding:16px;overflow-x:hidden}'+
+ '#mb310-rooms[data-room-screen="home"]{box-sizing:border-box!important;width:min(460px,calc(100vw - 24px))!important;max-width:min(460px,calc(100vw - 24px))!important;min-width:0!important}'+
  '#mb310-rooms[data-room-screen="tasks"]:has([data-tasks]){width:min(850px,calc(100vw - 24px));max-height:88dvh;overflow-x:hidden}'+
  '#mb310-rooms[data-room-screen="active"]:not([data-room-screen="tasks"]){width:min(650px,calc(100vw - 24px))}'+
  '#mb310-rooms .mb-room-head{display:flex;align-items:center;gap:8px;position:sticky;top:-16px;padding:8px 0;background:var(--panel,#fff);z-index:6;border-bottom:1px solid var(--line,#dce5f0)}'+
