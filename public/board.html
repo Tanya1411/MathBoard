@@ -11264,7 +11264,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
   function rcObjectMenu(list,x,y){
     if(!list.length||!rcAllowed()||!mb618PageEditingAllowed())return;
     rcObjects=list.slice();rcOwner=items;
-    const nodes=[],title=document.createElement('div');title.className='mb692-title';title.textContent=list.length>1?'Вибрано: '+list.length:'Дії з об’єктом';nodes.push(title);
+    const nodes=[];
     const add=(label,fn,danger=false)=>{const b=document.createElement('button');b.type='button';b.textContent=label;if(danger)b.className='mb692-danger';b.onclick=e=>{e.stopPropagation();closeRcMenu();if(!rcSame(list)||!rcAllowed()||!mb618PageEditingAllowed())return;try{fn()}catch(err){msg.textContent=err.message}};nodes.push(b)};
     const group=v917Group?.active()&&v917Group.selection().length>0;
     const protectedSelection=list.some(mb618Protected);
@@ -11292,7 +11292,30 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
       if(it.kind==='sticky-note'&&!mb65Locked(it))add('Властивості',()=>mb95Gear.click());
       else add('Властивості',()=>{inspectorOwner=it;inspectorPinned=true;ensureSelectionInspector();window.mathboardRefreshInspector?.();syncContextBar(true);draw()});
     }
-    rcRender(nodes);rcPosition(x,y);rcTrigger.setAttribute('aria-expanded','true');
+    rcRender(nodes);
+    // Place the menu in free space outside the union of selected object bounds.
+    const wr=wrap.getBoundingClientRect(), area=window.mb621Menus.bounds(Math.min(W,wr.width),Math.min(H,wr.height)), gap=12;
+    const boxes=list.map(o=>bbox(o)).filter(b=>Array.isArray(b)&&b.length===4&&b.every(Number.isFinite)).map(b=>{const a=worldToScreen({x:b[0],y:b[1]}),z=worldToScreen({x:b[2],y:b[3]});return [Math.min(a.x,z.x),Math.min(a.y,z.y),Math.max(a.x,z.x),Math.max(a.y,z.y)]});
+    rcPosition(x,y);
+    if(boxes.length){
+      const l=Math.min(...boxes.map(b=>b[0]))-gap,r=Math.max(...boxes.map(b=>b[2]))+gap,t=Math.min(...boxes.map(b=>b[1]))-gap,d=Math.max(...boxes.map(b=>b[3]))+gap;
+      const clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
+      const w=rcMenu.offsetWidth,h=rcMenu.offsetHeight,aw=area.right-area.left,ah=area.bottom-area.top;
+      const spaces=[
+        {x:Math.max(area.left,r),y:area.top,w:area.right-Math.max(area.left,r),h:ah},
+        {x:area.left,y:area.top,w:Math.min(area.right,l)-area.left,h:ah},
+        {x:area.left,y:Math.max(area.top,d),w:aw,h:area.bottom-Math.max(area.top,d)},
+        {x:area.left,y:area.top,w:aw,h:Math.min(area.bottom,t)-area.top}
+      ];
+      const usable=spaces.find(s=>s.w>=w&&s.h>=h)||spaces.filter(s=>s.w>=Math.min(w,140)&&s.h>=44).sort((a,b)=>Math.min(b.w,w)*Math.min(b.h,h)-Math.min(a.w,w)*Math.min(a.h,h))[0];
+      if(usable){
+        rcMenu.style.maxWidth=Math.floor(usable.w)+'px';rcMenu.style.maxHeight=Math.floor(usable.h)+'px';
+        const mw=rcMenu.offsetWidth,mh=rcMenu.offsetHeight;
+        rcMenu.style.left=Math.round(clamp(x-wr.left,usable.x,usable.x+usable.w-mw))+'px';
+        rcMenu.style.top=Math.round(clamp(y-wr.top,usable.y,usable.y+usable.h-mh))+'px';
+      }
+    }
+    rcTrigger.setAttribute('aria-expanded','true');
   }
   rcTrigger.onclick=e=>{e.stopPropagation();const list=rcSelection(),r=rcTrigger.getBoundingClientRect();rcObjectMenu(list,r.left,r.bottom+4)};
   const rcBaseDraw=draw;
