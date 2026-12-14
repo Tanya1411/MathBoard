@@ -527,7 +527,10 @@ function initRoomMenu(){
  '#mb310-rooms [data-teacher-auth] [data-teacher-retry]{background:var(--accent-soft,#122840);color:var(--accent,#7dd3fc);border-color:var(--accent,#7dd3fc)}'+
  '#mb310-rooms[data-room-screen="auth"] [data-status]{text-align:center;overflow-wrap:anywhere}'+
  '#mb310-rooms[data-room-screen="tasks"]:has([data-tasks]){width:min(850px,calc(100vw - 24px));max-height:88dvh;overflow-x:hidden}'+
- '#mb310-rooms[data-room-screen="active"]:not([data-room-screen="tasks"]){width:min(650px,calc(100vw - 24px))}'+
+ '#mb310-rooms[data-room-screen="active"][open]{box-sizing:border-box!important;width:min(480px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)))!important;max-width:min(480px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)))!important;min-width:0!important}'+
+ '#mb310-rooms[data-room-screen="active"] [data-active]{min-width:0;overflow-wrap:anywhere}#mb310-rooms[data-room-screen="active"] [data-active]>p{margin:5px 0}'+
+ '#mb310-rooms[data-room-screen="active"] [data-owner] input{min-width:0;max-width:100%;text-overflow:ellipsis}#mb310-rooms[data-room-screen="active"] [data-owner]>button{margin:3px 3px 3px 0}'+
+ '#mb310-rooms[data-room-screen="active"] [data-members]{list-style:none;padding:0;margin:10px 0;max-width:100%}#mb310-rooms[data-room-screen="active"] [data-members] li{padding:4px 0;margin:0;overflow-wrap:anywhere}'+
  '#mb310-rooms .mb-room-head{display:flex;align-items:center;gap:8px;position:sticky;top:-16px;padding:8px 0;background:var(--panel,#fff);z-index:6;border-bottom:1px solid var(--line,#dce5f0)}'+
  '#mb310-rooms .mb-room-head h2{flex:1;min-width:0;margin:0;font-size:18px}'+
  '#mb310-rooms .mb-room-head button{flex:none;min-width:38px;min-height:38px;margin:0;padding:5px;font-size:22px;line-height:1}'+
