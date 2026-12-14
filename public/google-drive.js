@@ -231,10 +231,12 @@ const googleBlocked=()=>new URLSearchParams(location.search).has('mbOnlineRoom')
 function syncGoogleButtons(){
  const right=document.querySelector('.bar .top .right'),bar=right?.closest('.bar');
  if(!right)return;
- const toolbar=document.getElementById('mb1708-toolbar'),more=document.getElementById('mb996-more');
+ const more=document.getElementById('mb996-more');
  const mobile=document.body.classList.contains('mb1708-mobile');
- const target=mobile&&toolbar?toolbar:bar?.classList.contains('mb996-compact')&&more?more.parentNode:right;
- const anchor=target===toolbar?toolbar.querySelector('[data-menu]'):target===more?.parentNode?more.nextSibling:document.getElementById('mb18-ribbon-toggle');
+ const ribbon=document.getElementById('mb669-ribbon');
+ const mobileGroup=ribbon?.querySelector('.mb669-group:last-child')||ribbon;
+ const target=mobile?(mobileGroup||right):bar?.classList.contains('mb996-compact')&&more?more.parentNode:right;
+ const anchor=mobile?null:target===more?.parentNode?more.nextSibling:document.getElementById('mb18-ribbon-toggle');
  const classroom=googleButtons.get('mb654-classroom');
  if(classroom){
   if(classroom.parentNode!==target)target.insertBefore(classroom,anchor?.parentNode===target?anchor:null);
