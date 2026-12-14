@@ -504,11 +504,55 @@ async function loadHistory(){if(!inWorkspace()||session.role!=='owner')throw Err
 async function restoreHistory(){if(!inWorkspace()||session.role!=='owner'||syncBusy||conflicted||!baseline||canonical(bridge().read())!==baseline)throw Error('Спочатку синхронізуйте всі локальні зміни.');const target=Number(q('[data-history-version]').value);if(!Number.isSafeInteger(target)||target<1||target>=historyRevision||historyRevision!==revision)throw Error('Оновіть історію та оберіть попередню версію.');if(!confirm('Відновити версію '+target+' для всіх учасників? Поточну версію буде додано до історії в межах ліміту.'))return;const local=baseline,old=session;syncBusy=true;try{const d=await call('history-restore',{...auth(),base:revision,revision:target});if(old!==session||!inWorkspace())return;updatePolicy(d);if(!bridge().idle()||canonical(bridge().read())!==local||!accept(d.raw,d.revision)){conflict('Версію відновлено на сервері, але локальні зміни не замінено.');return;}await loadHistory();paintSync('Синхронізовано · відновлена версія '+revision);}finally{syncBusy=false;scheduleSync(100)}}
 function drawLockMarkers(){if(lockFrame)return;if(!inWorkspace()||!lockedIds.length){if(lockOverlay)lockOverlay.hidden=true;return;}lockFrame=requestAnimationFrame(function draw(){lockFrame=0;if(!inWorkspace()||!lockedIds.length){if(lockOverlay)lockOverlay.hidden=true;return;}const view=bridge()?.cursorView(),positions=bridge()?.lockPositions(lockedIds)||[];if(view){if(!lockOverlay){lockOverlay=document.createElement('div');lockOverlay.id='mb314-lock-overlay';lockOverlay.setAttribute('aria-hidden','true');document.body.append(lockOverlay)}lockOverlay.hidden=false;Object.assign(lockOverlay.style,{left:view.left+'px',top:view.top+'px',width:view.width+'px',height:view.height+'px'});while(lockOverlay.children.length>positions.length)lockOverlay.lastChild.remove();positions.forEach((p,i)=>{let marker=lockOverlay.children[i];if(!marker){marker=document.createElement('span');marker.textContent='🔒';lockOverlay.append(marker)}marker.style.transform=`translate(${p.x}px,${p.y}px)`;});}lockFrame=requestAnimationFrame(draw);});}
 function conflict(message){conflicted=true;paintSync(message+' Збережіть локальну копію або прийміть серверну версію через меню.');}
-async function writeLocal(local,old){const raw=checked(local);lastSent=raw;paintSync('Передавання змін…');const sent=await call('board-write',{...auth(),base:revision,raw,merge:true});if(old!==session||!inWorkspace())return false;if(!Number.isSafeInteger(sent.revision)||sent.revision<revision||(sent.merged===true&&typeof sent.raw!=='string'))throw Error('Сервер не підтвердив ревізію.');if(sent.merged){if(!roomIdle()){pendingMerged={raw,remote:sent.raw,revision:sent.revision,room:session.room};pushPending=true;return false;}if(canonical(bridge().read())!==raw||!accept(sent.raw,sent.revision)){conflict('Незалежні зміни об’єднано на сервері, але локальний стан змінився.');return false;}paintSync('Синхронізовано · незалежні зміни об’єднано · версія '+revision);renderLocks();return false;}revision=sent.revision;baseline=raw;lastSent=null;return true;}
+function roomRebase(base,local,remote){
+ const MAX_BOARD=512*1024;
+function validateBoard(raw){
+ const d=JSON.parse(raw);
+ if(!d||!Array.isArray(d.pages)||d.pages.length<1||d.pages.length>100||!d.pages.every(Array.isArray)||!Number.isInteger(d.pi)||d.pi<0||d.pi>=d.pages.length)throw Error('Invalid pages');
+ const ids=new Set();let count=0;
+ for(const page of d.pages)for(const ob of page){if(!ob||typeof ob.type!=='string'||!Number.isSafeInteger(ob._id)||ob._id<1||ids.has(ob._id)||++count>10000)throw Error('Invalid object');ids.add(ob._id)}
+ const stack=[[d,0]];
+ while(stack.length){const [v,depth]=stack.pop();if(depth>80)throw Error('Too deep');if(typeof v==='number'&&!Number.isFinite(v))throw Error('Non-finite number');if(!v||typeof v!=='object')continue;for(const k of Object.keys(v)){if(['__proto__','constructor','prototype'].includes(k))throw Error('Unsafe key');if(k==='$id'&&!ids.has(v[k]))throw Error('Invalid reference');stack.push([v[k],depth+1])}}
+}
+
+function objectMap(raw){const map=new Map();if(raw)JSON.parse(raw).pages.forEach((page,i)=>page.forEach(o=>map.set(o._id,{page:i,o})));return map}
+function stable(v){if(Array.isArray(v))return '['+v.map(stable).join(',')+']';if(v&&typeof v==='object')return '{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}';return JSON.stringify(v)}
+const size=v=>new TextEncoder().encode(v).length;
+const same=(a,b)=>stable(a)===stable(b);
+function changes(base,side){const a=objectMap(base),b=objectMap(side),out=new Set();for(const id of new Set([...a.keys(),...b.keys()]))if(!same(a.get(id),b.get(id)))out.add(id);return out}
+function related(raw,ids){const map=objectMap(raw),out=new Set(ids),groups=new Set(),todo=[...ids];while(todo.length){const o=map.get(todo.pop())?.o;if(!o)continue;if(o.boardGroup)groups.add(o.boardGroup);const stack=[o];while(stack.length){const v=stack.pop();if(!v||typeof v!=='object')continue;for(const [k,val] of Object.entries(v)){if((k==='$id'||k==='graphId'||k==='mb86PlaneId')&&map.has(val)&&!out.has(val)){out.add(val);todo.push(val)}if(val&&typeof val==='object')stack.push(val)}}}return {ids:out,groups}}
+function mergeBoards(base,local,remote){
+ const b=JSON.parse(base),l=JSON.parse(local),r=JSON.parse(remote);
+ if(b.pages.length!==l.pages.length||b.pages.length!==r.pages.length)return null;
+ const meta=d=>Object.fromEntries(Object.entries(d).filter(([k])=>k!=='pages'&&k!=='pi'));
+ if(!same(meta(b),meta(l))||!same(meta(b),meta(r)))return null;
+ const bm=objectMap(base),lm=objectMap(local),rm=objectMap(remote),lc=changes(base,local),rc=changes(base,remote);
+ // A move, insertion between existing objects or layer reorder is not an independent edit.
+ for(const side of [l,r])for(let i=0;i<b.pages.length;i++){const ids=side.pages[i].map(o=>o._id),old=b.pages[i].map(o=>o._id),idSet=new Set(ids);if(!same(ids.filter(id=>bm.has(id)),old.filter(id=>idSet.has(id))))return null;let added=false;for(const id of ids){if(!bm.has(id))added=true;else if(added)return null}}
+ for(const id of lc)if(rc.has(id)&&!same(lm.get(id),rm.get(id)))return null;
+ const onlyL=new Set([...lc].filter(id=>!rc.has(id))),onlyR=new Set([...rc].filter(id=>!lc.has(id)));
+ // Explicit references and known numeric links, plus grouped objects, are conservative conflict boundaries.
+ for(const left of [base,local])for(const right of [base,remote]){const a=related(left,onlyL),z=related(right,onlyR);if([...onlyL].some(id=>z.ids.has(id))||[...onlyR].some(id=>a.ids.has(id))||[...a.groups].some(g=>z.groups.has(g)))return null}
+ for(let i=0;i<r.pages.length;i++){r.pages[i]=r.pages[i].filter(o=>!onlyL.has(o._id)||lm.has(o._id)).map(o=>onlyL.has(o._id)?lm.get(o._id).o:o);for(const o of l.pages[i])if(onlyL.has(o._id)&&!rm.has(o._id))r.pages[i].push(o)}
+ const raw=JSON.stringify(r);try{validateBoard(raw)}catch{return null}return size(raw)<=MAX_BOARD?raw:null;
+}
+
+ try{return mergeBoards(base,local,remote)}catch{return null}
+}
+function finishMerged(raw,remote,rev){
+ const current=canonical(bridge().read()),server=checked(remote);
+ if(current===raw||current===server)return accept(server,rev);
+ const merged=roomRebase(raw,current,server);
+ if(!merged)return false;
+ if(!bridge().apply(checked(merged)))return false;
+ baseline=server;revision=rev;lastSent=null;conflicted=false;pushPending=true;
+ paintSync('Очікують збереження локальні зміни.');return true;
+}
+async function writeLocal(local,old){const raw=checked(local);lastSent=raw;paintSync('Передавання змін…');const sent=await call('board-write',{...auth(),base:revision,raw,merge:true});if(old!==session||!inWorkspace())return false;if(!Number.isSafeInteger(sent.revision)||sent.revision<revision||(sent.merged===true&&typeof sent.raw!=='string'))throw Error('Сервер не підтвердив ревізію.');if(sent.merged){if(!roomIdle()){pendingMerged={raw,remote:sent.raw,revision:sent.revision,room:session.room};pushPending=true;return false;}if(!finishMerged(raw,sent.raw,sent.revision)){conflict('Незалежні зміни об’єднано на сервері, але локальний стан змінився.');return false;}if(canonical(bridge().read())===baseline)paintSync('Синхронізовано · незалежні зміни об’єднано · версія '+revision);renderLocks();return false;}revision=sent.revision;baseline=raw;lastSent=null;return true;}
 async function tick(){if(syncBusy||stopped||!inWorkspace())return;syncBusy=true;const old=session;let retry=false,blocked=false;try{
  if(navigator.onLine===false){paintSync('Немає мережі · локальні зміни залишаються на дошці.');return;}
  if(document.visibilityState==='hidden'||!bridge())return;
- const idle=roomIdle();if(pendingMerged){if(!idle){blocked=true;return;}const m=pendingMerged;pendingMerged=null;if(m.room!==session.room)return;if(canonical(bridge().read())!==m.raw||!accept(m.remote,m.revision)){conflict('Незалежні зміни об’єднано на сервері, але локальний стан змінився.');return;}paintSync('Синхронізовано · незалежні зміни об’єднано · версія '+revision);renderLocks();}if(!idle&&canEdit&&baseline!==null){blocked=true;return;}
+ const idle=roomIdle();if(pendingMerged){if(!idle){blocked=true;return;}const m=pendingMerged;pendingMerged=null;if(m.room!==session.room)return;if(!finishMerged(m.raw,m.remote,m.revision)){conflict('Незалежні зміни об’єднано на сервері, але локальний стан змінився.');return;}if(canonical(bridge().read())===baseline)paintSync('Синхронізовано · незалежні зміни об’єднано · версія '+revision);renderLocks();}if(!idle&&canEdit&&baseline!==null){blocked=true;return;}
  const initialLocal=baseline===null&&idle?canonical(bridge().read()):null;
  if(idle&&baseline!==null){const current=canonical(bridge().read());if(canWriteFirst({baseline,canEdit,mode:roomMode,conflicted,lastSent,local:current})){if(!await writeLocal(current,old))return;if(!roomIdle()||canonical(bridge().read())!==baseline){pushPending=true;paintSync('Очікують збереження локальні зміни.');}else paintSync('Синхронізовано · версія '+revision);renderLocks();return;}}
  const d=await call('board-read',{...auth(),known:baseline===null?undefined:revision});if(old!==session||!inWorkspace())return;updatePolicy(d);if(!roomIdle()||(baseline===null&&initialLocal===null)){blocked=canEdit;return;}
