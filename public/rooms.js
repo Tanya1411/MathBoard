@@ -442,7 +442,7 @@ function scheduleTeacherAuthClose(){
 }
 try{const t=JSON.parse(sessionStorage.getItem(teacherStorageKey)||'null');if(t?.endpoint===endpoint()&&typeof t.teacherToken==='string'&&t.expires>Date.now())teacherLoginSession=t;}catch{}
 function teacherActive(){return !!teacherLoginSession&&teacherLoginSession.endpoint===endpoint()&&teacherLoginSession.expires>Date.now()}
-function clearTeacherLogin(){cancelTeacherAuthClose();teacherLoginSession=null;try{sessionStorage.removeItem(teacherStorageKey)}catch{}paintTeacherMenuButton()}
+function clearTeacherLogin(){cancelTeacherAuthClose();teacherLoginSession=null;window.mbUnifiedDrive?.clear?.();try{sessionStorage.removeItem(teacherStorageKey)}catch{}paintTeacherMenuButton()}
 function teacherCredentials(){if(!teacherActive()){clearTeacherLogin();renderTeacherAuth();throw Error('Увійдіть через Google, щоб створити заняття.')}return {teacherToken:teacherLoginSession.teacherToken}}
 function teacherSignOut(){if(!confirm('Вийти з Google-входу MathBoard? Активні кімнати не закриються, але нові потребуватимуть повторного входу.'))return;clearTeacherLogin();teacherGsiHost=null;teacherGsiError='';try{window.google?.accounts?.id?.disableAutoSelect()}catch{}renderTeacherAuth();note(roomScreen==='auth'?'':'Ви вийшли з Google-входу.')}
 function loadTeacherGsi(){
@@ -469,6 +469,39 @@ function teacherDisplayName(credential){
   return cleanTeacherName(profile.given_name)||cleanTeacherName(profile.name);
  }catch{return ''}
 }
+let unifiedRenewing=null,unifiedAttempt=0;
+async function renewUnifiedDrive(){
+ if(!teacherActive())throw Error('Увійдіть у MathBoard повторно.');
+ const login=teacherLoginSession;
+ if(unifiedRenewing)return unifiedRenewing;
+ const p=(async()=>{const d=await call('google-drive-access',{teacherToken:login.teacherToken});if(login!==teacherLoginSession||!teacherActive())throw Error('Акаунт змінився.');if(!window.mbUnifiedDrive?.accept(d))throw Error('Не вдалося відновити Google Drive.');return true;})();
+ unifiedRenewing=p;try{return await p;}finally{if(unifiedRenewing===p)unifiedRenewing=null;}
+}
+window.mbUnifiedAccount={active:teacherActive,open:()=>open('auth'),renew:renewUnifiedDrive,signOut:()=>{if(teacherActive())teacherSignOut();}};
+function beginUnifiedLogin(){
+ if(teacherSigningIn)return;
+ const id=window.MMCO_GOOGLE_CONFIG?.clientId,oauth=window.google?.accounts?.oauth2;
+ if(!id||!oauth?.initCodeClient){teacherGsiError='Google ще не готовий. Повторіть вхід.';teacherGsiHost=null;renderTeacherAuth();return;}
+ const serial=++unifiedAttempt,previous=teacherActive()?teacherLoginSession:null;
+ teacherSigningIn=true;teacherGsiError='';renderTeacherAuth();
+ const finishError=e=>{if(serial!==unifiedAttempt)return;teacherSigningIn=false;teacherGsiError=e?.message||'Вхід скасовано або не завершено.';teacherGsiHost=null;render();};
+ try{const client=oauth.initCodeClient({client_id:id,scope:'openid profile https://www.googleapis.com/auth/drive.file',ux_mode:'popup',include_granted_scopes:false,select_account:!previous,callback:async result=>{
+  try{
+   if(serial!==unifiedAttempt||result.error||typeof result.code!=='string')throw Error('Дозвіл Google не надано.');
+   const d=await call('google-login',{code:result.code});
+   if(serial!==unifiedAttempt||previous&&teacherLoginSession!==previous)throw Error('Акаунт змінився.');
+   if(typeof d.teacherToken!=='string'||!Number.isFinite(d.expires)||d.expires<=Date.now())throw Error('Сервер не підтвердив вхід.');
+   if(previous&&previous.teacherToken.split('.')[0]!==d.teacherToken.split('.')[0])throw Error('Оберіть той самий Google-акаунт або спочатку вийдіть.');
+   if(!window.mbUnifiedDrive?.accept(d))throw Error('Google Drive не підключено.');
+   teacherLoginSession={teacherToken:d.teacherToken,expires:d.expires,endpoint:endpoint(),displayName:cleanTeacherName(d.displayName),unified:true};
+   try{sessionStorage.setItem(teacherStorageKey,JSON.stringify(teacherLoginSession))}catch{}
+   teacherSigningIn=false;teacherGsiError='';teacherGsiHost=null;
+   
+   if(dialog?.open&&roomScreen==='auth'){note('');scheduleTeacherAuthClose();}
+   render();
+  }catch(e){finishError(e);}
+ },error_callback:()=>finishError(Error('Вхід скасовано або заблоковано браузером.'))});client.requestCode();}catch(e){finishError(e);}
+}
 async function acceptTeacherCredential(result){
  if(teacherSigningIn||typeof result?.credential!=='string')return;
  teacherSigningIn=true;teacherGsiError='';renderTeacherAuth();
@@ -492,22 +525,22 @@ function renderTeacherAuth(){
  const host=q('[data-teacher-google]'),status=q('[data-teacher-status]'),logout=q('[data-teacher-logout]'),retry=q('[data-teacher-retry]');
  if(!host||!status||!logout||!retry)return;
  const active=teacherActive();
- host.hidden=active||teacherSigningIn;logout.hidden=!active;retry.hidden=active||teacherSigningIn||!teacherGsiError;
+ const driveReady=!!window.mbUnifiedDrive?.ready?.();host.hidden=(active&&driveReady)||teacherSigningIn;logout.hidden=!active;retry.hidden=teacherSigningIn||!teacherGsiError;
  const displayName=active?cleanTeacherName(teacherLoginSession.displayName):'';
  q('[data-auth-title]').textContent=active?(displayName||'Ваш акаунт MathBoard'):'Ваш акаунт MathBoard';
- status.textContent=active?'Вхід через Google підтверджено.':teacherSigningIn?'Перевіряємо вхід…':teacherGsiError||'Увійдіть, щоб створювати заняття та керувати ними.';
+ status.textContent=teacherSigningIn?'Перевіряємо вхід…':teacherGsiError||(active?(driveReady?'Google Drive підключено · автозбереження працює.':'Підключіть Google Drive до цього акаунта.'):'Увійдіть через Google для роботи з дошками та автозбереження.');
  for(const b of [q('[data-create]'),q('[data-task-create]')])if(b)b.disabled=busy||!active;
- if(active||teacherSigningIn||teacherGsiHost===host||teacherGsiError)return;
+ if(active&&driveReady||teacherSigningIn||teacherGsiHost===host||teacherGsiError)return;
  teacherGsiHost=host;
  loadTeacherGsi().then(()=>{
-  if(teacherGsiHost!==host||teacherActive())return;
+  if(teacherGsiHost!==host||(teacherActive()&&window.mbUnifiedDrive?.ready?.()))return;
   const id=window.MMCO_GOOGLE_CONFIG?.clientId;if(!id)throw Error('Google-вхід не налаштовано.');
-  if(!teacherGsiReady){google.accounts.id.initialize({client_id:id,callback:acceptTeacherCredential,auto_select:false});teacherGsiReady=true}
-  host.replaceChildren();google.accounts.id.renderButton(host,{theme:getComputedStyle(document.documentElement).colorScheme.includes('dark')||document.documentElement.dataset.theme==='dark'?'outline_dark':'outline',shape:'rectangular',size:'large',text:'signin_with',locale:'uk',width:Math.min(300,Math.max(1,Math.floor(host.clientWidth||280)-24))});
+  host.replaceChildren();const b=document.createElement('button');b.type='button';b.className='mb-unified-google-login';b.textContent=teacherActive()?'Підключити Google Drive':'Увійти через Google';b.onclick=beginUnifiedLogin;b.style.cssText='min-height:44px;width:100%;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--ink);font-weight:600';host.append(b);
+  if(!teacherActive()){const fallback=document.createElement('button');fallback.type='button';fallback.textContent='Увійти без Google Drive';fallback.onclick=()=>{if(!teacherGsiReady){google.accounts.id.initialize({client_id:id,callback:acceptTeacherCredential,auto_select:false});teacherGsiReady=true}host.replaceChildren();google.accounts.id.renderButton(host,{theme:'outline',size:'large',locale:'uk'});};fallback.style.cssText='margin-top:8px;font-size:12px;background:transparent;border:0;color:inherit';host.append(fallback);}
  }).catch(e=>{teacherGsiHost=null;teacherGsiError=e.message;renderTeacherAuth()});
 }
 
-async function call(action,extra={}){const ep=endpoint();if(!ep)throw Error('Онлайн-кімнати ще не налаштовано.');let r;try{r=await fetch(ep+'/api/rooms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...extra,action}),cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000)})}catch(e){if(action!=='teacher-login')throw e;throw Error(navigator.onLine===false?'Немає інтернет-з’єднання.':e.name==='TimeoutError'||e.name==='AbortError'?'Сервер входу не відповів вчасно. Повторіть спробу.':'Не вдалося з’єднатися із сервером входу MathBoard. Перевірте мережу або налаштування сервера.')} let d;try{d=await r.json()}catch{if(r.ok)throw Error('Сервер кімнат повернув некоректну відповідь.');d={};}if(!d||typeof d!=='object'||Array.isArray(d)){if(r.ok)throw Error('Сервер кімнат повернув некоректну відповідь.');d={};}if(!r.ok){const e=Error(({401:'Потрібно підтвердити Google-вхід. Увійдіть ще раз.',403:'Доступ відхилено. Перевірте запрошення.',410:'Кімнату закрито або термін минув.',409:'Конфлікт ревізій або дія недоступна.',423:d.error==='Locked object'?'Об’єкт або його залежність заблоковано власником.':'Редагування заборонено власником.',413:'Урок перевищує 512 КіБ.',429:d.error==='Teacher creation limit'?'Досягнуто погодинного ліміту створення кімнат.':'Забагато запитів. Синхронізація повториться з паузою.',503:d.error==='Teacher sign-in not configured'?'Google-вхід викладача ще не налаштовано на сервері.':d.error==='Google verification unavailable'?'Google тимчасово недоступний. Повторіть вхід.':'Сервер тимчасово недоступний. Перевірте розгортання Worker.'})[r.status]||'Не вдалося виконати дію.');e.code=r.status;if(r.status===401&&['create','create-task'].includes(action)){clearTeacherLogin();teacherGsiHost=null;renderTeacherAuth()}throw e}return d}
+async function call(action,extra={}){const ep=endpoint();if(!ep)throw Error('Онлайн-кімнати ще не налаштовано.');let r;try{r=await fetch(ep+'/api/rooms',{method:'POST',headers:{'Content-Type':'application/json',...(action==='google-login'?{'X-Requested-With':'MathBoard'}:{})},body:JSON.stringify({...extra,action}),cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000)})}catch(e){if(action!=='teacher-login')throw e;throw Error(navigator.onLine===false?'Немає інтернет-з’єднання.':e.name==='TimeoutError'||e.name==='AbortError'?'Сервер входу не відповів вчасно. Повторіть спробу.':'Не вдалося з’єднатися із сервером входу MathBoard. Перевірте мережу або налаштування сервера.')} let d;try{d=await r.json()}catch{if(r.ok)throw Error('Сервер кімнат повернув некоректну відповідь.');d={};}if(!d||typeof d!=='object'||Array.isArray(d)){if(r.ok)throw Error('Сервер кімнат повернув некоректну відповідь.');d={};}if(!r.ok){const e=Error(({401:'Потрібно підтвердити Google-вхід. Увійдіть ще раз.',403:'Доступ відхилено. Перевірте запрошення.',410:'Кімнату закрито або термін минув.',409:'Конфлікт ревізій або дія недоступна.',423:d.error==='Locked object'?'Об’єкт або його залежність заблоковано власником.':'Редагування заборонено власником.',413:'Урок перевищує 512 КіБ.',429:d.error==='Teacher creation limit'?'Досягнуто погодинного ліміту створення кімнат.':'Забагато запитів. Синхронізація повториться з паузою.',503:d.error==='Teacher sign-in not configured'?'Google-вхід викладача ще не налаштовано на сервері.':d.error==='Google verification unavailable'?'Google тимчасово недоступний. Повторіть вхід.':'Сервер тимчасово недоступний. Перевірте розгортання Worker.'})[r.status]||'Не вдалося виконати дію.');e.code=r.status;if(r.status===401&&['create','create-task'].includes(action)){clearTeacherLogin();teacherGsiHost=null;renderTeacherAuth()}throw e}return d}
 const auth=()=>({room:session.room,token:session.token});
 function q(s){return dialog.querySelector(s)}
 function note(s){q('[data-status]').textContent=s}
@@ -795,6 +828,8 @@ function installTeacherMenuButton(){
  window.addEventListener('resize',positionTeacherMenu);window.addEventListener('scroll',positionTeacherMenu,true);
 }
 restore();restoreReviewCache();bootSync();installTeacherMenuButton();
+function restoreUnifiedDrive(){if(teacherActive()&&!window.mbUnifiedDrive?.ready?.()&&window.mbUnifiedDrive){renewUnifiedDrive().then(()=>{teacherGsiHost=null;renderTeacherAuth()}).catch(()=>{});}}
+setTimeout(restoreUnifiedDrive,300);window.addEventListener('pageshow',restoreUnifiedDrive);window.addEventListener('online',restoreUnifiedDrive);
 document.addEventListener('DOMContentLoaded',installTeacherMenuButton,{once:true});window.addEventListener('pageshow',paintTeacherMenuButton);window.addEventListener('focus',paintTeacherMenuButton);window.addEventListener('hashchange',paintTeacherMenuButton);document.addEventListener('click',e=>{if(e.target.closest?.('#mb138-room-button')){e.preventDefault();e.stopImmediatePropagation();open()}},true);
 window.addEventListener('hashchange',()=>{if(invitation()||codeLink())open()});if(invitation()||codeLink()||session?.role==='pending')setTimeout(open,300);
 timer=setInterval(()=>{if(session&&dialog?.open&&!busy&&document.visibilityState==='visible')status()},10000);window.addEventListener('pagehide',()=>{clearInterval(timer);clearTimeout(syncTimer);syncDue=0});window.addEventListener('pageshow',e=>{if(e.persisted)scheduleSync(100)});window.addEventListener('beforeunload',e=>{if(inWorkspace()&&bridge()&&(baseline===null||canonical(bridge().read())!==baseline)){e.preventDefault();e.returnValue=''}});window.addEventListener('pageshow',e=>{if(e.persisted)timer=setInterval(()=>{if(session&&dialog?.open&&!busy&&document.visibilityState==='visible')status()},10000)});
