@@ -9,7 +9,20 @@ assert.ok(version&&core);
 assert.ok(html.includes('class="beta">'+version+' · Бета'));
 assert.ok(html.includes('сайт '+version+' / дошка '+version));
 assert.ok(html.includes('href="#updates">'+version+' · Оновлення'));
-assert.ok(new RegExp('<h[34]>'+version+' ·').test(html));
+// The homepage may group consecutive releases into one heading.
+function hasReleaseHeading(html,version){
+ const current=Number(version.slice(1));
+ return [...html.matchAll(/<h[34]>v(\d+)(?:[–—-]v?(\d+))? ·/g)].some(m=>{
+  const start=Number(m[1]),end=Number(m[2]||m[1]);
+  return start<=end&&end===current;
+ });
+}
+assert.ok(hasReleaseHeading(html,version),'Latest version missing from release history');
+assert.ok(hasReleaseHeading('<h4>v728 · Update</h4>','v728'));
+assert.ok(hasReleaseHeading('<h4>v727–v728 · Updates</h4>','v728'));
+assert.ok(!hasReleaseHeading('<h4>v727 · Old</h4>','v728'));
+assert.ok(!hasReleaseHeading('<h4>v727–v729 · Future</h4>','v728'));
+assert.ok(!hasReleaseHeading('<h4>v729–v728 · Invalid</h4>','v728'));
 assert.ok(html.includes('site.js?v='+version.slice(1)));
 assert.ok(sw.includes('site.js?v='+version.slice(1)));
 assert.ok(sw.includes(core));
