@@ -104,7 +104,7 @@ async function syncNow(){
  function closeAllStatus(){cancelAllStatusClose();allStatusPanel?.remove();allStatusPanel=null;document.getElementById('mb721-save-indicator')?.setAttribute('aria-expanded','false');}
  function positionAllStatus(el){if(!allStatusPanel)return;const r=el.getBoundingClientRect(),w=allStatusPanel.offsetWidth;allStatusPanel.style.left=Math.max(8,Math.min(innerWidth-w-8,r.right-w))+'px';allStatusPanel.style.top=Math.min(r.bottom+6,Math.max(8,innerHeight-allStatusPanel.offsetHeight-8))+'px';}
  function updateAllStatusPanel(el){if(!allStatusPanel)return;allStatusPanel.querySelector('[data-drive-status-title]').textContent=el.textContent;allStatusPanel.querySelector('[data-drive-status-detail]').textContent=el.dataset.detail||'';const retry=allStatusPanel.querySelector('[data-drive-status-retry]'),repair=allStatusPanel.querySelector('[data-drive-status-recover]');retry.hidden=!authOK();retry.disabled=allManualPending>0||navigator.onLine===false;repair.hidden=!authOK()||!allErrors.get(allBoards()?.active())?.recoverable;repair.disabled=retry.disabled;positionAllStatus(el);if(el.dataset.state==='saved'){if(allStatusCloseTimer===null){const panel=allStatusPanel;allStatusCloseTimer=setTimeout(()=>{allStatusCloseTimer=null;if(allStatusPanel===panel&&el.dataset.state==='saved')closeAllStatus();},2000);}}else cancelAllStatusClose();}
- function toggleAllStatus(el){if(allStatusPanel){closeAllStatus();return;}const p=document.createElement('div');p.id='mb723-drive-status-panel';p.setAttribute('role','region');p.setAttribute('aria-label','Стан збереження');p.innerHTML='<strong data-drive-status-title></strong><p data-drive-status-detail aria-live="polite"></p><div class="mb724-drive-actions"><button type="button" data-drive-status-retry>Зберегти зараз</button><button type="button" data-drive-status-recover hidden>Відновити збереження</button></div>';document.body.append(p);allStatusPanel=p;el.setAttribute('aria-expanded','true');p.querySelector('[data-drive-status-retry]').onclick=async()=>{await saveCurrentBoard();allStatusUI();};p.querySelector('[data-drive-status-recover]').onclick=async()=>{const id=allBoards()?.active();if(!id||!allErrors.get(id)?.recoverable||!confirm('Попередній файл недоступний. Створити новий файл для цієї дошки та надалі оновлювати його? Старий файл не видалятиметься.'))return;allManualError='';try{await allEnsure(id,true);}catch(e){allManualError=e.message||'Не вдалося відновити збереження.';}allStatusUI();};updateAllStatusPanel(el);}
+ function toggleAllStatus(el){if(allStatusPanel){closeAllStatus();return;}const p=document.createElement('div');p.id='mb723-drive-status-panel';p.setAttribute('role','region');p.setAttribute('aria-label','Стан збереження');p.innerHTML='<strong data-drive-status-title></strong><p data-drive-status-detail aria-live="polite"></p><div class="mb724-drive-actions"><button type="button" data-drive-status-retry>Зберегти зараз</button><button type="button" data-drive-status-recover hidden>Відновити збереження</button></div>';document.body.append(p);allStatusPanel=p;el.setAttribute('aria-expanded','true');p.querySelector('[data-drive-status-retry]').onclick=async()=>{await saveCurrentBoard();allStatusUI();};p.querySelector('[data-drive-status-recover]').onclick=async()=>{const id=allBoards()?.active();if(!id||!allErrors.get(id)?.recoverable||!confirm('Якщо попередній файл недоступний або містить інші зміни, створити окремий файл для цієї дошки? Старий файл не видалятиметься і не перезаписуватиметься.'))return;allManualError='';try{await allEnsure(id,true);}catch(e){allManualError=e.message||'Не вдалося відновити збереження.';}allStatusUI();};updateAllStatusPanel(el);}
  document.addEventListener('pointerdown',e=>{if(allStatusPanel&&!allStatusPanel.contains(e.target)&&!e.target.closest?.('#mb721-save-indicator'))closeAllStatus();},true);
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&allStatusPanel)closeAllStatus();});
  window.addEventListener('resize',()=>{const el=document.getElementById('mb721-save-indicator');if(el)positionAllStatus(el);});
@@ -169,6 +169,21 @@ async function syncNow(){
   if(strongETag(latest.etag))headers['If-Match']=latest.etag;
   return headers;
  }
+ // Recognize metadata-only revisions and our own earlier unconfirmed writes.
+ // Never treat an unknown remote content hash as our own.
+ function reconcilePersonalRevision(rec,row,hash,observedHash,meta,desiredName){
+  const {pending,...clean}=rec;
+  const version=String(meta.version),name=meta.name;
+  if(typeof name!=='string'||!/^\d+$/.test(version))return null;
+  if(pending&&pending.hash===observedHash&&pending.name===name){
+   return {...clean,version,name,hash:observedHash,tabName:pending.tabName,thumbnailVersion:pending.thumbnailVersion,savedAt:Date.now()};
+  }
+  if(rec.hash===observedHash&&rec.name===name)return {...clean,version};
+  if(hash===observedHash&&(name===desiredName||name===rec.name)){
+   return {...clean,version,name,hash:observedHash,tabName:name===desiredName?row.name:rec.tabName,savedAt:Date.now()};
+  }
+  return null;
+ }
  async function allSaveRow(row,force=false,recover=false){
   const session=token;allCheck(session);
   if(!row||typeof row.raw!=='string'||row.raw.length===0)throw Error('Локальна копія дошки недоступна.');
@@ -180,7 +195,7 @@ async function syncNow(){
    allCheck(session);
    let rec=allRead(account,row.id),adopt=allAdopted.get(row.id);
    if(adopt){rec={id:adopt.id,version:adopt.version,hash:await allHash(adopt.raw),tabName:row.name,name:adopt.name};allCheck(session);allWrite(account,row.id,rec);allAdopted.delete(row.id);}
-   if(rec?.hash===hash&&rec.tabName===row.name&&rec.version&&rec.thumbnailVersion===720&&!force){allConfirmed.set(row.id,{raw:row.raw,name:row.name,at:rec.savedAt||0});return;}
+   if(rec?.hash===hash&&rec.tabName===row.name&&rec.version&&rec.thumbnailVersion===720&&!rec.pending&&!force){allConfirmed.set(row.id,{raw:row.raw,name:row.name,at:rec.savedAt||0});return;}
    if(rec){
     for(const other of allBoards().list()){if(other.id!==row.id&&(allAdopted.get(other.id)?.id||allRead(account,other.id)?.id)===rec.id)throw Error('Цей файл відкрито у двох дошках. Закрийте одну або збережіть окрему копію.');}
    }
@@ -203,33 +218,43 @@ async function syncNow(){
     }
    }
    allCheck(session);
+   if(remote){
+    const issue=driveWriteIssue(remote.data,rec.id);if(issue)throw Error(issue);
+    if(rec.pending||!rec.version||String(remote.data.version)!==String(rec.version)){
+     const check=await allRemote(rec.id,session),observedHash=await allHash(check.raw);allCheck(session);
+     const reconciled=reconcilePersonalRevision(rec,row,hash,observedHash,check.meta.data,name);
+     if(!reconciled){
+      if(!recover)throw Object.assign(Error('На Google Drive є інша версія вмісту або назви. Локальна дошка збережена. Можна відкрити хмарну версію або відновити збереження в окремому файлі.'),{recoverable:true});
+      localStorage.setItem(allKey(account,row.id)+':previous',JSON.stringify(rec));
+      rec=await reserve(rec);remote=null;
+     }else{rec=reconciled;allWrite(account,row.id,rec);remote=check.meta;}
+    }
+   }
+   function rememberWrite(targetName){
+    rec={...rec,pending:{hash,name:targetName,tabName:row.name,thumbnailVersion:thumbnailUpdated?720:rec.thumbnailVersion}};
+    allWrite(account,row.id,rec);
+   }
    if(!remote){
     const meta={id:rec.id,name,mimeType:'application/json',parents:['root'],appProperties:{mmcoMathBoard:'lesson-v1'}};
     const thumbnail=lessonThumbnail(row.raw);if(thumbnail){meta.contentHints={thumbnail};thumbnailUpdated=true;}
     const payload=thumbnailUpload(row.raw,meta);
+    rememberWrite(name);
     await request('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,version&ignoreDefaultVisibility=true',{method:'POST',headers:{'Content-Type':payload.type},body:payload.body});
    }else{
-    const issue=driveWriteIssue(remote.data,rec.id);if(issue)throw Error(issue);
-    // If an earlier write succeeded but its response was lost, verify content
-    // rather than creating a duplicate or overwriting an unrelated version.
-    if(!rec.version||String(remote.data.version)!==rec.version){
-     const check=await allRemote(rec.id,session);
-     if(check.raw!==row.raw)throw Error('Файл змінився на Google Drive. Відкрийте актуальну версію або збережіть окрему копію.');
-     remote=check.meta;
-     if(rec.tabName!==row.name)throw Error('Назва або версія файла змінилася. Перевірте Google Drive.');
-    }else if(rec.hash!==hash||rec.tabName!==row.name||rec.thumbnailVersion!==720||(force&&remote.data.hasThumbnail===false)){
+    if(rec.hash!==hash||rec.tabName!==row.name||rec.thumbnailVersion!==720||(force&&remote.data.hasThumbnail===false)){
      const meta={};if(rec.tabName!==row.name)meta.name=name;
      const thumbnail=lessonThumbnail(row.raw);if(thumbnail){meta.contentHints={thumbnail};thumbnailUpdated=true;}
      const payload=thumbnailUpload(row.raw,meta);
      const headers=await personalWriteHeaders(remote,rec,session,payload.type);allCheck(session);
+     rememberWrite(meta.name||remote.data.name);
      const response=await request('https://www.googleapis.com/upload/drive/v3/files/'+encodeURIComponent(rec.id)+'?uploadType=multipart&supportsAllDrives=true&fields=id,version',{method:'PATCH',headers,body:payload.body});
      const result=await response.json();allCheck(session);
      if(result.id!==rec.id||!/^\d+$/.test(String(result.version||''))||String(result.version)===String(rec.version))throw Error('Google Drive не підтвердив нову версію файла.');
      remote={...remote,writtenVersion:String(result.version)};
     }
    }
-   const verified=await allRemote(rec.id,session);if(verified.raw!==row.raw||remote?.writtenVersion&&String(verified.meta.data.version)!==remote.writtenVersion)throw Error('Google Drive не підтвердив запис дошки або файл знову змінився.');
-   if(rec.tabName!==row.name&&verified.meta.data.name!==name)throw Error('Google Drive не підтвердив нову назву.');
+   const verified=await allRemote(rec.id,session);if(verified.raw!==row.raw)throw Error('Google Drive не підтвердив запис дошки або файл знову змінився.');
+   if(rec.pending&&verified.meta.data.name!==rec.pending.name||rec.tabName!==row.name&&verified.meta.data.name!==name)throw Error('Google Drive не підтвердив нову назву.');
    allWrite(account,row.id,{id:rec.id,version:String(verified.meta.data.version),hash,tabName:row.name,name:verified.meta.data.name,thumbnailVersion:thumbnailUpdated?720:rec.thumbnailVersion,...(rec.previousFileId?{previousFileId:rec.previousFileId}:{}),savedAt:Date.now()});
    allConfirmed.set(row.id,{raw:row.raw,name:row.name,at:Date.now()});allErrors.delete(row.id);allManualError='';
    if(row.id===allBoards().active()&&binding?.id===rec.id){binding.saved=row.raw;binding.latest=row.raw;binding.version=String(verified.meta.data.version);binding.etag=verified.meta.etag;binding.name=verified.meta.data.name;}
