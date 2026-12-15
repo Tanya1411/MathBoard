@@ -724,7 +724,7 @@ function mergeBoards(base,local,remote){
  const raw=JSON.stringify(r);try{validateBoard(raw)}catch{return null}return size(raw)<=MAX_BOARD?raw:null;
 }
 
- try{return mergeBoards(base,local,remote)}catch{return null}
+ try{validateBoard(base);validateBoard(local);validateBoard(remote);return mergeBoards(base,local,remote)}catch{return null}
 }
 function finishMerged(raw,remote,rev){
  const current=canonical(bridge().read()),server=checked(remote);
