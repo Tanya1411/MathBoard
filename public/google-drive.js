@@ -374,7 +374,11 @@ function simplifyDrive(d,mode){
  profile.textContent='Акаунт';disconnect.textContent='Вийти';sync.querySelector('strong').textContent='Автозбереження';
  q('[data-op=prefs-save]').textContent='Зберегти налаштування';q('[data-op=prefs-load]').textContent='Відновити налаштування';
  const accountActions=make('div');accountActions.className='mb78-row';accountActions.append(profile,disconnect);
- const help=group('Довідка',[intro,syncHelp,note]);
+ const help=group('Довідка',[
+ make('p','Після підключення Google особисті дошки автоматично зберігаються у вашому Google Drive.'),
+ make('p','Дошки залишаються приватними, доки ви не надасте доступ.'),
+ make('p','Підтримуються особисті та шкільні акаунти Google за наявності дозволів.')
+ ]);help.open=false;intro.remove();syncHelp?.remove();note?.remove();
  const settings=group('Налаштування',[accountActions,sync,group('Налаштування списку уроків',[prefs]),help]);settings.open=mode==='settings';
  const saveBox=make('section'), listBox=make('section'), pickBox=make('section');saveBox.append(name,save);listBox.append(search,list,group('Фільтри',[sort,star]),count,files,more);pickBox.append(pick);
  save.textContent='Зберегти копію';list.textContent='Оновити уроки';pick.textContent='Вибрати матеріал';connect.textContent=allBoards()?'Підключити Google й увімкнути автозбереження':'Підключити Google';search.firstChild.textContent='Пошук уроку';
