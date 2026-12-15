@@ -247,12 +247,12 @@ function loadScript(url){return new Promise((resolve,reject)=>{const el=document
 async function prepare(){if(!validConfig())return;if(!window.google?.accounts?.oauth2){loading??=loadScript('https://accounts.google.com/gsi/client').catch(e=>{loading=null;throw e});await loading;}if(!window.google?.accounts?.oauth2?.initTokenClient){loading=null;throw Error('Бібліотека Google не готова. Повторіть підключення.');}}
 // v653: one authorization attempt per dialog, no persistent tokens.
 function endSession(message){clearTimeout(expiryTimer);expiryTimer=null;adoptSession('',0);status(message);refresh();}
-let unifiedDrive=false;
+let unifiedDrive=false,unifiedSubject='';
 function watchExpiry(){clearTimeout(expiryTimer);const account=token;expiryTimer=setTimeout(async()=>{if(token!==account)return;if(unifiedDrive&&window.mbUnifiedAccount?.active()){if(busy||syncing||archiving||allBusy){expiryTimer=setTimeout(watchExpiry,10000);return;}try{await window.mbUnifiedAccount.renew();return;}catch{if(authOK()){expiryTimer=setTimeout(watchExpiry,30000);return;}}}if(!authOK())endSession('Сеанс Google завершився. Увійдіть у MathBoard повторно.');},Math.max(0,expires-Date.now()-(unifiedDrive?120000:0))+50);}
 window.mbUnifiedDrive={ready:()=>unifiedDrive&&authOK(),accept(d){const sec=Number(d?.expiresIn);if(typeof d?.accessToken!=='string'||!d.accessToken||!Number.isFinite(sec)||sec<=60)return false;
- const same=unifiedDrive&&!!token;unifiedDrive=true;const next=d.accessToken,expiry=Date.now()+(Math.min(sec,86400)-30)*1000;
+ if(typeof d.subject!=='string'||!d.subject)return false;const same=unifiedDrive&&!!token&&unifiedSubject===d.subject;unifiedDrive=true;unifiedSubject=d.subject;const next=d.accessToken,expiry=Date.now()+(Math.min(sec,86400)-30)*1000;
  if(same){token=next;expires=expiry;if(allAccount)allAccount.token=next;if(profile)profile.account=next;allKick(100);}else adoptSession(next,expiry);
- watchExpiry();refresh();return true;},clear(){unifiedDrive=false;endSession('Ви вийшли з Google-акаунта.');}};
+ watchExpiry();refresh();return true;},clear(){unifiedDrive=false;unifiedSubject='';endSession('Ви вийшли з Google-акаунта.');}};
 window.addEventListener('online',()=>{if(unifiedDrive&&window.mbUnifiedAccount?.active()&&!authOK())window.mbUnifiedAccount.renew().catch(()=>{});});
 function cancelAuth(host){if(authAttempt?.host===host){clearTimeout(authAttempt.timer);authAttempt=null;}}
 function beginAuth(){const host=dialog;if(!host?.open||authAttempt||authOK()||!validConfig())return;
