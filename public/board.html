@@ -14827,7 +14827,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
       if (rulerGrp) {
         const its = q('.its', rulerGrp);
         const compBtn = compGrp && q('button', compGrp);
-        if (compBtn && its) its.appendChild(compBtn);
+        if (compBtn && its) { compBtn.classList.add('mb-mobile-compass-icon'); compBtn.setAttribute('aria-label','Циркуль'); compBtn.title='Циркуль'; its.appendChild(compBtn); }
         if (compGrp) compGrp.remove();
 
         if (rLenGrp && its) {
@@ -20064,5 +20064,23 @@ html body button.mb664-close-x:hover:not(:disabled)::before,html body button.mb6
 #mb18v24-demo .mb-demo-zoom>span{margin-right:auto;font-size:12px}
 #mb18v24-demo .mb-demo-zoom>button{min-width:34px;padding:4px 7px!important;margin:0!important;font-size:12px}
 #mb18v24-demo .mb268-dock,#mb18v24-demo .mb268-reveal{display:none!important}
+</style>
+<style id="mb-mobile-shapes-instruments-row">
+/* Mobile only: three measuring tools and the original desktop theorem dropdown. */
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on >.grp:has(#rl):has(#pt),html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on >.grp.mb1706-points{box-sizing:border-box!important;min-width:0!important;max-width:100%!important;margin:0!important;padding:0!important;border-right:0!important;align-self:center!important}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on >.grp:has(#rl):has(#pt){order:10;flex:0 0 calc(54% - 3px)!important;width:calc(54% - 3px)!important}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on >.grp.mb1706-points{order:11;flex:0 0 calc(46% - 3px)!important;width:calc(46% - 3px)!important}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on >.grp:has(#rl):has(#pt) >.its,html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on >.grp.mb1706-points >.its{display:flex!important;flex:0 1 auto!important;flex-wrap:nowrap!important;align-items:center!important;gap:4px!important;width:100%!important;min-width:0!important;max-width:100%!important}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on >.grp:has(#rl):has(#pt) >.its>button:is(#rl,#pt,.mb-mobile-compass-icon),html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on >.grp.mb1706-points >.its>.dd>.ddm{box-sizing:border-box!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;min-width:0!important;max-width:100%!important;height:40px!important;min-height:40px!important;padding:0 3px!important;margin:0!important;line-height:1!important;white-space:nowrap!important}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on >.grp:has(#rl):has(#pt) >.its>button:is(#rl,#pt,.mb-mobile-compass-icon){flex:1 1 0!important;font-size:0!important;gap:0!important;border:1px solid var(--line)!important;border-radius:8px!important}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on >.grp:has(#rl):has(#pt) >.its>button:is(#rl,#pt,.mb-mobile-compass-icon)::before{content:"";display:block;flex:0 0 26px;width:26px;height:26px;background:currentColor;mask:var(--mb-measure-icon) center/contain no-repeat;-webkit-mask:var(--mb-measure-icon) center/contain no-repeat}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on >.grp:has(#rl):has(#pt) #rl{--mb-measure-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%222%22%20y%3D%226.5%22%20width%3D%2220%22%20height%3D%2211%22%20rx%3D%221.8%22%2F%3E%3Cpath%20d%3D%22M5%207v4m3-4v2.5m4-2.5v5m4-5v2.5m3-2.5v4%22%2F%3E%3C%2Fsvg%3E")}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on >.grp:has(#rl):has(#pt) #pt{--mb-measure-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M2%2018a10%2010%200%200%201%2020%200H2Z%22%2F%3E%3Cpath%20d%3D%22M8%2018a4%204%200%200%201%208%200M12%208v3M7%209.4l1.5%202.6M3.6%2013l2.8%201.5M17%209.4%2015.5%2012m4.9%201-2.8%201.5%22%2F%3E%3C%2Fsvg%3E")}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on >.grp:has(#rl):has(#pt) .mb-mobile-compass-icon{--mb-measure-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%229%22%2F%3E%3C%2Fsvg%3E")}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on >.grp.mb1706-points >.its>.dd{flex:1 1 0!important;width:100%!important;min-width:0!important;margin:0!important}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on >.grp.mb1706-points >.its>.dd>.ddm{width:100%!important;font:600 clamp(11px,3.2vw,13px)/1.1 system-ui,sans-serif!important;gap:3px!important}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on >.grp.mb1706-points >.its>.dd>.ddm::before{content:none!important;display:none!important}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on >.grp.mb1706-points >.its>.dd>.ddm >.mb-mobile-theorem-icon,html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on >.grp.mb1706-points >.its>.dd>.ddm >.mb-mobile-theorem-text{display:inline!important;font-size:inherit!important}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on >.grp:has(#rl):has(#pt) >.cap,html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on >.grp.mb1706-points >.cap{display:none!important}
 </style>
 </body></html>
