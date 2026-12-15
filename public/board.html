@@ -5632,7 +5632,8 @@ function add(d){const head=d.matches('.mb258-focus')?d.querySelector('.mb258-sta
  if(d.matches('.mb258-focus')){let obs=new MutationObserver(()=>{if(!d.classList.contains('mb258-focus')){d.classList.remove('mb263-clean');obs.disconnect();if(document.fullscreenElement===d)document.exitFullscreen().catch(()=>{})}});obs.observe(d,{attributes:true,attributeFilter:['class']});d.addEventListener('close',()=>obs.disconnect(),{once:true})}
 }
 let pending=false;function scan(){pending=false;document.querySelectorAll('dialog[open].mb258-focus,#mb18v24-demo[open],#mb87-table-demo[open]').forEach(add)}
-new MutationObserver(()=>{if(!pending){pending=true;requestAnimationFrame(scan)}}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','class']});scan();
+function relevantMutation(records){return records.some(r=>r.target.closest?.('dialog')||(r.type==='childList'&&[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1&&(n.matches('dialog')||n.querySelector('dialog')))));}
+new MutationObserver(records=>{if(!pending&&relevantMutation(records)){pending=true;requestAnimationFrame(scan)}}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','class']});scan();
 })();
 </script>
 <style id="mb268-style">
@@ -5678,7 +5679,8 @@ let observer=new MutationObserver(()=>{let was=play.textContent;sync();if(was!==
 function dispose(){disposed=true;clearTimeout(timer);observer.disconnect();ro.disconnect();d.removeEventListener('keydown',key,true);for(const [type,fn] of [['pointerdown',down],['pointermove',move],['pointerup',up],['pointercancel',up],['wheel',wheel],['pointerenter',wake]])view.removeEventListener(type,fn);drawing.style.transform=oldTransform;dock.remove();reveal.remove();zoomRow?.remove();view.classList.remove('mb268-view');if(own&&view.parentNode){if(drawing.parentElement===view)view.before(drawing);view.remove()}active.delete(d)}
 active.set(d,dispose);sync();wake();paint();}
 function scan(){for(const [d,dispose] of active)if(!d.isConnected||!d.open||!(d.matches('.mb258-focus,#mb18v24-demo,#mb87-table-demo')))dispose();document.querySelectorAll('dialog[open].mb258-focus,#mb18v24-demo[open],#mb87-table-demo[open]').forEach(attach)}
-let pending=false;new MutationObserver(()=>{if(!pending){pending=true;requestAnimationFrame(()=>{pending=false;scan()})}}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open','class']});scan();
+function relevantMutation(records){return records.some(r=>r.target.closest?.('dialog')||(r.type==='childList'&&[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1&&(n.matches('dialog')||n.querySelector('dialog')))));}
+let pending=false;new MutationObserver(records=>{if(!pending&&relevantMutation(records)){pending=true;requestAnimationFrame(()=>{pending=false;scan()})}}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open','class']});scan();
 })();
 </script>
 <style id="mb273-style">.mb273-teaching{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;max-width:100%}.mb273-teaching label{display:flex;align-items:center;gap:4px;white-space:nowrap}.mb273-teaching select,.mb273-teaching button{min-height:36px;font-size:12px}.mb273-teaching [data-mb273-quiz]{flex:1 0 100%;padding:4px;border:1px solid var(--line,#94a3b8);border-radius:6px}.mb273-teaching [data-mb273-options]{display:flex;gap:4px;flex-wrap:wrap}.mb273-teaching p{margin:2px 0}#mb18v24-demo:has([data-mb273-mode] option[value="student"]:checked) [data-steps]{display:none!important}#mb18v24-demo:has([data-mb273-mode] option[value="student"]:checked) .mb268-dock{display:none!important}#mb18v24-demo:has([data-mb273-mode] option[value="student"]:checked) .mb263-bar button:first-child{display:none!important}@media(max-height:500px){.mb273-teaching select,.mb273-teaching button{min-height:32px}.mb273-teaching [data-mb273-quiz]{font-size:11px}}</style><style>
