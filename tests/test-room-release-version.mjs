@@ -8,6 +8,6 @@ assert.ok(html.includes('class="beta">'+version+' · Бета'));
 assert.ok(html.includes('сайт '+version+' / дошка '+version));
 assert.ok(html.includes('href="#updates">'+version+' · Оновлення'));
 assert.ok(html.includes('<h3>'+version+' ·'));
-assert.ok(html.includes('site.js?v='+version));
-assert.ok(sw.includes('site.js?v='+version));
+assert.ok(html.includes('site.js?v='+version.slice(1)));
+assert.ok(sw.includes('site.js?v='+version.slice(1)));
 console.log('Homepage, release notes, board core and offline site version synchronized');
