@@ -11896,8 +11896,8 @@ function mb18v26Plan(o,includeExtras=true){let p=plan(o),base=p.objects.filter(q
  }
  else if(o.type==='sph'){
  const b=box3(o),r=Math.min(b.w,b.h)/2,er=Math.max(2,r*Math.sin((o.pit??25)*DR)),c={x:b.cx,y:b.cy};
- dot(c,'Позначаємо центр кулі O.','O');arc(c,r,0,2*Math.PI,'Циркулем будуємо круговий контур кулі.');
- for(const [start,dashed] of [[0,false],[Math.PI,true]])add('Олівець',dashed?'Невидиму половину екватора креслимо штриховою лінією.':'Видиму половину екватора креслимо суцільною лінією.',{kind:'ellipse-trace',c,rx:r,ry:er,start,sweep:Math.PI,dashed});
+ dot(c,'Позначаємо центр кулі O.','O');arc(c,r,0,2*Math.PI,'Циркулем креслимо коло — контур кулі.');
+ for(const [start,dashed] of [[0,false],[Math.PI,true]])add('Олівець',dashed?'Невидиму частину великого кола сфери зображаємо штриховою лінією.':'Видиму частину великого кола сфери зображаємо суцільною лінією.',{kind:'ellipse-trace',c,rx:r,ry:er,start,sweep:Math.PI,dashed});
  }
  else if(['prism','fpyr','cube','box','cuboid'].includes(o.type)){
  const m=mesh(o.type==='box'?{...o,type:'cuboid'}:o),r=prj(o,m),P=r.P,B=m.F[0],T=m.F[1],N=B.length,name=j=>mb80Name(o,m,j);
