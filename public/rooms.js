@@ -719,7 +719,7 @@ function mergeBoards(base,local,remote){
  const raw=JSON.stringify(r);try{validateBoard(raw)}catch{return null}return size(raw)<=MAX_BOARD?raw:null;
 }
 
- try{return mergeBoards(base,local,remote)}catch{return null}
+ try{validateBoard(base);validateBoard(local);validateBoard(remote);return mergeBoards(base,local,remote)}catch{return null}
 }
 function finishMerged(raw,remote,rev){
  const current=canonical(bridge().read()),server=checked(remote);
@@ -773,7 +773,7 @@ function paintTeacherMenuButton(){
  b.dataset.signedIn=String(active);b.querySelector('span').textContent=active?(name||'Акаунт'):'Увійти';
  b.title=active?(name?name+' · ':'')+'Google-вхід підтверджено · керувати входом':'Увійти через Google для створення занять';
  b.setAttribute('aria-label',b.title);
- b.hidden=!endpoint()||new URLSearchParams(location.search).has('mbOnlineRoom')||!!invitation()||!!codeLink()||!!(session&&session.role!=='owner');
+ b.hidden=!endpoint()||!!invitation()||!!codeLink()||!!(session&&session.role!=='owner')||(new URLSearchParams(location.search).has('mbOnlineRoom')&&session?.role!=='owner');
 }
 function installTeacherMenuButton(){
  if(document.getElementById('mb-teacher-menu-login'))return;
