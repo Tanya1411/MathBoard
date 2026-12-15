@@ -1,6 +1,8 @@
 // MathBoard room service. Google ID tokens accepted only at teacher-login; Drive tokens never accepted.
 const MAX_BOARD=512*1024, MAX_REQUEST=MAX_BOARD*6+4096;
 const TTL=4*60*60*1000, LIVE=90_000, LIMIT=32;
+// Finite JSON sentinel; permanent records never schedule expiration alarms.
+const PERMANENT=253402300799000;
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
 const valid=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 const hash=async v=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v))),x=>x.toString(16).padStart(2,'0')).join('');
@@ -74,7 +76,8 @@ async function roomInternal(env,id,action,data){return env.ROOMS.get(env.ROOMS.i
 async function codeRequest(d,env){
  if(d.action==='code-create'){
   if(!Array.isArray(d.rooms)||d.rooms.length<1||d.rooms.length>40||new Set(d.rooms.map(r=>r?.room)).size!==d.rooms.length||!d.rooms.every(r=>valid(r?.room)&&valid(r?.token)&&valid(r?.invite)))return err('Invalid room list');
-  const entries=[];for(const r of d.rooms){const check=await roomInternal(env,r.room,'code-check',{token:r.token,invite:r.invite});if(!check.ok)return err('Room access not confirmed',403);const data=await check.json();entries.push({room:r.room,invite:r.invite,expires:data.expires});}
+  const entries=[];for(const r of d.rooms){const check=await roomInternal(env,r.room,'code-check',{token:r.token,invite:r.invite});if(!check.ok)return err('Room access not confirmed',403);const data=await check.json();entries.push({room:r.room,invite:r.invite,expires:data.expires,permanent:data.permanent===true});}
+  const permanent=entries.length===1&&entries[0].permanent; if(permanent){const invite=entries[0].invite;let n=BigInt('0x'+invite.slice(0,15)),code='';for(let i=0;i<12;i++){code=CODE_ALPHABET[Number(n&31n)]+code;n>>=5n}const revoke=await hash('permanent-code-revoke:'+invite);const response=await codeStub(env,code).fetch('https://room.internal/code-store',{method:'POST',body:JSON.stringify({entries,expires:PERMANENT,permanent:true,revoke:await hash(revoke)})});if(!response.ok)return err('Code unavailable',503);return json({code,revoke,expires:PERMANENT,permanent:true,rooms:1},201)}
   for(let i=0;i<4;i++){const code=newLessonCode(),revoke=random(),expires=Math.min(Date.now()+CODE_TTL,...entries.map(r=>r.expires));if(expires<=Date.now())return err('Room unavailable',410);
    const response=await codeStub(env,code).fetch('https://room.internal/code-store',{method:'POST',body:JSON.stringify({entries,expires,revoke:await hash(revoke)})});
    if(response.status===409)continue;if(!response.ok)return err('Code unavailable',503);return json({code,revoke,expires,rooms:entries.length},201);
@@ -107,7 +110,7 @@ function validateBoard(raw){
 
 // Legacy guest sessions retain edit access; new invitations start read-only.
 const roleOf=m=>m.role==='guest'?'editor':m.role;
-const policy=(s,m)=>({role:roleOf(m),mode:s.mode||'edit',canEdit:m.role==='owner'||(roleOf(m)==='editor'&&s.mode!=='demo'),locks:s.locks||[],presenterPage:Number.isInteger(s.presenterPage)?s.presenterPage:0});
+const policy=(s,m)=>({role:roleOf(m),mode:s.mode||'edit',permanent:s.permanent===true,access:s.access||'view',canEdit:m.role==='owner'||(roleOf(m)==='editor'&&s.mode!=='demo'),locks:s.locks||[],presenterPage:Number.isInteger(s.presenterPage)?s.presenterPage:0});
 function objectMap(raw){const map=new Map();if(raw)JSON.parse(raw).pages.forEach((page,i)=>page.forEach(o=>map.set(o._id,{page:i,o})));return map}
 function stable(v){if(Array.isArray(v))return '['+v.map(stable).join(',')+']';if(v&&typeof v==='object')return '{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}';return JSON.stringify(v)}
 function protectedIds(raw,locks){const objects=objectMap(raw),ids=new Set(locks),pending=[...ids];while(pending.length){const id=pending.pop(),o=objects.get(id)?.o;if(!o)continue;const stack=[o];while(stack.length){const v=stack.pop();if(!v||typeof v!=='object')continue;for(const [k,val] of Object.entries(v)){if(['$id','graphId','mb86PlaneId'].includes(k)&&Number.isSafeInteger(val)&&objects.has(val)&&!ids.has(val)){ids.add(val);pending.push(val)}if(val&&typeof val==='object')stack.push(val)}}}return ids}
@@ -157,16 +160,18 @@ export default {async fetch(req,env){
   else if(new URL(req.url).pathname!=='/api/rooms')res=err('Not found',404);
   else {
    const d=await smallJSON(req);
-   if(!['board-write','create-task'].includes(d.action)&&JSON.stringify(d).length>(d.action==='code-create'?14000:d.action==='teacher-login'?9000:2048))throw Error('Body too large');
+   if(!['board-write','create-task','create'].includes(d.action)&&JSON.stringify(d).length>(d.action==='code-create'?14000:d.action==='teacher-login'?9000:2048))throw Error('Body too large');
    if(d.action==='teacher-login')res=await teacherLogin(d,env);
    else if(['code-create','code-join','code-revoke'].includes(d.action))res=await codeRequest(d,env);
-   else if(d.action==='create'||d.action==='create-task'){
+   else if(d.action==='teacher-boards'){
+     const subject=await teacherIdentity(d.teacherToken,sessionSecret(env));if(!subject)res=err('Teacher sign-in required',401);else{const idx=await roomInternal(env,'teacher-boards:'+subject,'owner-index-list',{});const {rooms}=await idx.json();const boards=[];for(const item of rooms){const info=await roomInternal(env,item.room,'owner-info',{token:item.token});if(info.ok)boards.push(await info.json());else if([403,410].includes(info.status))await roomInternal(env,'teacher-boards:'+subject,'owner-index-remove',{room:item.room});}res=json({boards});}
+    }else if(d.action==='create'||d.action==='create-task'){
     const denied=await authorizeCreation(d,env);
     if(denied)res=denied;
     else if(d.action==='create-task'&&(!['group','individual'].includes(d.kind)||typeof d.raw!=='string'||size(d.raw)>MAX_BOARD))res=err('Invalid task',400);
-    else {const id=random();res=await env.ROOMS.get(env.ROOMS.idFromName(id)).fetch('https://room.internal/create',{method:'POST',body:JSON.stringify({id,...(d.action==='create-task'?{kind:d.kind,raw:d.raw}:{})})})}
-   }else if(!valid(d.room)||!['join','status','leave','close','rotate','board-read','board-write','socket-ticket','role-set','pending-reject','mode-set','lock-set','history-list','history-restore','page-set','task-submit','task-return','feedback-list','feedback-add','feedback-reply','feedback-resolve','feedback-delete'].includes(d.action))res=err('Invalid room request');
-   else res=await env.ROOMS.get(env.ROOMS.idFromName(d.room)).fetch('https://room.internal/'+d.action,{method:'POST',body:JSON.stringify({token:d.token,...(d.action==='board-read'?{known:d.known}:d.action==='board-write'?{base:d.base,raw:d.raw,merge:d.merge===true}:d.action==='role-set'?{id:d.id,role:d.role}:d.action==='pending-reject'?{id:d.id}:d.action==='mode-set'?{mode:d.mode}:d.action==='lock-set'?{id:d.id,locked:d.locked,base:d.base}:d.action==='history-restore'?{base:d.base,revision:d.revision}:d.action==='page-set'?{base:d.base,page:d.page}:['task-submit','task-return'].includes(d.action)?{base:d.base}:d.action==='feedback-add'?{base:d.base,id:d.id,text:d.text}:d.action==='feedback-reply'?{thread:d.thread,text:d.text}:d.action==='feedback-resolve'?{thread:d.thread,resolved:d.resolved}:d.action==='feedback-delete'?{thread:d.thread}:{})})});
+    else {const id=random(),permanent=d.action==='create'&&d.permanent===true;const subject=permanent?await teacherIdentity(d.teacherToken,sessionSecret(env)):null;if(permanent&&(!subject||typeof d.label!=='string'||!d.label.trim()||d.label.length>80||typeof d.raw!=='string'||size(d.raw)>MAX_BOARD)){res=err('Invalid permanent board');}else{res=await roomInternal(env,id,'create',{id,...(d.action==='create-task'?{kind:d.kind,raw:d.raw}:permanent?{permanent:true,raw:d.raw,label:d.label.trim(),subject}: {})});if(permanent&&res.ok){const created=await res.clone().json();const idx=await roomInternal(env,'teacher-boards:'+subject,'owner-index-add',{room:id,token:created.token});if(!idx.ok){await roomInternal(env,id,'close',{token:created.token});res=err('Permanent board limit',409)}}}}
+   }else if(!valid(d.room)||!['join','status','leave','close','rotate','board-read','board-write','socket-ticket','role-set','pending-reject','mode-set','access-set','lock-set','history-list','history-restore','page-set','task-submit','task-return','feedback-list','feedback-add','feedback-reply','feedback-resolve','feedback-delete'].includes(d.action))res=err('Invalid room request');
+   else res=await env.ROOMS.get(env.ROOMS.idFromName(d.room)).fetch('https://room.internal/'+d.action,{method:'POST',body:JSON.stringify({token:d.token,...(d.action==='board-read'?{known:d.known}:d.action==='board-write'?{base:d.base,raw:d.raw,merge:d.merge===true}:d.action==='role-set'?{id:d.id,role:d.role}:d.action==='pending-reject'?{id:d.id}:d.action==='mode-set'?{mode:d.mode}:d.action==='access-set'?{access:d.access}:d.action==='lock-set'?{id:d.id,locked:d.locked,base:d.base}:d.action==='history-restore'?{base:d.base,revision:d.revision}:d.action==='page-set'?{base:d.base,page:d.page}:['task-submit','task-return'].includes(d.action)?{base:d.base}:d.action==='feedback-add'?{base:d.base,id:d.id,text:d.text}:d.action==='feedback-reply'?{thread:d.thread,text:d.text}:d.action==='feedback-resolve'?{thread:d.thread,resolved:d.resolved}:d.action==='feedback-delete'?{thread:d.thread}:{})})});
   }
  }catch{res=err('Request failed',400)}
  const headers=new Headers(res.headers);for(const [k,v] of Object.entries(cors))headers.set(k,v);return new Response(res.body,{status:res.status,headers});
@@ -211,15 +216,15 @@ export class Room {
  })}
  webSocketClose(ws){const a=ws.deserializeAttachment();if(a&&!this.sockets().some(other=>other!==ws&&other.readyState===1&&other.deserializeAttachment()?.id===a.id))this.broadcast({type:'cursor-hide',id:a.id},ws);try{ws.close()}catch{}}
  webSocketError(ws){this.webSocketClose(ws)}
- async alarm(){await this.ctx.blockConcurrencyWhile(async()=>{const budget=await this.storage.get('teacher-budget');if(budget){if(Date.now()<budget.until){await this.storage.setAlarm(budget.until);return}await this.storage.deleteAll();await this.storage.deleteAlarm();return}const code=await this.storage.get('lesson-code');if(code){if(Date.now()<code.expires){await this.storage.setAlarm(code.expires);return}await this.storage.deleteAll();await this.storage.deleteAlarm();return}const s=await this.storage.get('room');if(s&&Date.now()<s.expires){await this.storage.setAlarm(s.expires);return}this.closeSockets();await this.storage.deleteAll();await this.storage.deleteAlarm()})}
+ async alarm(){await this.ctx.blockConcurrencyWhile(async()=>{const budget=await this.storage.get('teacher-budget');if(budget){if(Date.now()<budget.until){await this.storage.setAlarm(budget.until);return}await this.storage.deleteAll();await this.storage.deleteAlarm();return}const code=await this.storage.get('lesson-code');if(code){if(code.permanent){await this.storage.deleteAlarm();return}if(Date.now()<code.expires){await this.storage.setAlarm(code.expires);return}await this.storage.deleteAll();await this.storage.deleteAlarm();return}const s=await this.storage.get('room');if(s?.permanent||code?.permanent){await this.storage.deleteAlarm();return}if(s&&Date.now()<s.expires){await this.storage.setAlarm(s.expires);return}this.closeSockets();await this.storage.deleteAll();await this.storage.deleteAlarm()})}
  
  async lessonCode(action,d){
   return this.ctx.blockConcurrencyWhile(async()=>{
    const now=Date.now(),stored=await this.storage.get('lesson-code');
    if(action==='code-store'){
-    if(stored)return err('Code collision',409);
-    if(!Array.isArray(d.entries)||!d.entries.length||d.entries.length>40||!valid(d.revoke)||!Number.isFinite(d.expires)||d.expires<=now||d.expires>now+CODE_TTL)return err('Invalid code');
-    await this.storage.setAlarm(d.expires);await this.storage.put('lesson-code',{entries:d.entries,expires:d.expires,revoke:d.revoke,next:0});return json({created:true},201);
+    if(stored){if(d.permanent===true&&stored.permanent&&stored.revoke===d.revoke&&stored.entries[0]?.room===d.entries?.[0]?.room)return json({created:true},200);return err('Code collision',409)}
+    if(!Array.isArray(d.entries)||!d.entries.length||d.entries.length>40||!valid(d.revoke)||!Number.isFinite(d.expires)||d.expires<=now||(d.permanent===true?d.expires!==PERMANENT||d.entries.length!==1||!d.entries[0].permanent:d.expires>now+CODE_TTL))return err('Invalid code');
+    if(!d.permanent)await this.storage.setAlarm(d.expires);await this.storage.put('lesson-code',{entries:d.entries,expires:d.expires,permanent:d.permanent===true,revoke:d.revoke,next:0});return json({created:true},201);
    }
    if(!stored||now>=stored.expires)return err('Code invalid or expired',403);
    if(action==='code-remove'){
@@ -240,15 +245,16 @@ export class Room {
   });
  }
 
- async fetch(req){const action=new URL(req.url).pathname.slice(1);if(action==='socket')return this.socket(req);const d=await req.json();if(action==='teacher-budget')return this.ctx.blockConcurrencyWhile(async()=>{const now=Date.now();let b=await this.storage.get('teacher-budget');if(!b||now>=b.until)b={until:now+TEACHER_WINDOW,count:0};if(b.count>=TEACHER_LIMIT)return err('Teacher creation limit',429);b.count++;await this.storage.put('teacher-budget',b);await this.storage.setAlarm(b.until);return json({allowed:true});});if(['code-store','code-enter','code-remove'].includes(action))return this.lessonCode(action,d);return this.ctx.blockConcurrencyWhile(async()=>{
+ async fetch(req){const action=new URL(req.url).pathname.slice(1);if(action==='socket')return this.socket(req);const d=await req.json();if(['owner-index-add','owner-index-list','owner-index-remove'].includes(action))return this.ctx.blockConcurrencyWhile(async()=>{let rooms=await this.storage.get('owner-index')||[];if(action==='owner-index-list')return json({rooms});if(!valid(d.room))return err('Invalid room');if(action==='owner-index-add'){if(!valid(d.token)||rooms.length>=100)return err('Board limit',409);if(!rooms.some(r=>r.room===d.room))rooms.push({room:d.room,token:d.token});}else rooms=rooms.filter(r=>r.room!==d.room);await this.storage.put('owner-index',rooms);return json({ok:true})});if(action==='teacher-budget')return this.ctx.blockConcurrencyWhile(async()=>{const now=Date.now();let b=await this.storage.get('teacher-budget');if(!b||now>=b.until)b={until:now+TEACHER_WINDOW,count:0};if(b.count>=TEACHER_LIMIT)return err('Teacher creation limit',429);b.count++;await this.storage.put('teacher-budget',b);await this.storage.setAlarm(b.until);return json({allowed:true});});if(['code-store','code-enter','code-remove'].includes(action))return this.lessonCode(action,d);return this.ctx.blockConcurrencyWhile(async()=>{
   const now=Date.now();let s=await this.storage.get('room');
   if(action==='create'){
    if(s)return err('Room exists',409);
    if(d.kind!==undefined){if(!['group','individual'].includes(d.kind)||typeof d.raw!=='string'||size(d.raw)>MAX_BOARD)return err('Invalid task');try{validateBoard(d.raw)}catch{return err('Invalid lesson')}}
-   const owner=random(),invite=random();s={kind:d.kind||'standard',id:d.id,expires:now+TTL,invite:await hash(invite),seq:1,mode:'edit',locks:[],members:[{id:random(),auth:await hash(owner),label:'Власник',role:'owner',seen:now}]};
-   await this.storage.setAlarm(s.expires);
-   if(d.kind)await this.storage.put({board:nextBoard({revision:0,raw:null},d.raw,s.members[0],now,'edit'),room:s});
-   else await this.storage.put('room',s);return json({room:s.id,token:owner,invite,role:'owner',kind:s.kind,expires:s.expires},201);
+   const permanent=d.permanent===true;if(permanent){if(d.kind||!valid(d.subject)||typeof d.label!=='string'||!d.label.trim()||d.label.length>80||typeof d.raw!=='string'||size(d.raw)>MAX_BOARD)return err('Invalid permanent board');try{validateBoard(d.raw)}catch{return err('Invalid lesson')}}
+   const owner=random(),invite=permanent?await hash('permanent-invite:'+owner+':0'):random();s={kind:d.kind||'standard',id:d.id,expires:permanent?PERMANENT:now+TTL,permanent,access:'view',...(permanent?{subject:d.subject,label:d.label,inviteVersion:0}:{}),invite:await hash(invite),seq:1,mode:'edit',locks:[],members:[{id:random(),auth:await hash(owner),label:'Власник',role:'owner',seen:now}]};
+   if(!permanent)await this.storage.setAlarm(s.expires);
+   if(d.kind||permanent)await this.storage.put({board:nextBoard({revision:0,raw:null},d.raw,s.members[0],now,'edit'),room:s});
+   else await this.storage.put('room',s);return json({room:s.id,token:owner,invite,role:'owner',kind:s.kind,expires:s.expires,permanent,access:s.access,...(permanent?{label:s.label}:{})},201);
   }
   if(!s||now>=s.expires)return err('Room unavailable',410);
   if(!valid(d.token))return err('Invalid access token',403);
@@ -256,15 +262,17 @@ export class Room {
   // Remove inactive guests; owner remains until expiry/close. An expired guest can rejoin.
   for(const m of s.members)if(m.role!=='owner'&&now-m.seen>=600000)this.closeSockets(m.id);s.members=s.members.filter(m=>m.role==='owner'||now-m.seen<10*60*1000);
   if(action==='join'||action==='join-code'){
-   if(h!==s.invite)return err('Invitation invalid',403);
+   if(h!==s.invite||s.permanent&&s.access==='closed')return err('Invitation invalid',403);
    if(s.members.length>=(s.kind==='individual'?2:LIMIT))return err('Room full',409);
-   const token=random(),role=action==='join-code'?'pending':'viewer';s.members.push({id:random(),auth:await hash(token),label:'Учасник '+s.seq++,role,seen:now});await this.storage.put('room',s);this.broadcast({type:'policy'});return json({room:s.id,token,role,kind:s.kind||'standard',expires:s.expires});
+   const token=random(),role=s.permanent?(s.access==='edit'?'editor':'viewer'):action==='join-code'?'pending':'viewer';s.members.push({id:random(),auth:await hash(token),label:'Учасник '+s.seq++,role,seen:now});await this.storage.put('room',s);this.broadcast({type:'policy'});return json({room:s.id,token,role,kind:s.kind||'standard',expires:s.expires,permanent:s.permanent===true,access:s.access||'view'});
   }
   const member=s.members.find(m=>m.auth===h);if(!member)return err('Access denied',403);
   if(!['leave','close'].includes(action)&&!this.allowMember(member.id,now,s.members))return json({error:'Too many requests'},429);
   if(member.role==='pending'&&!['status','leave'].includes(action))return err('Approval required',423);
   if(member.role==='pending'&&action==='status'){member.seen=now;await this.storage.put('room',s);return json({room:s.id,kind:s.kind,expires:s.expires,role:'pending',canEdit:false,members:[]});}
-  if(action==='code-check'){if(member.role!=='owner'||!valid(d.invite)||await hash(d.invite)!==s.invite)return err('Access denied',403);return json({expires:s.expires});}
+  if(action==='code-check'){if(member.role!=='owner'||!valid(d.invite)||await hash(d.invite)!==s.invite)return err('Access denied',403);return json({expires:s.expires,permanent:s.permanent===true});}
+   if(action==='owner-info'){if(member.role!=='owner'||!s.permanent)return err('Owner only',403);return json({room:s.id,token:d.token,invite:await hash('permanent-invite:'+d.token+':'+s.inviteVersion),role:'owner',kind:s.kind,expires:s.expires,permanent:true,access:s.access,label:s.label});}
+   if(action==='access-set'){if(member.role!=='owner'||!s.permanent)return err('Owner only',403);if(!['view','edit','closed'].includes(d.access))return err('Invalid access');s.access=d.access;if(d.access==='closed'){for(const m of s.members)if(m.role!=='owner')this.closeSockets(m.id);s.members=s.members.filter(m=>m.role==='owner');}else for(const m of s.members)if(m.role!=='owner')m.role=d.access==='edit'?'editor':'viewer';if(d.access==='edit')s.mode='edit';member.seen=now;await this.storage.put('room',s);this.broadcast({type:'policy'});return json(policy(s,member));}
   if(action==='pending-reject'){if(member.role!=='owner')return err('Owner only',403);const target=s.members.find(m=>m.id===d.id&&m.role==='pending');if(!target)return err('Request unavailable',409);s.members=s.members.filter(m=>m!==target);await this.storage.put('room',s);this.broadcast({type:'policy'});return json({removed:true});}
   if(action==='socket-ticket'){const ticket=random();member.ticket=await hash(ticket);member.ticketUntil=now+30000;member.seen=now;await this.storage.put('room',s);return json({ticket});}
   // Feedback belongs to the room, not to the lesson or its revision history.
@@ -359,8 +367,8 @@ export class Room {
   }
   if(action==='close'||action==='rotate'){
    if(member.role!=='owner')return err('Owner only',403);
-   if(action==='close'){this.closeSockets();await this.storage.deleteAll();await this.storage.deleteAlarm();return json({closed:true})}
-   const invite=random();s.invite=await hash(invite);member.seen=now;await this.storage.put('room',s);return json({invite});
+   if(action==='close'){this.closeSockets();await this.storage.deleteAll();await this.storage.deleteAlarm();if(s.permanent&&s.subject)await roomInternal(this.env,'teacher-boards:'+s.subject,'owner-index-remove',{room:s.id});return json({closed:true})}
+   const invite=s.permanent?await hash('permanent-invite:'+d.token+':'+(++s.inviteVersion)):random();s.invite=await hash(invite);member.seen=now;await this.storage.put('room',s);return json({invite});
   }
   if(action==='leave'){
    if(member.role==='owner')return err('Owner must close room',409);
