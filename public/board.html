@@ -15133,7 +15133,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
     const themeOrig = $('theme');
     if (bgOrig) {
       const bgWrap = document.createElement('label');
-      bgWrap.textContent = 'Тло полотна';
+      bgWrap.textContent = 'Тло';
       const bgClone = bgOrig.cloneNode(true);
       bgClone.id = 'mb18-bg-select';
       bgClone.value = bgOrig.value;
@@ -15147,7 +15147,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
     }
     if (themeOrig) {
       const thWrap = document.createElement('label');
-      thWrap.textContent = 'Тема полотна';
+      thWrap.textContent = 'Тема';
       themeOrig.style.maxWidth = '165px';
       thWrap.appendChild(themeOrig);
       secCanvas.appendChild(thWrap);
@@ -15156,7 +15156,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
     uiGrid.className = 'mb18-pop-grid';
     [
       ['Вигляд інтерфейсу', () => $('mb939-appearance')?.click()],
-      ['Доступність ⚙', () => $('mb159-settings')?.click()]
+      ['Доступність', () => $('mb159-settings')?.click()]
     ].forEach(([lbl, fn]) => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -15310,7 +15310,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
       const pageToggle = qa('button',wsSettings).find(b => b.textContent.trim()==='Сторінки');
       if (pageToggle) pageToggle.hidden = true;
       const pinsToggle = qa('button',wsSettings).find(b => b.textContent.trim()==='Обране');
-      if (pinsToggle) pinsToggle.textContent = 'Панель обраного';
+      if (pinsToggle) pinsToggle.textContent = 'Обране';
       secSpace.appendChild(wsSettings);
     }
 
@@ -15335,12 +15335,12 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
     viewMenuBtn.className = 'mb18-pill-btn';
     viewMenuBtn.textContent = 'Вигляд';
     viewMenuBtn.setAttribute('aria-label','Вигляд');
-    const viewPop = makeHeaderPopover('mb674-view-pop', viewMenuBtn, 325, syncModeProxies);
+    const viewPop = makeHeaderPopover('mb674-view-pop', viewMenuBtn, 280, syncModeProxies);
     const viewQuick = document.createElement('div');
     viewQuick.className = 'mb18-pop-sec';
     viewQuick.innerHTML = '<div class="mb18-pop-grid"></div>';
     [
-      ['Стрічка інструментів', () => $('mb18-ribbon-toggle')?.click()],
+      ['Панель інструментів', () => $('mb18-ribbon-toggle')?.click()],
       ['На весь екран', () => $('fs')?.click()]
     ].forEach(([label, action]) => {
       const b = document.createElement('button');
@@ -15348,7 +15348,16 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
       b.onclick = () => { closeAllMB18(); action(); };
       q('.mb18-pop-grid',viewQuick).appendChild(b);
     });
-    viewPop.append(viewQuick, secCanvas, secModes, secSpace);
+    secCanvas.querySelector('.mb18-pop-title')?.remove();
+    secSpace.querySelector('.mb18-pop-title')?.remove();
+    secSpace.classList.add('mb706-view-space');
+    const advanced = document.createElement('details');
+    advanced.className = 'mb706-view-advanced';
+    const summary = document.createElement('summary');
+    summary.textContent = 'Додаткові налаштування';
+    advanced.append(summary, uiGrid, secModes);
+    viewPop.append(secCanvas, viewQuick, advanced, secSpace);
+    viewMenuBtn.addEventListener('click', () => { if (viewPop.hidden) advanced.open = false; });
 
     const studentToolbar = $('mb128-student');
     if (studentToolbar && !q('[data-mb18-exit-student]', studentToolbar)) {
@@ -17406,7 +17415,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
         const sbBtn = document.createElement('button');
         sbBtn.type = 'button';
         sbBtn.dataset.mb20Smartdock = '1';
-        sbBtn.textContent = 'Компактний режим (міні-пенал)';
+        sbBtn.textContent = 'Міні-пенал';
         sbBtn.onclick = () => {
           lessonPop.hidden = true;
           $('mb674-view-btn')?.setAttribute('aria-expanded', 'false');
@@ -20297,4 +20306,20 @@ html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp{box-shado
  document.addEventListener('click',schedule,{passive:true});schedule();
 })();
 </script>
+<style id="mb706-view-simple">
+html body #mb674-view-pop:not([hidden]){width:280px!important;max-width:calc(100vw - 16px)!important;gap:4px!important;padding:8px!important}
+html body #mb674-view-pop .mb18-pop-sec{border:0!important;box-shadow:none!important;padding:3px 0!important;gap:5px!important}
+html body #mb674-view-pop .mb18-pop-sec>label,html body #mb674-view-pop #mb141-settings>label{display:grid!important;grid-template-columns:62px minmax(0,1fr);align-items:center;gap:6px!important;width:100%!important;min-width:0!important}
+html body #mb674-view-pop select{width:100%!important;max-width:none!important;min-width:0!important;box-sizing:border-box!important}
+html body #mb674-view-pop .mb18-pop-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:4px!important}
+html body #mb674-view-pop button{white-space:normal!important;min-width:0!important;line-height:1.2!important;font-size:12px!important}
+html body #mb674-view-pop .mb706-view-advanced{border-top:1px solid var(--line);padding:7px 0 3px}
+html body #mb674-view-pop .mb706-view-advanced>summary{cursor:pointer;font-size:13px;font-weight:600;padding:5px 0}
+html body #mb674-view-pop .mb706-view-advanced[open]>summary{margin-bottom:5px}
+html body #mb674-view-pop .mb706-view-space{display:grid!important;grid-template-columns:1fr;order:2}
+html body #mb674-view-pop .mb706-view-advanced{order:3}
+html body #mb674-view-pop #mb141-settings{display:flex!important;flex-wrap:wrap!important;gap:4px!important}
+html body #mb674-view-pop #mb141-settings>button:not([hidden]),html body #mb674-view-pop [data-mb20-smartdock]{width:100%!important;min-height:32px}
+@media(pointer:coarse){html body #mb674-view-pop button,html body #mb674-view-pop select{min-height:44px!important}}
+</style>
 </body></html>
