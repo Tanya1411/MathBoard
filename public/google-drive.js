@@ -33,7 +33,19 @@ async function metaFor(id){let r=await request(base+'/'+encodeURIComponent(id)+'
 function strongETag(v){return typeof v==='string'&&/^"[^"\r\n]+"$/.test(v);}
 function sameRemote(a,b,id){return a?.data?.id===id&&b?.data?.id===id&&a.data.trashed===false&&b.data.trashed===false&&/^\d+$/.test(String(a.data.version||''))&&String(a.data.version)===String(b.data.version)&&a.data.mimeType===b.data.mimeType&&(!a.etag||!b.etag||a.etag===b.etag);}
 function guardLocal(raw,account){if(token!==account||!authOK())throw Error('Сеанс Google змінився.');if(!dialog?.open||window.mb78CloudBoard.snapshot()!==raw)throw Error('Поточний урок змінився або діалог закрито. Відкриття скасовано.');}
-function writable(m){return m?.trashed===false&&m.mimeType==='application/json'&&m.appProperties?.mmcoMathBoard==='lesson-v1'&&m.capabilities?.canModifyContent===true&&m.capabilities?.canDownload!==false&&/^\d+$/.test(String(m.version||''));}
+function driveWriteIssue(m,id){
+ if(!m||typeof m!=='object')return 'Google Drive не повернув метадані файла.';
+ if(id&&m.id!==id)return 'Google Drive повернув інший ID файла. Запис заблоковано.';
+ if(m.trashed===true)return 'Файл перебуває в кошику Google Drive.';
+ if(m.trashed!==false)return 'Google Drive не підтвердив стан кошика.';
+ if(typeof m.mimeType!=='string'||m.mimeType.split(';')[0].trim().toLowerCase()!=='application/json')return 'Невідповідний тип файла: '+(typeof m.mimeType==='string'?m.mimeType.slice(0,90):'не визначено')+'. Очікується JSON.';
+ if(m.appProperties?.mmcoMathBoard!=='lesson-v1')return 'Файл не має позначки особистої дошки MathBoard.';
+ if(m.capabilities?.canModifyContent!==true)return m.capabilities?.canModifyContent===false?'Google Drive забороняє змінювати вміст цього файла.':'Google Drive не підтвердив дозвіл на зміну вмісту.';
+ if(m.capabilities?.canDownload===false)return 'Google Drive забороняє читати вміст файла для перевірки збереження.';
+ if(!/^\d+$/.test(String(m.version||'')))return 'Google Drive не повернув номер ревізії файла.';
+ return '';
+}
+function writable(m){return !driveWriteIssue(m);}
 function bind(m,raw){if(!writable(m.data)){detach('Файл доступний лише для відкриття або не має потрібних метаданих.');return;}cancelSyncTimer();binding={id:m.data.id,name:m.data.name,version:String(m.data.version),etag:m.etag,saved:raw,latest:raw,enabled:false,blocked:false};window.mb78CloudBoard.markCloudBoundary?.();if(allBoards()){allAdopt(m,raw);syncStatus('saved','Дошка зберігається автоматично.');}else syncStatus('idle','Файл прив’язано. Автозбереження вимкнено до вашої згоди.');}
 function changed(raw){if(allBoards()){allKick();if(!binding)return;}if(!binding||typeof raw!=='string'||raw===binding.latest)return;binding.latest=raw;if(binding.enabled){syncStatus('pending','Є локальні зміни. Автозбереження після паузи.');schedule();}else if(!binding.blocked){syncStatus('paused','Є локальні зміни; автозбереження вимкнено.');}}
 function schedule(delay=syncDelay){cancelSyncTimer();if(allBoards()){allKick(delay);return;}if(binding?.enabled&&!binding.blocked)syncTimer=setTimeout(()=>{syncTimer=null;syncNow()},delay);}
@@ -129,10 +141,10 @@ async function syncNow(){
  function allCheck(session){if(!allAllowed()||!authOK()||token!==session)throw Error('Сеанс Google або режим дошки змінився.');}
  async function allRemote(id,session){
   const before=await metaFor(id);allCheck(session);
-  if(!writable(before.data)||before.data.id!==id)throw Error('Файл недоступний для збереження.');
+  const issue=driveWriteIssue(before.data,id);if(issue)throw Error(issue);
   const raw=await(await bounded(await request(base+'/'+encodeURIComponent(id)+'?alt=media'))).text();
   const after=await metaFor(id);allCheck(session);
-  if(!sameRemote(before,after,id)||!writable(after.data))throw Error('Файл змінився під час перевірки.');
+  const afterIssue=driveWriteIssue(after.data,id);if(afterIssue)throw Error(afterIssue);if(!sameRemote(before,after,id))throw Error('Файл змінився під час перевірки.');
   window.mb78CloudBoard.validate(raw);return {raw,meta:after};
  }
  async function allSaveRow(row,force=false){
@@ -165,7 +177,7 @@ async function syncNow(){
     const payload=thumbnailUpload(row.raw,meta);
     await request('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,version&ignoreDefaultVisibility=true',{method:'POST',headers:{'Content-Type':payload.type},body:payload.body});
    }else{
-    if(!writable(remote.data)||remote.data.id!==rec.id)throw Error('Файл недоступний або права змінено.');
+    const issue=driveWriteIssue(remote.data,rec.id);if(issue)throw Error(issue);
     // If an earlier write succeeded but its response was lost, verify content
     // rather than creating a duplicate or overwriting an unrelated version.
     if(!rec.version||String(remote.data.version)!==rec.version){
