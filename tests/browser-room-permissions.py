@@ -66,7 +66,13 @@ try:
                 p.locator('#mb-teacher-menu-login').wait_for(state='visible')
                 p.locator('#mb-teacher-menu-login').click()
                 p.locator('section[data-room-screen=auth]').wait_for(state='visible')
-                p.locator('#mb310-rooms [data-dismiss]').click()
+                # Account menus are anchored dropdowns on main, not modal windows.
+                menu=p.locator('#mb310-rooms')
+                if menu.evaluate("(el)=>el.classList.contains('mb-teacher-dropdown')"):
+                    p.keyboard.press('Escape')
+                else:
+                    menu.locator('[data-dismiss]').click()
+                menu.wait_for(state='hidden')
             else:
                 assert not p.locator('#mb-teacher-menu-login').is_visible()
             def draw():
