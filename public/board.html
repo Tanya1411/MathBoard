@@ -822,7 +822,7 @@ function setZoomAt(screenX,screenY,next,defer=false){if(mb619PointerBusy())retur
 function zoomBy(factor){return setZoomAt(W/2,H/2,viewZoom*factor)}
 function resetView(){if(mb619PointerBusy())return false;return mb619ApplyView({z:1,x:0,y:0})}
 function fitContent(){if(mb619PointerBusy())return false;return mb619ApplyView(mb619FitBounds(items,W,H))}
-function setTool(t){if(t!==tool)window.mb645Drag?.cancel();if(geoConstructionState&&String(t).indexOf('geo-')!==0){geoConstructionState=null;if(geoConstructionPrompt)geoSetPrompt()}commitText();tool=t;if(t==='plane')AP=null;msg.textContent=t==='plane'?'Окресліть мишею область для координатної площини':'';[].forEach.call(document.querySelectorAll('[data-tool]'),function(b){b.classList.toggle('on',b.dataset.tool===t)});updateViewUI()}
+function setTool(t){if(handMode){handMode=false;spaceHeld=false;}if(t!==tool)window.mb645Drag?.cancel();if(geoConstructionState&&String(t).indexOf('geo-')!==0){geoConstructionState=null;if(geoConstructionPrompt)geoSetPrompt()}commitText();tool=t;if(t==='plane')AP=null;msg.textContent=t==='plane'?'Окресліть мишею область для координатної площини':'';[].forEach.call(document.querySelectorAll('[data-tool]'),function(b){b.classList.toggle('on',b.dataset.tool===t)});updateViewUI()}
 // symbols
 ['π','²','³','⁴','ⁿ','₁','₂','½','⅓','¼','±','×','÷','·','≠','≤','≥','≈','∠','°','′','△','∥','⊥','≅','∼','∞','α','β','γ','Δ','Σ','∈','∉','∪','∩','∅','⊂','⇒','⇔','∀','∃'].forEach(function(s){
  var b=document.createElement('button');b.className='sym';b.textContent=s;b.setAttribute('aria-label','Символ '+s);
