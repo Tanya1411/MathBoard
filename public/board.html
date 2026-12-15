@@ -17042,10 +17042,13 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
         if (freePt)  newIts.appendChild(freePt);
         if (boundPt) newIts.appendChild(boundPt);
         if (thGrid.children.length) {
-          newIts.appendChild(makePortalDropdown('📐 Теореми й ГМТ', thGrid, {
+          const theoremDrop = makePortalDropdown('📐 Теореми й ГМТ', thGrid, {
             title: 'Тип фігури, теореми, вимірювання, властивості, доведення та ГМТ',
             widthPx: 620
-          }));
+          });
+          const theoremTrigger = theoremDrop.querySelector('.mb18-dd-trigger');
+          theoremTrigger.innerHTML = '<span class="mb-mobile-theorem-icon">📐 </span><span>Теореми й ГМТ ▾</span>';
+          newIts.appendChild(theoremDrop);
         }
         ptsGrp.replaceChildren(newIts);
       }
@@ -20090,5 +20093,26 @@ html body #mb947-free-point,html body #mb963-bound-point{display:none!important}
 <style id="mb-top-menu-no-close">
 html body :is([data-mb-top-menu],#mb18-board-pop,#mb677-edit-pop,#mb677-help-pop,#mb674-view-pop,#mb18-lesson-pop,#mb18-style-pop,#mb669-menu>details>div,#mb996-actions) :is(.mb664-close-row,.mb664-close-x,.mb677-pop-head){display:none!important}
 html body #mb310-rooms.mb-teacher-dropdown [data-dismiss]{display:none!important}
+</style>
+
+<style id="mb-mobile-shapes-instruments-row">
+/* Fit drawing instruments and the theorem dropdown on one mobile ribbon row. */
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp:has(#rl):has(#pt),
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb1706-points{
+ box-sizing:border-box!important;min-width:0!important;max-width:100%!important;margin:0!important;padding:0!important;border-right:0!important;align-self:center!important;
+}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp:has(#rl):has(#pt){order:10;flex:0 0 calc(62% - 4px)!important;width:calc(62% - 4px)!important}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb1706-points{order:11;flex:0 0 calc(38% - 4px)!important;width:calc(38% - 4px)!important}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>:is(.grp:has(#rl):has(#pt),.grp.mb1706-points)>.its{
+ display:flex!important;flex:0 1 auto!important;flex-wrap:nowrap!important;align-items:center!important;gap:2px!important;width:100%!important;min-width:0!important;max-width:100%!important;
+}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp:has(#rl):has(#pt)>.its>button,
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb1706-points>.its>.dd>.ddm{
+ box-sizing:border-box!important;min-width:0!important;max-width:100%!important;min-height:40px!important;padding:4px 3px!important;font-size:clamp(10px,3vw,13px)!important;white-space:nowrap!important;overflow-wrap:normal!important;
+}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp:has(#rl):has(#pt)>.its>button{flex:1 1 auto!important}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb1706-points>.its>.dd{flex:1 1 0!important;width:100%!important;min-width:0!important;margin:0!important}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb1706-points>.its>.dd>.ddm{width:100%!important;justify-content:center!important}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"] .mb-mobile-theorem-icon{display:none}
 </style>
 </body></html>
