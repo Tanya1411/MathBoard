@@ -14,8 +14,8 @@ async function key(env){return crypto.subtle.importKey('raw',await crypto.subtle
 async function seal(value,subject,env){const iv=crypto.getRandomValues(new Uint8Array(12));const data=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode(subject)},await key(env),enc.encode(value));return {iv:hex(iv),data:hex(data)}}
 async function open(value,subject,env){return dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unhex(value.iv),additionalData:enc.encode(subject)},await key(env),unhex(value.data)))}
 async function request(url,opts={}){return fetch(url,{...opts,redirect:'error',signal:AbortSignal.timeout(12000)})}
-async function grant(env,params){const r=await request(TOKEN,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:env.GOOGLE_CLIENT_ID,client_secret:env.GOOGLE_OAUTH_CLIENT_SECRET,...params})});if(!r.ok){let d={};try{d=await r.json()}catch{}throw Object.assign(Error('Google authorization unavailable'),{reconnect:d.error==='invalid_grant'||d.error==='invalid_client'})}const d=await r.json();if(typeof d.access_token!=='string'||!d.access_token)throw Error('Google authorization unavailable');return d}
-async function account(access){const r=await request('https://openidconnect.googleapis.com/v1/userinfo',{headers:{Authorization:'Bearer '+access}});if(!r.ok)throw Error('Google account unavailable');const d=await r.json();if(typeof d.sub!=='string'||!d.sub)throw Error('Google account unavailable');return hex(await crypto.subtle.digest('SHA-256',enc.encode('google:'+d.sub)))}
+async function grant(env,params){const r=await request(TOKEN,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:env.GOOGLE_CLIENT_ID,client_secret:env.GOOGLE_OAUTH_CLIENT_SECRET,...params})});if(!r.ok){let d={};try{d=await r.json()}catch{}const reason=['invalid_grant','invalid_client','redirect_uri_mismatch','unauthorized_client','invalid_scope','access_denied','invalid_request'].includes(d.error)?d.error:'token_http_'+r.status;throw Object.assign(Error('Google authorization unavailable'),{reason,reconnect:d.error==='invalid_grant'||d.error==='invalid_client'})}const d=await r.json();if(typeof d.access_token!=='string'||!d.access_token)throw Error('Google authorization unavailable');return d}
+async function account(access){const r=await request('https://openidconnect.googleapis.com/v1/userinfo',{headers:{Authorization:'Bearer '+access}});if(!r.ok)throw Object.assign(Error('Google account unavailable'),{reason:'userinfo_http_'+r.status});const d=await r.json();if(typeof d.sub!=='string'||!d.sub)throw Object.assign(Error('Google account unavailable'),{reason:'userinfo_missing_sub'});return hex(await crypto.subtle.digest('SHA-256',enc.encode('google:'+d.sub)))}
 async function api(access,url,opts={}){const h=new Headers(opts.headers||{});h.set('Authorization','Bearer '+access);return request(url,{...opts,headers:h})}
 async function jsonOK(r){if(!r.ok)throw Object.assign(Error('Google Drive request failed'),{status:r.status,reconnect:r.status===401});return r.json()}
 async function newId(access){const d=await jsonOK(await api(access,API+'/generateIds?count=1&space=drive&type=files'));if(!validId(d.ids?.[0]))throw Error('Google Drive ID unavailable');return d.ids[0]}
@@ -38,7 +38,7 @@ async function sync(storage,access,d){
  const result=await jsonOK(await api(access,url,{method:f?'PATCH':'POST',...multipart(meta,d.raw)}));
  if(result.id!==record.id||!result.version)throw Error('Drive write not confirmed');record.revision=d.revision;record.version=String(result.version);await storage.put(k,record);return {id:record.id,revision:record.revision}
 }
-export async function driveAccount(storage,env,action,d){
+export async function driveAccount(storage,env,action,d,verifyIdentity){
  if(!driveConfigured(env))return out({error:'Drive not configured'},503);
  if(!roomId(d.subject))return out({error:'Invalid account'},403);
  try{
@@ -47,7 +47,7 @@ export async function driveAccount(storage,env,action,d){
  if(action==='drive-connect'){
   if(typeof d.code!=='string'||!d.code||d.code.length>4096||typeof d.origin!=='string'||!String(env.ALLOWED_ORIGIN||'').split(',').map(x=>x.trim()).includes(d.origin))return out({error:'Invalid authorization'},400);
   const g=await grant(env,{grant_type:'authorization_code',code:d.code,redirect_uri:d.origin});
-  if(!String(g.scope||'').split(/\s+/).includes(SCOPE)||await account(g.access_token)!==d.subject)return out({error:'Google account mismatch or missing Drive permission'},403);
+  if(!String(g.scope||'').split(/\s+/).includes(SCOPE))return out({error:'Google Drive permission missing'},403);let subject=null;if(typeof g.id_token==='string'&&verifyIdentity){const sub=await verifyIdentity(g.id_token,env.GOOGLE_CLIENT_ID);if(!sub)return out({error:'Google account verification failed'},403);subject=hex(await crypto.subtle.digest('SHA-256',enc.encode('google:'+sub)));}else subject=await account(g.access_token);if(subject!==d.subject)return out({error:'Google account mismatch'},403);
   if(!g.refresh_token&&!saved)return out({error:'Offline Drive permission missing'},409);
   if(!g.refresh_token&&saved.reconnect)return out({error:'Offline Drive permission missing'},409);
   if(g.refresh_token){await storage.put('drive-grant',{secret:await seal(g.refresh_token,d.subject,env),reconnect:false})}
@@ -62,5 +62,5 @@ export async function driveAccount(storage,env,action,d){
   const k='drive-file:'+d.room,record=await storage.get(k);if(record){const f=await fileInfo(access,record.id);if(f&&!f.trashed){if(f.appProperties?.room!==d.room||f.appProperties?.mmcoMathBoard!=='shared-board-v1')throw Error('Drive file unavailable');await jsonOK(await api(access,API+'/'+encodeURIComponent(record.id)+'?fields=id,trashed',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({trashed:true})}))}await storage.delete(k)}return out({trashed:true})
  }
  return out({error:'Invalid Drive action'},400);
- }catch(e){return out({error:e.reconnect?'Drive reconnect required':'Google Drive operation not confirmed'},e.reconnect?409:503)}
+ }catch(e){if(action==='drive-connect'){const reason=e.reason|| (e.name==='TimeoutError'||e.name==='AbortError'?'google_timeout':'connection_unconfirmed');return out({error:'Drive authorization failed',reason},503)}return out({error:e.reconnect?'Drive reconnect required':'Google Drive operation not confirmed'},e.reconnect?409:503)}
 }
