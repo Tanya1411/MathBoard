@@ -12,7 +12,7 @@ const authOK=()=>!!token&&Date.now()<expires;
 // v309: explicit per-tab cloud binding; no credentials or consent persisted.
 const syncMax=5*1024*1024, syncDelay=3000;
 let binding=null, syncTimer=null, syncing=false, badge=null, syncText='', syncState='idle';
-const syncFields='id,name,version,size,mimeType,trashed,appProperties,capabilities(canEdit,canModifyContent,canDownload)';
+const syncFields='id,name,version,size,mimeType,trashed,hasThumbnail,appProperties,capabilities(canEdit,canModifyContent,canDownload)';
 function syncUI(){
  if(badge){badge.hidden=!binding;badge.dataset.state=syncState;badge.textContent='☁ '+(syncState==='saved'?'Збережено':syncState==='saving'?'Збереження…':syncState==='pending'?'Є зміни':syncState==='paused'?'Призупинено':'Drive');badge.title=syncText;badge.setAttribute('aria-label','Google Drive: '+syncText);}
  if(!dialog)return;const p=dialog.querySelector('[data-sync]');if(!p)return;
@@ -129,7 +129,7 @@ async function syncNow(){
      if(check.raw!==row.raw)throw Error('Файл змінився на Google Drive. Відкрийте актуальну версію або збережіть окрему копію.');
      remote=check.meta;
      if(rec.tabName!==row.name)throw Error('Назва або версія файла змінилася. Перевірте Google Drive.');
-    }else if(rec.hash!==hash||rec.tabName!==row.name){
+    }else if(rec.hash!==hash||rec.tabName!==row.name||(force&&remote.data.hasThumbnail===false)){
      if(!strongETag(remote.etag))throw Error('Google Drive не надав ETag для безпечного перезапису. Локальна копія збережена.');
      const meta={};if(rec.tabName!==row.name)meta.name=name;
      const thumbnail=lessonThumbnail(row.raw);if(thumbnail)meta.contentHints={thumbnail};
