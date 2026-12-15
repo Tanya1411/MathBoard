@@ -368,7 +368,11 @@ function simplifyDrive(d,mode){
  const q=s=>d.querySelector(s), make=(tag,txt)=>{const n=document.createElement(tag);if(txt)n.textContent=txt;return n;}, group=(title,nodes)=>{const x=make('details'),s=make('summary',title);x.append(s,...nodes.filter(Boolean));return x;};
  const names={lessons:'Відкрити з Google Drive',save:'Зберегти в Google Drive',pick:'Імпортувати матеріали',settings:'Налаштування Google Drive'};q('h2').textContent=names[mode]||names.lessons;q('[data-close]').textContent='×';q('[data-close]').setAttribute('aria-label','Закрити');
  const intro=q('[data-profile]').nextElementSibling, account=q('[data-op=connect]').parentNode, connect=q('[data-op=connect]'), disconnect=q('[data-op=disconnect]'), profile=q('[data-op=profile]'), sync=q('[data-sync]'), name=q('[data-name]').closest('label'), save=q('[data-op=save]'), list=q('[data-op=list]'), pick=q('[data-op=pick]'), search=q('[data-search]').closest('label'), sort=q('[data-sort]').closest('label'), star=q('[data-starred]').closest('label'), prefs=q('[data-op=prefs-save]').parentNode, note=prefs.nextElementSibling, count=q('[data-count]'), files=q('[data-list]'), more=q('[data-op=more]');
- const syncHelp=sync.querySelector('small');const help=group('Довідка',[intro,syncHelp,note]);const settings=group('Налаштування',[profile,disconnect,sync,group('Налаштування списку уроків',[prefs]),help]);settings.open=mode==='settings';
+ const syncHelp=sync.querySelector('small');const help=group('Довідка',[
+ make('p','Після підключення Google особисті дошки автоматично зберігаються у вашому Google Drive.'),
+ make('p','Дошки залишаються приватними, доки ви не надасте доступ.'),
+ make('p','Підтримуються особисті та шкільні акаунти Google за наявності дозволів.')
+ ]);help.open=false;intro.remove();syncHelp?.remove();note?.remove();const settings=group('Налаштування',[profile,disconnect,sync,group('Налаштування списку уроків',[prefs]),help]);settings.open=mode==='settings';
  const saveBox=make('section'), listBox=make('section'), pickBox=make('section');saveBox.append(name,save);listBox.append(search,list,group('Фільтри',[sort,star]),count,files,more);pickBox.append(pick);
  save.textContent='Зберегти копію';list.textContent='Оновити уроки';pick.textContent='Вибрати матеріал';connect.textContent=allBoards()?'Підключити Google й увімкнути автозбереження':'Підключити Google';search.firstChild.textContent='Пошук уроку';
  intro.textContent='Після підключення Google усі особисті дошки, включно з нотатками, зберігаються автоматично у вашому Drive. Вони не публікуються.';
