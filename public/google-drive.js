@@ -166,7 +166,7 @@ async function syncNow(){
   };
   allCurrentJob=work();try{await allCurrentJob;}finally{allCurrentJob=null;allKick();}
  }
- async function allEnsure(id){if(!allAllowed()||!authOK())throw Error('Спочатку підключіть Google Drive.');if(!allBoards().flush(id))throw Error('Не вдалося підтвердити локальне збереження.');await allScan(id,true);const row=allBoards().list().find(r=>r.id===id),done=allConfirmed.get(id);if(!row||done?.raw!==row.raw||done.name!==row.name)throw Error('Дошка змінилася під час запису. Повторіть збереження.');return true;}
+ async function allEnsure(id){if(!allAllowed()||!authOK())throw Error('Спочатку підключіть Google Drive.');if(!allBoards().flush(id))throw Error('Не вдалося підтвердити локальне збереження.');await allScan(id,true);const row=allBoards().get(id),done=allConfirmed.get(id);if(!row||done?.raw!==row.raw||done.name!==row.name)throw Error('Дошка змінилася під час запису. Повторіть збереження.');return true;}
  function allConnect(done){
   if(authOK()){done(true);return;}
   open('save');const host=dialog;if(!host?.open){done(false);return;}
@@ -174,9 +174,10 @@ async function syncNow(){
   const note=host.querySelector('[data-status]');if(note)note.textContent='Підключіть Google, щоб автоматично зберігати всі особисті дошки.';
   beginAuth();
  }
- window.mb710Drive={authorized:authOK,ensure:allEnsure,connect:allConnect,forget:allForget,kick:allKick,busy:()=>allBusy,confirmed(id){const r=allBoards()?.list().find(x=>x.id===id),d=allConfirmed.get(id);return !!r&&d?.raw===r.raw&&d?.name===r.name;}};
+ function mb719Confirmed(r){const d=r&&allConfirmed.get(r.id);return !!r&&d?.raw===r.raw&&d?.name===r.name;}
+ window.mb710Drive={authorized:authOK,ensure:allEnsure,connect:allConnect,forget:allForget,kick:allKick,busy:()=>allBusy,confirmed(id){return mb719Confirmed(allBoards()?.get(id));}};
  window.addEventListener('online',()=>allKick(100));
- window.addEventListener('beforeunload',e=>{if(!allAllowed())return;try{if(allBoards().list().some(r=>r.meaningful&&!window.mb710Drive.confirmed(r.id))){e.preventDefault();e.returnValue='';}}catch{}});
+ window.addEventListener('beforeunload',e=>{if(!allAllowed())return;try{if(allBoards().list().some(r=>r.meaningful&&!mb719Confirmed(r))){e.preventDefault();e.returnValue='';}}catch{}});
  
  const mb709CloudTabs=new Map();
  function mb709CanSwitch(){return !busy&&!syncing&&!archiving&&!authAttempt&&!dialog?.open;}
