@@ -1,6 +1,7 @@
 """Browser regression using local MathBoard and a fake room API; no Google account."""
 import json
 import threading
+import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from functools import partial
@@ -89,6 +90,14 @@ try:
                 draw()
             p.wait_for_function('(before)=>JSON.parse(window.mb311RoomBoard.read()).pages.flat().length>before',arg=before,timeout=10000)
             p.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.includes('Збережено')",timeout=10000)
+            # The sync badge may still reflect the preceding revision; wait for the API write.
+            def wait_for_saved(predicate):
+                deadline=time.monotonic()+15
+                while not predicate() and time.monotonic()<deadline:
+                    p.wait_for_timeout(100)
+                assert predicate(), (role,errors,state['writes'],p.locator('#mb311-sync-badge').inner_text(),p.evaluate('window.mb311RoomBoard.idle()'))
+                p.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.includes('Збережено')",timeout=10000)
+            wait_for_saved(lambda: state['writes']>0 and sum(map(len,json.loads(state['raw'])['pages']))>before)
             # Verify typed text via the real canvas text tool, not direct JSON mutation.
             p.evaluate("window.mb19.selectTool('text')")
             b=p.locator('#c').bounding_box();p.mouse.click(b['x']+b['width']*.60,b['y']+b['height']*.55)
@@ -102,8 +111,7 @@ try:
             editor.wait_for(state='hidden')
             expected='MathBoard test\nSecond line'
             p.wait_for_function("(expected)=>JSON.parse(window.mb311RoomBoard.read()).pages.flat().some(item=>item.text===expected)",arg=expected,timeout=10000)
-            p.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.includes('Збережено')",timeout=10000)
-            assert state['writes']>writes_before_text and any(item.get('text')==expected for page in json.loads(state['raw'])['pages'] for item in page), (role,errors,state['writes'])
+            wait_for_saved(lambda: state['writes']>writes_before_text and any(item.get('text')==expected for page in json.loads(state['raw'])['pages'] for item in page))
             print('PASS',role,'canvas editing/permission and Google button',flush=True)
             ctx.close()
         browser.close()
