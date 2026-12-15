@@ -64,14 +64,26 @@ async function syncNow(){
  }catch(e){if(binding===b)pause((attempted?'Результат запису потребує перевірки. ': 'Автозбереження зупинено. ')+(e.message||'Помилка Google Drive.'),attempted||!/Сеанс Google завершився/.test(e.message||''));}
  finally{syncing=false;refresh();if(binding===b&&b.enabled&&b.latest!==b.saved)schedule();}
 }
-window.mb309Cloud={changed,detach,localFailure(){if(binding?.enabled)pause('Локальне збереження не підтверджено. Збережіть JSON та усуньте помилку перед відновленням автозбереження.');}};
+const mb709CloudTabs=new Map();
+ function mb709CanSwitch(){return !busy&&!syncing&&!archiving&&!authAttempt&&!dialog?.open;}
+ function mb709Switch(from,to){
+  if(!mb709CanSwitch())return false;
+  cancelSyncTimer();
+  if(binding)mb709CloudTabs.set(from,{binding,state:syncState,text:syncText});else mb709CloudTabs.delete(from);
+  const saved=mb709CloudTabs.get(to);mb709CloudTabs.delete(to);
+  binding=saved?.binding||null;
+  syncStatus(saved?.state||'idle',saved?.text||'');
+  if(binding?.enabled){if(!authOK())pause('Сеанс Google завершився. Підключіть Drive повторно.');else schedule();}
+  return true;
+ }
+ window.mb309Cloud={changed,detach,canSwitchTab:mb709CanSwitch,switchTab:mb709Switch,localFailure(){if(binding?.enabled)pause('Локальне збереження не підтверджено. Збережіть JSON та усуньте помилку перед відновленням автозбереження.');}};
 window.addEventListener('online',()=>{if(binding?.enabled)schedule(1000)});
 window.addEventListener('offline',()=>{if(binding?.enabled)syncStatus('pending','Немає мережі. Зміни залишаються локально.')});
 window.addEventListener('beforeunload',e=>{if(binding&&binding.latest!==binding.saved&&(binding.enabled||syncing)){e.preventDefault();e.returnValue='';}});
 
 // v648: a new access token cannot inherit a previous account's list or writable binding.
 function adoptSession(value,expiry){
- if(token!==value){if(binding)detach('Сеанс Google оновлено. Відкрийте файл повторно для автозбереження.');lessons=[];nextPage='';listed=false;if(dialog){for(const [selector,value] of [['[data-name]','MathBoard — урок'],['[data-search]',''],['[data-sort]','new']]){const field=dialog.querySelector(selector);if(field)field.value=value;}const star=dialog.querySelector('[data-starred]');if(star)star.checked=false;}}
+ if(token!==value){mb709CloudTabs.clear();if(binding)detach('Сеанс Google оновлено. Відкрийте файл повторно для автозбереження.');lessons=[];nextPage='';listed=false;if(dialog){for(const [selector,value] of [['[data-name]','MathBoard — урок'],['[data-search]',''],['[data-sort]','new']]){const field=dialog.querySelector(selector);if(field)field.value=value;}const star=dialog.querySelector('[data-starred]');if(star)star.checked=false;}}
  token=value;expires=expiry;if(dialog)renderList();
 }
 let profile=null;
