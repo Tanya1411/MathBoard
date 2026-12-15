@@ -102,7 +102,7 @@ async function syncNow(){
    allCheck(session);
    let rec=allRead(account,row.id),adopt=allAdopted.get(row.id);
    if(adopt){rec={id:adopt.id,version:adopt.version,hash:await allHash(adopt.raw),tabName:row.name,name:adopt.name};allCheck(session);allWrite(account,row.id,rec);allAdopted.delete(row.id);}
-   if(rec?.hash===hash&&rec.tabName===row.name&&rec.version&&!force){allConfirmed.set(row.id,{raw:row.raw,name:row.name});return;}
+   if(rec?.hash===hash&&rec.tabName===row.name&&rec.version&&rec.thumbnailVersion===720&&!force){allConfirmed.set(row.id,{raw:row.raw,name:row.name});return;}
    if(rec){
     for(const other of allBoards().list()){if(other.id!==row.id&&(allAdopted.get(other.id)?.id||allRead(account,other.id)?.id)===rec.id)throw Error('Цей файл відкрито у двох дошках. Закрийте одну або збережіть окрему копію.');}
    }
@@ -112,12 +112,12 @@ async function syncNow(){
     const id=generated?.ids?.[0];if(typeof id!=='string'||!id)throw Error('Google не надав ID нової дошки.');
     rec={id,version:null,hash:null,tabName:row.name,name};allWrite(account,row.id,rec);
    }
-   let remote;
+   let remote,thumbnailUpdated=false;
    try{remote=await metaFor(rec.id);}catch(e){if(rec.version||!/HTTP 404/.test(e.message||''))throw e;}
    allCheck(session);
    if(!remote){
     const meta={id:rec.id,name,mimeType:'application/json',parents:['root'],appProperties:{mmcoMathBoard:'lesson-v1'}};
-    const thumbnail=lessonThumbnail(row.raw);if(thumbnail)meta.contentHints={thumbnail};
+    const thumbnail=lessonThumbnail(row.raw);if(thumbnail){meta.contentHints={thumbnail};thumbnailUpdated=true;}
     const payload=thumbnailUpload(row.raw,meta);
     await request('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,version&ignoreDefaultVisibility=true',{method:'POST',headers:{'Content-Type':payload.type},body:payload.body});
    }else{
@@ -129,17 +129,17 @@ async function syncNow(){
      if(check.raw!==row.raw)throw Error('Файл змінився на Google Drive. Відкрийте актуальну версію або збережіть окрему копію.');
      remote=check.meta;
      if(rec.tabName!==row.name)throw Error('Назва або версія файла змінилася. Перевірте Google Drive.');
-    }else if(rec.hash!==hash||rec.tabName!==row.name||(force&&remote.data.hasThumbnail===false)){
+    }else if(rec.hash!==hash||rec.tabName!==row.name||rec.thumbnailVersion!==720||(force&&remote.data.hasThumbnail===false)){
      if(!strongETag(remote.etag))throw Error('Google Drive не надав ETag для безпечного перезапису. Локальна копія збережена.');
      const meta={};if(rec.tabName!==row.name)meta.name=name;
-     const thumbnail=lessonThumbnail(row.raw);if(thumbnail)meta.contentHints={thumbnail};
+     const thumbnail=lessonThumbnail(row.raw);if(thumbnail){meta.contentHints={thumbnail};thumbnailUpdated=true;}
      const payload=thumbnailUpload(row.raw,meta);
      await request('https://www.googleapis.com/upload/drive/v3/files/'+encodeURIComponent(rec.id)+'?uploadType=multipart&fields=id,version',{method:'PATCH',headers:{'Content-Type':payload.type,'If-Match':remote.etag},body:payload.body});
     }
    }
    const verified=await allRemote(rec.id,session);if(verified.raw!==row.raw)throw Error('Google Drive не підтвердив запис дошки.');
    if(rec.tabName!==row.name&&verified.meta.data.name!==name)throw Error('Google Drive не підтвердив нову назву.');
-   allWrite(account,row.id,{id:rec.id,version:String(verified.meta.data.version),hash,tabName:row.name,name:verified.meta.data.name});
+   allWrite(account,row.id,{id:rec.id,version:String(verified.meta.data.version),hash,tabName:row.name,name:verified.meta.data.name,thumbnailVersion:thumbnailUpdated?720:rec.thumbnailVersion});
    allConfirmed.set(row.id,{raw:row.raw,name:row.name});allErrors.delete(row.id);
    if(row.id===allBoards().active()&&binding?.id===rec.id){binding.saved=row.raw;binding.latest=row.raw;binding.version=String(verified.meta.data.version);binding.etag=verified.meta.etag;binding.name=verified.meta.data.name;}
   };
