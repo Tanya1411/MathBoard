@@ -69,8 +69,13 @@ try:
             else:
                 assert not p.locator('#mb-teacher-menu-login').is_visible()
             def draw():
-                p.keyboard.press('p')
+                if state['role']!='viewer':
+                    # Explicitly reproduce the reported simultaneous hand + pen state.
+                    p.evaluate("window.mb19.getState().handMode || window.mb19.selectTool('hand')")
+                    p.evaluate("window.mb19.selectTool('pen')")
+                    assert p.evaluate("window.mb19.getState().tool==='pen'&&!window.mb19.getState().handMode")
                 b=p.locator('#c').bounding_box()
+                print('draw',role,state['role'],p.evaluate("({tool:window.mb19.getState(),active:document.activeElement?.tagName,badge:document.querySelector('#mb311-sync-badge')?.textContent,dialogs:[...document.querySelectorAll('dialog[open]')].map(d=>d.id)})"),flush=True)
                 x,y=b['x']+b['width']*.45,b['y']+b['height']*.45
                 p.mouse.move(x,y);p.mouse.down();p.mouse.move(x+85,y+40,steps=8);p.mouse.up()
             before=p.evaluate('JSON.parse(window.mb311RoomBoard.read()).pages.flat().length')
@@ -83,6 +88,12 @@ try:
                 p.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.startsWith('Спільна дошка')",timeout=10000)
                 draw()
             p.wait_for_function('(before)=>JSON.parse(window.mb311RoomBoard.read()).pages.flat().length>before',arg=before,timeout=10000)
+            p.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.includes('Збережено')",timeout=10000)
+            # Verify typed text via the real canvas text tool, not direct JSON mutation.
+            p.evaluate("window.mb19.selectTool('text')")
+            b=p.locator('#c').bounding_box();p.mouse.click(b['x']+b['width']*.60,b['y']+b['height']*.55)
+            p.keyboard.type('MathBoard test');p.keyboard.press('Enter')
+            p.wait_for_function("window.mb311RoomBoard.read().includes('MathBoard test')",timeout=10000)
             p.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.includes('Збережено')",timeout=10000)
             assert state['writes']>0, (role,errors,state['writes'])
             print('PASS',role,'canvas editing/permission and Google button',flush=True)
