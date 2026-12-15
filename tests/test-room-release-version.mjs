@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=n=>readFileSync(new URL('../public/'+n,import.meta.url),'utf8');
+const html=read('index.html'),board=read('board.html'),sw=read('sw.js');
+const version=board.match(/src="\.\/board-core-(v\d+)\.js"/)?.[1];
+assert.ok(version);
+assert.ok(html.includes('class="beta">'+version+' · Бета'));
+assert.ok(html.includes('сайт '+version+' / дошка '+version));
+assert.ok(html.includes('href="#updates">'+version+' · Оновлення'));
+assert.ok(html.includes('<h3>'+version+' ·'));
+assert.ok(html.includes('site.js?v='+version));
+assert.ok(sw.includes('site.js?v='+version));
+console.log('Homepage, release notes, board core and offline site version synchronized');

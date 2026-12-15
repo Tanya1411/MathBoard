@@ -8,6 +8,11 @@ on:
       - 'tests/test-room*.mjs'
       - 'tests/browser-room-permissions.py'
       - 'public/board.html'
+      - 'public/index.html'
+      - 'public/site.js'
+      - 'public/sw.js'
+      - 'public/google-drive.js'
+      - 'public/board-core-*.js'
       - '.github/workflows/room-regression.yml'
 permissions:
   contents: read
