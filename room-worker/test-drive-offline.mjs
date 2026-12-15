@@ -7,7 +7,10 @@ const actualFetch=globalThis.fetch;
 const json=(d,status=200)=>Response.json(d,{status});
 globalThis.fetch=async(url,opts={})=>{
  const u=new URL(url),method=opts.method||'GET',auth=new Headers(opts.headers).get('Authorization');
- if(u.origin==='https://oauth2.googleapis.com'){const body=new URLSearchParams(opts.body);assert.equal(body.get('client_secret'),env.GOOGLE_OAUTH_CLIENT_SECRET);if(body.get('grant_type')==='authorization_code'){assert.equal(body.get('redirect_uri'),origin);return json({access_token:body.get('code')==='wrong'?'wrong-account':'owner-access',refresh_token:body.get('code')==='no-offline'?undefined:'fixture-refresh-token',scope:'openid '+scope})}assert.equal(body.get('refresh_token'),'fixture-refresh-token');exchanges++;return revoke?json({error:'invalid_grant'},400):json({access_token:'owner-access',expires_in:3600});}
+ // Simulate older Workers: redirect:error fails before any request.
+ if(opts.redirect==='error')throw new TypeError('Unsupported redirect mode');
+ assert.equal(opts.redirect,'manual');
+ if(u.origin==='https://oauth2.googleapis.com'){const body=new URLSearchParams(opts.body);assert.equal(body.get('client_secret'),env.GOOGLE_OAUTH_CLIENT_SECRET);if(body.get('grant_type')==='authorization_code'){assert.equal(body.get('redirect_uri'),origin);if(body.get('code')==='redirect')return new Response(null,{status:302,headers:{Location:'https://example.invalid/'}});return json({access_token:body.get('code')==='wrong'?'wrong-account':'owner-access',refresh_token:body.get('code')==='no-offline'?undefined:'fixture-refresh-token',scope:'openid '+scope})}assert.equal(body.get('refresh_token'),'fixture-refresh-token');exchanges++;return revoke?json({error:'invalid_grant'},400):json({access_token:'owner-access',expires_in:3600});}
  if(u.origin==='https://openidconnect.googleapis.com')return json({sub:auth==='Bearer wrong-account'?'other':'owner'});
  assert.equal(auth,'Bearer owner-access');
  if(u.pathname.endsWith('/generateIds'))return json({ids:['fixture-file-'+String(++seq).padStart(5,'0')]});
@@ -26,6 +29,7 @@ try{
  assert.equal((await call({action:'drive-state',teacherToken})).connected,false);
  await call(payload,409);
  await call({action:'drive-connect',teacherToken,code:'wrong'},403);
+ assert.equal((await call({action:'drive-connect',teacherToken,code:'redirect'},503)).reason,'google_redirect');
  await call({action:'drive-connect',teacherToken,code:'no-offline'},409);
  assert.equal((await call({action:'drive-connect',teacherToken,code:'ok'})).connected,true);
  const grant=await rooms.get('drive-account:'+teacher.subject).storage.get('drive-grant');
