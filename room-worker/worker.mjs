@@ -1,5 +1,5 @@
 // MathBoard room service. Google ID tokens accepted only at teacher-login; Drive refresh credentials are server-side only.
-import {driveConfigured,driveAccount} from './drive.mjs';
+import {driveConfigured,driveAccount,unifiedGoogleGrant} from './drive.mjs';
 const driveRequired=env=>env?.DRIVE_REQUIRED==='true';
 const driveCall=(env,subject,action,data={})=>roomInternal(env,'drive-account:'+subject,action,{...data,subject});
 const MAX_BOARD=512*1024, MAX_REQUEST=MAX_BOARD*6+4096;
@@ -153,7 +153,7 @@ function nextBoard(board,raw,member,now,kind){const history=[...(board.history||
 export default {async fetch(req,env){
  const origin=req.headers.get('Origin'),allowed=String(env.ALLOWED_ORIGIN||'').split(',').map(s=>s.trim()).filter(Boolean);
  if(!origin||!allowed.includes(origin)||!/^https:\/\/[^/]+$/.test(origin))return err('Origin not allowed',403);
- const cors={'Access-Control-Allow-Origin':origin,'Vary':'Origin','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type','Access-Control-Max-Age':'600','Cache-Control':'no-store'};
+ const cors={'Access-Control-Allow-Origin':origin,'Vary':'Origin','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, X-Requested-With','Access-Control-Max-Age':'600','Cache-Control':'no-store'};
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
  if(req.method==='GET'&&req.headers.get('Upgrade')?.toLowerCase()==='websocket'){
   const u=new URL(req.url),m=u.pathname.match(/^\/api\/rooms\/ws\/([a-f0-9]{64})$/);
@@ -166,8 +166,21 @@ export default {async fetch(req,env){
   else if(new URL(req.url).pathname!=='/api/rooms')res=err('Not found',404);
   else {
    const d=await smallJSON(req);
-   if(!['board-write','create-task'].includes(d.action)&&!(d.action==='create'&&d.permanent===true)&&JSON.stringify(d).length>(d.action==='code-create'?14000:['teacher-login','drive-connect'].includes(d.action)?9000:2048))throw Error('Body too large');
-   if(d.action==='teacher-login')res=await teacherLogin(d,env);
+   if(!['board-write','create-task'].includes(d.action)&&!(d.action==='create'&&d.permanent===true)&&JSON.stringify(d).length>(d.action==='code-create'?14000:['teacher-login','drive-connect','google-login'].includes(d.action)?9000:2048))throw Error('Body too large');
+   if(d.action==='google-login'){
+    if(req.headers.get('X-Requested-With')!=='MathBoard')res=err('Invalid authorization request',403);
+    else if(!sessionConfigured(env)||!driveConfigured(env))res=err('Google unified sign-in not configured',503);
+    else {try{
+     const {sub,name,grant}=await unifiedGoogleGrant(env,d.code,origin,verifyGoogleCredential);
+     const signed=await signTeacherSession(sub,sessionSecret(env));
+     const stored=await roomInternal(env,'drive-account:'+signed.subject,'drive-unified-store',{subject:signed.subject,grant});
+     if(!stored.ok)res=err('Offline Drive permission missing',stored.status);
+     else {const t=await stored.json();res=json({...signed,displayName:name,accessToken:t.accessToken,expiresIn:t.expiresIn});}
+    }catch{res=err('Google authorization failed',401);}}
+   }else if(d.action==='google-drive-access'){
+    if(!sessionConfigured(env)||!driveConfigured(env))res=err('Google unified sign-in not configured',503);
+    else {const subject=await teacherIdentity(d.teacherToken,sessionSecret(env));res=subject?await roomInternal(env,'drive-account:'+subject,'drive-access',{subject}):err('Teacher sign-in required',401);}
+   }else if(d.action==='teacher-login')res=await teacherLogin(d,env);
    else if(['code-create','code-join','code-revoke'].includes(d.action))res=await codeRequest(d,env);
    else if(['drive-state','drive-connect'].includes(d.action)){
     if(!sessionConfigured(env))res=err('Teacher sign-in not configured',503);else{const subject=await teacherIdentity(d.teacherToken,sessionSecret(env));if(!subject)res=err('Teacher sign-in required',401);else if(!driveConfigured(env))res=d.action==='drive-state'?json({configured:false,connected:false}):err('Drive not configured',503);else res=await driveCall(env,subject,d.action,d.action==='drive-connect'?{code:d.code,origin}:{})}
@@ -256,7 +269,7 @@ export class Room {
 
  async queueDrive(s){if(!s.driveBacked)return;s.drivePending=true;await this.storage.put('room',s);const when=await this.storage.getAlarm();if(when===null||when===undefined)await this.storage.setAlarm(Date.now()+10000)}
  async flushDrive(s){const board=await this.storage.get('board');if(!board||!s.driveBacked){await this.storage.deleteAlarm();return}if(!s.drivePending&&s.driveRevision===board.revision){await this.storage.deleteAlarm();return}try{const r=await driveCall(this.env,s.subject,'drive-sync',{room:s.id,kind:s.kind,label:s.label,revision:board.revision,raw:board.raw});if(!r.ok)throw Error('Drive not confirmed');const d=await r.json();if(!d.id||d.revision!==board.revision)throw Error('Drive not confirmed');s.driveFile=d.id;s.driveRevision=d.revision;s.drivePending=false;s.driveRetry=0;await this.storage.put('room',s);await this.storage.deleteAlarm();this.broadcast({type:'policy'});}catch{s.drivePending=true;s.driveRetry=Math.min(6,(s.driveRetry||0)+1);await this.storage.put('room',s);await this.storage.setAlarm(Date.now()+Math.min(300000,10000*2**s.driveRetry));}}
- async fetch(req){const action=new URL(req.url).pathname.slice(1);if(action==='socket')return this.socket(req);const d=await req.json();if(['drive-state','drive-connect','drive-sync','drive-trash'].includes(action))return this.ctx.blockConcurrencyWhile(()=>driveAccount(this.storage,this.env,action,d,verifyGoogleCredential));if(['owner-index-add','owner-index-list','owner-index-remove'].includes(action))return this.ctx.blockConcurrencyWhile(async()=>{let rooms=await this.storage.get('owner-index')||[];if(action==='owner-index-list'){const cursor=d.cursor||'',pageSize=d.pageSize||SAVED_BOARD_PAGE;const sorted=rooms.slice().sort((a,b)=>a.room<b.room?-1:a.room>b.room?1:0);const remaining=sorted.filter(r=>r.room>cursor),page=remaining.slice(0,pageSize);return json({rooms:page,nextCursor:remaining.length>page.length?page.at(-1).room:null,total:rooms.length})}if(!valid(d.room))return err('Invalid room');if(action==='owner-index-add'){if(!valid(d.token)||rooms.length>=SAVED_BOARD_LIMIT)return err('Board limit',409);if(!rooms.some(r=>r.room===d.room))rooms.push({room:d.room,token:d.token});}else rooms=rooms.filter(r=>r.room!==d.room);await this.storage.put('owner-index',rooms);return json({ok:true})});if(action==='teacher-budget')return this.ctx.blockConcurrencyWhile(async()=>{const now=Date.now();let b=await this.storage.get('teacher-budget');if(!b||now>=b.until)b={until:now+TEACHER_WINDOW,count:0};if(b.count>=TEACHER_LIMIT)return err('Teacher creation limit',429);b.count++;await this.storage.put('teacher-budget',b);await this.storage.setAlarm(b.until);return json({allowed:true});});if(['code-store','code-enter','code-remove'].includes(action))return this.lessonCode(action,d);return this.ctx.blockConcurrencyWhile(async()=>{
+ async fetch(req){const action=new URL(req.url).pathname.slice(1);if(action==='socket')return this.socket(req);const d=await req.json();if(['drive-state','drive-connect','drive-sync','drive-trash','drive-unified-store','drive-access'].includes(action))return this.ctx.blockConcurrencyWhile(()=>driveAccount(this.storage,this.env,action,d,verifyGoogleCredential));if(['owner-index-add','owner-index-list','owner-index-remove'].includes(action))return this.ctx.blockConcurrencyWhile(async()=>{let rooms=await this.storage.get('owner-index')||[];if(action==='owner-index-list'){const cursor=d.cursor||'',pageSize=d.pageSize||SAVED_BOARD_PAGE;const sorted=rooms.slice().sort((a,b)=>a.room<b.room?-1:a.room>b.room?1:0);const remaining=sorted.filter(r=>r.room>cursor),page=remaining.slice(0,pageSize);return json({rooms:page,nextCursor:remaining.length>page.length?page.at(-1).room:null,total:rooms.length})}if(!valid(d.room))return err('Invalid room');if(action==='owner-index-add'){if(!valid(d.token)||rooms.length>=SAVED_BOARD_LIMIT)return err('Board limit',409);if(!rooms.some(r=>r.room===d.room))rooms.push({room:d.room,token:d.token});}else rooms=rooms.filter(r=>r.room!==d.room);await this.storage.put('owner-index',rooms);return json({ok:true})});if(action==='teacher-budget')return this.ctx.blockConcurrencyWhile(async()=>{const now=Date.now();let b=await this.storage.get('teacher-budget');if(!b||now>=b.until)b={until:now+TEACHER_WINDOW,count:0};if(b.count>=TEACHER_LIMIT)return err('Teacher creation limit',429);b.count++;await this.storage.put('teacher-budget',b);await this.storage.setAlarm(b.until);return json({allowed:true});});if(['code-store','code-enter','code-remove'].includes(action))return this.lessonCode(action,d);return this.ctx.blockConcurrencyWhile(async()=>{
   const now=Date.now();let s=await this.storage.get('room');
   if(action==='create'){
    if(s)return err('Room exists',409);
