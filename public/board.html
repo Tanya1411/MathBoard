@@ -1071,7 +1071,7 @@ function initV917Group(){
  const eligible=it=>!!it&&!layerHidden(it)&&!it.face&&!it.src&&!it.pl&&(allowed.has(it.type)||!!PK[it.type]||!!S3[it.type]);
  // References are object identities, not copied IDs. Never traverse into another board item.
  const refs=it=>{const all=new Set(pages.flat()),seen=new Set(),out=new Set();function walk(v){if(!v||typeof v!=='object'||seen.has(v))return;seen.add(v);if(v!==it&&all.has(v)){out.add(v);return}Object.values(v).forEach(walk)}walk(it);return out};
- const selectable=it=>!!it&&!layerHidden(it)&&!it.mb18v14Label&&it.type!=='eraser'&&!it.face;const movable=(members=mbGroupMembers)=>[...selected].filter(it=>!it.groupLocked&&!it.layerLocked&&!it.locked&&eligible(it)&&members(it).every(x=>selected.has(x)&&!x.groupLocked&&!x.layerLocked&&!x.locked&&eligible(x)));
+ const selectable=it=>!!it&&!layerHidden(it)&&!it.mb693GuideOwner&&!it.mb18v14Label&&it.type!=='eraser'&&!it.face;const movable=(members=mbGroupMembers)=>[...selected].filter(it=>!it.groupLocked&&!it.layerLocked&&!it.locked&&eligible(it)&&members(it).every(x=>selected.has(x)&&!x.groupLocked&&!x.layerLocked&&!x.locked&&eligible(x)));
  const copyable=(it,members=mbGroupMembers)=>selectable(it)&&!it.groupLocked&&!it.layerLocked&&!it.locked&&!it.mb329Ref&&!it.mb328Given&&(eligible(it)||it.type==='geo-construction'||mb412Coordinate(it))&&members(it).every(x=>selected.has(x));
  const groupable=(members=mbGroupMembers)=>[...selected].filter(it=>copyable(it,members));
  const addUnit=it=>mbGroupMembers(it).filter(selectable).forEach(x=>selected.add(x));const removeUnit=it=>mbGroupMembers(it).forEach(x=>selected.delete(x));
@@ -1242,7 +1242,8 @@ function bbox(it){var t=it.type,x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
  if(t==='line'&&it.infinite===true){let e=mb18v28LineEnds(it.a,it.b);if(e)return [Math.min(e[0].x,e[1].x),Math.min(e[0].y,e[1].y),Math.max(e[0].x,e[1].x),Math.max(e[0].y,e[1].y)]}
  if(it.a&&it.b)return[Math.min(it.a.x,it.b.x),Math.min(it.a.y,it.b.y),Math.max(it.a.x,it.b.x),Math.max(it.a.y,it.b.y)];return null}
 function hitOld(p){for(var i=items.length-1;i>=0;i--){if(items[i].type==='seg'){if(segNear(items[i],p))return items[i];continue}if(items[i].type==='func'){if(funcNear(items[i],p))return items[i];continue}var b=items[i].type==='eraser'||items[i].type==='curve'?null:bbox(items[i]);if(b&&p.x>=b[0]-8&&p.x<=b[2]+8&&p.y>=b[1]-8&&p.y<=b[3]+8)return items[i]}return null}
-function move(it,dx,dy){if(mb18v13Kind(it)){if(drag&&sel===it&&Math.hypot(dx,dy)*viewZoom>.5)mb18v13Hint(it);return}if(it.type==='geo-construction'){(it.anchors||[]).forEach(function(a){if(a&&a.kind==='static'){a.x+=dx;a.y+=dy}});return}if(it.type==='angle'){['v','p1','p2'].forEach(function(k){it[k]={x:it[k].x+dx,y:it[k].y+dy}});return}if(it.type==='arc'){it.c.x+=dx;it.c.y+=dy;return}if(it.type==='seg'){moveSeg(it,dx,dy);return}if(it.face&&it.m0){var T=tMat(it);if(T){var det=T[0]*T[3]-T[1]*T[2];if(Math.abs(det)>1e-6){var ndx=(T[3]*dx-T[2]*dy)/det,ndy=(-T[1]*dx+T[0]*dy)/det;dx=ndx;dy=ndy}}}if(it.type==='pt'){if(it.mb944&&it.mb944.kind!=='trace')return;it.X=r6(it.X+dx/UNIT*it.pl.sx);if(it.mb944?.kind==='trace'){mb944ResolvePoint(it);return}it.Y=r6(it.Y-dy/UNIT*it.pl.sy);return}if(it.pts)it.pts.forEach(function(p){p.x+=dx;p.y+=dy});if(it.vertices)it.vertices.forEach(function(p){p.x+=dx;p.y+=dy});if(it.a){it.a.x+=dx;it.a.y+=dy}if(it.b){it.b.x+=dx;it.b.y+=dy}}
+function mb693MovePublishedGuide(it,dx,dy){if(it.c){it.c.x+=dx;it.c.y+=dy}if(it.a){it.a.x+=dx;it.a.y+=dy}if(it.b){it.b.x+=dx;it.b.y+=dy}if(it.pts)for(const p of it.pts){p.x+=dx;p.y+=dy}}
+function move(it,dx,dy){if(!it.mb693GuideOwner&&items.includes(it)){for(const guide of items){if(guide.mb693GuideOwner===it)mb693MovePublishedGuide(guide,dx,dy);}}if(it.mb693GuideOwner)return;if(mb18v13Kind(it)){if(drag&&sel===it&&Math.hypot(dx,dy)*viewZoom>.5)mb18v13Hint(it);return}if(it.type==='geo-construction'){(it.anchors||[]).forEach(function(a){if(a&&a.kind==='static'){a.x+=dx;a.y+=dy}});return}if(it.type==='angle'){['v','p1','p2'].forEach(function(k){it[k]={x:it[k].x+dx,y:it[k].y+dy}});return}if(it.type==='arc'){it.c.x+=dx;it.c.y+=dy;return}if(it.type==='seg'){moveSeg(it,dx,dy);return}if(it.face&&it.m0){var T=tMat(it);if(T){var det=T[0]*T[3]-T[1]*T[2];if(Math.abs(det)>1e-6){var ndx=(T[3]*dx-T[2]*dy)/det,ndy=(-T[1]*dx+T[0]*dy)/det;dx=ndx;dy=ndy}}}if(it.type==='pt'){if(it.mb944&&it.mb944.kind!=='trace')return;it.X=r6(it.X+dx/UNIT*it.pl.sx);if(it.mb944?.kind==='trace'){mb944ResolvePoint(it);return}it.Y=r6(it.Y-dy/UNIT*it.pl.sy);return}if(it.pts)it.pts.forEach(function(p){p.x+=dx;p.y+=dy});if(it.vertices)it.vertices.forEach(function(p){p.x+=dx;p.y+=dy});if(it.a){it.a.x+=dx;it.a.y+=dy}if(it.b){it.b.x+=dx;it.b.y+=dy}}
 function mb664Opaque(o){return o?.type==='model'&&!o.face&&!layerHidden(o)&&o.a&&o.b&&(o.kind==='sticky-note'||(o.kind==='answer-cover'&&!o.revealed));}
 function mb664OpaqueBounds(o){return {x:Math.min(o.a.x,o.b.x),y:Math.min(o.a.y,o.b.y),w:Math.max(o.kind==='answer-cover'?90:80,Math.abs(o.b.x-o.a.x)),h:Math.max(o.kind==='answer-cover'?50:60,Math.abs(o.b.y-o.a.y))};}
 function mb103StickyAbove(owner){const i=items.indexOf(owner);return i<0?[]:items.slice(i+1).filter(mb664Opaque)}
@@ -1653,7 +1654,7 @@ function minv(A){var d=A[0]*A[3]-A[1]*A[2];if(Math.abs(d)<1e-9)return null;retur
 function tMat(it){var Mn=faceM(it.face),I=it.m0&&minv(it.m0);if(!Mn||!I)return null;return mmul(Mn,I)}
 function toLocalF(it,p){var T=tMat(it),I=T&&minv(T);return I?{x:I[0]*p.x+I[2]*p.y+I[4],y:I[1]*p.x+I[3]*p.y+I[5]}:p}
 function fm0(){var r=fref();return r?faceM(r):undefined}
-function hit(p){for(var i=items.length-1;i>=0;i--){var it=items[i],q=p;if(layerHidden(it)||(tool==='select'&&mb65Locked(it))||mb89FaceRenderMode(it)==='none')continue;if(it.face&&it.m0)q=toLocalF(it,p);
+function hit(p){for(var i=items.length-1;i>=0;i--){var it=items[i],q=p;if(it.mb693GuideOwner||layerHidden(it)||(tool==='select'&&mb65Locked(it))||mb89FaceRenderMode(it)==='none')continue;if(it.face&&it.m0)q=toLocalF(it,p);
   if(it.type==='line'&&it.a&&it.b){if((it.infinite===true?mb18v28VisibleDistance(it.a,it.b,q):dseg(q,it.a,it.b))<9/Math.max(.05,viewZoom))return it;continue}if(it.type==='geo-construction'){if(geoConstructionHit(it,p))return tool==='select'?(mb18v13PointAt(it,p)||it):it;continue}
   if(it.type==='seg'){if(segNear2(it,p))return it;continue}
   if(it.type==='arc'){if(arcNear(it,p))return it;continue}
@@ -12145,7 +12146,7 @@ function mb693PublishedGuides(p){
   if(['cyl','cone','fcone','sph'].includes(o.type)){const g=o.type==='sph'?box3(o):curvG(o);if(o.type==='sph')centers.push({x:g.cx,y:g.cy});else centers.push({x:g.cx,y:g.ty},{x:g.cx,y:g.by});}
  }
  const exists=(a,b)=>edges.some(([u,v])=>same(a,u)&&same(b,v)||same(a,v)&&same(b,u));
- function add(o){const signature=JSON.stringify([o.type,o.a,o.b,o.c,o.r,o.a0,o.a1,o.pts,o.text]);if([...items,...result].some(v=>v.mb693GuideKey===signature))return;o.mb693GuideKey=signature;result.push(o);}
+ function add(o){const key=v=>JSON.stringify([v.type,v.a,v.b,v.c,v.r,v.a0,v.a1,v.pts,v.text]),signature=key(o);if([...items,...result].some(v=>v.mb693GuideOwner===p.target&&key(v)===signature))return;const legacy=items.find(v=>v.mb693GuideKey&&!v.mb693GuideOwner&&key(v)===signature);if(legacy){result.push({legacy});return;}o.mb693GuideKey=signature;o.mb693GuideOwner=p.target;result.push(o);}
  const line=(a,b,color=gray,dash=false)=>{if(finite(a)&&finite(b)&&!same(a,b)&&!exists(a,b))add({type:'line',a:pt(a),b:pt(b),color,size:2.3,dash,nl:1,layerName:'Допоміжна побудова'});};
  function dot(q,label,guide=true){if(!finite(q)||vertices.some(v=>same(q,v))||centers.some(v=>same(q,v)))return;
   add({type:'pen',pts:[pt(q)],size:5,color:guide?gray:ink,dash:false,layerName:'Допоміжна точка'});
@@ -12172,7 +12173,7 @@ $('publish-algorithm').onclick=()=>{if(!canPublishAlgorithm())return;try{
  const candidates=[[b[2]+pad,b[1]],[b[0]-pad-tw,b[1]],[b[0],b[3]+pad],[b[0],b[1]-pad-th]];
  const visible=candidates.find(([x,y])=>x>=L.x&&y>=L.y&&x+tw<=R.x&&y+th<=R.y),[x,y]=visible||candidates[0];q.a={x,y};
  d.close();if(items!==page||!mb618PageEditingAllowed())return;
- commitText();clearTimeout(htm);commitHist();for(const o of p.objects)if(items.includes(o)&&(PK[o.type]||S3[o.type]||o.type==='circle'))o.vl=true;items.push(...guides,q);redo=[];setTool('select');sel=q;commitHist();
+ commitText();clearTimeout(htm);commitHist();for(const o of p.objects)if(items.includes(o)&&(PK[o.type]||S3[o.type]||o.type==='circle'))o.vl=true;for(const guide of guides){if(guide.legacy)guide.legacy.mb693GuideOwner=p.target;else items.push(guide);}items.push(q);redo=[];setTool('select');sel=q;commitHist();
  if(!visible||b[0]<L.x||b[1]<L.y||b[2]>R.x||b[3]>R.y){const B=mb620DemoBounds([b,[x,y,x+tw,y+th]]),zz=Math.max(.01,Math.min(viewZoom,Math.max(1,W-40)/Math.max(1,B[2]-B[0]),Math.max(1,H-40)/Math.max(1,B[3]-B[1])));mb619ApplyView({z:zz,x:W/2-(B[0]+B[2])*zz/2,y:H/2-(B[1]+B[3])*zz/2})}else draw();
  window.mathboardRefreshInspector?.();window.mathboardRefreshPageStrip?.();msg.textContent='Алгоритм і креслення з допоміжними побудовами опубліковано на полотні.';
  }catch(e){$('note').textContent=e.message;msg.textContent=e.message}};
@@ -14815,7 +14816,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
       if (rulerGrp) {
         const its = q('.its', rulerGrp);
         const compBtn = compGrp && q('button', compGrp);
-        if (compBtn && its) its.appendChild(compBtn);
+        if (compBtn && its) { compBtn.classList.add('mb-mobile-compass-icon'); compBtn.setAttribute('aria-label','Циркуль'); compBtn.title='Циркуль'; its.appendChild(compBtn); }
         if (compGrp) compGrp.remove();
 
         if (rLenGrp && its) {
@@ -17047,7 +17048,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
             widthPx: 620
           });
           const theoremTrigger = theoremDrop.querySelector('.mb18-dd-trigger');
-          theoremTrigger.innerHTML = '<span class="mb-mobile-theorem-icon">📐 </span><span>Теореми й ГМТ ▾</span>';
+          theoremTrigger.innerHTML = '<span class="mb-mobile-theorem-icon" aria-hidden="true">📐 </span><span class="mb-mobile-theorem-text">Теореми й ГМТ ▾</span>'; theoremTrigger.setAttribute('aria-label','Теореми й ГМТ');
           newIts.appendChild(theoremDrop);
         }
         ptsGrp.replaceChildren(newIts);
@@ -20096,23 +20097,20 @@ html body #mb310-rooms.mb-teacher-dropdown [data-dismiss]{display:none!important
 </style>
 
 <style id="mb-mobile-shapes-instruments-row">
-/* Fit drawing instruments and the theorem dropdown on one mobile ribbon row. */
-html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp:has(#rl):has(#pt),
-html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb1706-points{
- box-sizing:border-box!important;min-width:0!important;max-width:100%!important;margin:0!important;padding:0!important;border-right:0!important;align-self:center!important;
-}
-html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp:has(#rl):has(#pt){order:10;flex:0 0 calc(62% - 4px)!important;width:calc(62% - 4px)!important}
-html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb1706-points{order:11;flex:0 0 calc(38% - 4px)!important;width:calc(38% - 4px)!important}
-html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>:is(.grp:has(#rl):has(#pt),.grp.mb1706-points)>.its{
- display:flex!important;flex:0 1 auto!important;flex-wrap:nowrap!important;align-items:center!important;gap:2px!important;width:100%!important;min-width:0!important;max-width:100%!important;
-}
-html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp:has(#rl):has(#pt)>.its>button,
-html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb1706-points>.its>.dd>.ddm{
- box-sizing:border-box!important;min-width:0!important;max-width:100%!important;min-height:40px!important;padding:4px 3px!important;font-size:clamp(10px,3vw,13px)!important;white-space:nowrap!important;overflow-wrap:normal!important;
-}
-html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp:has(#rl):has(#pt)>.its>button{flex:1 1 auto!important}
+/* Compact mobile measuring tools, retaining the existing ribbon row height. */
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp:has(#rl):has(#pt),html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb1706-points{box-sizing:border-box!important;min-width:0!important;max-width:100%!important;margin:0!important;padding:0!important;border-right:0!important;align-self:center!important}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp:has(#rl):has(#pt){order:10;flex:0 0 calc(75% - 4px)!important;width:calc(75% - 4px)!important}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb1706-points{order:11;flex:0 0 calc(25% - 4px)!important;width:calc(25% - 4px)!important}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp:has(#rl):has(#pt)>.its,html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb1706-points>.its{display:flex!important;flex:0 1 auto!important;flex-wrap:nowrap!important;align-items:center!important;gap:3px!important;width:100%!important;min-width:0!important;max-width:100%!important}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp:has(#rl):has(#pt)>.its>button:is(#rl,#pt,.mb-mobile-compass-icon),html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb1706-points>.its>.dd>.ddm{box-sizing:border-box!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;flex:1 1 0!important;min-width:0!important;max-width:100%!important;height:40px!important;min-height:40px!important;padding:0 3px!important;margin:0!important;line-height:1!important;font-size:0!important;white-space:nowrap!important;gap:0!important}
 html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb1706-points>.its>.dd{flex:1 1 0!important;width:100%!important;min-width:0!important;margin:0!important}
-html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb1706-points>.its>.dd>.ddm{width:100%!important;justify-content:center!important}
-html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"] .mb-mobile-theorem-icon{display:none}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb1706-points>.its>.dd>.ddm{width:100%!important}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb1706-points>.its>.dd>.ddm>.mb-mobile-theorem-text,html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb1706-points>.its>.dd>.ddm>.mb-mobile-theorem-icon{display:none!important}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp:has(#rl):has(#pt)>.its>button:is(#rl,#pt,.mb-mobile-compass-icon)::before,html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb1706-points>.its>.dd>.ddm::before{content:"";display:block;flex:0 0 21px;width:21px;height:21px;background:currentColor;mask:var(--mb-measure-icon) center/contain no-repeat;-webkit-mask:var(--mb-measure-icon) center/contain no-repeat}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp:has(#rl):has(#pt) #rl{--mb-measure-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%222.5%22%20y%3D%227%22%20width%3D%2219%22%20height%3D%2210%22%20rx%3D%221.5%22%2F%3E%3Cpath%20d%3D%22M6%207v4m4-4v6m4-6v4m4-4v6%22%2F%3E%3C%2Fsvg%3E")}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp:has(#rl):has(#pt) #pt{--mb-measure-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M2%2017a10%2010%200%200%201%2020%200H2Z%22%2F%3E%3Cpath%20d%3D%22M7%2017a5%205%200%200%201%2010%200M12%207v3M5%2010l2%202m12-2-2%202%22%2F%3E%3C%2Fsvg%3E")}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp:has(#rl):has(#pt) .mb-mobile-compass-icon{--mb-measure-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%229%22%2F%3E%3C%2Fsvg%3E")}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb1706-points>.its>.dd>.ddm{--mb-measure-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%2020%2012%204l9%2016H3Z%22%2F%3E%3Cpath%20d%3D%22M7%2017h3v-3%22%2F%3E%3C%2Fsvg%3E")}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp:has(#rl):has(#pt)>.cap,html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb1706-points>.cap{display:none!important}
 </style>
 </body></html>
