@@ -1302,6 +1302,27 @@ function dn(c,ns,x,b,f){ns.forEach(function(n){
   dn(c,n.k,x0+f*.8,b,f);x+=rw(c,n,f)}})}
 var tp=null;
 function startText(p){tp=p;txt.classList.add('mb18v23-quick-text');txt.style.display='block';if(window.styleTxt)styleTxt();var sp=worldToScreen(p);txt.style.left=sp.x+'px';txt.style.top=sp.y+'px';txt.style.fontSize=(TX.fs*viewZoom)+'px';txt.style.minWidth='0';txt.style.width=Math.max(24,Math.min(360,W-sp.x-4))+'px';txt.style.color=color;txt.style.filter=cv.style.filter;txt.value='';txt.style.height='auto';setTimeout(function(){txt.focus()},0)}
+function mb694IsPublishedAlgorithm(it){return !!(it&&it.type==='text'&&(it.mb694Algorithm===true||String(it.layerName||'').startsWith('Алгоритм: ')));}
+function mb694EditPublishedAlgorithm(it){
+ if(!mb694IsPublishedAlgorithm(it)||!items.includes(it)||mb65Locked(it)||!mb618PageEditingAllowed()||document.getElementById('mb694-algorithm-editor'))return;
+ commitText();
+ const page=items,original=it.text,d=document.createElement('dialog');d.id='mb694-algorithm-editor';d.setAttribute('aria-label','Редагувати алгоритм');
+ d.style.cssText='box-sizing:border-box;width:min(560px,94vw);max-height:88dvh;overflow:auto;padding:16px;border:1px solid var(--accent,#60a5fa);border-radius:12px;background:var(--panel,#20283b);color:var(--text,#f1f2fc)';
+ d.innerHTML='<h3 style="margin:0 0 10px">Редагувати алгоритм</h3><textarea aria-label="Текст алгоритму" spellcheck="true" style="box-sizing:border-box;display:block;width:100%;min-height:150px;height:min(42dvh,340px);resize:vertical;padding:10px;font:inherit;line-height:1.5;background:var(--bg,#fff);color:var(--text,#172033);border:1px solid var(--accent,#60a5fa);border-radius:7px"></textarea><p data-status role="status" style="margin:8px 0"></p><footer style="display:flex;justify-content:flex-end;gap:8px"><button type="button" data-cancel>Скасувати</button><button type="button" data-save>Зберегти</button></footer>';
+ const field=d.querySelector('textarea'),status=d.querySelector('[data-status]');field.value=String(original||'');
+ function save(){
+  const value=field.value.replace(/\r\n?/g,'\n');
+  if(!value.trim()){status.textContent='Введіть текст алгоритму.';return;}
+  if(items!==page||!items.includes(it)||mb65Locked(it)||it.text!==original){status.textContent='Алгоритм змінився або недоступний. Закрийте редактор і відкрийте його знову.';return;}
+  d.close();
+  if(!mb618PageEditingAllowed()||items!==page||!items.includes(it)||mb65Locked(it))return;
+  if(value===original)return;
+  clearTimeout(htm);commitHist();it.text=value;it.mb694Algorithm=true;redo=[];sel=it;commitHist();draw();window.mathboardRefreshInspector?.();window.mathboardRefreshPageStrip?.();msg.textContent='Текст алгоритму збережено.';
+ }
+ d.querySelector('[data-save]').onclick=save;d.querySelector('[data-cancel]').onclick=()=>d.close();
+ d.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();e.stopPropagation();save();}else if(e.key!=='Escape')e.stopPropagation();});
+ d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();field.focus();field.setSelectionRange(0,0);
+}
 function commitText(){if(tp&&txt.value.trim()){items.push({type:'text',face:fref(),m0:fm0(),color:color,size:size,a:tp,text:txt.value,b:TX.b,i:TX.i,u:TX.u,s:TX.s,fs:TX.fs,ff:TX.ff});redo=[]}tp=null;txt.style.display='none';txt.value='';draw()}
 txt.addEventListener('input',function(){txt.style.height='auto';txt.style.height=txt.scrollHeight+'px'});
 txt.addEventListener('keydown',function(e){if(e.key==='Escape'){txt.value='';commitText()}else if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();commitText()}});
@@ -11046,6 +11067,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
 
     if (t === 'text') {
       if(!it.mb306Metric)ctxBar.appendChild(mkCtxBtn('✎', 'Редагувати текст', false, function(){
+        if(mb694IsPublishedAlgorithm(it)){mb694EditPublishedAlgorithm(it);return;}
         var ax = it.a.x, ay = it.a.y, oldTxt = it.text;
         if (window.loadTx) window.loadTx(it);
         items.splice(items.indexOf(it), 1);
@@ -11175,6 +11197,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     // Preserve the dedicated double-click action for manually moved geometry labels.
     if(typeof mb18v20LabelHit==='function' && mb18v20LabelHit(e))return;
     var h=hit(pos(e,false));if(!h||!items.includes(h)||layerHidden(h))return;
+    if(mb694IsPublishedAlgorithm(h)){e.preventDefault();e.stopImmediatePropagation();if(v917Group?.active())v917Group.clear();mb694EditPublishedAlgorithm(h);return;}
     if(h.type==='model'&&h.kind==='sticky-note'){e.preventDefault();e.stopImmediatePropagation();if(v917Group?.active())v917Group.clear();sel=h;inspectorPinned=false;inspectorOwner=null;openStickyEditor(h);return;}
     e.preventDefault();e.stopImmediatePropagation();if(v917Group?.active())v917Group.clear();sel=h;inspectorOwner=h;inspectorPinned=true;ensureSelectionInspector();window.mathboardRefreshInspector?.();syncContextBar(true);draw();
   },true);
@@ -12177,7 +12200,7 @@ $('publish-algorithm').onclick=()=>{if(!canPublishAlgorithm())return;try{
  if(!notes.length)throw Error('Алгоритм не містить кроків.');
  const fs=18,ff='px "Segoe UI",sans-serif',maxWidth=420,lines=[];
  ctx.save();try{ctx.font=fs+'px "Segoe UI",sans-serif';const wrapText=(value,prefix='')=>{let line=prefix;for(const word of value.split(/\s+/)){const next=line+(line&&!line.endsWith(' ')?' ':'')+word;if(line.trim()&&ctx.measureText(next).width>maxWidth){lines.push(line.trimEnd());line='    '+word}else line=next}if(line.trim())lines.push(line.trimEnd())};wrapText('Алгоритм побудови: '+p.title);lines.push('');notes.forEach((note,j)=>wrapText(note,(j+1)+'. '))}finally{ctx.restore()}
- const q={type:'text',a:{x:0,y:0},text:lines.join('\n'),color:'#172033',size:2,b:0,i:0,u:0,s:0,fs,ff,layerName:'Алгоритм: '+p.title};
+ const q={type:'text',a:{x:0,y:0},text:lines.join('\n'),color:'#172033',size:2,b:0,i:0,u:0,s:0,fs,ff,mb694Algorithm:true,layerName:'Алгоритм: '+p.title};
  const guides=mb693PublishedGuides(p),b=frameBounds,t=bbox(q),tw=t[2]-t[0],th=t[3]-t[1],pad=24/Math.max(.01,viewZoom),L=screenToWorld({x:12,y:12}),R=screenToWorld({x:W-12,y:H-12});
  const candidates=[[b[2]+pad,b[1]],[b[0]-pad-tw,b[1]],[b[0],b[3]+pad],[b[0],b[1]-pad-th]];
  const visible=candidates.find(([x,y])=>x>=L.x&&y>=L.y&&x+tw<=R.x&&y+th<=R.y),[x,y]=visible||candidates[0];q.a={x,y};
