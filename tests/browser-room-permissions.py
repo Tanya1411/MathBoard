@@ -92,10 +92,18 @@ try:
             # Verify typed text via the real canvas text tool, not direct JSON mutation.
             p.evaluate("window.mb19.selectTool('text')")
             b=p.locator('#c').bounding_box();p.mouse.click(b['x']+b['width']*.60,b['y']+b['height']*.55)
-            p.keyboard.type('MathBoard test');p.keyboard.press('Enter')
-            p.wait_for_function("window.mb311RoomBoard.read().includes('MathBoard test')",timeout=10000)
+            editor=p.locator('#mb698-rich-text')
+            editor.wait_for(state='visible')
+            p.wait_for_function("document.activeElement===document.querySelector('#mb698-rich-text')")
+            writes_before_text=state['writes']
+            p.keyboard.type('MathBoard test');p.keyboard.press('Enter');p.keyboard.type('Second line')
+            assert editor.text_content()=='MathBoard test\nSecond line', (role,editor.text_content())
+            p.keyboard.press('Control+Enter')
+            editor.wait_for(state='hidden')
+            expected='MathBoard test\nSecond line'
+            p.wait_for_function("(expected)=>JSON.parse(window.mb311RoomBoard.read()).pages.flat().some(item=>item.text===expected)",arg=expected,timeout=10000)
             p.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.includes('Збережено')",timeout=10000)
-            assert state['writes']>0, (role,errors,state['writes'])
+            assert state['writes']>writes_before_text and any(item.get('text')==expected for page in json.loads(state['raw'])['pages'] for item in page), (role,errors,state['writes'])
             print('PASS',role,'canvas editing/permission and Google button',flush=True)
             ctx.close()
         browser.close()
