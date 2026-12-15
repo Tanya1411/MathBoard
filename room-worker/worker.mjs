@@ -160,11 +160,11 @@ export default {async fetch(req,env){
   else if(new URL(req.url).pathname!=='/api/rooms')res=err('Not found',404);
   else {
    const d=await smallJSON(req);
-   if(!['board-write','create-task','create'].includes(d.action)&&JSON.stringify(d).length>(d.action==='code-create'?14000:d.action==='teacher-login'?9000:2048))throw Error('Body too large');
+   if(!['board-write','create-task'].includes(d.action)&&!(d.action==='create'&&d.permanent===true)&&JSON.stringify(d).length>(d.action==='code-create'?14000:d.action==='teacher-login'?9000:2048))throw Error('Body too large');
    if(d.action==='teacher-login')res=await teacherLogin(d,env);
    else if(['code-create','code-join','code-revoke'].includes(d.action))res=await codeRequest(d,env);
    else if(d.action==='teacher-boards'){
-     const subject=await teacherIdentity(d.teacherToken,sessionSecret(env));if(!subject)res=err('Teacher sign-in required',401);else{const idx=await roomInternal(env,'teacher-boards:'+subject,'owner-index-list',{});const {rooms}=await idx.json();const boards=[];for(const item of rooms){const info=await roomInternal(env,item.room,'owner-info',{token:item.token});if(info.ok)boards.push(await info.json());else if([403,410].includes(info.status))await roomInternal(env,'teacher-boards:'+subject,'owner-index-remove',{room:item.room});}res=json({boards});}
+     const subject=await teacherIdentity(d.teacherToken,sessionSecret(env));if(!sessionConfigured(env))res=err('Teacher sign-in not configured',503);else if(!subject)res=err('Teacher sign-in required',401);else{const idx=await roomInternal(env,'teacher-boards:'+subject,'owner-index-list',{});const {rooms}=await idx.json();const boards=[];for(const item of rooms){const info=await roomInternal(env,item.room,'owner-info',{token:item.token});if(info.ok)boards.push(await info.json());else if([403,410].includes(info.status))await roomInternal(env,'teacher-boards:'+subject,'owner-index-remove',{room:item.room});}res=json({boards});}
     }else if(d.action==='create'||d.action==='create-task'){
     const denied=await authorizeCreation(d,env);
     if(denied)res=denied;
