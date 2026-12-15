@@ -84,19 +84,27 @@ async function syncNow(){
   if(allStatusTimer!==null)return;
   allStatusTimer=setTimeout(()=>{allStatusTimer=null;allStatusUI();},250);
  }
+ let allStatusPanel=null;
+ function closeAllStatus(){allStatusPanel?.remove();allStatusPanel=null;document.getElementById('mb721-save-indicator')?.setAttribute('aria-expanded','false');}
+ function positionAllStatus(el){if(!allStatusPanel)return;const r=el.getBoundingClientRect(),w=allStatusPanel.offsetWidth;allStatusPanel.style.left=Math.max(8,Math.min(innerWidth-w-8,r.right-w))+'px';allStatusPanel.style.top=Math.min(r.bottom+6,Math.max(8,innerHeight-allStatusPanel.offsetHeight-8))+'px';}
+ function updateAllStatusPanel(el){if(!allStatusPanel)return;allStatusPanel.querySelector('[data-drive-status-title]').textContent=el.textContent;allStatusPanel.querySelector('[data-drive-status-detail]').textContent=el.dataset.detail||'';const retry=allStatusPanel.querySelector('[data-drive-status-retry]');retry.hidden=!authOK();retry.disabled=allBusy||navigator.onLine===false;positionAllStatus(el);}
+ function toggleAllStatus(el){if(allStatusPanel){closeAllStatus();return;}const p=document.createElement('div');p.id='mb723-drive-status-panel';p.setAttribute('role','region');p.setAttribute('aria-label','Стан збереження');p.innerHTML='<strong data-drive-status-title></strong><p data-drive-status-detail aria-live="polite"></p><button type="button" data-drive-status-retry>Зберегти зараз</button>';document.body.append(p);allStatusPanel=p;el.setAttribute('aria-expanded','true');p.querySelector('button').onclick=async()=>{await saveCurrentBoard();allStatusUI();};updateAllStatusPanel(el);}
+ document.addEventListener('pointerdown',e=>{if(allStatusPanel&&!allStatusPanel.contains(e.target)&&!e.target.closest?.('#mb721-save-indicator'))closeAllStatus();},true);
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&allStatusPanel)closeAllStatus();});
+ window.addEventListener('resize',()=>{const el=document.getElementById('mb721-save-indicator');if(el)positionAllStatus(el);});
  function allStatusUI(){
-  const nav=document.getElementById('mb709-board-tabs');if(!nav)return;
+  const nav=document.getElementById('mb709-board-tabs');if(!nav){closeAllStatus();return;}
   let el=document.getElementById('mb721-save-indicator');
-  if(!el){el=document.createElement('span');el.id='mb721-save-indicator';el.setAttribute('role','status');el.setAttribute('aria-live','polite');nav.append(el);
-   const style=document.createElement('style');style.textContent='#mb721-save-indicator{flex:0 0 auto;margin-inline-start:auto;max-width:48%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:inherit;font-size:11px;color:var(--ink,#405a70);opacity:.85;padding:4px 2px}#mb721-save-indicator[data-state=error]{color:#b45309;opacity:1}#mb721-save-indicator[hidden]{display:none!important}@media(max-width:480px){#mb721-save-indicator{font-size:10px;max-width:43%}}';document.head.append(style);}
-  el.hidden=!allAllowed();if(el.hidden)return;
+  if(!el){el=document.createElement('button');el.type='button';el.id='mb721-save-indicator';el.setAttribute('aria-live','polite');el.setAttribute('aria-expanded','false');el.setAttribute('aria-controls','mb723-drive-status-panel');el.onclick=()=>toggleAllStatus(el);nav.append(el);
+   if(!document.getElementById('mb723-drive-status-style')){const style=document.createElement('style');style.id='mb723-drive-status-style';style.textContent='#mb721-save-indicator{flex:0 0 auto;margin-inline-start:auto;max-width:48%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:inherit;font-size:11px;color:var(--ink,#405a70);opacity:.85;padding:4px 5px;border:0;background:transparent;cursor:pointer;min-height:26px}#mb721-save-indicator:hover,#mb721-save-indicator:focus-visible{background:var(--accent-soft,var(--panel));border-radius:6px}#mb721-save-indicator[data-state=error]{color:#d97706;opacity:1}#mb721-save-indicator[hidden]{display:none!important}#mb723-drive-status-panel{position:fixed;z-index:2147483000;width:min(340px,calc(100vw - 16px));box-sizing:border-box;padding:14px;border:1px solid var(--line,#789);border-radius:12px;background:var(--panel,#fff);color:var(--ink,#123);box-shadow:0 8px 24px #0003;overflow-wrap:anywhere;font:13px system-ui}#mb723-drive-status-panel p{margin:8px 0;line-height:1.45}#mb723-drive-status-panel button{padding:7px 12px;border:1px solid var(--line);background:var(--accent-soft,var(--panel));color:var(--ink);border-radius:7px;cursor:pointer}#mb723-drive-status-panel button[hidden]{display:none!important}@media(max-width:480px){#mb721-save-indicator{font-size:10px;max-width:43%}}';document.head.append(style);}}
+  el.hidden=!allAllowed();if(el.hidden){closeAllStatus();return;}
   let label='',detail='',state='idle';
   try{
    const rows=allBoards().list().filter(r=>r.meaningful||allConfirmed.has(r.id));
    const last=Math.max(0,...rows.map(r=>allConfirmed.get(r.id)?.at||0));
    const time=last?new Date(last).toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit'}):'';
    const pending=rows.filter(r=>{const d=allConfirmed.get(r.id);return d?.raw!==r.raw||d?.name!==r.name;});
-   const error=pending.map(r=>allErrors.get(r.id)?.message).find(Boolean)||allManualError;
+   const failed=pending.find(r=>r.id===allBoards().active()&&allErrors.has(r.id))||pending.find(r=>allErrors.has(r.id));const error=allManualError||(failed?((failed.name||'Дошка')+': '+allErrors.get(failed.id).message):'');
    if(!authOK()){label='☁ Drive не підключено';detail='Локальне автозбереження працює окремо. Підключіть Google Drive для хмарного збереження.';}
    else if(navigator.onLine===false){label='☁ Немає мережі';detail='Хмарне збереження очікує відновлення мережі.';state='error';}
    else if(allBusy){label='☁ Збереження…';detail='Збереження до Google Drive.';state='saving';}
@@ -106,7 +114,7 @@ async function syncNow(){
    else {label='☁ Автозбереження';detail='Google Drive підключено.';}
    if(time&&state!=='saved')detail+=' Останнє підтверджене збереження: '+time+'.';
   }catch(e){label='☁ Перевірте збереження';detail=e.message||'Не вдалося перевірити локальну копію.';state='error';}
-  if(el.textContent!==label)el.textContent=label;el.title=detail;el.dataset.state=state;
+  if(el.textContent!==label)el.textContent=label;el.title=detail;el.dataset.detail=detail;el.dataset.state=state;el.setAttribute('aria-label',label+'. '+detail+' Натисніть для деталей.');updateAllStatusPanel(el);
  }
  async function saveCurrentBoard(){
   if(!allAllowed()){open('save');return;}
@@ -190,7 +198,7 @@ async function syncNow(){
   const work=async()=>{
    allBusy=true;refresh();
    try{
-    const rows=allBoards().list().filter(r=>!only||r.id===only);
+    const rows=allBoards().list().filter(r=>(!only||r.id===only)&&(only||r.meaningful||allConfirmed.has(r.id)||allAdopted.has(r.id)));
     if(only&&!rows.length)throw Error('Дошку не знайдено.');
     for(const r of rows){
      if(!allAllowed()||!authOK()){if(only)throw Error('Сеанс Google завершився.');break;}
@@ -265,7 +273,7 @@ function beginAuth(){const host=dialog;if(!host?.open||authAttempt||authOK()||!v
  attempt.timer=setTimeout(()=>finish(null,'Час входу в Google вичерпано. Повторіть підключення.'),120000);
  try{const client=google.accounts.oauth2.initTokenClient({client_id:cfg.clientId,scope,callback:r=>finish(r),error_callback:e=>finish(null,e?.type==='popup_failed_to_open'?'Браузер заблокував вікно Google. Дозвольте спливні вікна для MathBoard.':'Вхід у Google скасовано або не завершено.')});client.requestAccessToken({prompt:''});}catch(e){finish(null,'Не вдалося відкрити вхід Google. Повторіть підключення.');}}
 function requireAuth(){if(!authOK()){endSession('Сеанс Google завершився. Підключіть Drive повторно.');throw Error('Сеанс Google завершився. Підключіть Drive повторно.')}}
-async function request(url,options={}){requireAuth();const account=token,headers=new Headers(options.headers||{});headers.set('Authorization','Bearer '+account);const signal=options.signal||(typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function'?AbortSignal.timeout(60000):undefined);let res;try{res=await fetch(url,{...options,headers,signal,credentials:'omit',cache:'no-store',redirect:'error'});}catch(e){if(e?.name==='TimeoutError')throw Error('Google Drive не відповів вчасно. Перевірте стан файла перед повторенням запису.');throw e;}if(token!==account)throw Error('Сеанс Google змінився.');if(res.status===401){endSession('Сеанс Google завершився. Підключіть Drive повторно.');throw Error('Сеанс Google завершився. Підключіть Drive повторно.')}if(!res.ok)throw Error('Google Drive: HTTP '+res.status+'. Перевірте дозволи й налаштування API.');requireAuth();return res;}
+async function request(url,options={}){requireAuth();const account=token,headers=new Headers(options.headers||{});headers.set('Authorization','Bearer '+account);const signal=options.signal||(typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function'?AbortSignal.timeout(60000):undefined);let res;try{res=await fetch(url,{...options,headers,signal,credentials:'omit',cache:'no-store',redirect:'error'});}catch(e){if(e?.name==='TimeoutError')throw Error('Google Drive не відповів вчасно. Перевірте стан файла перед повторенням запису.');throw e;}if(token!==account)throw Error('Сеанс Google змінився.');if(res.status===401){endSession('Сеанс Google завершився. Підключіть Drive повторно.');throw Error('Сеанс Google завершився. Підключіть Drive повторно.')}if(!res.ok){let reason='';try{const d=await res.json();const v=d?.error?.errors?.[0]?.reason||d?.error?.status;if(typeof v==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(v))reason=' ('+v+')';}catch{}throw Error('Google Drive: HTTP '+res.status+reason+'. Перевірте дозволи й налаштування API.');}requireAuth();return res;}
 async function bounded(res,limit=max){const message='Файл перевищує допустимий розмір ('+limit+' байт).';let size=Number(res.headers.get('content-length'));if(size>limit){try{await res.body?.cancel()}catch{}throw Error(message);}if(!res.body){let b=await res.blob();if(b.size>limit)throw Error(message);return b}let reader=res.body.getReader(),chunks=[],n=0;try{for(;;){let {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>limit){try{await reader.cancel()}catch{}throw Error(message)}chunks.push(value)}return new Blob(chunks)}finally{reader.releaseLock()}}
 // v316: archive immutable room snapshots into a new private-by-default folder. No room tokens or Drive tokens cross services.
 let archiving=false;
