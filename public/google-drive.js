@@ -12,7 +12,7 @@ const authOK=()=>!!token&&Date.now()<expires;
 // v309: explicit per-tab cloud binding; no credentials or consent persisted.
 const syncMax=5*1024*1024, syncDelay=3000;
 let binding=null, syncTimer=null, syncing=false, badge=null, syncText='', syncState='idle';
-const syncFields='id,name,version,size,mimeType,trashed,hasThumbnail,appProperties,capabilities(canEdit,canModifyContent,canDownload)';
+const syncFields='id,name,version,size,mimeType,trashed,hasThumbnail,ownedByMe,shared,appProperties,capabilities(canEdit,canModifyContent,canDownload)';
 function syncUI(){
  allStatusSoon();
  if(badge){badge.hidden=!!allBoards()||!binding;badge.dataset.state=syncState;badge.textContent='☁ '+(syncState==='saved'?'Збережено':syncState==='saving'?'Збереження…':syncState==='pending'?'Є зміни':syncState==='paused'?'Призупинено':'Drive');badge.title=syncText;badge.setAttribute('aria-label','Google Drive: '+syncText);}
@@ -148,6 +148,23 @@ async function syncNow(){
   const afterIssue=driveWriteIssue(after.data,id);if(afterIssue)throw Error(afterIssue);if(!sameRemote(before,after,id))throw Error('Файл змінився під час перевірки.');
   window.mb78CloudBoard.validate(raw);return {raw,meta:after};
  }
+ // Drive v3 does not guarantee a strong ETag on file metadata. For private
+ // personal boards only, compare the last confirmed version and content before
+ // writing. This is optimistic conflict detection, not an atomic cross-device CAS.
+ async function personalWriteHeaders(remote,rec,session,type){
+  const headers={'Content-Type':type};
+  if(strongETag(remote.etag)){headers['If-Match']=remote.etag;return headers;}
+  const privateFile=m=>m?.ownedByMe===true&&m.shared===false;
+  if(!privateFile(remote.data))throw Error('Без ETag автозбереження доступне лише для власних приватних дощок. Локальна копія збережена.');
+  if(typeof rec.hash!=='string'||!rec.hash)throw Error('Немає підтвердженого стану попередньої версії. Відкрийте дошку з Google Drive.');
+  const check=await allRemote(rec.id,session);
+  const hash=await allHash(check.raw);allCheck(session);
+  if(!privateFile(check.meta.data)||String(check.meta.data.version)!==String(rec.version)||hash!==rec.hash)throw Error('Файл змінився в Google Drive. Автозбереження зупинено, щоб не перезаписати інші зміни.');
+  const latest=await metaFor(rec.id);allCheck(session);
+  if(!privateFile(latest.data)||!writable(latest.data)||!sameRemote(check.meta,latest,rec.id))throw Error('Файл змінився під час перевірки. Повторіть збереження або відкрийте актуальну версію.');
+  if(strongETag(latest.etag))headers['If-Match']=latest.etag;
+  return headers;
+ }
  async function allSaveRow(row,force=false,recover=false){
   const session=token;allCheck(session);
   if(!row||typeof row.raw!=='string'||row.raw.length===0)throw Error('Локальна копія дошки недоступна.');
@@ -197,14 +214,17 @@ async function syncNow(){
      remote=check.meta;
      if(rec.tabName!==row.name)throw Error('Назва або версія файла змінилася. Перевірте Google Drive.');
     }else if(rec.hash!==hash||rec.tabName!==row.name||rec.thumbnailVersion!==720||(force&&remote.data.hasThumbnail===false)){
-     if(!strongETag(remote.etag))throw Error('Google Drive не надав ETag для безпечного перезапису. Локальна копія збережена.');
      const meta={};if(rec.tabName!==row.name)meta.name=name;
      const thumbnail=lessonThumbnail(row.raw);if(thumbnail){meta.contentHints={thumbnail};thumbnailUpdated=true;}
      const payload=thumbnailUpload(row.raw,meta);
-     await request('https://www.googleapis.com/upload/drive/v3/files/'+encodeURIComponent(rec.id)+'?uploadType=multipart&fields=id,version',{method:'PATCH',headers:{'Content-Type':payload.type,'If-Match':remote.etag},body:payload.body});
+     const headers=await personalWriteHeaders(remote,rec,session,payload.type);allCheck(session);
+     const response=await request('https://www.googleapis.com/upload/drive/v3/files/'+encodeURIComponent(rec.id)+'?uploadType=multipart&supportsAllDrives=true&fields=id,version',{method:'PATCH',headers,body:payload.body});
+     const result=await response.json();allCheck(session);
+     if(result.id!==rec.id||!/^\d+$/.test(String(result.version||''))||String(result.version)===String(rec.version))throw Error('Google Drive не підтвердив нову версію файла.');
+     remote={...remote,writtenVersion:String(result.version)};
     }
    }
-   const verified=await allRemote(rec.id,session);if(verified.raw!==row.raw)throw Error('Google Drive не підтвердив запис дошки.');
+   const verified=await allRemote(rec.id,session);if(verified.raw!==row.raw||remote?.writtenVersion&&String(verified.meta.data.version)!==remote.writtenVersion)throw Error('Google Drive не підтвердив запис дошки або файл знову змінився.');
    if(rec.tabName!==row.name&&verified.meta.data.name!==name)throw Error('Google Drive не підтвердив нову назву.');
    allWrite(account,row.id,{id:rec.id,version:String(verified.meta.data.version),hash,tabName:row.name,name:verified.meta.data.name,thumbnailVersion:thumbnailUpdated?720:rec.thumbnailVersion,...(rec.previousFileId?{previousFileId:rec.previousFileId}:{}),savedAt:Date.now()});
    allConfirmed.set(row.id,{raw:row.raw,name:row.name,at:Date.now()});allErrors.delete(row.id);allManualError='';
