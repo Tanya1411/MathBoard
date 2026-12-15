@@ -7174,13 +7174,16 @@ function boot(){
  const control=document.createElement('div');control.id='mb673-size';control.innerHTML='<span class="mb673-sample" id="mb682-color-slot"></span><input type="range" min="1" max="30" step="1" aria-label="Розмір інструмента"><output></output>';host.append(control);const colorButton=$('mb18-style-btn');if(colorButton){$('mb682-color-slot').append(colorButton);colorButton.setAttribute('aria-label','Колір і стиль');}
  const slider=control.querySelector('input'),output=control.querySelector('output');
  const tip=document.createElement('div');tip.id='mb673-tip';tip.hidden=true;tip.setAttribute('aria-hidden','true');wrap.append(tip);
- let point=null,touchId=null;
+ let point=null,touchId=null,paintFrame=0;
  const state=()=>api.getState();
  const permitted=st=>!st.handMode&&!window.spaceHeld&&!window.panDrag&&!document.body.matches('.lesson-presenting,.mb939-classroom,.mb128-student-mode')&&!document.querySelector('dialog[open]');
  function hide(){tip.hidden=true;}
+ function queuePaint(){if(!paintFrame)paintFrame=requestAnimationFrame(()=>{paintFrame=0;paint()});}
  function paint(){
   const st=state();
-  if(!point||!brush.has(st.tool)||!permitted(st)||!canvas.isConnected||getComputedStyle(canvas).cursor==='grab'||getComputedStyle(canvas).cursor==='grabbing'){hide();return}
+  if(!point||!brush.has(st.tool)||!permitted(st)||!canvas.isConnected){hide();return}
+  const cursor=getComputedStyle(canvas).cursor;
+  if(cursor==='grab'||cursor==='grabbing'){hide();return}
   const c=canvas.getBoundingClientRect(),w=wrap.getBoundingClientRect();
   if(point.x<c.left||point.x>c.right||point.y<c.top||point.y>c.bottom){hide();return}
   const z=Number(window.viewZoom)||1,d=effective(st.tool,Number(st.size)||3)*z;
@@ -7196,24 +7199,25 @@ function boot(){
   for(const palette of document.querySelectorAll('.mb20-pen-palette')){
    let o=palette.querySelector('.mb673-native-width');if(!o){o=document.createElement('output');o.className='mb673-native-width';palette.append(o)}if(o.textContent!==d+' px')o.textContent=d+' px';
   }
-  paint();
+  queuePaint();
  }
  slider.addEventListener('input',()=>api.setSize(Number(slider.value)));
- function track(e){if(e.pointerType==='touch'&&touchId!==e.pointerId)return;point={x:e.clientX,y:e.clientY};paint()}
+ function track(e){if(e.pointerType==='touch'&&touchId!==e.pointerId)return;point={x:e.clientX,y:e.clientY};queuePaint()}
  canvas.addEventListener('pointerenter',track);canvas.addEventListener('pointermove',track);
  // Smart handwriting consumes canvas pointer events; observe them before its capture handler.
  window.addEventListener('pointermove',e=>{if(state().tool==='smartwrite'&&e.target===canvas)track(e)},true);
  window.addEventListener('pointerdown',e=>{if(state().tool==='smartwrite'&&e.target===canvas){if(e.pointerType==='touch')touchId=e.pointerId;track(e)}},true);
  canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')touchId=e.pointerId;track(e)},true);
- function clear(){point=null;touchId=null;hide()}
+ function clear(){point=null;touchId=null;if(paintFrame){cancelAnimationFrame(paintFrame);paintFrame=0;}hide()}
  canvas.addEventListener('pointerleave',clear);canvas.addEventListener('pointercancel',clear);canvas.addEventListener('lostpointercapture',e=>{if(e.pointerType==='touch')clear()});
  window.addEventListener('pointerup',e=>{if(e.pointerType==='touch')clear()},true);
- window.addEventListener('blur',clear);window.addEventListener('resize',paint);
- canvas.addEventListener('wheel',()=>requestAnimationFrame(paint),{passive:true});
- document.addEventListener('keydown',()=>requestAnimationFrame(paint));document.addEventListener('keyup',()=>requestAnimationFrame(paint));
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});
+ window.addEventListener('blur',clear);window.addEventListener('resize',queuePaint);
+ canvas.addEventListener('wheel',queuePaint,{passive:true});
+ document.addEventListener('keydown',queuePaint);document.addEventListener('keyup',queuePaint);
  window.addEventListener('mb-style-sync',sync);$('size')?.addEventListener('input',sync);
  document.addEventListener('click',()=>requestAnimationFrame(sync));
- new MutationObserver(()=>requestAnimationFrame(paint)).observe(document.body,{attributes:true,attributeFilter:['class']});
+ new MutationObserver(queuePaint).observe(document.body,{attributes:true,attributeFilter:['class']});
  sync();return true;
 }
 if(!boot()){let attempts=0;const t=setInterval(()=>{if(boot()||++attempts>50)clearInterval(t)},100)}
