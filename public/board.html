@@ -19239,7 +19239,7 @@ html body dialog .mb151-tools>.mb664-close-x{margin:0!important;align-self:cente
  function scan(box){
   if(!box.isConnected||box.dataset.mb664Ready)return;
   if(box.matches('dialog')&&!box.open)return;
-  if(box.id==='mb996-actions'){const t=document.getElementById('mb996-more');if(!t)return;add(box,()=>{if(t.getAttribute('aria-expanded')==='true')t.click();},true);}
+  if(box.id==='mb996-actions'){box.dataset.mb664Ready='1';return;}
   else if(box.id==='mb19-canvas-menu')add(box,()=>{box.hidden=true;},true);
   else if(box.matches('dialog'))add(box,()=>requestClose(box));
   else if(box.matches('[role="dialog"]')){const buttons=Array.from(box.querySelectorAll('button')).filter(b=>own(box,b));if(!buttons.some(explicitClose))return;add(box);}
@@ -19247,7 +19247,7 @@ html body dialog .mb151-tools>.mb664-close-x{margin:0!important;align-self:cente
   box.dataset.mb664Ready='1';
  }
  const layout=window.mb621Menus;
- if(layout?.anchored){const original=layout.anchored;layout.anchored=function(box,trigger,options){if(box&&trigger&&!box.dataset.mb664Ready){add(box,()=>{trigger.click();},true);box.dataset.mb664Ready='1';}return original.call(this,box,trigger,options);};}
+ if(layout?.anchored){const original=layout.anchored;layout.anchored=function(box,trigger,options){if(box&&trigger&&!box.dataset.mb664Ready){const topMenu=trigger.closest('.bar .top,#mb669-menu')||box.matches('#mb18-board-pop,#mb677-edit-pop,#mb677-help-pop,#mb674-view-pop,#mb18-lesson-pop,#mb18-style-pop');if(topMenu)box.dataset.mbTopMenu='1';else add(box,()=>{trigger.click();},true);box.dataset.mb664Ready='1';}return original.call(this,box,trigger,options);};}
  // Dialogs created on demand and Google services share the same treatment.
  const queue=new Set();let scheduled=false;
  function schedule(box){if(!box)return;queue.add(box);if(scheduled)return;scheduled=true;queueMicrotask(()=>{scheduled=false;for(const d of queue)scan(d);queue.clear();});}
@@ -20085,5 +20085,10 @@ html body.mb1708-mobile.mb669-active #mb1708-drawer .bar>.top>.right>:is(.help-b
 /* Keep legacy actions callable internally, without duplicate visible buttons. */
 html body #mb947-free-point,html body #mb963-bound-point{display:none!important}
 @media (hover:hover) and (pointer:fine){html body:not(.mb1708-mobile) #mb692-object-actions{display:none!important}}
+</style>
+
+<style id="mb-top-menu-no-close">
+html body :is([data-mb-top-menu],#mb18-board-pop,#mb677-edit-pop,#mb677-help-pop,#mb674-view-pop,#mb18-lesson-pop,#mb18-style-pop,#mb669-menu>details>div,#mb996-actions) :is(.mb664-close-row,.mb664-close-x,.mb677-pop-head){display:none!important}
+html body #mb310-rooms.mb-teacher-dropdown [data-dismiss]{display:none!important}
 </style>
 </body></html>
