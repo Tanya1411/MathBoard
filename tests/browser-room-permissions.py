@@ -1,0 +1,111 @@
+"""Browser regression using local MathBoard and a fake room API; no Google account."""
+import json
+import threading
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from functools import partial
+from playwright.sync_api import sync_playwright
+
+ROOT=Path(__file__).resolve().parents[1]/'public'
+ROOM='a'*64
+TOKEN='b'*64
+ORIGIN='https://rooms.fixture.invalid'
+handler=partial(SimpleHTTPRequestHandler,directory=str(ROOT))
+server=ThreadingHTTPServer(('127.0.0.1',0),handler)
+threading.Thread(target=server.serve_forever,daemon=True).start()
+base=f'http://127.0.0.1:{server.server_port}'
+try:
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch()
+        ctx=browser.new_context(viewport={'width':1440,'height':900},service_workers='block')
+        ctx.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base) else r.abort())
+        p=ctx.new_page()
+        p.goto(base+'/board.html',wait_until='domcontentloaded')
+        p.wait_for_function("typeof window.mb311RoomBoard?.read==='function'")
+        initial=p.evaluate('window.mb311RoomBoard.read()')
+        ctx.close()
+        for role in ('owner','viewer','editor'):
+            state={'role':role,'raw':initial,'rev':1,'writes':0}
+            ctx=browser.new_context(viewport={'width':1440,'height':900},service_workers='block')
+            session={'room':ROOM,'token':TOKEN,'role':role,'expires':253402300799000,'endpoint':ORIGIN,'permanent':True,'access':'view' if role=='viewer' else 'edit','label':'Browser fixture'}
+            if role=='owner':session['invite']='c'*64
+            ctx.add_init_script("sessionStorage.setItem('mb310-room-session',"+json.dumps(json.dumps(session))+");window.WebSocket=undefined;")
+            def policy():
+                return dict(role=state['role'],mode='edit',permanent=True,access='view' if state['role']=='viewer' else 'edit',canEdit=state['role']!='viewer',locks=[],presenterPage=0,driveBacked=True,driveRevision=state['rev'],drivePending=False)
+            def route(r):
+                url=r.request.url
+                if url.endswith('/rooms-config.js'):
+                    return r.fulfill(content_type='application/javascript',body="window.MB_ROOMS_CONFIG={endpoint:"+json.dumps(ORIGIN)+"};")
+                if url.startswith(ORIGIN+'/api/rooms'):
+                    h={'Access-Control-Allow-Origin':base,'Access-Control-Allow-Methods':'POST,OPTIONS','Access-Control-Allow-Headers':'content-type','Content-Type':'application/json'}
+                    if r.request.method=='OPTIONS':return r.fulfill(status=204,headers=h,body='')
+                    d=r.request.post_data_json
+                    a=d.get('action');response=policy()
+                    if a=='status':response.update(members=[],progress=None)
+                    elif a=='board-read':
+                        response.update(revision=state['rev'],progress=None)
+                        if d.get('known')!=state['rev']:response['raw']=state['raw']
+                    elif a=='board-write':
+                        if state['role']=='viewer':return r.fulfill(status=423,headers=h,body=json.dumps({'error':'Read only'}))
+                        state['raw']=d['raw'];state['rev']+=1;state['writes']+=1;response={'revision':state['rev']}
+                    elif a=='feedback-list':response={'revision':state['rev'],'threads':[]}
+                    elif a=='code-create':response={'code':'23456789ABCD','revoke':'d'*64,'expires':253402300799000,'rooms':1}
+                    else:response={}
+                    return r.fulfill(status=200,headers=h,body=json.dumps(response))
+                if url.startswith(base):return r.continue_()
+                return r.abort()
+            ctx.route('**/*',route)
+            p=ctx.new_page()
+            errors=[]
+            p.on('pageerror',lambda e:errors.append(str(e)))
+            p.goto(base+'/board.html?mbWorkspace='+ROOM[:32]+'&mbOnlineRoom='+ROOM,wait_until='domcontentloaded')
+            p.locator('#mb311-sync-badge').wait_for()
+            p.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.includes('Збережено')",timeout=20000)
+            if role=='owner':
+                p.locator('#mb-teacher-menu-login').wait_for(state='visible')
+                p.locator('#mb-teacher-menu-login').click()
+                p.locator('section[data-room-screen=auth]').wait_for(state='visible')
+                p.locator('#mb310-rooms [data-dismiss]').click()
+            else:
+                assert not p.locator('#mb-teacher-menu-login').is_visible()
+            def draw():
+                if state['role']!='viewer':
+                    # Explicitly reproduce the reported simultaneous hand + pen state.
+                    p.evaluate("window.mb19.getState().handMode || window.mb19.selectTool('hand')")
+                    p.evaluate("window.mb19.selectTool('pen')")
+                    assert p.evaluate("window.mb19.getState().tool==='pen'&&!window.mb19.getState().handMode")
+                b=p.locator('#c').bounding_box()
+                print('draw',role,state['role'],p.evaluate("({tool:window.mb19.getState(),active:document.activeElement?.tagName,badge:document.querySelector('#mb311-sync-badge')?.textContent,dialogs:[...document.querySelectorAll('dialog[open]')].map(d=>d.id)})"),flush=True)
+                x,y=b['x']+b['width']*.45,b['y']+b['height']*.45
+                p.mouse.move(x,y);p.mouse.down();p.mouse.move(x+85,y+40,steps=8);p.mouse.up()
+            before=p.evaluate('JSON.parse(window.mb311RoomBoard.read()).pages.flat().length')
+            draw()
+            if role=='viewer':
+                p.wait_for_timeout(300)
+                assert p.evaluate('JSON.parse(window.mb311RoomBoard.read()).pages.flat().length')==before
+                assert state['writes']==0
+                state['role']='editor'
+                p.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.startsWith('Спільна дошка')",timeout=10000)
+                draw()
+            p.wait_for_function('(before)=>JSON.parse(window.mb311RoomBoard.read()).pages.flat().length>before',arg=before,timeout=10000)
+            p.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.includes('Збережено')",timeout=10000)
+            # Verify typed text via the real canvas text tool, not direct JSON mutation.
+            p.evaluate("window.mb19.selectTool('text')")
+            b=p.locator('#c').bounding_box();p.mouse.click(b['x']+b['width']*.60,b['y']+b['height']*.55)
+            editor=p.locator('#mb698-rich-text')
+            editor.wait_for(state='visible')
+            p.wait_for_function("document.activeElement===document.querySelector('#mb698-rich-text')")
+            writes_before_text=state['writes']
+            p.keyboard.type('MathBoard test');p.keyboard.press('Enter');p.keyboard.type('Second line')
+            assert editor.text_content()=='MathBoard test\nSecond line', (role,editor.text_content())
+            p.keyboard.press('Control+Enter')
+            editor.wait_for(state='hidden')
+            expected='MathBoard test\nSecond line'
+            p.wait_for_function("(expected)=>JSON.parse(window.mb311RoomBoard.read()).pages.flat().some(item=>item.text===expected)",arg=expected,timeout=10000)
+            p.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.includes('Збережено')",timeout=10000)
+            assert state['writes']>writes_before_text and any(item.get('text')==expected for page in json.loads(state['raw'])['pages'] for item in page), (role,errors,state['writes'])
+            print('PASS',role,'canvas editing/permission and Google button',flush=True)
+            ctx.close()
+        browser.close()
+finally:
+    server.shutdown()
