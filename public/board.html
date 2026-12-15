@@ -5461,7 +5461,9 @@ body.mb1708-mobile #wrap > #msg{top:5px!important;bottom:auto!important;left:aut
 #mb19-sticky-editor::placeholder{color:currentColor;opacity:.55}
 #wrap.mb93-sticky-editing #mb19-txt-hud{display:none!important}
 #wrap.mb93-sticky-editing #msg{display:none!important}
-#wrap > #txt.mb18v23-quick-text{min-height:0!important;max-height:45%!important;overflow:auto!important;box-sizing:border-box!important}
+#wrap > #txt.mb18v23-quick-text{min-height:0!important;max-height:none!important;overflow:hidden!important;box-sizing:border-box!important}
+/* The on-canvas rich editor grows with its text instead of scrolling internally. */
+#wrap > #mb698-rich-text{height:auto!important;min-height:1em;min-height:1lh;max-height:none!important;overflow:visible!important;box-sizing:border-box!important}
 </style><style id="mb94-mobile-bottom-row">
 /* Keep both original control groups on one baseline; no DOM or handler changes. */
 body.mb1708-mobile #wrap #view-controls,
