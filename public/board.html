@@ -12789,7 +12789,25 @@ window.mbRelease112={algebra198,arithmetic193,applied188,mb233Valid,mb228Sequenc
    catch(error){rows=rows.filter(x=>x.id!==id);try{localStorage.removeItem(storageKey(id))}catch{}tell('Не вдалося створити дошку: '+error.message);return;}
    if(!switchTo(id))render();
   }
-  function rename(id){const r=rows.find(x=>x.id===id);if(!r)return;const value=prompt('Назва дошки',r.name);if(value===null||!value.trim())return;r.name=value.trim().slice(0,80);if(!saveRegistry())tell('Не вдалося зберегти назву.');render();}
+  function rename(id){
+   const r=rows.find(x=>x.id===id),item=strip&&Array.from(strip.children).find(el=>el.dataset.boardId===id);
+   if(!r||!item)return;
+   const existing=item.querySelector('.mb709-name-edit');if(existing){existing.focus();return;}
+   const b=item.querySelector('button[role="tab"]');if(!b)return;
+   const field=document.createElement('input');field.type='text';field.className='mb709-name-edit';field.value=r.name;field.maxLength=80;field.setAttribute('aria-label','Назва дошки');
+   let finished=false;
+   function finish(commit){
+    if(finished)return;finished=true;
+    const value=field.value.trim();if(commit&&value&&value!==r.name){const previous=r.name;r.name=value;if(!saveRegistry()){r.name=previous;tell('Не вдалося зберегти назву.');}}
+    b.textContent=r.name;b.title=r.name;const closeButton=item.querySelector('.mb709-close');if(closeButton)closeButton.setAttribute('aria-label','Закрити '+r.name);
+    if(field.parentNode===item)field.replaceWith(b);
+   }
+   field.addEventListener('blur',()=>finish(true));
+   field.addEventListener('keydown',e=>{e.stopPropagation();if(e.isComposing)return;if(e.key==='Enter'||e.key==='Escape'){e.preventDefault();finish(e.key==='Enter');b.focus({preventScroll:true});}});
+   field.addEventListener('keyup',e=>e.stopPropagation());
+   field.addEventListener('click',e=>e.stopPropagation());field.addEventListener('dblclick',e=>e.stopPropagation());
+   b.replaceWith(field);field.focus({preventScroll:true});field.select();item.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
   function close(id){
    const opened=rows.filter(x=>x.open);if(opened.length<=1)return;
    if(id===active){const at=opened.findIndex(x=>x.id===id),target=opened[at+1]||opened[at-1];if(!switchTo(target.id))return;}
@@ -12799,8 +12817,8 @@ window.mbRelease112={algebra198,arithmetic193,applied188,mb233Valid,mb228Sequenc
    if(!strip)return;strip.replaceChildren();pick.replaceChildren(new Option('Дошки ▾',''),new Option('Перейменувати поточну','rename'));
    for(const r of rows){
     if(!r.open){pick.add(new Option('Відкрити: '+r.name,r.id));continue;}
-    const item=document.createElement('div');item.className='mb709-tab';item.dataset.active=String(r.id===active);
-    const b=document.createElement('button');b.type='button';b.textContent=r.name;b.title=r.name;b.setAttribute('role','tab');b.setAttribute('aria-selected',String(r.id===active));b.onclick=()=>switchTo(r.id);b.ondblclick=()=>rename(r.id);item.append(b);
+    const item=document.createElement('div');item.className='mb709-tab';item.dataset.active=String(r.id===active);item.dataset.boardId=r.id;
+    const b=document.createElement('button');b.type='button';b.textContent=r.name;b.title=r.name;b.setAttribute('role','tab');b.setAttribute('aria-selected',String(r.id===active));b.onclick=()=>switchTo(r.id);b.ondblclick=()=>rename(r.id);b.onkeydown=e=>{if(e.key==='F2'){e.preventDefault();e.stopPropagation();rename(r.id);}};item.append(b);
     if(rows.filter(x=>x.open).length>1){const x=document.createElement('button');x.type='button';x.className='mb709-close';x.textContent='×';x.title='Закрити вкладку (дошка зберігається)';x.setAttribute('aria-label','Закрити '+r.name);x.onclick=()=>close(r.id);item.append(x);}
     strip.append(item);if(r.id===active)requestAnimationFrame(()=>item.scrollIntoView({block:'nearest',inline:'nearest'}));
    }
@@ -12820,6 +12838,9 @@ window.mbRelease112={algebra198,arithmetic193,applied188,mb233Valid,mb228Sequenc
     #mb709-board-tabs .mb709-tab[data-active=true]{background:#dceeff;border-color:#75ace0;color:#153f66}
     #mb709-board-tabs button,#mb709-board-tabs select{font:inherit;font-size:12px;min-height:30px;box-sizing:border-box;margin:0;color:inherit}
     #mb709-board-tabs .mb709-tab button{border:0;background:transparent;box-shadow:none;padding:4px 8px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #mb709-board-tabs .mb709-tab button[role=tab]{touch-action:manipulation}
+    #mb709-board-tabs .mb709-name-edit{font:inherit;font-size:12px;color:inherit;background:var(--panel,#fff);border:1px solid #75ace0;border-radius:5px;box-sizing:border-box;width:150px;min-width:0;max-width:100%;min-height:28px;padding:3px 6px;outline:2px solid #75ace0;outline-offset:-2px}
+    @media(pointer:coarse){#mb709-board-tabs .mb709-name-edit{font-size:16px;width:110px;min-height:34px}}
     #mb709-board-tabs .mb709-tab .mb709-close{flex:none;width:28px;padding:0;font-size:17px}
     #mb709-board-tabs .mb709-plus{flex:none;width:33px;border:1px solid #75ace0;border-radius:7px;background:#dceeff;color:#153f66;font-size:20px;line-height:1;padding:0}
     #mb709-board-tabs select{flex:none;width:85px;border:1px solid var(--line,#cad9e9);border-radius:7px;background:var(--panel,#fff);padding:3px}
