@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
+const read=name=>readFileSync(new URL('../public/'+name,import.meta.url),'utf8');
+const core=read(read('board.html').match(/src="\.\/(board-core-v\d+\.js)"/)[1]);
+const lines=core.split('\n');
+const motion=lines.find(l=>l.startsWith('function mb995MotionDraw()'));
+const listener=lines.find(l=>l.includes("cv.addEventListener('pointermove',e=>{if(tool!=='smartwrite')"));
+const drawWrapper=lines.find(l=>l.includes("const oldDraw=draw;draw=function(){oldDraw();if(tool==='smartwrite')"));
+assert.ok(motion&&listener&&drawWrapper,'Find the active smartwrite interaction');
+let seq=0,draws=0,paints=0,handler;const jobs=new Map();
+const ctx=vm.createContext({tool:'smartwrite',pan:{id:1,px:0,py:0,x:5,y:5},owner:null,live:null,viewPanX:0,viewPanY:0,hover:null,atPage:null,point:e=>({x:e.clientX,y:e.clientY}),cv:{addEventListener(type,fn){assert.equal(type,'pointermove');handler=fn;}},NOUI:false,mb995Frame:0,mb995LocusActive:()=>false,draw:()=>draws++,paint:()=>paints++,requestAnimationFrame(fn){jobs.set(++seq,fn);return seq;}});
+vm.runInContext(motion+'\n'+listener+'\n'+drawWrapper,ctx);
+const move=(x,y,id=1)=>handler({pointerId:id,clientX:x,clientY:y,stopImmediatePropagation(){}});
+move(15,25);move(20,30);move(20,30);
+assert.equal(ctx.viewPanX,15);assert.equal(ctx.viewPanY,25);
+assert.equal(jobs.size,1);assert.equal(draws,0);assert.equal(paints,0);
+for(const [id,fn] of jobs){jobs.delete(id);fn();}
+assert.equal(draws,1);assert.equal(paints,1);
+move(20,30);assert.equal(jobs.size,0);
+ctx.pan=null;move(21,31);assert.equal(paints,2);
+ctx.owner=1;ctx.live=[];move(22,32);assert.equal(ctx.live.length,1);assert.equal(paints,3);
+console.log('Smartwrite pan: frame coalescing, no duplicate overlay paint, ink path retained');
