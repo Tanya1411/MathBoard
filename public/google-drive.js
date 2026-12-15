@@ -98,12 +98,12 @@ async function syncNow(){
   if(allStatusTimer!==null)return;
   allStatusTimer=setTimeout(()=>{allStatusTimer=null;allStatusUI();},250);
  }
- let allStatusPanel=null,allStatusCloseTimer=null;
+ let allStatusPanel=null,allStatusCloseTimer=null,allStatusLastState=null;
  function cancelAllStatusClose(){if(allStatusCloseTimer!==null){clearTimeout(allStatusCloseTimer);allStatusCloseTimer=null;}}
- function closeAllStatus(){cancelAllStatusClose();allStatusPanel?.remove();allStatusPanel=null;document.getElementById('mb721-save-indicator')?.setAttribute('aria-expanded','false');}
+ function closeAllStatus(){cancelAllStatusClose();allStatusPanel?.remove();allStatusPanel=null;allStatusLastState=null;document.getElementById('mb721-save-indicator')?.setAttribute('aria-expanded','false');}
  function positionAllStatus(el){if(!allStatusPanel)return;const r=el.getBoundingClientRect(),w=allStatusPanel.offsetWidth;allStatusPanel.style.left=Math.max(8,Math.min(innerWidth-w-8,r.right-w))+'px';allStatusPanel.style.top=Math.min(r.bottom+6,Math.max(8,innerHeight-allStatusPanel.offsetHeight-8))+'px';}
- function updateAllStatusPanel(el){if(!allStatusPanel)return;allStatusPanel.querySelector('[data-drive-status-title]').textContent=el.textContent;allStatusPanel.querySelector('[data-drive-status-detail]').textContent=el.dataset.detail||'';const retry=allStatusPanel.querySelector('[data-drive-status-retry]'),repair=allStatusPanel.querySelector('[data-drive-status-recover]');retry.hidden=!authOK();retry.disabled=allManualPending>0||navigator.onLine===false;repair.hidden=!authOK()||!allErrors.get(allBoards()?.active())?.recoverable;repair.disabled=retry.disabled;positionAllStatus(el);if(el.dataset.state==='saved'){if(allStatusCloseTimer===null){const panel=allStatusPanel;allStatusCloseTimer=setTimeout(()=>{allStatusCloseTimer=null;if(allStatusPanel===panel&&el.dataset.state==='saved')closeAllStatus();},2000);}}else cancelAllStatusClose();}
- function toggleAllStatus(el){if(allStatusPanel){closeAllStatus();return;}const p=document.createElement('div');p.id='mb723-drive-status-panel';p.setAttribute('role','region');p.setAttribute('aria-label','Стан збереження');p.innerHTML='<strong data-drive-status-title></strong><p data-drive-status-detail aria-live="polite"></p><div class="mb724-drive-actions"><button type="button" data-drive-status-retry>Зберегти зараз</button><button type="button" data-drive-status-recover hidden>Відновити збереження</button></div>';document.body.append(p);allStatusPanel=p;el.setAttribute('aria-expanded','true');p.querySelector('[data-drive-status-retry]').onclick=async()=>{await saveCurrentBoard();allStatusUI();};p.querySelector('[data-drive-status-recover]').onclick=async()=>{const id=allBoards()?.active();if(!id||!allErrors.get(id)?.recoverable||!confirm('Якщо попередній файл недоступний або містить інші зміни, створити окремий файл для цієї дошки? Старий файл не видалятиметься і не перезаписуватиметься.'))return;allManualError='';try{await allEnsure(id,true);}catch(e){allManualError=e.message||'Не вдалося відновити збереження.';}allStatusUI();};updateAllStatusPanel(el);}
+ function updateAllStatusPanel(el){if(!allStatusPanel)return;allStatusPanel.querySelector('[data-drive-status-title]').textContent=el.textContent;allStatusPanel.querySelector('[data-drive-status-detail]').textContent=el.dataset.detail||'';const retry=allStatusPanel.querySelector('[data-drive-status-retry]'),repair=allStatusPanel.querySelector('[data-drive-status-recover]');retry.hidden=!authOK();retry.disabled=allManualJobs.has(allBoards()?.active())||navigator.onLine===false;repair.hidden=!authOK()||!allErrors.get(allBoards()?.active())?.recoverable;repair.disabled=retry.disabled;positionAllStatus(el);if(el.dataset.state==='saved'){if(allStatusLastState!=='saved'&&allStatusCloseTimer===null){const panel=allStatusPanel;allStatusCloseTimer=setTimeout(()=>{allStatusCloseTimer=null;if(allStatusPanel===panel&&el.dataset.state==='saved')closeAllStatus();},2000);}}else cancelAllStatusClose();allStatusLastState=el.dataset.state;}
+ function toggleAllStatus(el){if(allStatusPanel){closeAllStatus();return;}const p=document.createElement('div');p.id='mb723-drive-status-panel';p.setAttribute('role','region');p.setAttribute('aria-label','Стан збереження');p.innerHTML='<strong data-drive-status-title></strong><p data-drive-status-detail aria-live="polite"></p><div class="mb724-drive-actions"><button type="button" data-drive-status-retry>Зберегти зараз</button><button type="button" data-drive-status-recover hidden>Відновити збереження</button></div>';document.body.append(p);allStatusPanel=p;allStatusLastState=el.dataset.state;p.addEventListener('pointerdown',e=>{if(e.target.closest('button'))cancelAllStatusClose();});el.setAttribute('aria-expanded','true');p.querySelector('[data-drive-status-retry]').onclick=async()=>{await saveCurrentBoard();allStatusUI();};p.querySelector('[data-drive-status-recover]').onclick=async()=>{const id=allBoards()?.active();if(!id||!allErrors.get(id)?.recoverable||!confirm('Якщо попередній файл недоступний або містить інші зміни, створити окремий файл для цієї дошки? Старий файл не видалятиметься і не перезаписуватиметься.'))return;allManualError='';try{await allEnsure(id,true);}catch(e){allManualError=e.message||'Не вдалося відновити збереження.';}allStatusUI();};updateAllStatusPanel(el);}
  document.addEventListener('pointerdown',e=>{if(allStatusPanel&&!allStatusPanel.contains(e.target)&&!e.target.closest?.('#mb721-save-indicator'))closeAllStatus();},true);
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&allStatusPanel)closeAllStatus();});
  window.addEventListener('resize',()=>{const el=document.getElementById('mb721-save-indicator');if(el)positionAllStatus(el);});
@@ -131,11 +131,11 @@ async function syncNow(){
   }catch(e){label='☁ Перевірте збереження';detail=e.message||'Не вдалося перевірити локальну копію.';state='error';}
   if(el.textContent!==label)el.textContent=label;el.title=detail;el.dataset.detail=detail;el.dataset.state=state;el.setAttribute('aria-label',label+'. '+detail+' Натисніть для деталей.');updateAllStatusPanel(el);
  }
- async function saveCurrentBoard(){
+ async function saveCurrentBoard(id=allBoards()?.active()){
   if(!allAllowed()){open('save');return;}
   if(!authOK()){open('save');return;}
   allManualError='';allStatusSoon();
-  try{await allEnsure(allBoards().active());}catch(e){allManualError=e.message||'Не вдалося зберегти дошку.';allStatusSoon();}
+  try{await allEnsure(typeof id==='string'?id:allBoards().active());}catch(e){allManualError=e.message||'Не вдалося зберегти дошку.';allStatusSoon();}
  }
  function allReset(){clearTimeout(allTimer);allTimer=null;allDue=0;allManualError='';allAccount=null;allConfirmed.clear();allErrors.clear();allAdopted.clear();allPaused.clear();}
  async function allIdentity(){if(allAccount?.token===token)return allAccount.id;const account=token,r=await(await request('https://www.googleapis.com/drive/v3/about?fields=user(permissionId)')).json();const id=r?.user?.permissionId;if(account!==token||!authOK()||typeof id!=='string'||!id)throw Error('Не вдалося підтвердити акаунт Google Drive.');allAccount={token:account,id};return id;}
@@ -298,7 +298,11 @@ async function syncNow(){
   allManualPending++;allStatusSoon();
   const job=allManualTail.catch(()=>{}).then(async()=>{
    allCheck(session);
-   while(allCurrentJob){await allCurrentJob.catch(()=>{});allCheck(session);}
+   const waitUntil=Date.now()+30000;
+   while(allCurrentJob||busy||syncing||archiving||dialog?.open||authAttempt){
+    allCheck(session);if(Date.now()>=waitUntil)throw Error('Google Drive зайнятий іншою операцією. Локальні зміни збережені.');
+    await allDelay(150);
+   }
    for(let attempt=0;attempt<3;attempt++){
     allCheck(session);
     if(!allBoards().flush(id)){if(attempt<2){await allDelay(250);continue;}throw Error('Не вдалося підтвердити локальне збереження.');}
@@ -312,7 +316,7 @@ async function syncNow(){
    throw Error('Під час запису з’явилися нові зміни. Автозбереження продовжиться.');
   });
   const tracked=job.finally(()=>{allManualJobs.delete(id);allManualPending--;allStatusSoon();allKick();});
-  allManualJobs.set(id,tracked);allManualTail=tracked;
+  allManualJobs.set(id,tracked);allManualTail=tracked;allStatusUI();
   return tracked;
  }
  function allConnect(done){
@@ -530,7 +534,7 @@ function simplifyDrive(d,mode){
  make('p','Дошки залишаються приватними, доки ви не надасте доступ.'),
  make('p','Підтримуються особисті та шкільні акаунти Google за наявності дозволів.')
  ]);help.open=false;intro.remove();syncHelp?.remove();note?.remove();const settings=group('Налаштування',[profile,disconnect,sync,group('Налаштування списку уроків',[prefs]),help]);settings.open=mode==='settings';
- const saveBox=make('section'), listBox=make('section'), pickBox=make('section');saveBox.append(name,save);if(allBoards()){const primary=make('button','Зберегти поточну дошку');primary.type='button';primary.onclick=()=>{if(!authOK()||busy||allBusy)return;const host=dialog;host.addEventListener('close',()=>saveCurrentBoard(),{once:true});host.close();};const copy=group('Створити окрему копію',[name,save]);saveBox.replaceChildren(primary,copy);}listBox.append(search,list,group('Фільтри',[sort,star]),count,files,more);pickBox.append(pick);
+ const saveBox=make('section'), listBox=make('section'), pickBox=make('section');saveBox.append(name,save);if(allBoards()){const primary=make('button','Зберегти поточну дошку');primary.type='button';primary.onclick=()=>{if(!authOK()||!dialog?.open)return;const id=allBoards().active(),host=dialog;primary.disabled=true;host.addEventListener('close',()=>saveCurrentBoard(id),{once:true});host.close();};const copy=group('Створити окрему копію',[name,save]);saveBox.replaceChildren(primary,copy);}listBox.append(search,list,group('Фільтри',[sort,star]),count,files,more);pickBox.append(pick);
  save.textContent='Зберегти копію';list.textContent='Оновити уроки';pick.textContent='Вибрати матеріал';connect.textContent=allBoards()?'Підключити Google й увімкнути автозбереження':'Підключити Google';search.firstChild.textContent='Пошук уроку';
  intro.textContent='Після підключення Google усі особисті дошки, включно з нотатками, зберігаються автоматично у вашому Drive. Вони не публікуються.';
  const syncHelpShort=sync.querySelector('small')||null;if(syncHelpShort)syncHelpShort.textContent='До 25 МБ на особисту дошку. Якщо запис не вдався, локальна копія залишається.';note.textContent='Налаштування зберігають лише сортування та фільтри.';
