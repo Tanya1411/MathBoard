@@ -15,20 +15,23 @@ eq(board.permanent,true,'standard permanent');eq(group.permanent,true,'group per
 const owner={room:board.room,token:board.token};
 const invite=()=>call({action:'code-create',rooms:[{...owner,invite:board.invite}]},201);
 const first=await invite(),second=await invite();eq(first.code,second.code,'stable short link');
+const groupCode=await call({action:'code-create',rooms:[group]},201),individualCode=await call({action:'code-create',rooms:[individual]},201);
 const recovered=await call({action:'teacher-boards',teacherToken});eq(recovered.boards.length,3,'owner index');eq(recovered.boards.find(b=>b.room===board.room).invite,board.invite,'same invitation after login');eq((await call({action:'teacher-boards',teacherToken:otherToken})).boards.length,0,'separate account');
 const original=Date.now;Date.now=()=>original()+5*60*60*1000;
 try{
  await rooms.get(board.room).alarm();await rooms.get('lesson-code:'+first.code).alarm();
  const student=await call({action:'code-join',code:first.code});eq(student.role,'viewer','offline return is read-only');
+ const groupStudent=await call({action:'code-join',code:groupCode.code}),individualStudent=await call({action:'code-join',code:individualCode.code});eq(groupStudent.room,group.room,'group link returns same board');eq(individualStudent.room,individual.room,'individual link returns same board');await call({action:'code-join',code:individualCode.code},409);
  const auth={room:student.room,token:student.token};
  eq((await call({action:'board-read',...auth})).raw,lesson,'saved board');
- await call({action:'board-write',...auth,base:1,raw:lesson},423);
+ await call({action:'board-write',...auth,base:1,raw:lesson},423);await call({action:'access-set',...auth,access:'edit'},403);
  await call({action:'access-set',...owner,access:'edit'});eq((await call({action:'status',...auth})).canEdit,true,'edit allowed');
  await call({action:'access-set',...owner,access:'view'});eq((await call({action:'status',...auth})).canEdit,false,'edit revoked');
  await call({action:'access-set',...owner,access:'closed'});await call({action:'board-read',...auth},403);await call({action:'code-join',code:first.code},409);
  await call({action:'access-set',...owner,access:'view'});eq((await call({action:'code-join',code:first.code})).role,'viewer','same link reopened');
  await call({action:'status',room:temporary.room,token:temporary.token},410);
- await call({action:'close',...owner});await call({action:'code-join',code:first.code},409);
+ const rotated=await call({action:'rotate',...owner});eq(rotated.cleanup,undefined,'internal cleanup credentials hidden');await call({action:'code-join',code:first.code},403);const newCode=await call({action:'code-create',rooms:[{...owner,invite:rotated.invite}]},201);await call({action:'code-join',code:newCode.code});
+ const closed=await call({action:'close',...owner});eq(closed.cleanup,undefined,'internal cleanup credentials hidden');await call({action:'code-join',code:newCode.code},403);
 }finally{Date.now=original}
 eq((await call({action:'teacher-boards',teacherToken})).boards.length,2,'deleted board removed from list');
 console.log('PASS: '+count+' permanent board assertions');
