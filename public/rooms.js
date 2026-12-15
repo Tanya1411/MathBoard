@@ -474,7 +474,7 @@ async function renewUnifiedDrive(){
  if(!teacherActive())throw Error('Увійдіть у MathBoard повторно.');
  const login=teacherLoginSession;
  if(unifiedRenewing)return unifiedRenewing;
- const p=(async()=>{const d=await call('google-drive-access',{teacherToken:login.teacherToken});if(login!==teacherLoginSession||!teacherActive())throw Error('Акаунт змінився.');if(!window.mbUnifiedDrive?.accept(d))throw Error('Не вдалося відновити Google Drive.');return true;})();
+ const p=(async()=>{const d=await call('google-drive-access',{teacherToken:login.teacherToken});if(login!==teacherLoginSession||!teacherActive())throw Error('Акаунт змінився.');if(!window.mbUnifiedDrive?.accept({...d,subject:login.teacherToken.split('.')[0]}))throw Error('Не вдалося відновити Google Drive.');return true;})();
  unifiedRenewing=p;try{return await p;}finally{if(unifiedRenewing===p)unifiedRenewing=null;}
 }
 window.mbUnifiedAccount={active:teacherActive,open:()=>open('auth'),renew:renewUnifiedDrive,signOut:()=>{if(teacherActive())teacherSignOut();}};
@@ -492,7 +492,7 @@ function beginUnifiedLogin(){
    if(serial!==unifiedAttempt||previous&&teacherLoginSession!==previous)throw Error('Акаунт змінився.');
    if(typeof d.teacherToken!=='string'||!Number.isFinite(d.expires)||d.expires<=Date.now())throw Error('Сервер не підтвердив вхід.');
    if(previous&&previous.teacherToken.split('.')[0]!==d.teacherToken.split('.')[0])throw Error('Оберіть той самий Google-акаунт або спочатку вийдіть.');
-   if(!window.mbUnifiedDrive?.accept(d))throw Error('Google Drive не підключено.');
+   if(!window.mbUnifiedDrive?.accept({...d,subject:d.teacherToken.split('.')[0]}))throw Error('Google Drive не підключено.');
    teacherLoginSession={teacherToken:d.teacherToken,expires:d.expires,endpoint:endpoint(),displayName:cleanTeacherName(d.displayName),unified:true};
    try{sessionStorage.setItem(teacherStorageKey,JSON.stringify(teacherLoginSession))}catch{}
    teacherSigningIn=false;teacherGsiError='';teacherGsiHost=null;
