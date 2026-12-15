@@ -6,6 +6,9 @@ compatibility_date = "2026-01-01"
 keep_vars = true
 
 [vars]
+# Fail closed: new permanent boards require confirmed owner Drive storage.
+DRIVE_REQUIRED = "true"
+# GOOGLE_OAUTH_CLIENT_SECRET and DRIVE_TOKEN_KEY (>=32 random characters) must be Worker secrets, never committed.
 # Permit the production and existing test-board origins.
 # TEACHER_SESSION_SECRET (or existing ROOM_CREATE_KEY) stays in Cloudflare only.
 GOOGLE_CLIENT_ID = "877919715862-cmoduj1c6jc1jlq43c41i99l5pna20eu.apps.googleusercontent.com"
