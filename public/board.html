@@ -1243,7 +1243,23 @@ function bbox(it){var t=it.type,x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
  if(it.a&&it.b)return[Math.min(it.a.x,it.b.x),Math.min(it.a.y,it.b.y),Math.max(it.a.x,it.b.x),Math.max(it.a.y,it.b.y)];return null}
 function hitOld(p){for(var i=items.length-1;i>=0;i--){if(items[i].type==='seg'){if(segNear(items[i],p))return items[i];continue}if(items[i].type==='func'){if(funcNear(items[i],p))return items[i];continue}var b=items[i].type==='eraser'||items[i].type==='curve'?null:bbox(items[i]);if(b&&p.x>=b[0]-8&&p.x<=b[2]+8&&p.y>=b[1]-8&&p.y<=b[3]+8)return items[i]}return null}
 function mb693MovePublishedGuide(it,dx,dy){if(it.c){it.c.x+=dx;it.c.y+=dy}if(it.a){it.a.x+=dx;it.a.y+=dy}if(it.b){it.b.x+=dx;it.b.y+=dy}if(it.pts)for(const p of it.pts){p.x+=dx;p.y+=dy}}
-function move(it,dx,dy){if(!it.mb693GuideOwner&&items.includes(it)){for(const guide of items){if(guide.mb693GuideOwner===it)mb693MovePublishedGuide(guide,dx,dy);}}if(it.mb693GuideOwner)return;if(mb18v13Kind(it)){if(drag&&sel===it&&Math.hypot(dx,dy)*viewZoom>.5)mb18v13Hint(it);return}if(it.type==='geo-construction'){(it.anchors||[]).forEach(function(a){if(a&&a.kind==='static'){a.x+=dx;a.y+=dy}});return}if(it.type==='angle'){['v','p1','p2'].forEach(function(k){it[k]={x:it[k].x+dx,y:it[k].y+dy}});return}if(it.type==='arc'){it.c.x+=dx;it.c.y+=dy;return}if(it.type==='seg'){moveSeg(it,dx,dy);return}if(it.face&&it.m0){var T=tMat(it);if(T){var det=T[0]*T[3]-T[1]*T[2];if(Math.abs(det)>1e-6){var ndx=(T[3]*dx-T[2]*dy)/det,ndy=(-T[1]*dx+T[0]*dy)/det;dx=ndx;dy=ndy}}}if(it.type==='pt'){if(it.mb944&&it.mb944.kind!=='trace')return;it.X=r6(it.X+dx/UNIT*it.pl.sx);if(it.mb944?.kind==='trace'){mb944ResolvePoint(it);return}it.Y=r6(it.Y-dy/UNIT*it.pl.sy);return}if(it.pts)it.pts.forEach(function(p){p.x+=dx;p.y+=dy});if(it.vertices)it.vertices.forEach(function(p){p.x+=dx;p.y+=dy});if(it.a){it.a.x+=dx;it.a.y+=dy}if(it.b){it.b.x+=dx;it.b.y+=dy}}
+// Drag a dependent construction by translating its common source figure.
+function mb696ConstructionRoot(it){
+ const seen=new Set();
+ while(it&&items.includes(it)&&!seen.has(it)){
+  seen.add(it);let source=null;
+  if(it.mb693GuideOwner)source=it.mb693GuideOwner;
+  else if(it.type==='seg'&&it.src?.s&&PK[it.src.s.type])source=it.src.s;
+  else if(it.type==='geo-construction'){
+   const refs=[...(it.anchors||[]),...(it.base?[it.base]:[])];
+   if(refs.length&&refs.every(r=>r?.item&&r.item===refs[0].item)&&PK[refs[0].item.type])source=refs[0].item;
+  }
+  if(!source||!items.includes(source))return it;
+  it=source;
+ }
+ return null;
+}
+function move(it,dx,dy){if(drag&&sel===it){const root=mb696ConstructionRoot(it);if(root&&root!==it){if(!mb65Locked(root)&&!layerHidden(root))move(root,dx,dy);return;}}if(!it.mb693GuideOwner&&items.includes(it)){for(const guide of items){if(guide.mb693GuideOwner&&mb696ConstructionRoot(guide)===it)mb693MovePublishedGuide(guide,dx,dy);}}if(it.mb693GuideOwner)return;if(mb18v13Kind(it)){if(drag&&sel===it&&Math.hypot(dx,dy)*viewZoom>.5)mb18v13Hint(it);return}if(it.type==='geo-construction'){(it.anchors||[]).forEach(function(a){if(a&&a.kind==='static'){a.x+=dx;a.y+=dy}});return}if(it.type==='angle'){['v','p1','p2'].forEach(function(k){it[k]={x:it[k].x+dx,y:it[k].y+dy}});return}if(it.type==='arc'){it.c.x+=dx;it.c.y+=dy;return}if(it.type==='seg'){moveSeg(it,dx,dy);return}if(it.face&&it.m0){var T=tMat(it);if(T){var det=T[0]*T[3]-T[1]*T[2];if(Math.abs(det)>1e-6){var ndx=(T[3]*dx-T[2]*dy)/det,ndy=(-T[1]*dx+T[0]*dy)/det;dx=ndx;dy=ndy}}}if(it.type==='pt'){if(it.mb944&&it.mb944.kind!=='trace')return;it.X=r6(it.X+dx/UNIT*it.pl.sx);if(it.mb944?.kind==='trace'){mb944ResolvePoint(it);return}it.Y=r6(it.Y-dy/UNIT*it.pl.sy);return}if(it.pts)it.pts.forEach(function(p){p.x+=dx;p.y+=dy});if(it.vertices)it.vertices.forEach(function(p){p.x+=dx;p.y+=dy});if(it.a){it.a.x+=dx;it.a.y+=dy}if(it.b){it.b.x+=dx;it.b.y+=dy}}
 function mb664Opaque(o){return o?.type==='model'&&!o.face&&!layerHidden(o)&&o.a&&o.b&&(o.kind==='sticky-note'||(o.kind==='answer-cover'&&!o.revealed));}
 function mb664OpaqueBounds(o){return {x:Math.min(o.a.x,o.b.x),y:Math.min(o.a.y,o.b.y),w:Math.max(o.kind==='answer-cover'?90:80,Math.abs(o.b.x-o.a.x)),h:Math.max(o.kind==='answer-cover'?50:60,Math.abs(o.b.y-o.a.y))};}
 function mb103StickyAbove(owner){const i=items.indexOf(owner);return i<0?[]:items.slice(i+1).filter(mb664Opaque)}
@@ -6332,7 +6348,7 @@ function drawGeoConstruction(c,it){
  }
  c.restore();
 }
-function geoConstructionHit(it,p){var g=geoConstructionGeometry(it);if(!g)return false;if(g.type==='circle')return Math.abs(Math.hypot(p.x-g.c.x,p.y-g.c.y)-g.r)<10;return dseg(p,g.a,g.b)<9}
+function geoConstructionHit(it,p){var g=geoConstructionGeometry(it);if(!g)return false;if(g.type==='circle'){const tol=10/Math.max(.05,viewZoom);return Math.abs(Math.hypot(p.x-g.c.x,p.y-g.c.y)-g.r)<tol;}return dseg(p,g.a,g.b)<9}
 function geoConstructionLabel(kind){return({perpendicular:'Перпендикуляр',parallel:'Паралельна пряма',midperp:'Серединний перпендикуляр',bisector:'Бісектриса кута','circle-center':'Коло за центром і радіусом',circumcircle:'Описане коло за трьома точками'})[kind]||'Геометрична побудова'}
 function geoConstructionSteps(kind){return({perpendicular:['Клацніть на прямій або стороні фігури, до якої потрібно провести перпендикуляр.','Клацніть точку, через яку має пройти перпендикуляр.'],parallel:['Клацніть на прямій або стороні фігури, якій потрібна паралель.','Клацніть точку, через яку має пройти паралель.'],midperp:['Клацніть перший кінець відрізка.','Клацніть другий кінець відрізка.'],bisector:['Клацніть вершину кута.','Клацніть точку на першому промені.','Клацніть точку на другому промені.'],'circle-center':['Клацніть центр кола.','Клацніть точку на колі, щоб задати радіус.'],circumcircle:['Клацніть першу точку кола.','Клацніть другу точку кола.','Клацніть третю точку кола.']})[kind]||[]}
 function geoSetPrompt(){if(!geoConstructionPrompt)return;if(!geoConstructionState){geoConstructionPrompt.hidden=true;return}var st=geoConstructionState,steps=geoConstructionSteps(st.kind),next=steps[st.step]||'';geoConstructionPrompt.hidden=false;geoConstructionPrompt.innerHTML='<b>'+geoConstructionLabel(st.kind)+'</b><span>'+(st.step+1)+'/'+steps.length+' · '+next+'</span><small>Esc — скасувати</small>'}
