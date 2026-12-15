@@ -1384,7 +1384,7 @@ function mb695EditText(it){
  txt.focus({preventScroll:true});mb698SetRange([0,0]);
  msg.textContent='Редагування на полотні. Enter — новий рядок, Ctrl+Enter — зберегти, Esc — скасувати.';
 }
-function mb705NotebookFont(c,g,style){const font=(style.i?'italic ':'')+(style.b?'bold ':'')+g+(style.ff||FF);c.save();try{let size=Math.min(96,Math.max(12,Math.round(g*1.5)));const samples='0123456789';const target=Math.max(1,g-2);function fits(n){c.font=(style.i?'italic ':'')+(style.b?'bold ':'')+n+(style.ff||FF);let high=0,wide=0;for(const ch of samples){const m=c.measureText(ch);high=Math.max(high,(m.actualBoundingBoxAscent||n*.72)+(m.actualBoundingBoxDescent||0));wide=Math.max(wide,m.width,(m.actualBoundingBoxLeft||0)+(m.actualBoundingBoxRight||0));}const mixed=c.measureText('АБВГДЄІЇЙЦЩруфgj');const full=(mixed.actualBoundingBoxAscent||n*.72)+(mixed.actualBoundingBoxDescent||0);return high<=target&&wide<=target&&full<=g;}while(size>12&&!fits(size))size--;while(size<96&&fits(size+1))size++;return size;}finally{c.restore();}}
+function mb705NotebookFont(c,g,style){c.save();try{let size=Math.min(96,Math.max(12,Math.round(g*1.5)));const samples='0123456789';const target=Math.max(1,g-2);function fits(n){c.font=(style.i?'italic ':'')+(style.b?'bold ':'')+n+(style.ff||FF);let high=0,wide=0;for(const ch of samples){const m=c.measureText(ch);high=Math.max(high,(m.actualBoundingBoxAscent||n*.72)+(m.actualBoundingBoxDescent||0));wide=Math.max(wide,m.width,(m.actualBoundingBoxLeft||0)+(m.actualBoundingBoxRight||0));}const mixed=c.measureText('АБВГДЄІЇЙЦЩруфgj');const full=(mixed.actualBoundingBoxAscent||n*.72)+(mixed.actualBoundingBoxDescent||0);return high<=target&&wide<=target&&full<=g;}while(size>12&&!fits(size))size--;while(size<96&&fits(size+1))size++;return size;}finally{c.restore();}}
 function startText(p){if(!mb695InlineEdit&&!fref()){const g=bg==='lines'?36:step();if(g>0&&bg!=='numline'){TX.fs=mb705NotebookFont(ctx,g,TX);window.loadTx?.(TX);}}tp=mb695TextAnchor(p,mb695InlineEdit?.item.mb704RowScale?null:mb695TextSpec(mb695InlineEdit?.item||{face:fref()}));p=tp;txt.classList.add('mb18v23-quick-text');txt.style.display='block';if(window.styleTxt)styleTxt();var sp=worldToScreen(p);txt.style.left=sp.x+'px';txt.style.top=sp.y+'px';txt.style.fontSize=(TX.fs*viewZoom)+'px';txt.style.minWidth='0';txt.style.width=Math.max(24,Math.min(360,W-sp.x-4))+'px';txt.style.color=color;txt.style.filter=cv.style.filter;txt.value='';mb698Draft={text:'',styles:[]};mb698Range=[0,0];txt.style.height='auto';mb695SyncEditor();setTimeout(function(){txt.focus()},0)}
 function mb694IsPublishedAlgorithm(it){return !!(it&&it.type==='text'&&(it.mb694Algorithm===true||String(it.layerName||'').startsWith('Алгоритм: ')));}
 function mb694EditPublishedAlgorithm(it){if(mb694IsPublishedAlgorithm(it))mb695EditText(it)}
@@ -20259,6 +20259,16 @@ html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb705-fil
 html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb705-fill-row>.its>button:not([hidden]){flex-grow:1!important;min-width:0!important;max-width:100%!important}
 html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb705-fill-row>.its>.dd{flex-grow:1!important;min-width:0!important;max-width:100%!important}
 html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb705-fill-row>.its>.dd>.ddm{width:100%!important;max-width:100%!important;box-sizing:border-box!important}
+
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb705-fill-row:has(#rl):has(#pt),
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb705-fill-row.mb1706-points{flex:1 1 auto!important;width:auto!important}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb705-fill-row:has(#rl):has(#pt)>.its,
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb705-fill-row.mb1706-points>.its{width:100%!important;justify-content:space-between!important}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb705-fill-row:has(#rl):has(#pt)>.its>button:is(#rl,#pt,.mb-mobile-compass-icon){flex:1 1 40px!important;width:auto!important;min-width:40px!important}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb705-fill-row.mb1706-points>.its>.dd{flex:1 1 auto!important;width:auto!important;min-width:0!important}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp.mb705-fill-row.mb1706-points>.its>.dd>.ddm{width:100%!important}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp>.cap:empty{display:none!important}
+html body.mb1708-mobile #mb1708-drawer .bar>.panel[data-k="5"].on>.grp{box-shadow:none!important}
 </style>
 <script id="mb705-mobile-fill-rows-script">
 (()=>{
