@@ -40,12 +40,28 @@ async function sync(storage,access,d){
  const result=await jsonOK(await api(access,url,{method:f?'PATCH':'POST',...multipart(meta,d.raw)}));
  if(result.id!==record.id||!result.version)throw Error('Drive write not confirmed');record.revision=d.revision;record.version=String(result.version);await storage.put(k,record);return {id:record.id,revision:record.revision}
 }
+// A single Google code authorizes the same verified account for MathBoard and Drive.
+export async function unifiedGoogleGrant(env,code,origin,verifyIdentity){
+ if(!driveConfigured(env)||typeof code!=='string'||!code||code.length>4096||!String(env.ALLOWED_ORIGIN||'').split(',').map(x=>x.trim()).includes(origin))throw Error('Invalid authorization');
+ const g=await grant(env,{grant_type:'authorization_code',code,redirect_uri:origin});
+ if(!String(g.scope||'').split(/\s+/).includes(SCOPE)||typeof g.id_token!=='string')throw Error('Google Drive permission missing');
+ const sub=await verifyIdentity(g.id_token,env.GOOGLE_CLIENT_ID);if(!sub)throw Error('Google identity invalid');
+ const p=JSON.parse(dec.decode(Uint8Array.from(atob(g.id_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))));
+ return {sub,name:typeof p.given_name==='string'?p.given_name.slice(0,60):typeof p.name==='string'?p.name.slice(0,60):'',grant:g};
+}
 export async function driveAccount(storage,env,action,d,verifyIdentity){
  if(!driveConfigured(env))return out({error:'Drive not configured'},503);
  if(!roomId(d.subject))return out({error:'Invalid account'},403);
  try{
  const saved=await storage.get('drive-grant');
  if(action==='drive-state')return out({configured:true,connected:!!saved&&!saved.reconnect});
+ // Internal-only: the public Worker verifies Google identity before passing this grant.
+ if(action==='drive-unified-store'){
+  const g=d.grant;if(!g||typeof g.access_token!=='string'||!String(g.scope||'').split(/\s+/).includes(SCOPE)||!Number.isFinite(Number(g.expires_in))||Number(g.expires_in)<=60)return out({error:'Invalid Drive grant'},400);
+  if(g.refresh_token){await storage.put('drive-grant',{secret:await seal(g.refresh_token,d.subject,env),reconnect:false});}
+  else if(!saved||saved.reconnect)return out({error:'Offline Drive permission missing'},409);
+  return out({configured:true,connected:true,accessToken:g.access_token,expiresIn:Number(g.expires_in)});
+ }
  if(action==='drive-connect'){
   if(typeof d.code!=='string'||!d.code||d.code.length>4096||typeof d.origin!=='string'||!String(env.ALLOWED_ORIGIN||'').split(',').map(x=>x.trim()).includes(d.origin))return out({error:'Invalid authorization'},400);
   const g=await grant(env,{grant_type:'authorization_code',code:d.code,redirect_uri:d.origin});
@@ -56,8 +72,9 @@ export async function driveAccount(storage,env,action,d,verifyIdentity){
   return out({configured:true,connected:true});
  }
  if(!saved||saved.reconnect)return out({error:'Drive reconnect required'},409);
- let access;
- try{const g=await grant(env,{grant_type:'refresh_token',refresh_token:await open(saved.secret,d.subject,env)});access=g.access_token;if(g.refresh_token){saved.secret=await seal(g.refresh_token,d.subject,env);await storage.put('drive-grant',saved)}}catch(e){if(e.reconnect){saved.reconnect=true;await storage.put('drive-grant',saved)}throw e}
+ let access,expiresIn;
+ try{const g=await grant(env,{grant_type:'refresh_token',refresh_token:await open(saved.secret,d.subject,env)});access=g.access_token;expiresIn=Number(g.expires_in);if(g.refresh_token){saved.secret=await seal(g.refresh_token,d.subject,env);await storage.put('drive-grant',saved)}}catch(e){if(e.reconnect){saved.reconnect=true;await storage.put('drive-grant',saved)}throw e}
+ if(action==='drive-access'){if(!Number.isFinite(expiresIn)||expiresIn<=60)return out({error:'Invalid Drive token lifetime'},503);return out({accessToken:access,expiresIn});}
  if(action==='drive-sync')return out(await sync(storage,access,d));
  if(action==='drive-trash'){
   if(!roomId(d.room))return out({error:'Invalid room'},400);
