@@ -64,7 +64,7 @@ try:
             if role=='owner':
                 p.locator('#mb-teacher-menu-login').wait_for(state='visible')
                 p.locator('#mb-teacher-menu-login').click()
-                p.locator('[data-room-screen=auth]').wait_for(state='visible')
+                p.locator('section[data-room-screen=auth]').wait_for(state='visible')
                 p.locator('#mb310-rooms [data-dismiss]').click()
             else:
                 assert not p.locator('#mb-teacher-menu-login').is_visible()
