@@ -4992,25 +4992,9 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
       });
     }
 
-    /* Move redundant legacy Smartboard dock button into "Урок ▾" -> "Робочий простір" so [⛶] and [?] fit on 1280px laptops */
+    /* Hide the legacy mini-pencil-case toggle. */
     const colBtn = q('.top .collapse-panel-btn', bar);
-    const lessonPop = $('mb674-view-pop');
-    if (colBtn && lessonPop) {
-      colBtn.style.display = 'none';
-      const spaceSec = qa('.mb18-pop-sec', lessonPop).at(-1);
-      if (spaceSec && !q('[data-mb20-smartdock]', spaceSec)) {
-        const sbBtn = document.createElement('button');
-        sbBtn.type = 'button';
-        sbBtn.dataset.mb20Smartdock = '1';
-        sbBtn.textContent = 'Міні-пенал';
-        sbBtn.onclick = () => {
-          lessonPop.hidden = true;
-          $('mb674-view-btn')?.setAttribute('aria-expanded', 'false');
-          colBtn.click();
-        };
-        spaceSec.appendChild(sbBtn);
-      }
-    }
+    if (colBtn) colBtn.style.display = 'none';
 
     const fsBtn = q('.top .v3-icon-action', bar);
     if (fsBtn) {
@@ -7877,7 +7861,7 @@ html body #mb674-view-pop .mb706-view-advanced[open]>summary{margin-bottom:5px}
 html body #mb674-view-pop .mb706-view-space{display:grid!important;grid-template-columns:1fr;order:2}
 html body #mb674-view-pop .mb706-view-advanced{order:3}
 html body #mb674-view-pop #mb141-settings{display:flex!important;flex-wrap:wrap!important;gap:4px!important}
-html body #mb674-view-pop #mb141-settings>button:not([hidden]),html body #mb674-view-pop [data-mb20-smartdock]{width:100%!important;min-height:32px}
+html body #mb674-view-pop #mb141-settings>button:not([hidden]){width:100%!important;min-height:32px}
 @media(pointer:coarse){html body #mb674-view-pop button,html body #mb674-view-pop select{min-height:44px!important}}
 </style>
 </body></html>
