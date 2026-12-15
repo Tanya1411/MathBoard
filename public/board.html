@@ -1845,7 +1845,7 @@ function mbRemapImages(d){
  for(const pg of d.pages)for(const it of pg)if(it.type==='img')it.iid=map[it.iid];d.imgs=out;return d
 }
 // V9.3.2: validated storage, explicit status, recovery checkpoint.
- var mb138WorkspaceParam=new URLSearchParams(location.search).get('mbWorkspace')||'',mb138WorkspaceSuffix=/^[a-f0-9]{32}$/.test(mb138WorkspaceParam)?':workspace:'+mb138WorkspaceParam:'', MB_SAVE_KEY='mathboard-v1'+mb138WorkspaceSuffix,MB_BACKUP_KEY='mathboard-v1-before-import'+mb138WorkspaceSuffix,mbSaveState='idle',mbSaveDetail='',mbLastSaved='',mbStartupWarning='',mbDirty=false,mbRecoveryRaw=null,mbRecoveryBlocked=false,mb67Observed=undefined,mb67Conflict=false;
+ var mb138WorkspaceParam=new URLSearchParams(location.search).get('mbWorkspace')||'',mb138WorkspaceSuffix=/^[a-f0-9]{32}$/.test(mb138WorkspaceParam)?':workspace:'+mb138WorkspaceParam:'', mb709InitialTab=(!mb138WorkspaceSuffix&&/^[a-f0-9]{32}$/.test(new URLSearchParams(location.search).get('mbBoardTab')||''))?new URLSearchParams(location.search).get('mbBoardTab'):'default',MB_SAVE_KEY='mathboard-v1'+mb138WorkspaceSuffix+(mb709InitialTab==='default'?'':':board:'+mb709InitialTab),MB_BACKUP_KEY='mathboard-v1-before-import'+mb138WorkspaceSuffix+(mb709InitialTab==='default'?'':':board:'+mb709InitialTab),mbSaveState='idle',mbSaveDetail='',mbLastSaved='',mbStartupWarning='',mbDirty=false,mbRecoveryRaw=null,mbRecoveryBlocked=false,mb67Observed=undefined,mb67Conflict=false;
  function mbValidateLesson(raw){
   var d=JSON.parse(raw);if(!d||typeof d!=='object'||!Array.isArray(d.pages)||!d.pages.length||!d.pages.every(Array.isArray))throw new Error('Файл не містить сторінок дошки.');
   if(d.pi!=null&&(!Number.isInteger(d.pi)||d.pi<0||d.pi>=d.pages.length))throw new Error('Некоректний номер сторінки.');
@@ -12826,7 +12826,105 @@ function install(){let host=document.querySelector('.panel[data-k="0"] .its');if
 window.mbRelease112={algebra198,arithmetic193,applied188,mb233Valid,mb228Sequence,mb228Model,mb228Editor,geometry203,mb223Model,geometry223,mb218Model,geometry218,mb213Model,triangle213,mb208Model,circle208,solid173,net173,mb173Section,mb173Metrics,generate127,calculate,menu,graphProbe,mixedText,polynomial,polyString,piecesLab};install();setTimeout(install,1200);
 })();
 
-var mb309BeforeBinding=null;window.mb78CloudBoard={preview(raw){try{if(full()!==raw)return null;const pg=pages.find(p=>p.some(o=>!layerHidden(o)&&!o.mb954Answer))||pages[0];if(!pg)return null;const c=mbExportCanvas(pg,{area:'fit',format:'screen',paper:'white',width:480,hideAnswers:true});const url=c.toDataURL('image/jpeg',.78);c.width=c.height=1;return /^data:image\/jpeg;base64,/.test(url)&&url.length<240000?url:null}catch{return null}},markCloudBoundary(){mb309BeforeBinding=new Set(hist.filter((_,i)=>i!==hpos))},clearCloudBoundary(){mb309BeforeBinding=null},cloudReady(){return !mbRecoveryBlocked&&!mb67Conflict&&!mbDirty&&!document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom')},snapshot(){if(document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom'))throw Error('Вийдіть з режиму презентації або учня.');window.mb19?.finishStickyText?.();commitText();window.mb19?.finishStickyNeat?.();window.mb36Neat?.finish?.();return full()},validate(raw){mbValidateLesson(raw);return true},load(raw){if(document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom'))throw Error('Вийдіть з режиму презентації або учня.');return mbLoadLesson(raw,true)}};
+ // v709: personal board documents, not pages of one document.
+ (function mb709BoardTabs(){
+  const params=new URLSearchParams(location.search);
+  if(mb138WorkspaceSuffix||params.has('mbOnlineRoom')||/^#mb(?:room|code)=/.test(location.hash))return;
+  const KEY='mathboard-personal-tabs-v1',valid=id=>id==='default'||/^[a-f0-9]{32}$/.test(id);
+  const storageKey=id=>'mathboard-v1'+(id==='default'?'':':board:'+id);
+  const backupKey=id=>'mathboard-v1-before-import'+(id==='default'?'':':board:'+id);
+  const empty=()=>JSON.stringify({pi:0,pages:[[]],imgs:{},lessonV4:{title:'Мій урок математики',grade:'5–9 клас',goal:'',pages:[{title:'Сторінка 1',notes:''}]}});
+  let active=mb709InitialTab,rows=[],nav,strip,pick;
+  const states=new Map();
+  try{const saved=JSON.parse(localStorage.getItem(KEY)||'[]');if(Array.isArray(saved))rows=saved.filter((x,i,a)=>x&&valid(x.id)&&typeof x.name==='string'&&a.findIndex(y=>y?.id===x.id)===i).map(x=>({id:x.id,name:x.name.slice(0,80)||'Дошка',open:x.open!==false}));}catch{}
+  if(!rows.some(x=>x.id==='default'))rows.unshift({id:'default',name:'Дошка 1',open:active==='default'});
+  if(!rows.some(x=>x.id===active))rows.push({id:active,name:'Дошка '+(rows.length+1),open:true});
+  rows.find(x=>x.id===active).open=true;
+  function saveRegistry(){try{localStorage.setItem(KEY,JSON.stringify(rows));return true}catch{return false}}
+  function tell(message){msg.textContent=message;}
+  function capture(raw){return {raw,hist:hist.slice(),hpos,HLAST,imgs:IMGS,hid:HID,boundary:mb309BeforeBinding,view:{z:viewZoom,x:viewPanX,y:viewPanY},gridX:gridOriginX,gridY:gridOriginY,bg,insts};}
+  function apply(id,stored,state){
+   const raw=stored||empty(),s=state?.raw===raw?state:null;
+   MB_SAVE_KEY=storageKey(id);MB_BACKUP_KEY=backupKey(id);
+   IMGS=s?.imgs||{};imgC={};HID=s?.hid||1;mbHistImageCache.clear();
+   mb67Observed=stored;mbLastSaved=stored||'';mbRecoveryBlocked=false;mb67Conflict=false;mbRecoveryRaw=null;mbStartupWarning='';mbDirty=false;
+   mb309BeforeBinding=s?.boundary||null;
+   restore(raw);hist=s?.hist||[snap()];hpos=s?.hpos||0;HLAST=s?.HLAST||hist[hpos];
+   gridOriginX=s?.gridX??W/2;gridOriginY=s?.gridY??H/2;bg=s?.bg||'grid';document.getElementById('bg').value=bg;
+   insts=s?.insts||{ruler:null,prot:null,comp:null};setTool('select');
+   mb619ApplyView(s?.view||{z:1,x:0,y:0});
+   mbStatus(stored?'saved':'idle','Окрема локальна копія дошки.');window.mathboardRefreshPageStrip?.();window.mathboardRefreshInspector?.();window.mathboardStandardGraphs?.refresh?.();draw();
+  }
+  function switchTo(id){
+   if(id===active)return true;if(!valid(id)||!rows.some(r=>r.id===id))return false;
+   document.activeElement?.blur();
+   if(!mb618PageEditingAllowed()||!window.mb311RoomBoard?.idle?.()||!window.mb309Cloud?.canSwitchTab?.()){tell('Завершіть поточну дію або збереження перед перемиканням дошки.');return false;}
+   let raw,oldRaw,oldState;const from=active;
+   try{
+    raw=localStorage.getItem(storageKey(id));mbValidateLesson(raw||empty());
+    window.mb78CloudBoard.snapshot();
+    if(!window.mb97SaveBeforeReload?.()){tell('Поточну дошку не вдалося зберегти. Перемикання скасовано.');return false;}
+    oldRaw=full();oldState=capture(oldRaw);states.set(from,oldState);
+    if(!window.mb309Cloud.switchTab(from,id))return false;
+    try{v917Group?.clear?.();apply(id,raw,states.get(id));}
+    catch(error){window.mb309Cloud.switchTab(id,from);apply(from,oldRaw,oldState);throw error;}
+    active=id;rows.find(x=>x.id===id).open=true;
+    const u=new URL(location.href);if(id==='default')u.searchParams.delete('mbBoardTab');else u.searchParams.set('mbBoardTab',id);history.replaceState(null,'',u.href);
+    saveRegistry();render();return true;
+   }catch(error){tell('Не вдалося відкрити дошку: '+(error.message||'помилка'));return false;}
+  }
+  function add(){
+   if(rows.filter(x=>x.open).length>=12){tell('Одночасно можна відкрити до 12 дошок. Закрийте одну з вкладок.');return;}
+   const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
+   let n=1;while(rows.some(x=>x.name==='Дошка '+n))n++;
+   const row={id,name:'Дошка '+n,open:false};
+   try{localStorage.setItem(storageKey(id),empty());rows.push(row);if(!saveRegistry())throw Error('Сховище заповнене.');}
+   catch(error){rows=rows.filter(x=>x.id!==id);try{localStorage.removeItem(storageKey(id))}catch{}tell('Не вдалося створити дошку: '+error.message);return;}
+   if(!switchTo(id))render();
+  }
+  function rename(id){const r=rows.find(x=>x.id===id);if(!r)return;const value=prompt('Назва дошки',r.name);if(value===null||!value.trim())return;r.name=value.trim().slice(0,80);if(!saveRegistry())tell('Не вдалося зберегти назву.');render();}
+  function close(id){
+   const opened=rows.filter(x=>x.open);if(opened.length<=1)return;
+   if(id===active){const at=opened.findIndex(x=>x.id===id),target=opened[at+1]||opened[at-1];if(!switchTo(target.id))return;}
+   rows.find(x=>x.id===id).open=false;saveRegistry();render();
+  }
+  function render(){
+   if(!strip)return;strip.replaceChildren();pick.replaceChildren(new Option('Дошки ▾',''),new Option('Перейменувати поточну','rename'));
+   for(const r of rows){
+    if(!r.open){pick.add(new Option('Відкрити: '+r.name,r.id));continue;}
+    const item=document.createElement('div');item.className='mb709-tab';item.dataset.active=String(r.id===active);
+    const b=document.createElement('button');b.type='button';b.textContent=r.name;b.title=r.name;b.setAttribute('role','tab');b.setAttribute('aria-selected',String(r.id===active));b.onclick=()=>switchTo(r.id);b.ondblclick=()=>rename(r.id);item.append(b);
+    if(rows.filter(x=>x.open).length>1){const x=document.createElement('button');x.type='button';x.className='mb709-close';x.textContent='×';x.title='Закрити вкладку (дошка зберігається)';x.setAttribute('aria-label','Закрити '+r.name);x.onclick=()=>close(r.id);item.append(x);}
+    strip.append(item);if(r.id===active)requestAnimationFrame(()=>item.scrollIntoView({block:'nearest',inline:'nearest'}));
+   }
+   pick.value='';
+  }
+  function mount(){
+   if(document.getElementById('mb709-board-tabs'))return;
+   nav=document.createElement('nav');nav.id='mb709-board-tabs';nav.setAttribute('aria-label','Відкриті дошки');
+   strip=document.createElement('div');strip.className='mb709-strip';strip.setAttribute('role','tablist');
+   const plus=document.createElement('button');plus.type='button';plus.className='mb709-plus';plus.textContent='+';plus.title='Нова дошка';plus.setAttribute('aria-label','Нова дошка');plus.onclick=add;
+   pick=document.createElement('select');pick.setAttribute('aria-label','Керування дошками');pick.onchange=()=>{const value=pick.value;pick.value='';if(value==='rename')rename(active);else if(value){if(rows.filter(x=>x.open).length>=12){tell('Закрийте одну з відкритих дошок.');return;}switchTo(value);}};
+   nav.append(strip,plus,pick);wrap.before(nav);
+   const style=document.createElement('style');style.textContent=`
+    #mb709-board-tabs{display:flex;align-items:center;flex:0 0 auto;min-width:0;gap:5px;padding:3px 9px 0;margin:0;background:var(--bg,#f2f6fb);box-sizing:border-box}
+    #mb709-board-tabs .mb709-strip{display:flex;flex:0 1 auto;min-width:0;gap:4px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;white-space:nowrap}
+    #mb709-board-tabs .mb709-tab{display:flex;flex:none;min-width:0;max-width:210px;align-items:center;border:1px solid var(--line,#cad9e9);border-radius:8px 8px 3px 3px;background:var(--panel,#fff);color:var(--ink,#151525)}
+    #mb709-board-tabs .mb709-tab[data-active=true]{background:#dceeff;border-color:#75ace0;color:#153f66}
+    #mb709-board-tabs button,#mb709-board-tabs select{font:inherit;font-size:12px;min-height:30px;box-sizing:border-box;margin:0;color:inherit}
+    #mb709-board-tabs .mb709-tab button{border:0;background:transparent;box-shadow:none;padding:4px 8px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #mb709-board-tabs .mb709-tab .mb709-close{flex:none;width:28px;padding:0;font-size:17px}
+    #mb709-board-tabs .mb709-plus{flex:none;width:33px;border:1px solid #75ace0;border-radius:7px;background:#dceeff;color:#153f66;font-size:20px;line-height:1;padding:0}
+    #mb709-board-tabs select{flex:none;width:85px;border:1px solid var(--line,#cad9e9);border-radius:7px;background:var(--panel,#fff);padding:3px}
+    body.lesson-presenting #mb709-board-tabs,body.mb128-student-mode #mb709-board-tabs,body.mb939-classroom #mb709-board-tabs,body[data-mb141-layout=focus] #mb709-board-tabs{display:none!important}
+    @media(max-width:700px){#mb709-board-tabs{padding:2px 4px 0;gap:3px}#mb709-board-tabs .mb709-tab{max-width:148px}#mb709-board-tabs button,#mb709-board-tabs select{min-height:34px}#mb709-board-tabs select{width:68px}}
+   `;document.head.append(style);saveRegistry();render();resize();
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
+ })();
+
+
+ var mb309BeforeBinding=null;window.mb78CloudBoard={preview(raw){try{if(full()!==raw)return null;const pg=pages.find(p=>p.some(o=>!layerHidden(o)&&!o.mb954Answer))||pages[0];if(!pg)return null;const c=mbExportCanvas(pg,{area:'fit',format:'screen',paper:'white',width:480,hideAnswers:true});const url=c.toDataURL('image/jpeg',.78);c.width=c.height=1;return /^data:image\/jpeg;base64,/.test(url)&&url.length<240000?url:null}catch{return null}},markCloudBoundary(){mb309BeforeBinding=new Set(hist.filter((_,i)=>i!==hpos))},clearCloudBoundary(){mb309BeforeBinding=null},cloudReady(){return !mbRecoveryBlocked&&!mb67Conflict&&!mbDirty&&!document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom')},snapshot(){if(document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom'))throw Error('Вийдіть з режиму презентації або учня.');window.mb19?.finishStickyText?.();commitText();window.mb19?.finishStickyNeat?.();window.mb36Neat?.finish?.();return full()},validate(raw){mbValidateLesson(raw);return true},load(raw){if(document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom'))throw Error('Вийдіть з режиму презентації або учня.');return mbLoadLesson(raw,true)}};
 // v311: isolated room snapshot bridge. Never use the personal lesson storage for remote writes.
 function mbRoomPatchPlan(before,after){
  if(before.pages.length!==after.pages.length)return null;
