@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-const html=readFileSync(new URL('../public/board.html',import.meta.url),'utf8');
+const core=readFileSync(new URL('../public/board-core-v718.js',import.meta.url),'utf8');
 for(const [suffix,name] of [['485','updateDock'],['555','sync555']]){
  const start='/* mb716-visible-timer-'+suffix+':start */',end='/* mb716-visible-timer-'+suffix+':end */';
- assert.equal(html.split(start).length,2);assert.equal(html.split(end).length,2);
- const source=html.split(start)[1].split(end)[0];
+ assert.equal(core.split(start).length,2);assert.equal(core.split(end).length,2);
+ const source=core.split(start)[1].split(end)[0];
  for(const initialHidden of [true,false]){
   let ticks=0,next=0,listener;const active=new Map();
   const document={hidden:initialHidden,addEventListener(type,fn){assert.equal(type,'visibilitychange');listener=fn;}};
