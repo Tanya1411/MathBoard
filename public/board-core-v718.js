@@ -12247,8 +12247,10 @@ window.mbRelease112={algebra198,arithmetic193,applied188,mb233Valid,mb228Sequenc
   function close(id){
    const row=rows.find(x=>x.id===id);if(!row||rows.length<=1||document.querySelector('dialog[open]'))return;
    if(!window.mb710Boards.flush(id)){tell('Не вдалося зберегти локальну дошку. Завантажте JSON перед закриттям.');return;}
-   const entry=window.mb710Boards.list().find(x=>x.id===id);
-   if(entry&&entry.meaningful===false){closeLocal(id);return;}
+   let raw;
+   try{raw=localStorage.getItem(storageKey(id));}
+   catch(error){tell('Не вдалося прочитати локальну дошку. Дошка залишилася відкритою.');return;}
+   if(!meaningfulBoard(raw||empty())){closeLocal(id);return;}
    const drive=window.mb710Drive,authorized=!!drive?.authorized(),d=document.createElement('dialog');
    d.className='mb710-close-dialog';d.setAttribute('aria-labelledby','mb710-close-title');
    d.innerHTML='<div class="mb710-close-head"><span class="mb710-close-icon" aria-hidden="true"><svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18H6a4 4 0 0 1-.8-7.9A6.5 6.5 0 0 1 18 9a4.5 4.5 0 0 1 0 9h-1"/><path d="M12 12v8m-3-5 3-3 3 3"/></svg></span><div><h2 id="mb710-close-title">Закрити дошку?</h2><p data-board-name></p></div></div><p data-note></p><p data-result role="status" aria-live="polite" hidden></p><div class="mb710-close-actions"><button type="button" data-primary></button><button type="button" data-local>Закрити без Drive</button><button type="button" data-cancel>Скасувати</button></div>';
