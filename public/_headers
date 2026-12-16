@@ -37,3 +37,18 @@
 
 /google-workspace.js
   Cache-Control: no-cache
+
+/board-core-v718.js
+  Cache-Control: no-cache
+
+/board-layout-v715.css
+  Cache-Control: no-cache
+
+/action-dialogs.js
+  Cache-Control: no-cache
+
+/terms
+  Cache-Control: no-cache
+
+/terms.html
+  Cache-Control: no-cache
