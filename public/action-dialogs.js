@@ -26,17 +26,21 @@ function show(kind,message,initial){return new Promise(resolve=>{
  close.type='button';close.setAttribute('aria-label','Закрити');head.append(title,close);form.append(head,msg);
  let input=null;if(kind==='prompt'){input=e('input');input.type='text';input.value=String(initial??'');input.setAttribute('aria-label',String(message));form.append(input);}
  const cancel=e('button','','Скасувати'),ok=e('button',danger?'mb-action-danger':'mb-action-primary',kind==='alert'?'Гаразд':kind==='prompt'?'Застосувати':danger?'Підтвердити':'Продовжити');cancel.type='button';ok.type='submit';if(kind!=='alert')actions.append(cancel);actions.append(ok);form.append(actions);d.append(form);
- const previous=document.activeElement,negative=kind==='confirm'?false:kind==='prompt'?null:undefined;let done=false;
- function finish(value){if(done)return;done=true;window.removeEventListener('keydown',key,true);window.removeEventListener('focus',initialFocus);document.removeEventListener('visibilitychange',initialFocus);if(d.open)d.close();d.remove();try{if(previous?.isConnected)previous.focus({preventScroll:true})}catch{}resolve(value);}
+ const previous=document.activeElement,negative=kind==='confirm'?false:kind==='prompt'?null:undefined;let done=false,focusRetry=0;
+ function finish(value){if(done)return;done=true;clearTimeout(focusRetry);window.removeEventListener('keydown',key,true);window.removeEventListener('focus',initialFocus);document.removeEventListener('visibilitychange',initialFocus);if(d.open)d.close();d.remove();try{if(previous?.isConnected)previous.focus({preventScroll:true})}catch{}resolve(value);}
  function key(ev){if(!d.open)return;if(ev.key==='Escape'||(ev.key==='Enter'&&kind==='confirm'&&document.activeElement!==ok)){ev.preventDefault();ev.stopImmediatePropagation();finish(negative);}}
  close.onclick=cancel.onclick=()=>finish(negative);form.onsubmit=ev=>{ev.preventDefault();finish(kind==='confirm'?true:kind==='prompt'?input.value:undefined);};
  d.addEventListener('cancel',ev=>{ev.preventDefault();finish(negative)});d.addEventListener('close',()=>finish(negative));d.addEventListener('keydown',ev=>ev.stopPropagation());d.addEventListener('keyup',ev=>ev.stopPropagation());d.addEventListener('click',ev=>ev.stopPropagation());d.addEventListener('pointerdown',ev=>ev.stopPropagation());
  const focusTarget=input||(kind==='confirm'?cancel:ok);focusTarget.setAttribute('autofocus','');focusTarget.tabIndex=0;
  // Restore the initial safe focus after the board's opening/layout callbacks, never after user interaction.
- let userInteracted=false;const markInteraction=()=>{userInteracted=true;};
+ let userInteracted=false;const markInteraction=()=>{userInteracted=true;clearTimeout(focusRetry);};
  d.addEventListener('pointerdown',markInteraction,true);d.addEventListener('keydown',markInteraction,true);
- function initialFocus(){if(done||!d.open||userInteracted||document.activeElement===focusTarget)return;focusTarget.focus({preventScroll:true});if(input&&document.activeElement===input)input.select();}
- document.body.append(d);try{d.showModal();window.addEventListener('keydown',key,true);window.addEventListener('focus',initialFocus);document.addEventListener('visibilitychange',initialFocus);initialFocus();if(input)input.select();queueMicrotask(initialFocus);requestAnimationFrame(()=>{initialFocus();requestAnimationFrame(initialFocus);});}catch{finish(negative);}
+ function initialFocus(){if(done||!d.open||userInteracted||d.contains(document.activeElement))return;focusTarget.focus({preventScroll:true});if(input&&document.activeElement===input)input.select();}
+ // Board startup can defer native focus. Retry only while focus remains outside
+ // the modal; stop on interaction, successful focus, close, or the deadline.
+ const focusDeadline=performance.now()+4000;
+ function retryFocus(){initialFocus();if(!done&&d.open&&!userInteracted&&!d.contains(document.activeElement)&&performance.now()<focusDeadline)focusRetry=setTimeout(retryFocus,80);}
+ document.body.append(d);try{d.showModal();window.addEventListener('keydown',key,true);window.addEventListener('focus',initialFocus);document.addEventListener('visibilitychange',initialFocus);initialFocus();if(input)input.select();queueMicrotask(retryFocus);}catch{finish(negative);}
 });}
 function ask(kind,msg,initial){const result=tail.then(()=>show(kind,msg,initial));tail=result.catch(()=>{});return result;}
 window.mbDialogs=Object.freeze({alert:msg=>ask('alert',msg),confirm:msg=>ask('confirm',msg),prompt:(msg,initial='')=>ask('prompt',msg,initial)});
