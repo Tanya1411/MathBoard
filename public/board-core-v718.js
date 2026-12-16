@@ -12198,10 +12198,13 @@ window.mbRelease112={algebra198,arithmetic193,applied188,mb233Valid,mb228Sequenc
     raw=localStorage.getItem(storageKey(id));mbValidateLesson(raw||empty());
     window.mb78CloudBoard.snapshot();
     if(!window.mb97SaveBeforeReload?.()){tell('Поточну дошку не вдалося зберегти. Перемикання скасовано.');return false;}
-    oldRaw=full();oldState=capture(oldRaw);states.set(from,oldState);
+    oldRaw=full();oldState=capture(oldRaw);
     if(!window.mb309Cloud.switchTab(from,id))return false;
     try{v917Group?.clear?.();apply(id,raw,states.get(id));}
     catch(error){window.mb309Cloud.switchTab(id,from);apply(from,oldRaw,oldState);throw error;}
+    // Only inactive boards belong in the cache. The active board owns its live history.
+    // Commit cache changes only after apply succeeds, so rollback retains the target state.
+    states.set(from,oldState);states.delete(id);
     active=id;rows.find(x=>x.id===id).open=true;
     const u=new URL(location.href);if(id==='default')u.searchParams.delete('mbBoardTab');else u.searchParams.set('mbBoardTab',id);history.replaceState(null,'',u.href);
     saveRegistry();render();window.mb710Drive?.kick();return true;
