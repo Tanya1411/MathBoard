@@ -281,10 +281,15 @@ async function syncNow(){
   if(busy||syncing||archiving||dialog?.open||authAttempt){if(only)throw Error('Завершіть поточну операцію Google Drive.');allKick();return;}
   if(allCurrentJob){if(only)throw Error('Збереження ще триває.');return;}
   const work=async()=>{
+   const rows=allBoards().list().filter(r=>(!only||r.id===only)&&(only||r.meaningful||allConfirmed.has(r.id)||allAdopted.has(r.id)));
+   if(only&&!rows.length)throw Error('Дошку не знайдено.');
+   // Idle scans must not enter the saving state or refresh the entire Drive UI.
+   if(!only&&!force&&!rows.some(r=>{
+    const done=allConfirmed.get(r.id),err=allErrors.get(r.id);
+    return !allPaused.has(r.id)&&!(done?.raw===r.raw&&done?.name===r.name)&&!(err?.raw===r.raw&&err?.name===r.name&&Date.now()-err.at<30000);
+   }))return;
    allBusy=true;refresh();
    try{
-    const rows=allBoards().list().filter(r=>(!only||r.id===only)&&(only||r.meaningful||allConfirmed.has(r.id)||allAdopted.has(r.id)));
-    if(only&&!rows.length)throw Error('Дошку не знайдено.');
     for(const r of rows){
      if(!allAllowed()||!authOK()){if(only)throw Error('Сеанс Google завершився.');break;}
      const done=allConfirmed.get(r.id),err=allErrors.get(r.id);
@@ -344,7 +349,7 @@ async function syncNow(){
  window.addEventListener('online',()=>allKick(100));
  window.addEventListener('offline',allStatusSoon);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden){allStatusSoon();if(allDue&&Date.now()>=allDue)allKick(0);}});
- window.addEventListener('beforeunload',e=>{if(!allAllowed())return;try{if(allBoards().list().some(r=>r.meaningful&&!window.mb710Drive.confirmed(r.id))){e.preventDefault();e.returnValue='';}}catch{}});
+ window.addEventListener('beforeunload',e=>{if(!allAllowed())return;try{if(allBoards().list().some(r=>{const d=allConfirmed.get(r.id);return r.meaningful&&!(d?.raw===r.raw&&d?.name===r.name);})){e.preventDefault();e.returnValue='';}}catch{}});
  
  const mb709CloudTabs=new Map();
  function mb709CanSwitch(){return !busy&&!syncing&&!archiving&&!authAttempt&&!dialog?.open;}
