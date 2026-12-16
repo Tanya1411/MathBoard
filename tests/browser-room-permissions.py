@@ -38,7 +38,9 @@ try:
         workspace_errors=[]
         workspace.on('pageerror',lambda e:workspace_errors.append(str(e)))
         workspace.route('https://classroom.googleapis.com/**',lambda r:r.fulfill(json={'courses':[{'id':'test-course','name':'Test class','courseState':'ACTIVE'}]}))
-        workspace.route('https://calendar.googleapis.com/**',lambda r:r.fulfill(json={'items':[]}))
+        workspace.route('https://www.googleapis.com/calendar/v3/**',lambda r:r.fulfill(json={'items':[]}))
+        # Never send fixture credentials to an external API, including a mistyped URL.
+        workspace.route('**/*',lambda r:r.fallback() if r.request.url.startswith(('https://classroom.googleapis.com/v1/','https://www.googleapis.com/calendar/v3/')) else r.abort())
         workspace.set_content('<main>Workspace dialog fixture</main>')
         workspace.evaluate("""() => {
           window.MMCO_GOOGLE_CONFIG={clientId:'fixture.apps.googleusercontent.com',classroomEnabled:true,calendarEnabled:true};
