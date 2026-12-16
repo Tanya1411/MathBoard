@@ -70,6 +70,15 @@ try:
         modal.get_by_role('button',name='Гаразд').click()
         p.wait_for_function("window.__mbDialogResult==='closed'")
         print('PASS themed action dialogs',flush=True)
+        # Shared lab mount observer preserves the full toolbar and restores removed controls.
+        lab_ids=['mb422-algebra-demo','mb429-button','mb437-button','mb455-button',
+                 'mb505-data','mb515-lab','mb585-formula','mb605-intersection']
+        p.wait_for_function("(ids)=>ids.every(id=>document.querySelectorAll('#'+id).length===1)",arg=lab_ids)
+        p.evaluate("document.getElementById('mb605-intersection').remove()")
+        p.locator('#mb605-intersection').wait_for(state='attached')
+        p.evaluate("""() => {const x=document.createElement('div');document.body.append(x);x.textContent='Unrelated fixture';x.remove();}""")
+        assert p.evaluate("(ids)=>ids.every(id=>document.querySelectorAll('#'+id).length===1)",lab_ids)
+        print('PASS shared laboratory mounts and control restoration',flush=True)
         initial=p.evaluate('window.mb311RoomBoard.read()')
         ctx.close()
         for role in ('owner','viewer','editor'):
