@@ -364,12 +364,36 @@ async function prepare(){if(!validConfig())return;if(!window.google?.accounts?.o
 // v653: one authorization attempt per dialog, no persistent tokens.
 function endSession(message){clearTimeout(expiryTimer);expiryTimer=null;adoptSession('',0);status(message);refresh();}
 let unifiedDrive=false,unifiedSubject='';
-function watchExpiry(){clearTimeout(expiryTimer);const account=token;expiryTimer=setTimeout(async()=>{if(token!==account)return;if(unifiedDrive&&window.mbUnifiedAccount?.active()){if(busy||syncing||archiving||allBusy){expiryTimer=setTimeout(watchExpiry,10000);return;}try{await window.mbUnifiedAccount.renew();return;}catch{if(authOK()){expiryTimer=setTimeout(watchExpiry,30000);return;}}}if(!authOK())endSession('Сеанс Google завершився. Увійдіть у MathBoard повторно.');},Math.max(0,expires-Date.now()-(unifiedDrive?120000:0))+50);}
+function canRenewUnified(){return unifiedDrive&&!!window.mbUnifiedAccount?.active();}
+function watchExpiry(delay){
+ clearTimeout(expiryTimer);const account=token;
+ expiryTimer=setTimeout(async()=>{
+  expiryTimer=null;if(token!==account)return;
+  if(canRenewUnified()){
+   if(busy||syncing||archiving||allBusy){watchExpiry(10000);return;}
+   if(navigator.onLine===false){if(!authOK())refresh();watchExpiry(30000);return;}
+   try{await window.mbUnifiedAccount.renew();return;}catch(e){
+    if(token!==account||!canRenewUnified())return;
+    if(e?.code===401||e?.code===409){
+     expires=0;status('Потрібно відновити доступ Google Drive. Локальні зміни збережено.');refresh();return;
+    }
+    if(!authOK()){status('Google Drive тимчасово недоступний. Відновлюємо доступ; зміни залишаються локально.');refresh();}
+    watchExpiry(30000);return;
+   }
+  }
+  if(!authOK())endSession('Сеанс Google завершився. Увійдіть у MathBoard повторно.');
+  else watchExpiry(Math.max(0,expires-Date.now())+50);
+ },delay??(Math.max(0,expires-Date.now()-(unifiedDrive?120000:0))+50));
+}
+function recoverExpiredDrive(){
+ if(canRenewUnified()){expires=0;status('Відновлюємо Google Drive. Зміни залишаються локально.');refresh();watchExpiry(1000);}
+ else endSession('Сеанс Google завершився. Підключіть Drive повторно.');
+}
 window.mbUnifiedDrive={ready:()=>unifiedDrive&&authOK(),accept(d){const sec=Number(d?.expiresIn);if(typeof d?.accessToken!=='string'||!d.accessToken||!Number.isFinite(sec)||sec<=60)return false;
  if(typeof d.subject!=='string'||!d.subject)return false;const same=unifiedDrive&&!!token&&unifiedSubject===d.subject;unifiedDrive=true;unifiedSubject=d.subject;const next=d.accessToken,expiry=Date.now()+(Math.min(sec,86400)-30)*1000;
  if(same){token=next;expires=expiry;if(allAccount)allAccount.token=next;if(profile)profile.account=next;allKick(100);}else adoptSession(next,expiry);
  watchExpiry();refresh();return true;},clear(){unifiedDrive=false;unifiedSubject='';endSession('Ви вийшли з Google-акаунта.');}};
-window.addEventListener('online',()=>{if(unifiedDrive&&window.mbUnifiedAccount?.active()&&!authOK())window.mbUnifiedAccount.renew().catch(()=>{});});
+window.addEventListener('online',()=>{if(canRenewUnified()&&!authOK())watchExpiry(1000);});
 function cancelAuth(host){if(authAttempt?.host===host){clearTimeout(authAttempt.timer);authAttempt=null;}}
 function beginAuth(){const host=dialog;if(!host?.open||authAttempt||authOK()||!validConfig())return;
  if(window.mbUnifiedAccount){if(window.mbUnifiedAccount.active()){status('Відновлюємо Google Drive…');window.mbUnifiedAccount.renew().then(()=>{if(dialog!==host||!host.open)return;if(allAuthHost===host)host.close();else if(host.dataset.view==='lessons'||host.dataset.view==='pick')run(()=>list());}).catch(()=>{if(dialog!==host||!host.open)return;host.addEventListener('close',()=>setTimeout(()=>window.mbUnifiedAccount.open(),0),{once:true});host.close();});}else{host.addEventListener('close',()=>setTimeout(()=>window.mbUnifiedAccount.open(),0),{once:true});host.close();}return;}if(!window.google?.accounts?.oauth2?.initTokenClient){status('Підготовка Google…');prepare().then(()=>{if(dialog===host&&host.open)status('Google готовий. Натисніть «Підключити Google».')}).catch(e=>{if(dialog===host)status(e.message)});return;}
@@ -380,8 +404,8 @@ function beginAuth(){const host=dialog;if(!host?.open||authAttempt||authOK()||!v
   adoptSession(r.access_token,Date.now()+Math.min(seconds-30,86400)*1000);watchExpiry();status('Доступ отримано. Особисті дошки зберігатимуться автоматично.');refresh();if(allAuthHost===host){host.close();return;}if(host.dataset.view==='lessons'||host.dataset.view==='pick')run(()=>list());};
  attempt.timer=setTimeout(()=>finish(null,'Час входу в Google вичерпано. Повторіть підключення.'),120000);
  try{const client=google.accounts.oauth2.initTokenClient({client_id:cfg.clientId,scope,callback:r=>finish(r),error_callback:e=>finish(null,e?.type==='popup_failed_to_open'?'Браузер заблокував вікно Google. Дозвольте спливні вікна для MathBoard.':'Вхід у Google скасовано або не завершено.')});client.requestAccessToken({prompt:''});}catch(e){finish(null,'Не вдалося відкрити вхід Google. Повторіть підключення.');}}
-function requireAuth(){if(!authOK()){endSession('Сеанс Google завершився. Підключіть Drive повторно.');throw Error('Сеанс Google завершився. Підключіть Drive повторно.')}}
-async function request(url,options={}){requireAuth();const account=token,headers=new Headers(options.headers||{});headers.set('Authorization','Bearer '+account);const signal=options.signal||(typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function'?AbortSignal.timeout(60000):undefined);let res;try{res=await fetch(url,{...options,headers,signal,credentials:'omit',cache:'no-store',redirect:'error'});}catch(e){if(e?.name==='TimeoutError')throw Object.assign(Error('Google Drive не відповів вчасно.'),{transient:true});if(e?.name==='TypeError')throw Object.assign(Error('Тимчасова помилка мережі Google Drive.'),{transient:true});throw e;}if(token!==account)throw Error('Сеанс Google змінився.');if(res.status===401){endSession('Сеанс Google завершився. Підключіть Drive повторно.');throw Error('Сеанс Google завершився. Підключіть Drive повторно.')}if(!res.ok){let reason='';try{const d=await res.json();const v=d?.error?.errors?.[0]?.reason||d?.error?.status;if(typeof v==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(v))reason=' ('+v+')';}catch{}throw Object.assign(Error('Google Drive: HTTP '+res.status+reason+'. Перевірте дозволи й налаштування API.'),{httpStatus:res.status});}requireAuth();return res;}
+function requireAuth(){if(!authOK()){recoverExpiredDrive();throw Error('Сеанс Google завершився. Підключіть Drive повторно.')}}
+async function request(url,options={}){requireAuth();const account=token,headers=new Headers(options.headers||{});headers.set('Authorization','Bearer '+account);const signal=options.signal||(typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function'?AbortSignal.timeout(60000):undefined);let res;try{res=await fetch(url,{...options,headers,signal,credentials:'omit',cache:'no-store',redirect:'error'});}catch(e){if(e?.name==='TimeoutError')throw Object.assign(Error('Google Drive не відповів вчасно.'),{transient:true});if(e?.name==='TypeError')throw Object.assign(Error('Тимчасова помилка мережі Google Drive.'),{transient:true});throw e;}if(token!==account)throw Error('Сеанс Google змінився.');if(res.status===401){recoverExpiredDrive();throw Error('Сеанс Google завершився. Підключіть Drive повторно.')}if(!res.ok){let reason='';try{const d=await res.json();const v=d?.error?.errors?.[0]?.reason||d?.error?.status;if(typeof v==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(v))reason=' ('+v+')';}catch{}throw Object.assign(Error('Google Drive: HTTP '+res.status+reason+'. Перевірте дозволи й налаштування API.'),{httpStatus:res.status});}requireAuth();return res;}
 async function bounded(res,limit=max){const message='Файл перевищує допустимий розмір ('+limit+' байт).';let size=Number(res.headers.get('content-length'));if(size>limit){try{await res.body?.cancel()}catch{}throw Error(message);}if(!res.body){let b=await res.blob();if(b.size>limit)throw Error(message);return b}let reader=res.body.getReader(),chunks=[],n=0;try{for(;;){let {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>limit){try{await reader.cancel()}catch{}throw Error(message)}chunks.push(value)}return new Blob(chunks)}finally{reader.releaseLock()}}
 // v316: archive immutable room snapshots into a new private-by-default folder. No room tokens or Drive tokens cross services.
 let archiving=false;
