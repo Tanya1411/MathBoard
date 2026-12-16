@@ -12170,7 +12170,7 @@ window.mbRelease112={algebra198,arithmetic193,applied188,mb233Valid,mb228Sequenc
      lesson?.goal||lesson?.pages?.some((p,i)=>p?.notes||(p?.title&&p.title!=='Сторінка '+(i+1))));
    }catch{return true;}
   }
-  rows=recoverRegistry(localStorage);
+  try{rows=recoverRegistry(localStorage);}catch{}
   if(active==='default'&&!rows.some(x=>x.id==='default'))rows.unshift({id:'default',name:'Дошка 1',open:true});
   if(!rows.some(x=>x.id===active))rows.push({id:active,name:'Дошка '+(rows.length+1),open:true});
   rows.find(x=>x.id===active).open=true;
