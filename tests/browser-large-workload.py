@@ -122,6 +122,47 @@ try:
         report["boards"] = 3
         report["objects"] = sum(sum(x) for x in expected.values())
         report["pages"] = sum(len(x) for x in expected.values())
+        # Closing empty tabs must not ask for authentication or confirmation.
+        def close_tab(board_id):
+            p.locator(f'#mb709-board-tabs [data-board-id="{board_id}"] .mb709-close').click()
+        def wait_closed(board_id, remaining):
+            p.wait_for_function("(id)=>!window.mb710Boards.list().some(b=>b.id===id)", arg=board_id)
+            assert p.evaluate("window.mb710Boards.list().length") == remaining
+            assert p.locator("dialog[open]").count() == 0
+        empty_active = add_board()
+        assert counts() == [0]
+        close_tab(empty_active)
+        wait_closed(empty_active, 3)
+        empty_inactive = add_board()
+        switch(first)
+        close_tab(empty_inactive)
+        wait_closed(empty_inactive, 3)
+        assert active() == first and counts() == expected[first]
+        # Cancel on a populated tab must leave all three boards unchanged.
+        close_tab(third)
+        dialog = p.locator("dialog.mb710-close-dialog[open]")
+        dialog.wait_for(state="visible")
+        dialog.locator("[data-cancel]").click()
+        dialog.wait_for(state="hidden")
+        assert p.evaluate("window.mb710Boards.list().length") == 3
+        switch(third)
+        assert counts() == expected[third]
+        # Explicit local-only close preserves a recoverable copy and does not alter other tabs.
+        switch(first)
+        close_tab(third)
+        dialog.wait_for(state="visible")
+        dialog.locator("[data-local]").click()
+        wait_closed(third, 2)
+        archived = p.evaluate("(id)=>JSON.parse(localStorage.getItem('mathboard-deleted-board:'+id)).pages.map(x=>x.length)", third)
+        assert archived == expected[third], archived
+        p.reload(wait_until="domcontentloaded")
+        p.wait_for_function("typeof window.mb710Boards?.active==='function' && typeof window.mb311RoomBoard?.read==='function'")
+        p.locator("#mb709-board-tabs .mb709-plus").wait_for(state="visible")
+        assert p.evaluate("window.mb710Boards.list().length") == 2
+        for board_id in (first, second):
+            switch(board_id)
+            assert counts() == expected[board_id], (board_id,counts())
+        report["close_recovery"] = {"empty_active": True, "empty_inactive": True, "cancel_preserves": True, "archive_preserved": True, "remaining_boards_after_reload": 2}
         report["page_errors"] = errors
         print("LARGE_WORKLOAD", json.dumps(report,ensure_ascii=False),flush=True)
         assert not errors, errors
