@@ -40,4 +40,5 @@ for(const code of [401,409]){
 s=scenario({active:false});s.click();assert.equal(s.counts().popups,1);
 s=scenario({active:true,ready:true});s.click(true);assert.equal(s.counts().popups,1);assert.equal(s.counts().renewals,0);assert.ok(s.requested().scope.includes('classroom-test'));assert.ok(s.requested().scope.includes('calendar-test'));assert.ok(s.requested().scope.includes('drive.file'));assert.equal(s.requested().include_granted_scopes,true);
 s=scenario({active:false});s.click();assert.ok(!s.requested().scope.includes('classroom-test'));assert.ok(s.requested().scope.includes('drive.file'));
+s=scenario({active:false});s.click({type:'click'});assert.ok(!s.requested().scope.includes('classroom-test'),'DOM click event must not request optional scopes');
 console.log('Unified account restores existing Drive grant before OAuth popup');

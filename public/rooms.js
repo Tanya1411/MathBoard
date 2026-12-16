@@ -478,6 +478,7 @@ async function renewUnifiedDrive(){
 }
 window.mbUnifiedAccount={active:teacherActive,open:()=>open('auth'),renew:renewUnifiedDrive,workspaceGrant,upgrade:()=>beginUnifiedLogin(true),signOut:()=>{if(teacherActive())teacherSignOut();}};
 function beginUnifiedLogin(allServices=false){
+ allServices=allServices===true;
  if(teacherSigningIn||teacherDeleting)return;
  const login=teacherActive()?teacherLoginSession:null;
  if(!allServices&&login&&window.mbUnifiedDrive?.ready?.())return;
@@ -557,12 +558,13 @@ function renderTeacherAuth(){
  q('[data-auth-title]').textContent=active?(displayName||'Ваш акаунт MathBoard'):'Ваш акаунт MathBoard';
  status.textContent=teacherDeleting?'Видаляємо дані входу…':teacherSigningIn?'Перевіряємо вхід…':teacherGsiError||(active?(driveReady?'Автозбереження працює.':(unifiedReauthSession===teacherLoginSession?'Google потребує повторного підтвердження доступу.':'Відновіть збережений доступ до Google Drive без повторної авторизації.')):'Увійдіть через Google. Google Drive підключиться разом з акаунтом для автозбереження дощок.');
  for(const b of [q('[data-create]'),q('[data-task-create]')])if(b)b.disabled=busy||!active;
- if(active&&driveReady||teacherSigningIn||teacherDeleting||teacherGsiHost===host||teacherGsiError)return;
+ if(active&&driveReady){if(all&&!all.hidden&&!window.google?.accounts?.oauth2?.initCodeClient&&!teacherSigningIn&&!teacherDeleting&&!teacherGsiError){loadTeacherGsi().then(()=>{if(dialog?.open&&roomScreen==='auth'&&teacherActive())renderTeacherAuth();}).catch(e=>{teacherGsiError=e.message;renderTeacherAuth();});}return;}
+ if(teacherSigningIn||teacherDeleting||teacherGsiHost===host||teacherGsiError)return;
  teacherGsiHost=host;
  loadTeacherGsi().then(()=>{
   if(teacherGsiHost!==host||(teacherActive()&&window.mbUnifiedDrive?.ready?.()))return;
   const id=window.MMCO_GOOGLE_CONFIG?.clientId;if(!id)throw Error('Google-вхід не налаштовано.');
-  host.replaceChildren();const b=document.createElement('button');b.type='button';b.className='mb-unified-google-login';b.textContent=teacherActive()?(unifiedReauthSession===teacherLoginSession?'Підтвердити доступ Google':'Відновити Google Drive'):'Увійти через Google';b.onclick=beginUnifiedLogin;b.style.cssText='min-height:44px;width:100%;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--ink);font-weight:600';host.append(b);if(all)all.disabled=false;
+  host.replaceChildren();const b=document.createElement('button');b.type='button';b.className='mb-unified-google-login';b.textContent=teacherActive()?(unifiedReauthSession===teacherLoginSession?'Підтвердити доступ Google':'Відновити Google Drive'):'Увійти через Google';b.onclick=()=>beginUnifiedLogin(false);b.style.cssText='min-height:44px;width:100%;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--ink);font-weight:600';host.append(b);if(all)all.disabled=false;
  }).catch(e=>{teacherGsiHost=null;teacherGsiError=e.message;renderTeacherAuth()});
 }
 
