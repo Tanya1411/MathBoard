@@ -6964,7 +6964,7 @@ html body dialog .mb151-tools>.mb664-close-x{margin:0!important;align-self:cente
  }
  function requestClose(d){if(!d.open)return;if(typeof d.requestClose==='function'){d.requestClose();return;}if(d.dispatchEvent(new Event('cancel',{cancelable:true})))d.close();}
  function scan(box){
-  if(!box.isConnected||box.dataset.mb664Ready)return;
+  if(!box.isConnected||box.dataset.mb664Ready||box.id==='mb-action-dialog')return;
   if(box.matches('dialog')&&!box.open)return;
   if(box.id==='mb996-actions'){box.dataset.mb664Ready='1';return;}
   else if(box.id==='mb19-canvas-menu'||box.id==='mb1701-page-menu'){box.dataset.mb664Ready='1';return;}
@@ -7531,7 +7531,7 @@ html body dialog button.mb-dialog-close-duplicate{display:none!important}
  const label=b=>(b.getAttribute('aria-label')||b.textContent||'').trim();
  const plain=b=>b.matches('[data-close]')||/^закрити$/iu.test(label(b));
  function fix(d){
-  if(!d.open)return;
+  if(!d.open||d.id==='mb-action-dialog')return;
   const bar=d.querySelector(':scope > .mb151-tools');
   if(!bar)return;
   let x=bar.querySelector('.mb664-close-x');
