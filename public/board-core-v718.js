@@ -12354,6 +12354,22 @@ window.mb311RoomBoard={
  }catch(e){restore(old);hist=[snap()];hpos=0;HLAST=hist[0];throw e}}
 };
 
+ // Private render instrumentation. Only the diagnostics panel may subscribe;
+ // no mutable drawing state or internal renderer is exposed on window.
+ (function(){
+  const render=draw;let listener=null;
+  draw=function(){
+   const report=listener;
+   if(!report||document.hidden||NOUI)return render.apply(this,arguments);
+   const t=performance.now();
+   try{return render.apply(this,arguments)}finally{try{report(performance.now()-t)}catch{}}
+  };
+  window.mbRenderDiagnostics=Object.freeze({
+   subscribe(fn){if(typeof fn!=='function')throw new TypeError('Expected render sample listener');listener=fn;return ()=>{if(listener===fn)listener=null;};},
+   count(){return items.length;}
+  });
+ })();
+
 resize();
 setTimeout(function(){refreshStandardGraphList()},0);
 })();
