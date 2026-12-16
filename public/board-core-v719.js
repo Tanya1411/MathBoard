@@ -4948,7 +4948,7 @@ const mb54OldShow=showPage;showPage=function(n){let r=mb54OldShow.apply(this,arg
     equationDrag={item:it,key:ch.key,pointerId:e.pointerId,p:{x:p.x,y:p.y}};
     try{cv.setPointerCapture(e.pointerId)}catch(err){}e.preventDefault();e.stopImmediatePropagation();draw();
   },true);
-  cv.addEventListener('pointermove',function(e){if(!equationDrag||equationDrag.pointerId!==e.pointerId)return;var p=pos(e,false);equationDrag.p={x:p.x,y:p.y};e.preventDefault();e.stopImmediatePropagation();draw()},true);
+  cv.addEventListener('pointermove',function(e){if(!equationDrag||equationDrag.pointerId!==e.pointerId)return;var p=pos(e,false);equationDrag.p={x:p.x,y:p.y};e.preventDefault();e.stopImmediatePropagation();mb995MotionDraw()},true);
   function finishEquationDrag(e){
     if(!equationDrag||equationDrag.pointerId!==e.pointerId)return;
     var dr=equationDrag;equationDrag=null;if(e.type==='pointercancel'){draw();e.preventDefault();e.stopImmediatePropagation();return}var p=pos(e,false),it=dr.item,layout=equationLayout(it),ok=false;
