@@ -1,5 +1,7 @@
 name: MathBoard room regression
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main, fix/lab-core-scope-v736]
     paths:
