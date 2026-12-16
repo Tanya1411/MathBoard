@@ -67,11 +67,11 @@ function simplifyWorkspace(d,isClass){
  const q=s=>d.querySelector(s), make=(tag,txt)=>{const n=document.createElement(tag);if(txt)n.textContent=txt;return n;}, group=(title,nodes)=>{const x=make('details');x.append(make('summary',title),...nodes.filter(Boolean));return x;};
  const header=q('header'),intro=header.nextElementSibling, policy=intro.nextElementSibling, footer=d.lastElementChild, disconnect=q('[data-disconnect]'), state=q('[data-state]'), connect=q('[data-connect]'), config=q('[data-config]'), status=q('[data-status]');
  const content=make('div');content.dataset.workspaceContent='';
- const nodes=[];for(let n=disconnect.nextElementSibling;n&&n!==status;n=n.nextElementSibling)nodes.push(n);content.append(...nodes);
+ const nodes=[];for(let n=disconnect.nextElementSibling;n&&n!==status;n=n.nextElementSibling)nodes.push(n);content.append(...nodes);status.before(content);
  const action=a=>q('[data-action="'+a+'"]');
  if(isClass){const drafts=group('Мої чернетки',[action('drafts'),action('drafts-more'),q('[data-drafts]'),q('[data-draft-choice]').closest('label'),action('publish'),q('a')]);const material=group('Додати матеріал для учнів',[q('fieldset')]);content.append(material);content.insertBefore(material,action('create'));content.append(drafts);}
  else{const edit=group('Керування подіями',[q('[data-event-choice]').closest('label'),action('event-edit'),action('event-save'),action('event-cancel'),action('event-delete'),q('a')]);content.append(edit);}
- const settings=group('Підключення та довідка',[disconnect,intro,policy,footer]);status.before(content,settings);
+ const settings=group('Підключення та довідка',[disconnect,intro,policy,footer]);status.before(settings);
  const style=make('style');style.textContent='#mb654-workspace [hidden]{display:none!important}#mb654-workspace details{margin:8px 0;padding:8px;border:1px solid var(--line);border-radius:8px}#mb654-workspace summary{cursor:pointer;font-weight:600}#mb654-workspace details[open]>summary{margin-bottom:8px}#mb654-workspace p:empty{display:none}';d.append(style);
 }
 function adoptUnifiedWorkspace(){if(!dialog?.open||!window.mbUnifiedAccount?.active?.()||!allowedMode()||!enabled(service))return false;const g=window.mbUnifiedAccount.workspaceGrant?.(service);if(!g){if(token)clearSession();return false;}clearTimeout(expiry);token=g.accessToken;expires=g.expires;expiry=setTimeout(()=>{clearSession();status('Доступ поновиться при наступному відкритті сервісу.');},Math.max(0,expires-Date.now()));refresh();return true;}
