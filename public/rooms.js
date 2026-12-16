@@ -460,7 +460,7 @@ function loadTeacherGsi(){
 function cleanTeacherName(value){
  return typeof value==='string'?Array.from(value.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,'').trim().replace(/\s+/g,' ')).slice(0,60).join(''):'';
 }
-let unifiedRenewing=null,unifiedAttempt=0,teacherDeleting=false;
+let unifiedRenewing=null,unifiedAttempt=0,teacherDeleting=false,unifiedReauthSession=null;
 async function renewUnifiedDrive(){
  if(!teacherActive())throw Error('Увійдіть у MathBoard повторно.');
  const login=teacherLoginSession;
@@ -471,6 +471,13 @@ async function renewUnifiedDrive(){
 window.mbUnifiedAccount={active:teacherActive,open:()=>open('auth'),renew:renewUnifiedDrive,signOut:()=>{if(teacherActive())teacherSignOut();}};
 function beginUnifiedLogin(){
  if(teacherSigningIn||teacherDeleting)return;
+ const login=teacherActive()?teacherLoginSession:null;
+ if(login&&window.mbUnifiedDrive?.ready?.())return;
+ if(login&&unifiedReauthSession!==login){
+  teacherSigningIn=true;teacherGsiError='';renderTeacherAuth();
+  renewUnifiedDrive().then(()=>{if(teacherLoginSession===login){unifiedReauthSession=null;teacherGsiError='';scheduleTeacherAuthClose();}}).catch(e=>{if(teacherLoginSession!==login)return;if(e.code===401||e.code===409){unifiedReauthSession=login;}else{teacherGsiError='Не вдалося відновити доступ до Google Drive. Перевірте з’єднання та повторіть спробу.';}}).finally(()=>{teacherSigningIn=false;teacherGsiHost=null;renderTeacherAuth();});
+  return;
+ }
  const id=window.MMCO_GOOGLE_CONFIG?.clientId,oauth=window.google?.accounts?.oauth2;
  if(!id||!oauth?.initCodeClient){teacherGsiError='Google ще не готовий. Повторіть вхід.';teacherGsiHost=null;renderTeacherAuth();return;}
  const serial=++unifiedAttempt,previous=teacherActive()?teacherLoginSession:null;
@@ -484,7 +491,7 @@ function beginUnifiedLogin(){
    if(typeof d.teacherToken!=='string'||!Number.isFinite(d.expires)||d.expires<=Date.now())throw Error('Сервер не підтвердив вхід.');
    if(previous&&previous.teacherToken.split('.')[0]!==d.teacherToken.split('.')[0])throw Error('Оберіть той самий Google-акаунт або спочатку вийдіть.');
    if(!window.mbUnifiedDrive?.accept({...d,subject:d.teacherToken.split('.')[0]}))throw Error('Google Drive не підключено.');
-   teacherLoginSession={teacherToken:d.teacherToken,expires:d.expires,endpoint:endpoint(),displayName:cleanTeacherName(d.displayName),unified:true};
+   teacherLoginSession={teacherToken:d.teacherToken,expires:d.expires,endpoint:endpoint(),displayName:cleanTeacherName(d.displayName),unified:true};unifiedReauthSession=null;
    try{sessionStorage.setItem(teacherStorageKey,JSON.stringify(teacherLoginSession))}catch{}
    teacherSigningIn=false;teacherGsiError='';teacherGsiHost=null;
    
@@ -520,14 +527,14 @@ function renderTeacherAuth(){
  const driveReady=!!window.mbUnifiedDrive?.ready?.();host.hidden=(active&&driveReady)||teacherSigningIn||!!teacherGsiError;logout.hidden=!active;logout.disabled=teacherDeleting;retry.hidden=teacherSigningIn||teacherDeleting||!teacherGsiError;if(remove){remove.hidden=!active;remove.disabled=teacherDeleting||teacherSigningIn;remove.textContent=teacherDeleting?'Видалення…':'Видалити дані акаунта';}
  const displayName=active?cleanTeacherName(teacherLoginSession.displayName):'';
  q('[data-auth-title]').textContent=active?(displayName||'Ваш акаунт MathBoard'):'Ваш акаунт MathBoard';
- status.textContent=teacherDeleting?'Видаляємо дані входу…':teacherSigningIn?'Перевіряємо вхід…':teacherGsiError||(active?(driveReady?'Google Drive підключено · автозбереження працює.':'Підключіть Google Drive до цього акаунта.'):'Увійдіть через Google. Google Drive підключиться разом з акаунтом для автозбереження дощок.');
+ status.textContent=teacherDeleting?'Видаляємо дані входу…':teacherSigningIn?'Перевіряємо вхід…':teacherGsiError||(active?(driveReady?'Google Drive підключено · автозбереження працює.':(unifiedReauthSession===teacherLoginSession?'Google потребує повторного підтвердження доступу.':'Відновіть збережений доступ до Google Drive без повторної авторизації.')):'Увійдіть через Google. Google Drive підключиться разом з акаунтом для автозбереження дощок.');
  for(const b of [q('[data-create]'),q('[data-task-create]')])if(b)b.disabled=busy||!active;
  if(active&&driveReady||teacherSigningIn||teacherDeleting||teacherGsiHost===host||teacherGsiError)return;
  teacherGsiHost=host;
  loadTeacherGsi().then(()=>{
   if(teacherGsiHost!==host||(teacherActive()&&window.mbUnifiedDrive?.ready?.()))return;
   const id=window.MMCO_GOOGLE_CONFIG?.clientId;if(!id)throw Error('Google-вхід не налаштовано.');
-  host.replaceChildren();const b=document.createElement('button');b.type='button';b.className='mb-unified-google-login';b.textContent=teacherActive()?'Відновити вхід через Google':'Увійти через Google';b.onclick=beginUnifiedLogin;b.style.cssText='min-height:44px;width:100%;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--ink);font-weight:600';host.append(b);
+  host.replaceChildren();const b=document.createElement('button');b.type='button';b.className='mb-unified-google-login';b.textContent=teacherActive()?(unifiedReauthSession===teacherLoginSession?'Підтвердити доступ Google':'Відновити Google Drive'):'Увійти через Google';b.onclick=beginUnifiedLogin;b.style.cssText='min-height:44px;width:100%;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--ink);font-weight:600';host.append(b);
  }).catch(e=>{teacherGsiHost=null;teacherGsiError=e.message;renderTeacherAuth()});
 }
 
@@ -819,7 +826,7 @@ function installTeacherMenuButton(){
  window.addEventListener('resize',positionTeacherMenu);window.addEventListener('scroll',positionTeacherMenu,true);
 }
 restore();restoreReviewCache();bootSync();installTeacherMenuButton();
-function restoreUnifiedDrive(){if(teacherActive()&&!window.mbUnifiedDrive?.ready?.()&&window.mbUnifiedDrive){renewUnifiedDrive().then(()=>{teacherGsiHost=null;renderTeacherAuth()}).catch(()=>{});}}
+function restoreUnifiedDrive(){if(teacherActive()&&!window.mbUnifiedDrive?.ready?.()&&window.mbUnifiedDrive){renewUnifiedDrive().then(()=>{unifiedReauthSession=null;teacherGsiHost=null;renderTeacherAuth()}).catch(()=>{});}}
 setTimeout(restoreUnifiedDrive,300);window.addEventListener('pageshow',restoreUnifiedDrive);window.addEventListener('online',restoreUnifiedDrive);
 document.addEventListener('DOMContentLoaded',installTeacherMenuButton,{once:true});window.addEventListener('pageshow',paintTeacherMenuButton);window.addEventListener('focus',paintTeacherMenuButton);window.addEventListener('hashchange',paintTeacherMenuButton);document.addEventListener('click',e=>{if(e.target.closest?.('#mb138-room-button')){e.preventDefault();e.stopImmediatePropagation();open()}},true);
 window.addEventListener('hashchange',()=>{if(invitation()||codeLink())open()});if(invitation()||codeLink()||session?.role==='pending')setTimeout(open,300);
