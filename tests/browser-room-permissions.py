@@ -18,6 +18,13 @@ base=f'http://127.0.0.1:{server.server_port}'
 try:
     with sync_playwright() as pw:
         browser=pw.chromium.launch()
+        # Separate the browser's native focus behavior from the application's scripts.
+        probe=browser.new_page()
+        probe.set_content('<dialog id="probe"><form><button id="cancel" type="button" autofocus>Cancel</button><button type="submit">OK</button></form></dialog>')
+        native=probe.evaluate("""() => {const d=document.getElementById('probe'),b=document.getElementById('cancel');d.showModal();b.focus({preventScroll:true});return {active:document.activeElement.id,hasFocus:document.hasFocus(),modal:d.matches(':modal'),ua:navigator.userAgent};}""")
+        print('NATIVE DIALOG FOCUS',json.dumps(native),flush=True)
+        probe.close()
+        assert native['active']=='cancel', 'Native browser modal focus failed before loading MathBoard'
         ctx=browser.new_context(viewport={'width':1440,'height':900},service_workers='block')
         ctx.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base) else r.abort())
         p=ctx.new_page()
