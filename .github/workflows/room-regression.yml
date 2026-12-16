@@ -11,6 +11,7 @@ on:
       - 'public/board-layout-*.css'
       - 'tests/test-room*.mjs'
       - 'tests/browser-room-permissions.py'
+      - 'tests/browser-performance-baseline.py'
       - 'public/board.html'
       - 'public/index.html'
       - 'public/site.js'
@@ -63,3 +64,21 @@ jobs:
       - run: pip install '${{ matrix.playwright }}'
       - run: python -m playwright install chromium --with-deps
       - run: python tests/browser-room-permissions.py
+
+  browser-performance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright==1.57.0
+      - run: python -m playwright install chromium --with-deps
+      - run: python tests/browser-performance-baseline.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mathboard-performance
+          path: mathboard-performance.json
+          if-no-files-found: warn
