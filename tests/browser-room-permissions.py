@@ -36,7 +36,7 @@ try:
         ctx.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base) else r.abort())
         p=ctx.new_page()
         startup_errors=[]
-        p.on('pageerror',lambda e:startup_errors.append(str(e)))
+        p.on('pageerror',lambda e:startup_errors.append({'message':str(e),'stack':e.stack}))
         p.goto(base+'/board.html',wait_until='domcontentloaded')
         p.wait_for_function("typeof window.mb311RoomBoard?.read==='function'")
         p.bring_to_front()
@@ -85,6 +85,7 @@ try:
         p.locator('#mb605-intersection').wait_for(state='attached')
         p.evaluate("""() => {const x=document.createElement('div');document.body.append(x);x.textContent='Unrelated fixture';x.remove();}""")
         assert p.evaluate("(ids)=>ids.every(id=>document.querySelectorAll('#'+id).length===1)",lab_ids)
+        assert not startup_errors, 'Board startup errors: '+json.dumps(startup_errors,ensure_ascii=False)
         print('PASS shared laboratory mounts and control restoration',flush=True)
         initial=p.evaluate('window.mb311RoomBoard.read()')
         ctx.close()
