@@ -165,9 +165,10 @@ export default {async fetch(req,env){
     else {try{
      const {sub,name,grant}=await unifiedGoogleGrant(env,d.code,origin,verifyGoogleCredential);
      const signed=await signTeacherSession(sub,sessionSecret(env));
+     if(d.teacherToken&&await teacherIdentity(d.teacherToken,sessionSecret(env))!==signed.subject)throw Error('Google account mismatch');
      const stored=await roomInternal(env,'drive-account:'+signed.subject,'drive-unified-store',{subject:signed.subject,grant});
      if(!stored.ok)res=err('Offline Drive permission missing',stored.status);
-     else {const t=await stored.json();res=json({...signed,displayName:name,accessToken:t.accessToken,expiresIn:t.expiresIn});}
+     else {const t=await stored.json();res=json({...signed,displayName:name,accessToken:t.accessToken,expiresIn:t.expiresIn,scopes:t.scopes});}
     }catch{res=err('Google authorization failed',401);}}
    }else if(d.action==='google-drive-access'){
     if(!sessionConfigured(env)||!driveConfigured(env))res=err('Google unified sign-in not configured',503);

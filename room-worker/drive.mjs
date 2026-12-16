@@ -1,6 +1,7 @@
 // Offline Google Drive access for shared boards. Only the owning account may authorize it.
 // Refresh credentials never leave this module's Durable Object and are encrypted at rest.
 const SCOPE='https://www.googleapis.com/auth/drive.file';
+const scopeList=s=>typeof s==='string'?s.split(/\s+/).filter(Boolean):[];
 const API='https://www.googleapis.com/drive/v3/files',UPLOAD='https://www.googleapis.com/upload/drive/v3/files';
 const TOKEN='https://oauth2.googleapis.com/token';
 const enc=new TextEncoder(),dec=new TextDecoder();
@@ -70,9 +71,9 @@ export async function driveAccount(storage,env,action,d,verifyIdentity){
  // Internal-only: the public Worker verifies Google identity before passing this grant.
  if(action==='drive-unified-store'){
   const g=d.grant;if(!g||typeof g.access_token!=='string'||!String(g.scope||'').split(/\s+/).includes(SCOPE)||!Number.isFinite(Number(g.expires_in))||Number(g.expires_in)<=60)return out({error:'Invalid Drive grant'},400);
-  if(g.refresh_token){await storage.put('drive-grant',{secret:await seal(g.refresh_token,d.subject,env),reconnect:false});}
+  if(g.refresh_token){await storage.put('drive-grant',{secret:await seal(g.refresh_token,d.subject,env),reconnect:false,scopes:scopeList(g.scope)});}
   else if(!saved||saved.reconnect)return out({error:'Offline Drive permission missing'},409);
-  return out({configured:true,connected:true,accessToken:g.access_token,expiresIn:Number(g.expires_in)});
+  return out({configured:true,connected:true,accessToken:g.access_token,expiresIn:Number(g.expires_in),scopes:scopeList(g.scope)});
  }
  if(action==='drive-connect'){
   if(typeof d.code!=='string'||!d.code||d.code.length>4096||typeof d.origin!=='string'||!String(env.ALLOWED_ORIGIN||'').split(',').map(x=>x.trim()).includes(d.origin))return out({error:'Invalid authorization'},400);
@@ -84,9 +85,9 @@ export async function driveAccount(storage,env,action,d,verifyIdentity){
   return out({configured:true,connected:true});
  }
  if(!saved||saved.reconnect)return out({error:'Drive reconnect required'},409);
- let access,expiresIn;
- try{const g=await grant(env,{grant_type:'refresh_token',refresh_token:await open(saved.secret,d.subject,env)});access=g.access_token;expiresIn=Number(g.expires_in);if(g.refresh_token){saved.secret=await seal(g.refresh_token,d.subject,env);await storage.put('drive-grant',saved)}}catch(e){if(e.reconnect){saved.reconnect=true;await storage.put('drive-grant',saved)}throw e}
- if(action==='drive-access'){if(!Number.isFinite(expiresIn)||expiresIn<=60)return out({error:'Invalid Drive token lifetime'},503);return out({accessToken:access,expiresIn});}
+ let access,expiresIn,scopes;
+ try{const g=await grant(env,{grant_type:'refresh_token',refresh_token:await open(saved.secret,d.subject,env)});access=g.access_token;expiresIn=Number(g.expires_in);scopes=typeof g.scope==='string'?scopeList(g.scope):(Array.isArray(saved.scopes)?saved.scopes:[SCOPE]);if(g.refresh_token||typeof g.scope==='string'){if(g.refresh_token)saved.secret=await seal(g.refresh_token,d.subject,env);saved.scopes=scopes;await storage.put('drive-grant',saved)}}catch(e){if(e.reconnect){saved.reconnect=true;await storage.put('drive-grant',saved)}throw e}
+ if(action==='drive-access'){if(!Number.isFinite(expiresIn)||expiresIn<=60)return out({error:'Invalid Drive token lifetime'},503);return out({accessToken:access,expiresIn,scopes});}
  if(action==='drive-sync')return out(await sync(storage,access,d));
  if(action==='drive-trash'){
   if(!roomId(d.room))return out({error:'Invalid room'},400);
