@@ -27,7 +27,7 @@ try:
         p.evaluate("""() => {window.__mbDialogResult='pending';window.mbDialogs.confirm('Видалити тестовий об’єкт?').then(v=>window.__mbDialogResult=v);}""")
         modal=p.locator('#mb-action-dialog')
         modal.wait_for(state='visible')
-        assert modal.get_by_role('button',name='Скасувати').evaluate('(b)=>document.activeElement===b')
+        p.wait_for_function("document.activeElement?.textContent==='Скасувати' && document.activeElement?.closest('#mb-action-dialog')",timeout=5000)
         p.keyboard.press('Escape')
         p.wait_for_function("window.__mbDialogResult===false")
         assert modal.count()==0

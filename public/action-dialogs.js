@@ -28,10 +28,11 @@ function show(kind,message,initial){return new Promise(resolve=>{
  const cancel=e('button','','Скасувати'),ok=e('button',danger?'mb-action-danger':'mb-action-primary',kind==='alert'?'Гаразд':kind==='prompt'?'Застосувати':danger?'Підтвердити':'Продовжити');cancel.type='button';ok.type='submit';if(kind!=='alert')actions.append(cancel);actions.append(ok);form.append(actions);d.append(form);
  const previous=document.activeElement,negative=kind==='confirm'?false:kind==='prompt'?null:undefined;let done=false;
  function finish(value){if(done)return;done=true;window.removeEventListener('keydown',key,true);if(d.open)d.close();d.remove();try{if(previous?.isConnected)previous.focus({preventScroll:true})}catch{}resolve(value);}
- function key(ev){if(!d.open)return;if(ev.key==='Escape'){ev.preventDefault();ev.stopImmediatePropagation();finish(negative);}}
+ function key(ev){if(!d.open)return;if(ev.key==='Escape'||(ev.key==='Enter'&&kind==='confirm'&&document.activeElement!==ok)){ev.preventDefault();ev.stopImmediatePropagation();finish(negative);}}
  close.onclick=cancel.onclick=()=>finish(negative);form.onsubmit=ev=>{ev.preventDefault();finish(kind==='confirm'?true:kind==='prompt'?input.value:undefined);};
  d.addEventListener('cancel',ev=>{ev.preventDefault();finish(negative)});d.addEventListener('close',()=>finish(negative));d.addEventListener('keydown',ev=>ev.stopPropagation());d.addEventListener('keyup',ev=>ev.stopPropagation());d.addEventListener('click',ev=>ev.stopPropagation());d.addEventListener('pointerdown',ev=>ev.stopPropagation());
- document.body.append(d);try{d.showModal();window.addEventListener('keydown',key,true);(input||(kind==='confirm'?cancel:ok)).focus({preventScroll:true});if(input)input.select();}catch{finish(negative);}
+ const focusTarget=input||(kind==='confirm'?cancel:ok);focusTarget.autofocus=true;focusTarget.tabIndex=0;
+ document.body.append(d);try{d.showModal();window.addEventListener('keydown',key,true);focusTarget.focus({preventScroll:true});if(input)input.select();requestAnimationFrame(()=>{if(d.open&&(!d.contains(document.activeElement)||document.activeElement===close)){focusTarget.focus({preventScroll:true});if(input)input.select();}});}catch{finish(negative);}
 });}
 function ask(kind,msg,initial){const result=tail.then(()=>show(kind,msg,initial));tail=result.catch(()=>{});return result;}
 window.mbDialogs=Object.freeze({alert:msg=>ask('alert',msg),confirm:msg=>ask('confirm',msg),prompt:(msg,initial='')=>ask('prompt',msg,initial)});
