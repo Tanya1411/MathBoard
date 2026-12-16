@@ -445,16 +445,21 @@ function teacherActive(){return !!teacherLoginSession&&teacherLoginSession.endpo
 function clearTeacherLogin(){cancelTeacherAuthClose();teacherLoginSession=null;window.mbUnifiedDrive?.clear?.();try{sessionStorage.removeItem(teacherStorageKey)}catch{}paintTeacherMenuButton()}
 function teacherCredentials(){if(!teacherActive()){clearTeacherLogin();renderTeacherAuth();throw Error('Увійдіть через Google, щоб створити заняття.')}return {teacherToken:teacherLoginSession.teacherToken}}
 async function teacherSignOut(){if(teacherDeleting)return;if(!await window.mbDialogs.confirm('Вийти з Google-входу MathBoard? Активні кімнати не закриються, але нові потребуватимуть повторного входу.'))return;clearTeacherLogin();teacherGsiHost=null;teacherGsiError='';try{window.google?.accounts?.id?.disableAutoSelect()}catch{}renderTeacherAuth();note(roomScreen==='auth'?'':'Ви вийшли з Google-входу.')}
+const failedTeacherGsiScripts=new WeakSet();
 function loadTeacherGsi(){
  if(window.google?.accounts?.oauth2?.initCodeClient)return Promise.resolve();
  if(!teacherGsiLoad)teacherGsiLoad=new Promise((resolve,reject)=>{
-  const existing=document.querySelector('script[src="https://accounts.google.com/gsi/client"]'),el=existing||document.createElement('script');
-  let timer;const finish=(err)=>{clearTimeout(timer);el.removeEventListener('load',loaded);el.removeEventListener('error',failed);if(err){if(!existing)el.remove();reject(err)}else resolve()};
+  const existing=[...document.querySelectorAll('script[src="https://accounts.google.com/gsi/client"]')].find(el=>!failedTeacherGsiScripts.has(el)),el=existing||document.createElement('script');
+  let timer=null,done=false;
+  const finish=err=>{
+   if(done)return;done=true;clearTimeout(timer);el.removeEventListener('load',loaded);el.removeEventListener('error',failed);
+   if(err){failedTeacherGsiScripts.add(el);if(!existing)el.remove();reject(err)}else resolve();
+  };
   const loaded=()=>window.google?.accounts?.oauth2?.initCodeClient?finish():finish(Error('Google не готовий. Повторіть вхід.'));
   const failed=()=>finish(Error('Не вдалося завантажити Google. Перевірте мережу.'));
   el.addEventListener('load',loaded);el.addEventListener('error',failed);timer=setTimeout(failed,15000);
-  if(!existing){el.src='https://accounts.google.com/gsi/client';el.async=true;document.head.append(el)}
- }).catch(e=>{teacherGsiLoad=null;throw e});
+  if(!existing){el.src='https://accounts.google.com/gsi/client';el.async=true;try{document.head.append(el)}catch(err){finish(err)}}
+ }).finally(()=>{teacherGsiLoad=null});
  return teacherGsiLoad;
 }
 function cleanTeacherName(value){
