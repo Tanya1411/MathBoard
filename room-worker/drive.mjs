@@ -54,6 +54,18 @@ export async function driveAccount(storage,env,action,d,verifyIdentity){
  if(!roomId(d.subject))return out({error:'Invalid account'},403);
  try{
  const saved=await storage.get('drive-grant');
+ // Only the authenticated account's dedicated Durable Object can be erased.
+ if(action==='drive-delete-account'){
+  const linked=await storage.list({prefix:'drive-file:',limit:1});
+  if(linked.size)return out({error:'Close permanent boards first'},409);
+  if(saved){
+   const secret=await open(saved.secret,d.subject,env);
+   const revoked=await request('https://oauth2.googleapis.com/revoke',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({token:secret})});
+   if(!revoked.ok){let d={};try{d=await revoked.json()}catch{}if(revoked.status!==400||d.error!=='invalid_token')return out({error:'Google revocation not confirmed'},503);}
+  }
+  await storage.deleteAll();
+  return out({deleted:true,googleRevoked:!!saved});
+ }
  if(action==='drive-state')return out({configured:true,connected:!!saved&&!saved.reconnect});
  // Internal-only: the public Worker verifies Google identity before passing this grant.
  if(action==='drive-unified-store'){

@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import {driveAccount} from './drive.mjs';
+const subject='a'.repeat(64), env={GOOGLE_CLIENT_ID:'test.apps.googleusercontent.com',GOOGLE_OAUTH_CLIENT_SECRET:'test-secret-1234',DRIVE_TOKEN_KEY:'test-encryption-key-32-characters-long'};
+const data=new Map();
+const storage={get:async k=>data.get(k),put:async(k,v)=>data.set(k,v),list:async({prefix})=>new Map([...data].filter(([k])=>k.startsWith(prefix))),deleteAll:async()=>data.clear()};
+const grant={access_token:'test-access',refresh_token:'test-refresh',scope:'https://www.googleapis.com/auth/drive.file',expires_in:3600};
+const stored=()=>driveAccount(storage,env,'drive-unified-store',{subject,grant});
+let calls=0;
+const original=globalThis.fetch;
+try{
+ globalThis.fetch=async(url,opts)=>{calls++;assert.equal(url,'https://oauth2.googleapis.com/revoke');assert.equal(opts.method,'POST');assert.equal(opts.body.get('token'),'test-refresh');return new Response(null,{status:200});};
+ assert.equal((await stored()).status,200);
+ assert.ok(data.has('drive-grant'));
+ assert.notEqual(JSON.stringify(data.get('drive-grant')).includes('test-refresh'),true);
+ data.set('drive-file:room',{id:'preserve'});
+ assert.equal((await driveAccount(storage,env,'drive-delete-account',{subject})).status,409);
+ assert.equal(calls,0);
+ assert.ok(data.has('drive-grant'));
+ data.delete('drive-file:room');
+ data.set('drive-folder:root','folder');
+ globalThis.fetch=async()=>new Response(null,{status:503});
+ assert.equal((await driveAccount(storage,env,'drive-delete-account',{subject})).status,503);
+ assert.ok(data.has('drive-grant'));
+ globalThis.fetch=async(url,opts)=>{calls++;assert.equal(url,'https://oauth2.googleapis.com/revoke');assert.equal(opts.body.get('token'),'test-refresh');return new Response(null,{status:200});};
+ assert.deepEqual(await(await driveAccount(storage,env,'drive-delete-account',{subject})).json(),{deleted:true,googleRevoked:true});
+ assert.equal(data.size,0);
+ assert.equal((await driveAccount(storage,env,'drive-access',{subject})).status,409);
+ assert.deepEqual(await(await driveAccount(storage,env,'drive-delete-account',{subject})).json(),{deleted:true,googleRevoked:false});
+ assert.equal((await stored()).status,200);
+ globalThis.fetch=async()=>Response.json({error:'invalid_token'},{status:400});
+ assert.deepEqual(await(await driveAccount(storage,env,'drive-delete-account',{subject})).json(),{deleted:true,googleRevoked:true});
+ assert.equal(data.size,0);
+ assert.equal((await driveAccount(storage,env,'drive-delete-account',{subject:'other'})).status,403);
+ console.log('PASS: account grant deletion, blocked shared files, revocation failure, retry and invalid account');
+}finally{globalThis.fetch=original;}
