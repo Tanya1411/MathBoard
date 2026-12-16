@@ -609,7 +609,8 @@ function open(mode='lessons'){if(typeof mode!=='string')mode='lessons';if(new UR
 
 /* File actions live in M; Classroom is a direct toolbar action. */
 const googleButtons=new Map();
-let googleLayoutReady=false;
+let googleLayoutReady=false,googleLayoutFrame=null;
+function scheduleGoogleButtons(){if(googleLayoutFrame!==null)return;googleLayoutFrame=requestAnimationFrame(()=>{googleLayoutFrame=null;syncGoogleButtons()});}
 const googleBlocked=()=>new URLSearchParams(location.search).has('mbOnlineRoom')||document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom');
 function syncGoogleButtons(){
  const right=document.querySelector('.bar .top .right'),bar=right?.closest('.bar');
@@ -624,7 +625,8 @@ function syncGoogleButtons(){
  if(classroom){
   if(classroom.parentNode!==target)target.insertBefore(classroom,anchor?.parentNode===target?anchor:null);
  }
- for(const b of googleButtons.values())if(b.hidden!==googleBlocked())b.hidden=googleBlocked();
+ const blocked=googleBlocked();
+ for(const b of googleButtons.values())if(b.hidden!==blocked)b.hidden=blocked;
 }
 function registerGoogleService(id,label,title,action){
  const right=document.querySelector('.bar .top .right');
@@ -661,7 +663,7 @@ function registerGoogleService(id,label,title,action){
  if(!googleLayoutReady){
   googleLayoutReady=true;
   const style=document.createElement('style');style.textContent='html body #mb654-classroom.mb-google-direct{flex:0 0 auto;min-width:34px;min-height:34px;padding:4px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink)}html body #mb654-classroom.mb-google-direct[hidden],html body #mb78-google-btn[hidden],html body #mb661-google-save[hidden],html body #mb654-calendar[hidden],html body #mb661-google-import[hidden],html body #mb661-google-settings[hidden]{display:none!important}.bar.mb996-compact>.top>#mb654-classroom{order:2!important;margin-left:0!important}html body #mb654-classroom.mb-google-direct:hover{border-color:var(--accent,#4285f4)}@media(max-width:768px){html body #mb654-classroom.mb-google-direct{min-width:44px;min-height:44px}}';document.head.append(style);
-  const observer=new MutationObserver(syncGoogleButtons);observer.observe(document.body,{attributes:true,attributeFilter:['class']});const bar=right?.closest('.bar');if(bar)observer.observe(bar,{attributes:true,attributeFilter:['class']});window.addEventListener('resize',syncGoogleButtons);
+  const observer=new MutationObserver(scheduleGoogleButtons);observer.observe(document.body,{attributes:true,attributeFilter:['class']});const bar=right?.closest('.bar');if(bar)observer.observe(bar,{attributes:true,attributeFilter:['class']});window.addEventListener('resize',scheduleGoogleButtons);
  }
  syncGoogleButtons();return true;
 }
