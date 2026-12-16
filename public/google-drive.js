@@ -184,6 +184,19 @@ async function syncNow(){
   }
   return null;
  }
+ // A reserved ID makes creation idempotent even if the POST response is lost.
+ async function createReservedPersonalFile(payload,rec,raw,session){
+  try{
+   await request('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,version&ignoreDefaultVisibility=true',{method:'POST',headers:{'Content-Type':payload.type},body:payload.body});
+   return null;
+  }catch(e){
+   if(e?.httpStatus!==409)throw e;
+   allCheck(session);
+   const existing=await allRemote(rec.id,session);allCheck(session);
+   if(existing.raw!==raw||existing.meta.data.name!==rec.pending?.name)throw Object.assign(Error('Файл із зарезервованим ID вже існує, але його вміст або назва відрізняються. Локальні зміни збережені.'),{recoverable:true});
+   return existing;
+  }
+ }
  async function allSaveRow(row,force=false,recover=false){
   const session=token;allCheck(session);
   if(!row||typeof row.raw!=='string'||row.raw.length===0)throw Error('Локальна копія дошки недоступна.');
@@ -207,7 +220,7 @@ async function syncNow(){
     allWrite(account,row.id,fresh);return fresh;
    }
    if(!rec)rec=await reserve(null);
-   let remote,thumbnailUpdated=false;
+   let remote,thumbnailUpdated=false,verifiedCreation=null;
    try{remote=await metaFor(rec.id);}catch(e){
     if(e.httpStatus!==404)throw e;
     if(rec.version){
@@ -239,7 +252,7 @@ async function syncNow(){
     const thumbnail=lessonThumbnail(row.raw);if(thumbnail){meta.contentHints={thumbnail};thumbnailUpdated=true;}
     const payload=thumbnailUpload(row.raw,meta);
     rememberWrite(name);
-    await request('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,version&ignoreDefaultVisibility=true',{method:'POST',headers:{'Content-Type':payload.type},body:payload.body});
+    verifiedCreation=await createReservedPersonalFile(payload,rec,row.raw,session);
    }else{
     if(rec.hash!==hash||rec.tabName!==row.name||rec.thumbnailVersion!==720||(force&&remote.data.hasThumbnail===false)){
      const meta={};if(rec.tabName!==row.name)meta.name=name;
@@ -253,7 +266,7 @@ async function syncNow(){
      remote={...remote,writtenVersion:String(result.version)};
     }
    }
-   const verified=await allRemote(rec.id,session);if(verified.raw!==row.raw)throw Error('Google Drive не підтвердив запис дошки або файл знову змінився.');
+   const verified=verifiedCreation||await allRemote(rec.id,session);if(verified.raw!==row.raw)throw Error('Google Drive не підтвердив запис дошки або файл знову змінився.');
    if(rec.pending&&verified.meta.data.name!==rec.pending.name||rec.tabName!==row.name&&verified.meta.data.name!==name)throw Error('Google Drive не підтвердив нову назву.');
    allWrite(account,row.id,{id:rec.id,version:String(verified.meta.data.version),hash,tabName:row.name,name:verified.meta.data.name,thumbnailVersion:thumbnailUpdated?720:rec.thumbnailVersion,...(rec.previousFileId?{previousFileId:rec.previousFileId}:{}),savedAt:Date.now()});
    allConfirmed.set(row.id,{raw:row.raw,name:row.name,at:Date.now()});allErrors.delete(row.id);allManualError='';
