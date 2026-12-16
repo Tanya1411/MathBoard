@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 const core=readFileSync(new URL('../public/board-core-v718.js',import.meta.url),'utf8');
-for(const [suffix,name] of [['485','updateDock'],['555','sync555']]){
+for(const [suffix,name] of [['485','updateDock'],['555','sync555'],['987','sync'],['169','refresh']]){
  const start='/* mb716-visible-timer-'+suffix+':start */',end='/* mb716-visible-timer-'+suffix+':end */';
  assert.equal(core.split(start).length,2);assert.equal(core.split(end).length,2);
  const source=core.split(start)[1].split(end)[0];
