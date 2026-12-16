@@ -32,6 +32,47 @@ try:
         isolated.locator('#mb-action-dialog').wait_for(state='visible')
         print('ISOLATED ACTION DIALOG',json.dumps(isolated.evaluate("() => ({active:document.activeElement.textContent,tag:document.activeElement.tagName,modal:document.querySelector('#mb-action-dialog').matches(':modal')})"),ensure_ascii=False),flush=True)
         isolated.close()
+        # Real DOM regression: regrouping must keep Classroom and Calendar fields
+        # discoverable during construction, including repeated opens after close.
+        workspace=browser.new_page()
+        workspace_errors=[]
+        workspace.on('pageerror',lambda e:workspace_errors.append(str(e)))
+        workspace.route('https://classroom.googleapis.com/**',lambda r:r.fulfill(json={'courses':[{'id':'test-course','name':'Test class','courseState':'ACTIVE'}]}))
+        workspace.route('https://www.googleapis.com/calendar/v3/**',lambda r:r.fulfill(json={'items':[]}))
+        # Never send fixture credentials to an external API, including a mistyped URL.
+        workspace.route('**/*',lambda r:r.fallback() if r.request.url.startswith(('https://classroom.googleapis.com/v1/','https://www.googleapis.com/calendar/v3/')) else r.abort())
+        workspace.set_content('<main>Workspace dialog fixture</main>')
+        workspace.evaluate("""() => {
+          window.MMCO_GOOGLE_CONFIG={clientId:'fixture.apps.googleusercontent.com',classroomEnabled:true,calendarEnabled:true};
+          window.google={accounts:{oauth2:{initTokenClient(){}}}};
+          window.mbUnifiedAccount={active:()=>true,workspaceGrant:()=>({accessToken:'fixture-token',expires:Date.now()+600000})};
+        }""")
+        workspace.add_script_tag(path=str(ROOT/'google-workspace.js'))
+        for service in ['classroom','calendar','classroom']:
+            workspace.evaluate("(kind)=>window.mbWorkspaceClassroom.open(kind)",service)
+            wd=workspace.locator('#mb654-workspace')
+            wd.wait_for(state='visible')
+            assert wd.evaluate("(d)=>d.matches(':modal')")
+            assert wd.locator('[data-workspace-content]').is_visible()
+            if service=='classroom':
+                wd.locator('[data-courses] option').wait_for(state='attached')
+                assert wd.locator('[data-courses] option').text_content()=='Test class'
+                wd.get_by_text('Мої чернетки',exact=True).click()
+                assert wd.locator('[data-action=drafts]').is_visible()
+            else:
+                wd.get_by_text('Керування подіями',exact=True).click()
+                assert wd.locator('[data-action=event-edit]').is_visible()
+                wd.locator('[data-action=list]').click()
+                try:
+                    wd.locator('[data-status]').filter(has_text='Події на 30 днів: 0').wait_for(state='visible',timeout=10000)
+                except Exception:
+                    print('CALENDAR LIST STATUS',wd.locator('[data-status]').text_content(),flush=True)
+                    raise
+            wd.locator('[data-close]').click()
+            wd.wait_for(state='detached')
+        assert not workspace_errors,workspace_errors
+        print('PASS Workspace Classroom and Calendar dialog construction and reopen',flush=True)
+        workspace.close()
         ctx=browser.new_context(viewport={'width':1440,'height':900},service_workers='block')
         ctx.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base) else r.abort())
         p=ctx.new_page()
