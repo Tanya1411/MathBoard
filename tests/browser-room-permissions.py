@@ -35,6 +35,8 @@ try:
         ctx=browser.new_context(viewport={'width':1440,'height':900},service_workers='block')
         ctx.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base) else r.abort())
         p=ctx.new_page()
+        startup_errors=[]
+        p.on('pageerror',lambda e:startup_errors.append(str(e)))
         p.goto(base+'/board.html',wait_until='domcontentloaded')
         p.wait_for_function("typeof window.mb311RoomBoard?.read==='function'")
         p.bring_to_front()
@@ -73,7 +75,12 @@ try:
         # Shared lab mount observer preserves the full toolbar and restores removed controls.
         lab_ids=['mb422-algebra-demo','mb429-button','mb437-button','mb455-button',
                  'mb505-data','mb515-lab','mb585-formula','mb605-intersection']
-        p.wait_for_function("(ids)=>ids.every(id=>document.querySelectorAll('#'+id).length===1)",arg=lab_ids)
+        try:
+            p.wait_for_function("(ids)=>ids.every(id=>document.querySelectorAll('#'+id).length===1)",arg=lab_ids,timeout=10000)
+        except Exception:
+            print('LAB MOUNT DIAGNOSTICS',json.dumps(p.evaluate("(ids)=>Object.fromEntries(ids.map(id=>[id,document.querySelectorAll('#'+id).length]))",['mb984-catalog-button','mb985-builder-button','mb987-algebra-button']+lab_ids),ensure_ascii=False),flush=True)
+            print('BOARD STARTUP ERRORS',json.dumps(startup_errors,ensure_ascii=False),flush=True)
+            raise
         p.evaluate("document.getElementById('mb605-intersection').remove()")
         p.locator('#mb605-intersection').wait_for(state='attached')
         p.evaluate("""() => {const x=document.createElement('div');document.body.append(x);x.textContent='Unrelated fixture';x.remove();}""")
