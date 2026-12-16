@@ -50,3 +50,20 @@ for(const path of ['board-core-v718.js','board-layout-v715.css']){
 }
 assert.equal(requests.length,4);
 console.log('Board core and layout are revalidated online and retained offline.');
+
+// These paths are changed in place between releases, including on first visits
+// before the service worker controls the page.
+const headers=readFileSync(new URL('../public/_headers',import.meta.url),'utf8');
+const board=readFileSync(new URL('../public/board.html',import.meta.url),'utf8');
+const core=board.match(/src="\.\/(board-core-v\d+\.js)"/)?.[1];
+const layout=board.match(/href="\.\/(board-layout-v\d+\.css)"/)?.[1];
+assert.ok(core&&layout);
+const policies=new Map();let route;
+for(const line of headers.split(/\r?\n/)){
+ if(line.startsWith('/'))route=line.trim();
+ else if(route&&/^\s+Cache-Control:/i.test(line))policies.set(route,line.split(':').slice(1).join(':').trim());
+}
+for(const path of ['/'+core,'/'+layout,'/action-dialogs.js','/google-drive.js','/google-workspace.js','/rooms.js','/board','/board.html','/terms','/terms.html']){
+ assert.equal(policies.get(path),'no-cache',path+' must revalidate');
+}
+console.log('Mutable runtime HTTP resources revalidate before service-worker control.');
