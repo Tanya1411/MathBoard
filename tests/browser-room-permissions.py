@@ -25,6 +25,13 @@ try:
         print('NATIVE DIALOG FOCUS',json.dumps(native),flush=True)
         probe.close()
         assert native['active']=='cancel', 'Native browser modal focus failed before loading MathBoard'
+        isolated=browser.new_page()
+        isolated.set_content('<main>MathBoard dialog isolation</main>')
+        isolated.add_script_tag(path=str(ROOT/'action-dialogs.js'))
+        isolated.evaluate("() => {void window.mbDialogs.confirm('Видалити тестовий об’єкт?')}")
+        isolated.locator('#mb-action-dialog').wait_for(state='visible')
+        print('ISOLATED ACTION DIALOG',json.dumps(isolated.evaluate("() => ({active:document.activeElement.textContent,tag:document.activeElement.tagName,modal:document.querySelector('#mb-action-dialog').matches(':modal')})"),ensure_ascii=False),flush=True)
+        isolated.close()
         ctx=browser.new_context(viewport={'width':1440,'height':900},service_workers='block')
         ctx.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base) else r.abort())
         p=ctx.new_page()
@@ -32,6 +39,7 @@ try:
         p.wait_for_function("typeof window.mb311RoomBoard?.read==='function'")
         p.bring_to_front()
         p.wait_for_function("document.hasFocus()",timeout=5000)
+        print('BOARD NATIVE DIALOG',json.dumps(p.evaluate("""() => {const d=document.createElement('dialog'),b=document.createElement('button');d.id='mb-native-probe';b.textContent='Probe';b.autofocus=true;d.append(b);document.body.append(d);d.showModal();b.focus();const result={active:document.activeElement===b,tag:document.activeElement.tagName};d.close();d.remove();return result;}""")),flush=True)
         # Real themed dialogs: reject safely, accept explicitly, preserve a parent dialog and enter text.
         p.evaluate("""() => {window.__mbFocusTrace=[];for(const type of ['focusin','focusout']) document.addEventListener(type,e=>{const a=e.target;window.__mbFocusTrace.push({type,tag:a.tagName,id:a.id,text:a.tagName==='BUTTON'?a.textContent:'',dialog:a.closest?.('dialog')?.id});if(window.__mbFocusTrace.length>30)window.__mbFocusTrace.shift();},true);}""")
         p.evaluate("""() => {window.__mbDialogResult='pending';window.mbDialogs.confirm('Видалити тестовий об’єкт?').then(v=>window.__mbDialogResult=v);}""")
@@ -41,6 +49,7 @@ try:
             p.wait_for_function("document.activeElement?.textContent==='Скасувати' && document.activeElement?.closest('#mb-action-dialog')",timeout=5000)
         except Exception:
             print('DIALOG FOCUS DIAGNOSTICS',json.dumps(p.evaluate("""() => {const describe=a=>a?{tag:a.tagName,id:a.id,cls:a.className,text:a.tagName==='BUTTON'?a.textContent:'',display:getComputedStyle(a).display,visibility:getComputedStyle(a).visibility,disabled:a.disabled,tabIndex:a.tabIndex,autofocus:a.hasAttribute('autofocus'),rects:a.getClientRects().length}:null;const d=document.getElementById('mb-action-dialog');return {hasFocus:document.hasFocus(),visibility:document.visibilityState,modal:d?.matches(':modal'),ancestors:[d,d?.querySelector('form'),document.body,document.documentElement].filter(Boolean).map(x=>({tag:x.tagName,id:x.id,inert:x.inert,display:getComputedStyle(x).display,visibility:getComputedStyle(x).visibility,contentVisibility:getComputedStyle(x).contentVisibility})),active:describe(document.activeElement),openDialogs:[...document.querySelectorAll('dialog[open]')].map(x=>x.id),buttons:[...(d?.querySelectorAll('button')||[])].map(describe),trace:window.__mbFocusTrace};}"""),ensure_ascii=False),flush=True)
+            print('FOCUS WITH STYLES DISABLED',json.dumps(p.evaluate("""() => {const d=document.querySelector('#mb-action-dialog'),b=[...d.querySelectorAll('button')].find(x=>x.textContent==='Скасувати');const sheets=[...document.styleSheets].filter(s=>s.ownerNode?.id!=='mb-action-style'&&!s.disabled);b.focus();const before=document.activeElement===b;try{for(const s of sheets)s.disabled=true;b.focus();return {before,after:document.activeElement===b,tag:document.activeElement.tagName,sheets:sheets.length};}finally{for(const s of sheets)s.disabled=false;}}"""),ensure_ascii=False),flush=True)
             raise
         p.keyboard.press('Escape')
         p.wait_for_function("window.__mbDialogResult===false")
