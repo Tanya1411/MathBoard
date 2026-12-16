@@ -16,6 +16,10 @@ on:
       - 'public/site.js'
       - 'public/sw.js'
       - 'public/google-drive.js'
+      - 'public/google-workspace.js'
+      - 'public/google-config.js'
+      - 'public/rooms-config.js'
+      - 'tests/test-lesson-error-review.mjs'
       - 'public/board-core-*.js'
       - '.github/workflows/room-regression.yml'
 permissions:
@@ -29,11 +33,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --check public/board-core-v718.js
-      - run: node --check public/rooms.js
-      - run: node --check public/action-dialogs.js
+      - name: Check active browser entrypoints
+        run: |
+          set -euo pipefail
+          core=$(node -e 'const s=require("node:fs").readFileSync("public/board.html","utf8"); const m=s.match(/src="\.\/(board-core-v\d+\.js)"/); if(!m) process.exit(1); console.log(m[1]);')
+          for file in "$core" rooms.js rooms-config.js action-dialogs.js google-config.js google-drive.js google-workspace.js site.js sw.js; do
+            node --check "public/$file"
+          done
       - run: node --check room-worker/worker.mjs
       - run: |
+          set -euo pipefail
           for test in room-worker/test*.mjs tests/test-room*.mjs tests/test-lesson-error-review.mjs; do
             echo "::group::$test"
             node "$test"
