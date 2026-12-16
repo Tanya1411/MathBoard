@@ -23,6 +23,8 @@ try:
         p=ctx.new_page()
         p.goto(base+'/board.html',wait_until='domcontentloaded')
         p.wait_for_function("typeof window.mb311RoomBoard?.read==='function'")
+        p.bring_to_front()
+        p.wait_for_function("document.hasFocus()",timeout=5000)
         # Real themed dialogs: reject safely, accept explicitly, preserve a parent dialog and enter text.
         p.evaluate("""() => {window.__mbFocusTrace=[];for(const type of ['focusin','focusout']) document.addEventListener(type,e=>{const a=e.target;window.__mbFocusTrace.push({type,tag:a.tagName,id:a.id,text:a.tagName==='BUTTON'?a.textContent:'',dialog:a.closest?.('dialog')?.id});if(window.__mbFocusTrace.length>30)window.__mbFocusTrace.shift();},true);}""")
         p.evaluate("""() => {window.__mbDialogResult='pending';window.mbDialogs.confirm('Видалити тестовий об’єкт?').then(v=>window.__mbDialogResult=v);}""")
@@ -31,7 +33,7 @@ try:
         try:
             p.wait_for_function("document.activeElement?.textContent==='Скасувати' && document.activeElement?.closest('#mb-action-dialog')",timeout=5000)
         except Exception:
-            print('DIALOG FOCUS DIAGNOSTICS',json.dumps(p.evaluate("""() => {const describe=a=>a?{tag:a.tagName,id:a.id,cls:a.className,text:a.tagName==='BUTTON'?a.textContent:'',display:getComputedStyle(a).display,visibility:getComputedStyle(a).visibility,disabled:a.disabled,tabIndex:a.tabIndex,autofocus:a.hasAttribute('autofocus'),rects:a.getClientRects().length}:null;const d=document.getElementById('mb-action-dialog');return {active:describe(document.activeElement),openDialogs:[...document.querySelectorAll('dialog[open]')].map(x=>x.id),buttons:[...(d?.querySelectorAll('button')||[])].map(describe),trace:window.__mbFocusTrace};}"""),ensure_ascii=False),flush=True)
+            print('DIALOG FOCUS DIAGNOSTICS',json.dumps(p.evaluate("""() => {const describe=a=>a?{tag:a.tagName,id:a.id,cls:a.className,text:a.tagName==='BUTTON'?a.textContent:'',display:getComputedStyle(a).display,visibility:getComputedStyle(a).visibility,disabled:a.disabled,tabIndex:a.tabIndex,autofocus:a.hasAttribute('autofocus'),rects:a.getClientRects().length}:null;const d=document.getElementById('mb-action-dialog');return {hasFocus:document.hasFocus(),visibility:document.visibilityState,modal:d?.matches(':modal'),ancestors:[d,d?.querySelector('form'),document.body,document.documentElement].filter(Boolean).map(x=>({tag:x.tagName,id:x.id,inert:x.inert,display:getComputedStyle(x).display,visibility:getComputedStyle(x).visibility,contentVisibility:getComputedStyle(x).contentVisibility})),active:describe(document.activeElement),openDialogs:[...document.querySelectorAll('dialog[open]')].map(x=>x.id),buttons:[...(d?.querySelectorAll('button')||[])].map(describe),trace:window.__mbFocusTrace};}"""),ensure_ascii=False),flush=True)
             raise
         p.keyboard.press('Escape')
         p.wait_for_function("window.__mbDialogResult===false")
