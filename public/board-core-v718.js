@@ -7056,7 +7056,7 @@ function mb946Analyze(f,a,b,p){
  d.querySelector('[data-a=backup]').onclick=function(){var raw=backup();if(raw)dl('urok-rezerv.json',raw)};
  d.querySelector('[data-a=recover]').onclick=async function(){var raw=backup();if(!raw||!await window.mbDialogs.confirm('Відновити резервну копію? Поточний урок буде замінено.'))return;try{mbValidateLesson(raw);commitText();commitHist();const current=full();if(current!==raw&&!mbRecoveryBlocked){try{if(!window.mb129)throw Error('Архів недоступний');await window.mb129.save(current,'manual','Перед відновленням резервної копії')}catch(err){if(!await window.mbDialogs.confirm('Не вдалося створити копію поточного уроку. Продовжити без неї?'))return}}if(!d.open||!d.isConnected)return;commitText();clearTimeout(htm);commitHist();if(full()!==current){mbStatus('warning','Поточний урок змінився під час створення копії. Повторіть відновлення.');refresh();return}if(mbLoadLesson(raw,false)){d.close();msg.textContent='Резервну копію відновлено'}}catch(e){d.querySelector('[data-mb-status]').textContent='Не вдалося відновити: '+e.message}};
  mbStatus(mbStartupWarning?'warning':mbLastSaved?'saved':'idle',mbStartupWarning||'Локальна копія в цьому браузері. Для перенесення збережіть JSON.');
- function flush(){try{clearTimeout(htm);if(tp&&txt.value.trim())commitText();commitHist();if(mbDirty)mbPersist();return !mbDirty;}catch(e){mbDirty=true;mbStatus('error','Не вдалося завершити автозбереження. Збережіть урок у JSON.');return false;}}
+ function flush(){try{clearTimeout(htm);window.mb19?.finishStickyText?.();if(tp&&txt.value.trim())commitText();window.mb19?.finishStickyNeat?.();window.mb36Neat?.finish?.();commitHist();if(mbDirty)mbPersist();return !mbDirty;}catch(e){mbDirty=true;mbStatus('error','Не вдалося завершити автозбереження. Збережіть урок у JSON.');return false;}}
  window.mb97SaveBeforeReload=function(){try{document.activeElement?.blur();flush();return !mbDirty&&!mbRecoveryBlocked&&!mb67Conflict&&mbPersist();}catch(e){return false;}};
  window.addEventListener('pagehide',flush);document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'){flush()}});
  window.addEventListener('beforeunload',function(e){if(!flush()){e.preventDefault();e.returnValue=''}});
@@ -12139,7 +12139,38 @@ window.mbRelease112={algebra198,arithmetic193,applied188,mb233Valid,mb228Sequenc
   const empty=()=>JSON.stringify({pi:0,pages:[[]],imgs:{},lessonV4:{title:'Мій урок математики',grade:'5–9 клас',goal:'',pages:[{title:'Сторінка 1',notes:''}]}});
   let active=mb709InitialTab,rows=[],nav,strip;
   const states=new Map();
-  try{const saved=JSON.parse(localStorage.getItem(KEY)||'[]');if(Array.isArray(saved))rows=saved.filter((x,i,a)=>x&&valid(x.id)&&typeof x.name==='string'&&a.findIndex(y=>y?.id===x.id)===i).map(x=>({id:x.id,name:x.name.slice(0,80)||'Дошка',open:true}));}catch{}
+  // Recover live local snapshots whose registry entry was lost during an interrupted write.
+  function recoverRegistry(storage){
+   let result=[];
+   try{
+    const saved=JSON.parse(storage.getItem(KEY)||'[]');
+    if(Array.isArray(saved))result=saved.filter((x,i,a)=>x&&valid(x.id)&&typeof x.name==='string'&&a.findIndex(y=>y?.id===x.id)===i).map(x=>({id:x.id,name:x.name.slice(0,80)||'Дошка',open:true}));
+   }catch{}
+   try{
+    const known=new Set(result.map(r=>r.id));
+    for(let i=0;i<storage.length;i++){
+     const key=storage.key(i),match=typeof key==='string'&&/^mathboard-v1:board:([a-f0-9]{32})$/.exec(key);
+     const id=key==='mathboard-v1'?'default':match&&match[1];
+     if(!id||known.has(id))continue;
+     const raw=storage.getItem(key);if(!raw)continue;
+     // Keep even damaged snapshots discoverable; validation blocks unsafe replacement on open.
+     let name='Відновлена дошка';
+     try{const data=JSON.parse(raw),title=data.lessonV4?.title;if(typeof title==='string'&&title.trim()&&title!=='Мій урок математики')name=title.trim().slice(0,80);}catch{}
+     result.push({id,name,open:true});known.add(id);
+    }
+   }catch{}
+   return result;
+  }
+  function meaningfulBoard(raw){
+   try{
+    const data=JSON.parse(raw),lesson=data.lessonV4;
+    return !!(data.pages?.some(p=>p.length>0)||data.pages?.length>1||
+     (typeof lesson?.title==='string'&&lesson.title.trim()&&lesson.title!=='Мій урок математики')||
+     (typeof lesson?.grade==='string'&&lesson.grade.trim()&&lesson.grade!=='5–9 клас')||
+     lesson?.goal||lesson?.pages?.some((p,i)=>p?.notes||(p?.title&&p.title!=='Сторінка '+(i+1))));
+   }catch{return true;}
+  }
+  try{rows=recoverRegistry(localStorage);}catch{}
   if(active==='default'&&!rows.some(x=>x.id==='default'))rows.unshift({id:'default',name:'Дошка 1',open:true});
   if(!rows.some(x=>x.id===active))rows.push({id:active,name:'Дошка '+(rows.length+1),open:true});
   rows.find(x=>x.id===active).open=true;
@@ -12207,7 +12238,7 @@ window.mbRelease112={algebra198,arithmetic193,applied188,mb233Valid,mb228Sequenc
 
   window.mb710Boards={
    active:()=>active,
-   list:()=>rows.map(r=>{let raw=localStorage.getItem(storageKey(r.id))||empty();let meaningful=false;try{const data=JSON.parse(raw);meaningful=data.pages?.some(p=>p.length>0)||data.pages?.length>1||!!data.lessonV4?.goal||data.lessonV4?.pages?.some(p=>p.notes);}catch{meaningful=true;}return {id:r.id,name:r.name,raw,meaningful:!!meaningful};}),
+   list:()=>rows.map(r=>{const raw=localStorage.getItem(storageKey(r.id))||empty();return {id:r.id,name:r.name,raw,meaningful:meaningfulBoard(raw)};}),
    flush:id=>id===active?!!window.mb97SaveBeforeReload?.():!!localStorage.getItem(storageKey(id))
   };
   function close(id){
