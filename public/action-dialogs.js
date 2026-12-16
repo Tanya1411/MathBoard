@@ -31,8 +31,12 @@ function show(kind,message,initial){return new Promise(resolve=>{
  function key(ev){if(!d.open)return;if(ev.key==='Escape'||(ev.key==='Enter'&&kind==='confirm'&&document.activeElement!==ok)){ev.preventDefault();ev.stopImmediatePropagation();finish(negative);}}
  close.onclick=cancel.onclick=()=>finish(negative);form.onsubmit=ev=>{ev.preventDefault();finish(kind==='confirm'?true:kind==='prompt'?input.value:undefined);};
  d.addEventListener('cancel',ev=>{ev.preventDefault();finish(negative)});d.addEventListener('close',()=>finish(negative));d.addEventListener('keydown',ev=>ev.stopPropagation());d.addEventListener('keyup',ev=>ev.stopPropagation());d.addEventListener('click',ev=>ev.stopPropagation());d.addEventListener('pointerdown',ev=>ev.stopPropagation());
- const focusTarget=input||(kind==='confirm'?cancel:ok);focusTarget.autofocus=true;focusTarget.tabIndex=0;
- document.body.append(d);try{d.showModal();window.addEventListener('keydown',key,true);focusTarget.focus({preventScroll:true});if(input)input.select();requestAnimationFrame(()=>{if(d.open&&(!d.contains(document.activeElement)||document.activeElement===close)){focusTarget.focus({preventScroll:true});if(input)input.select();}});}catch{finish(negative);}
+ const focusTarget=input||(kind==='confirm'?cancel:ok);focusTarget.setAttribute('autofocus','');focusTarget.tabIndex=0;
+ // Restore the initial safe focus after the board's opening/layout callbacks, never after user interaction.
+ let userInteracted=false;const markInteraction=()=>{userInteracted=true;};
+ d.addEventListener('pointerdown',markInteraction,true);d.addEventListener('keydown',markInteraction,true);
+ function initialFocus(){if(done||!d.open||userInteracted||document.activeElement===focusTarget)return;focusTarget.focus({preventScroll:true});if(input&&document.activeElement===input)input.select();}
+ document.body.append(d);try{d.showModal();window.addEventListener('keydown',key,true);initialFocus();if(input)input.select();queueMicrotask(initialFocus);requestAnimationFrame(()=>{initialFocus();requestAnimationFrame(initialFocus);});}catch{finish(negative);}
 });}
 function ask(kind,msg,initial){const result=tail.then(()=>show(kind,msg,initial));tail=result.catch(()=>{});return result;}
 window.mbDialogs=Object.freeze({alert:msg=>ask('alert',msg),confirm:msg=>ask('confirm',msg),prompt:(msg,initial='')=>ask('prompt',msg,initial)});
