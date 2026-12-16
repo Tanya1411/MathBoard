@@ -38,12 +38,16 @@ jobs:
           done
   browser-permissions:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        playwright: ['playwright==1.57.0', 'playwright']
     timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install playwright
+      - run: pip install '${{ matrix.playwright }}'
       - run: python -m playwright install chromium --with-deps
       - run: python tests/browser-room-permissions.py
