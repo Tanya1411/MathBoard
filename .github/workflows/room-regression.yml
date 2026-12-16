@@ -5,6 +5,8 @@ on:
     paths:
       - 'room-worker/**'
       - 'public/rooms.js'
+      - 'public/action-dialogs.js'
+      - 'public/board-layout-*.css'
       - 'tests/test-room*.mjs'
       - 'tests/browser-room-permissions.py'
       - 'public/board.html'
@@ -26,6 +28,7 @@ jobs:
         with:
           node-version: '22'
       - run: node --check public/rooms.js
+      - run: node --check public/action-dialogs.js
       - run: node --check room-worker/worker.mjs
       - run: |
           for test in room-worker/test*.mjs tests/test-room*.mjs tests/test-lesson-error-review.mjs; do
