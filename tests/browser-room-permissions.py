@@ -61,7 +61,11 @@ try:
                 wd.get_by_text('Керування подіями',exact=True).click()
                 assert wd.locator('[data-action=event-edit]').is_visible()
                 wd.locator('[data-action=list]').click()
-                wd.locator('[data-status]').filter(has_text='Подій').wait_for(state='visible')
+                try:
+                    wd.locator('[data-status]').filter(has_text='Події на 30 днів: 0').wait_for(state='visible',timeout=10000)
+                except Exception:
+                    print('CALENDAR LIST STATUS',wd.locator('[data-status]').text_content(),flush=True)
+                    raise
             wd.locator('[data-close]').click()
             wd.wait_for(state='detached')
         assert not workspace_errors,workspace_errors
