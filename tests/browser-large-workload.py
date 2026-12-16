@@ -89,6 +89,18 @@ try:
             for board_id, expected_counts in expected.items():
                 switch(board_id)
                 assert counts() == expected_counts, (cycle,board_id,counts())
+        # The active board must keep its complete Undo/Redo state after tab switching.
+        p.keyboard.press("Control+z")
+        p.wait_for_function("JSON.parse(window.mb311RoomBoard.read()).pages[0].length===29")
+        p.keyboard.press("Control+y")
+        p.wait_for_function("JSON.parse(window.mb311RoomBoard.read()).pages[0].length===30")
+        switch(first)
+        p.keyboard.press("Control+z")
+        p.wait_for_function("JSON.parse(window.mb311RoomBoard.read()).pages.flat().length===999")
+        p.keyboard.press("Control+y")
+        p.wait_for_function("JSON.parse(window.mb311RoomBoard.read()).pages.flat().length===1000")
+        assert counts()==expected[first]
+        report["undo_redo_after_switch"] = True
         report["switches"] = 15
         report["switch_seconds"] = round(time.monotonic()-start,2)
         switch(first)
