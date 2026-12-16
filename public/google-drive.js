@@ -116,18 +116,23 @@ async function syncNow(){
   el.hidden=!allAllowed();if(el.hidden){closeAllStatus();return;}
   let label='',detail='',state='idle';
   try{
-   const rows=allBoards().list().filter(r=>r.meaningful||allConfirmed.has(r.id));
-   const last=Math.max(0,...rows.map(r=>allConfirmed.get(r.id)?.at||0));
+   // Connection and in-flight states do not depend on board contents.
+   // Avoid reading/parsing every local snapshot on these frequent UI updates.
+   let last=0;
+   for(const done of allConfirmed.values())last=Math.max(last,done?.at||0);
    const time=last?new Date(last).toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit'}):'';
-   const pending=rows.filter(r=>{const d=allConfirmed.get(r.id);return d?.raw!==r.raw||d?.name!==r.name;});
-   const failed=pending.find(r=>r.id===allBoards().active()&&allErrors.has(r.id))||pending.find(r=>allErrors.has(r.id));const error=allManualError||(failed?((failed.name||'Дошка')+': '+allErrors.get(failed.id).message):'');
    if(!authOK()){label='☁ Drive не підключено';detail='Локальне автозбереження працює окремо. Підключіть Google Drive для хмарного збереження.';}
    else if(navigator.onLine===false){label='☁ Немає мережі';detail='Хмарне збереження очікує відновлення мережі.';state='error';}
    else if(allBusy||allManualPending){label='☁ Збереження…';detail='Збереження до Google Drive.';state='saving';}
-   else if(error){label='☁ Не збережено в Drive';detail=error;state='error';}
-   else if(pending.length){label='☁ Є зміни';detail='Автозбереження приблизно кожні 60 секунд.';state='pending';}
-   else if(rows.length){label='✓ Збережено'+(time?' '+time:'');detail='Поточні дані підтверджені Google Drive.';state='saved';}
-   else {label='☁ Автозбереження';detail='Google Drive підключено.';}
+   else{
+    const rows=allBoards().list().filter(r=>r.meaningful||allConfirmed.has(r.id));
+    const pending=rows.filter(r=>{const d=allConfirmed.get(r.id);return d?.raw!==r.raw||d?.name!==r.name;});
+    const failed=pending.find(r=>r.id===allBoards().active()&&allErrors.has(r.id))||pending.find(r=>allErrors.has(r.id));const error=allManualError||(failed?((failed.name||'Дошка')+': '+allErrors.get(failed.id).message):'');
+    if(error){label='☁ Не збережено в Drive';detail=error;state='error';}
+    else if(pending.length){label='☁ Є зміни';detail='Автозбереження приблизно кожні 60 секунд.';state='pending';}
+    else if(rows.length){label='✓ Збережено'+(time?' '+time:'');detail='Поточні дані підтверджені Google Drive.';state='saved';}
+    else {label='☁ Автозбереження';detail='Google Drive підключено.';}
+   }
    if(time&&state!=='saved')detail+=' Останнє підтверджене збереження: '+time+'.';
   }catch(e){label='☁ Перевірте збереження';detail=e.message||'Не вдалося перевірити локальну копію.';state='error';}
   if(el.textContent!==label)el.textContent=label;el.title=detail;el.dataset.detail=detail;el.dataset.state=state;el.setAttribute('aria-label',label+'. '+detail+' Натисніть для деталей.');updateAllStatusPanel(el);
