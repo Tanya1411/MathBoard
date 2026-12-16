@@ -12164,6 +12164,8 @@ window.mbRelease112={algebra198,arithmetic193,applied188,mb233Valid,mb228Sequenc
   function meaningfulBoard(raw){
    try{
     const data=JSON.parse(raw),lesson=data.lessonV4;
+    // Unknown or malformed snapshots must never be classified as empty.
+    if(!Array.isArray(data.pages)||!data.pages.length||!data.pages.every(Array.isArray))return true;
     return !!(data.pages?.some(p=>p.length>0)||data.pages?.length>1||
      (typeof lesson?.title==='string'&&lesson.title.trim()&&lesson.title!=='Мій урок математики')||
      (typeof lesson?.grade==='string'&&lesson.grade.trim()&&lesson.grade!=='5–9 клас')||
@@ -12198,7 +12200,8 @@ window.mbRelease112={algebra198,arithmetic193,applied188,mb233Valid,mb228Sequenc
     raw=localStorage.getItem(storageKey(id));mbValidateLesson(raw||empty());
     window.mb78CloudBoard.snapshot();
     if(!window.mb97SaveBeforeReload?.()){tell('Поточну дошку не вдалося зберегти. Перемикання скасовано.');return false;}
-    oldRaw=full();oldState=capture(oldRaw);
+    // The successful flush already serialized the current board and verified persistence.
+    oldRaw=mbLastSaved;oldState=capture(oldRaw);
     if(!window.mb309Cloud.switchTab(from,id))return false;
     try{v917Group?.clear?.();apply(id,raw,states.get(id));}
     catch(error){window.mb309Cloud.switchTab(id,from);apply(from,oldRaw,oldState);throw error;}
@@ -12242,7 +12245,7 @@ window.mbRelease112={algebra198,arithmetic193,applied188,mb233Valid,mb228Sequenc
   window.mb710Boards={
    active:()=>active,
    list:()=>rows.map(r=>{const raw=localStorage.getItem(storageKey(r.id))||empty();return {id:r.id,name:r.name,raw,meaningful:meaningfulBoard(raw)};}),
-   flush:id=>id===active?!!window.mb97SaveBeforeReload?.():!!localStorage.getItem(storageKey(id))
+   flush:id=>{try{return id===active?!!window.mb97SaveBeforeReload?.():!!localStorage.getItem(storageKey(id));}catch{return false;}}
   };
   function close(id){
    const row=rows.find(x=>x.id===id);if(!row||rows.length<=1||document.querySelector('dialog[open]'))return;
