@@ -13,6 +13,7 @@ on:
       - 'tests/browser-room-permissions.py'
       - 'tests/browser-performance-baseline.py'
       - 'tests/browser-board-workload.py'
+      - 'tests/browser-large-workload.py'
       - 'public/board.html'
       - 'public/index.html'
       - 'public/site.js'
@@ -100,4 +101,22 @@ jobs:
         with:
           name: mathboard-workload
           path: mathboard-workload.json
+          if-no-files-found: warn
+
+  browser-large-workload:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright==1.57.0
+      - run: python -m playwright install chromium --with-deps
+      - run: python tests/browser-large-workload.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mathboard-large-workload
+          path: mathboard-large-workload.json
           if-no-files-found: warn
