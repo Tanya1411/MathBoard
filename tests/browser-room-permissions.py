@@ -178,6 +178,36 @@ try:
             wd.wait_for(state='detached')
         assert not workspace_errors,workspace_errors
         print('PASS Workspace Classroom and Calendar dialog construction and reopen',flush=True)
+        # Exercise the actual integration dialogs at narrow viewport sizes.
+        # API calls still use the intercepted fixture; never open a real conference.
+        def assert_dialog_fits(d):
+            dimensions=d.evaluate("""d=>{const r=d.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,w:innerWidth,h:innerHeight,client:d.clientWidth,scroll:d.scrollWidth};}""")
+            assert dimensions['left']>=-1 and dimensions['right']<=dimensions['w']+1,dimensions
+            assert dimensions['top']>=-1 and dimensions['bottom']<=dimensions['h']+1,dimensions
+            assert dimensions['scroll']<=dimensions['client']+2,dimensions
+        for width,height in [(360,640),(390,844),(768,1024),(1024,768)]:
+            workspace.set_viewport_size({'width':width,'height':height})
+            workspace.locator('#mb-meet-button').click()
+            md=workspace.locator('#mb-meet-dialog')
+            md.wait_for(state='visible')
+            assert_dialog_fits(md)
+            md.locator('[data-meet-input]').fill('abc-defg-hij')
+            assert md.locator('[data-meet-join]').get_attribute('aria-disabled')!='true'
+            md.locator('[data-meet-clear]').click()
+            md.locator('[data-meet-close]').click()
+            md.wait_for(state='detached')
+            workspace.evaluate("window.mbWorkspaceClassroom.open('classroom')")
+            wd=workspace.locator('#mb654-workspace')
+            wd.wait_for(state='visible')
+            wd.locator('[data-courses] option[value=test-course]').wait_for(state='attached')
+            wd.locator('[name=mb-class-publication][value=PUBLISHED]').check()
+            assert wd.locator('[data-action=create]').text_content()=='Опублікувати завдання'
+            wd.locator('[name=mb-class-publication][value=DRAFT]').check()
+            assert_dialog_fits(wd)
+            wd.locator('[data-close]').click()
+            wd.wait_for(state='detached')
+            print('PASS Google dialogs fit '+str(width)+'x'+str(height),flush=True)
+        assert not workspace_errors,workspace_errors
         workspace.close()
         ctx=browser.new_context(viewport={'width':1440,'height':900},service_workers='block')
         ctx.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base) else r.abort())
