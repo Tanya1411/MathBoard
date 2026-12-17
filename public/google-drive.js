@@ -197,9 +197,22 @@ async function syncNow(){
   }catch(e){
    if(e?.httpStatus!==409)throw e;
    allCheck(session);
-   const existing=await allRemote(rec.id,session);allCheck(session);
+   const existing=await verifyPersonalCreation(rec.id,session);allCheck(session);
    if(existing.raw!==raw||existing.meta.data.name!==rec.pending?.name)throw Object.assign(Error('Файл із зарезервованим ID вже існує, але його вміст або назва відрізняються. Локальні зміни збережені.'),{recoverable:true});
    return existing;
+  }
+ }
+ // A just-created file may not be immediately visible to Drive readback.
+ // Retry only read-only verification of the exact reserved ID, never create
+ // a second file or accept a write without matching content and metadata.
+ async function verifyPersonalCreation(id,session){
+  for(let attempt=0;;attempt++){
+   allCheck(session);
+   try{return await allRemote(id,session);}
+   catch(e){
+    if(attempt>=3||!(e?.httpStatus===404||allRetryable(e))||navigator.onLine===false)throw e;
+    await allDelay(400*(2**attempt));
+   }
   }
  }
  async function allSaveRow(row,force=false,recover=false){
@@ -271,7 +284,7 @@ async function syncNow(){
      remote={...remote,writtenVersion:String(result.version)};
     }
    }
-   const verified=verifiedCreation||await allRemote(rec.id,session);if(verified.raw!==row.raw)throw Error('Google Drive не підтвердив запис дошки або файл знову змінився.');
+   const verified=verifiedCreation||await (remote?allRemote(rec.id,session):verifyPersonalCreation(rec.id,session));if(verified.raw!==row.raw)throw Error('Google Drive не підтвердив запис дошки або файл знову змінився.');
    if(rec.pending&&verified.meta.data.name!==rec.pending.name||rec.tabName!==row.name&&verified.meta.data.name!==name)throw Error('Google Drive не підтвердив нову назву.');
    allWrite(account,row.id,{id:rec.id,version:String(verified.meta.data.version),hash,tabName:row.name,name:verified.meta.data.name,thumbnailVersion:thumbnailUpdated?720:rec.thumbnailVersion,...(rec.previousFileId?{previousFileId:rec.previousFileId}:{}),savedAt:Date.now()});
    allConfirmed.set(row.id,{raw:row.raw,name:row.name,at:Date.now()});allErrors.delete(row.id);allManualError='';

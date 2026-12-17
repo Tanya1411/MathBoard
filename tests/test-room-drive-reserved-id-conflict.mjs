@@ -13,7 +13,7 @@ function scenario({status=409,raw='board-content',name='Дошка.json',active=
  const context=vm.createContext({
   async request(url,opts){calls.push(['POST',url,opts.method]);if(status)throw Object.assign(Error('HTTP '+status),{httpStatus:status});},
   allCheck(session){assert.equal(session,'session');if(!active)throw Error('Session changed');},
-  async allRemote(id,session){calls.push(['READ',id,session]);if(readError)throw Object.assign(Error('Read failed'),{httpStatus:readError});return existing;}
+  async verifyPersonalCreation(id,session){calls.push(['READ',id,session]);if(readError)throw Object.assign(Error('Read failed'),{httpStatus:readError});return existing;}
  });
  vm.runInContext(source.slice(start,end),context);
  return {calls,existing,run:()=>context.createReservedPersonalFile(payload,record,'board-content','session')};
@@ -28,3 +28,26 @@ s=scenario({status:503});await assert.rejects(s.run(),e=>e.httpStatus===503);ass
 s=scenario({active:false});await assert.rejects(s.run(),/Session changed/);assert.equal(s.calls.length,1);
 s=scenario({readError:404});await assert.rejects(s.run(),e=>e.httpStatus===404);assert.equal(s.calls.length,2);
 console.log('Reserved Drive file conflicts verify same ID and content without creating duplicates');
+
+ // Bounded retry only for visibility/transient readback errors, preserving file ID.
+const retryStart=source.indexOf('async function verifyPersonalCreation(');
+const retryEnd=source.indexOf('async function allSaveRow(',retryStart);
+assert.ok(retryStart>=0&&retryEnd>retryStart);
+function readback(errors,{online=true,changeSession=false}={}){
+ const calls=[],delays=[];let active=true;
+ const context=vm.createContext({
+  navigator:{onLine:online},
+  allCheck(session){assert.equal(session,'session');if(!active)throw Error('Session changed');},
+  allRetryable:e=>[429,500,502,503,504].includes(e?.httpStatus)||e?.transient===true,
+  allDelay:async ms=>{delays.push(ms);if(changeSession)active=false;},
+  allRemote:async(id,session)=>{calls.push([id,session]);const status=errors.shift();if(status)throw Object.assign(Error('Read failed'),{httpStatus:status});return {raw:'board-content'};}
+ });
+ vm.runInContext(source.slice(retryStart,retryEnd),context);
+ return {calls,delays,run:()=>context.verifyPersonalCreation('reserved-file-id','session')};
+}
+let rb=readback([404,503,0]);assert.equal((await rb.run()).raw,'board-content');assert.deepEqual(rb.delays,[400,800]);assert.equal(rb.calls.length,3);assert.ok(rb.calls.every(c=>c[0]==='reserved-file-id'));
+rb=readback([404,404,404,404]);await assert.rejects(rb.run(),e=>e.httpStatus===404);assert.equal(rb.calls.length,4);
+for(const status of [401,403,409]){rb=readback([status]);await assert.rejects(rb.run(),e=>e.httpStatus===status);assert.equal(rb.calls.length,1);}
+rb=readback([404],{online:false});await assert.rejects(rb.run(),e=>e.httpStatus===404);assert.equal(rb.calls.length,1);
+rb=readback([404],{changeSession:true});await assert.rejects(rb.run(),/Session changed/);assert.equal(rb.calls.length,1);
+console.log('New Drive file verification retries transient visibility failures without creating duplicates');
