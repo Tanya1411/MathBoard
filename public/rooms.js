@@ -589,7 +589,7 @@ function openPermanentManager(){
   }
  }
  el('[data-close]').onclick=()=>{if(!working)d.close();};d.addEventListener('cancel',e=>{if(working)e.preventDefault();});d.addEventListener('close',()=>{d.remove();if(permanentDialog===d)permanentDialog=null;});
- el('[data-create]').onclick=()=>run(async()=>{const id=sel.value,source=publicationSource(id);if(!await window.mbDialogs.confirm('Створити постійне посилання на дошку «'+source.name+'»? Усі, хто отримає посилання, зможуть відкрити копію. Перевірте полотно, приховані об’єкти та відповіді; приватні нотатки уроку не передаються.'))return;await permanentCreate(id);await renderList();report('Постійне посилання створено.');});
+ el('[data-create]').onclick=()=>run(async()=>{const id=sel.value,source=publicationSource(id);if(!await window.mbDialogs.confirm('Створити постійне посилання на «'+source.name+'»?\nКопія доступна всім, хто має посилання, разом із прихованими об’єктами й відповідями. Приватні нотатки не передаються.'))return;await permanentCreate(id);await renderList();report('Постійне посилання створено.');});
  permanentDialog=d;document.body.append(d);d.showModal();run(renderList);
 }
 window.mbPermanentBoards=Object.freeze({available:permanentAllowed,local:localPublicationRows,list:permanentList,create:permanentCreate,update:permanentUpdate,state:permanentState,remove:permanentDelete,url:permanentURL,open:openPermanentManager});
