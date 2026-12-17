@@ -75,7 +75,9 @@ try:
                 assert wd.locator('[data-courses] option').first.text_content()=='Test class'
                 wd.get_by_text('Мої чернетки',exact=True).click()
                 assert wd.locator('[data-action=drafts]').is_visible()
-                assert wd.locator('[data-state]').text_content()=='✓'
+                assert wd.locator('[data-state]').get_attribute('aria-label')=='Підключено'
+                assert wd.locator('[data-state] [data-state-check]').is_visible()
+                assert not wd.locator('[data-state] [data-state-off]').is_visible()
                 wd.locator('[data-course-new] summary').click()
                 wd.locator('[data-course-name]').fill('Test new class')
                 wd.locator('[data-action=course-create]').click()
