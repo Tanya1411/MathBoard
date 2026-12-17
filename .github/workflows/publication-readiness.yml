@@ -1,0 +1,23 @@
+name: MathBoard production readiness
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'room-worker/**'
+      - '.github/workflows/publication-readiness.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  worker-readiness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check deployed Worker without credentials or writes
+        run: node room-worker/smoke-permanent-boards.mjs
