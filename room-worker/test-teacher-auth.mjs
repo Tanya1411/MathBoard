@@ -5,7 +5,7 @@ const rooms=new Map(),env={ALLOWED_ORIGIN:origin,GOOGLE_CLIENT_ID:aud,ROOM_CREAT
 const call=async(d,status)=>{const r=await worker.fetch(new Request('https://rooms.example/api/rooms',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json','X-Requested-With':'MathBoard'},body:JSON.stringify(d)}),env);assert.equal(r.status,status,JSON.stringify(d).slice(0,50));return r.json()};
 const keys=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
 const jwk=await crypto.subtle.exportKey('jwk',keys.publicKey);jwk.kid='fixture';
-const realFetch=globalThis.fetch;globalThis.fetch=async u=>{assert.equal(u,'https://www.googleapis.com/oauth2/v3/certs');return Response.json({keys:[jwk]},{headers:{'Cache-Control':'max-age=600'}})};
+const realFetch=globalThis.fetch;globalThis.fetch=async (u,opts)=>{assert.equal(u,'https://www.googleapis.com/oauth2/v3/certs');assert.equal(opts.redirect,'manual','Worker-compatible redirect handling');return Response.json({keys:[jwk]},{headers:{'Cache-Control':'max-age=600'}})};
 const b64=d=>Buffer.from(typeof d==='string'?d:JSON.stringify(d)).toString('base64url');
 async function credential(overrides={}){const now=Math.floor(Date.now()/1000),body=b64({alg:'RS256',kid:'fixture'})+'.'+b64({iss:'https://accounts.google.com',aud,sub:'teacher-A',iat:now,exp:now+3600,...overrides});return body+'.'+Buffer.from(await crypto.subtle.sign('RSASSA-PKCS1-v1_5',keys.privateKey,new TextEncoder().encode(body))).toString('base64url')}
 try{
@@ -24,6 +24,13 @@ try{
    globalThis.fetch=async u=>{assert.equal(u,'https://oauth2.googleapis.com/token');return response;};
    assert.deepEqual(await call({action:'google-login',code:'fixture-code'},status),{error:'Google authorization failed',reason});
   }
+ }finally{globalThis.fetch=certFetch;}
+ // A redirect from the certificate endpoint must fail closed; a subsequent
+ // valid login must retry key retrieval rather than cache the failure.
+ const validCredential=await credential();
+ try{
+  globalThis.fetch=async (u,opts)=>{assert.equal(u,'https://www.googleapis.com/oauth2/v3/certs');assert.equal(opts.redirect,'manual');return new Response(null,{status:302,headers:{Location:'https://example.invalid/keys'}});};
+  assert.deepEqual(await call({action:'teacher-login',credential:validCredential},503),{error:'Google verification unavailable'});
  }finally{globalThis.fetch=certFetch;}
  await call({action:'create',key:secret},401);
  await call({action:'teacher-login',credential:await credential({aud:'other.apps.googleusercontent.com'})},401);
