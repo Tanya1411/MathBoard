@@ -38,13 +38,16 @@ try:
         workspace_errors=[]
         workspace.on('pageerror',lambda e:workspace_errors.append(str(e)))
         course_posts=[]
-        pending_course={'accepted':False}
+        pending_course={'accepted':False,'checks':0}
         def workspace_classroom(route):
             if route.request.method=='POST':
                 body=route.request.post_data_json
                 course_posts.append(body)
                 pending_course['accepted']=False
                 route.fulfill(json={'id':'created-course','name':body['name'],'courseState':'PROVISIONED','alternateLink':'https://classroom.google.com/c/Y3JlYXRlZA'})
+            elif '/courses/created-course?' in route.request.url:
+                pending_course['checks']+=1
+                route.fulfill(json={'id':'created-course','name':course_posts[-1]['name'],'courseState':'ACTIVE' if pending_course['accepted'] else 'PROVISIONED'})
             else:
                 rows=[{'id':'test-course','name':'Test class','courseState':'ACTIVE'}]
                 if course_posts:
@@ -85,9 +88,14 @@ try:
                 assert wd.locator('[data-courses] option[value=created-course]').count()==0
                 assert wd.locator('[data-course-pending] a').get_attribute('href')=='https://classroom.google.com/c/Y3JlYXRlZA'
                 pending_course['accepted']=True
-                wd.locator('[data-action=list]').click()
-                wd.locator('[data-courses] option[value=created-course]').wait_for(state='attached')
-                assert not wd.locator('[data-course-pending]').is_visible()
+                before_checks=pending_course['checks']
+                if len(course_posts)==1:
+                    workspace.evaluate("window.dispatchEvent(new Event('focus'))")
+                # Second Classroom visit verifies timer polling without a manual refresh.
+                wd.locator('[data-courses] option[value=created-course]').wait_for(state='attached',timeout=15000)
+                wd.locator('[data-course-pending]').wait_for(state='hidden')
+                assert pending_course['checks']>before_checks
+                assert 'підтверджено' in wd.locator('[data-status]').text_content()
             else:
                 wd.get_by_text('Керування подіями',exact=True).click()
                 assert wd.locator('[data-action=event-edit]').is_visible()
