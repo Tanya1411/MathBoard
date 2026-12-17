@@ -123,10 +123,17 @@ try:
         p.wait_for_function("document.hasFocus()",timeout=5000)
         print('BOARD NATIVE DIALOG',json.dumps(p.evaluate("""() => {const d=document.createElement('dialog'),b=document.createElement('button');d.id='mb-native-probe';b.textContent='Probe';b.autofocus=true;d.append(b);document.body.append(d);d.showModal();b.focus();const result={active:document.activeElement===b,tag:document.activeElement.tagName};d.close();d.remove();return result;}""")),flush=True)
         # Real themed dialogs: reject safely, accept explicitly, preserve a parent dialog and enter text.
+        def assert_compact_action_dialog(modal):
+            dimensions=modal.evaluate("""d=>{const r=d.getBoundingClientRect(), f=d.querySelector('form').getBoundingClientRect();return {height:r.height,formHeight:f.height,width:r.width,viewportWidth:innerWidth,viewportHeight:innerHeight,center:r.top+r.height/2};}""")
+            assert dimensions['height']<=dimensions['formHeight']+8,dimensions
+            assert dimensions['height']<dimensions['viewportHeight']*0.6,dimensions
+            assert dimensions['width']<=dimensions['viewportWidth']-16,dimensions
+            assert abs(dimensions['center']-dimensions['viewportHeight']/2)<=4,dimensions
         p.evaluate("""() => {window.__mbFocusTrace=[];for(const type of ['focusin','focusout']) document.addEventListener(type,e=>{const a=e.target;window.__mbFocusTrace.push({type,tag:a.tagName,id:a.id,text:a.tagName==='BUTTON'?a.textContent:'',dialog:a.closest?.('dialog')?.id});if(window.__mbFocusTrace.length>30)window.__mbFocusTrace.shift();},true);}""")
         p.evaluate("""() => {window.__mbDialogResult='pending';window.mbDialogs.confirm('Видалити тестовий об’єкт?').then(v=>window.__mbDialogResult=v);}""")
         modal=p.locator('#mb-action-dialog')
         modal.wait_for(state='visible')
+        assert_compact_action_dialog(modal)
         try:
             p.wait_for_function("document.activeElement?.textContent==='Скасувати' && document.activeElement?.closest('#mb-action-dialog')",timeout=5000)
         except Exception:
@@ -138,6 +145,7 @@ try:
         assert modal.count()==0
         p.evaluate("""() => {const d=document.createElement('dialog');d.id='mb-test-parent';document.body.append(d);d.showModal();window.__mbDialogResult='pending';window.mbDialogs.confirm('Продовжити?').then(v=>window.__mbDialogResult=v);}""")
         modal.wait_for(state='visible')
+        assert_compact_action_dialog(modal)
         modal.get_by_role('button',name='Продовжити',exact=True).click()
         p.wait_for_function("window.__mbDialogResult===true")
         assert p.locator('#mb-test-parent').evaluate('(d)=>d.open')
