@@ -4,13 +4,22 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/live-site-readiness.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'public/board.html'
+      - 'public/rooms-config.js'
+      - 'public/rooms.js'
+      - 'public/google-drive.js'
+      - 'public/google-workspace.js'
+      - '.github/workflows/live-site-readiness.yml'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   live-site:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,8 +38,9 @@ jobs:
             if(!response.ok||new URL(response.url).origin!==origin)throw Error('Unexpected response for '+url+': '+response.status);
             return {url:response.url,body:await response.text()};
           }
+          async function verifyClient(){
           const board=await get(origin+'/board.html');
-          for(const name of ['rooms-config.js','rooms.js','google-workspace.js']){
+          for(const name of ['rooms-config.js','rooms.js','google-drive.js','google-workspace.js']){
             const src=Array.from(board.body.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi),m=>m[1]).find(s=>new URL(s,board.url).pathname.split('/').pop()===name);
             if(!src)throw Error('Missing script reference: '+name);
             const url=new URL(src,board.url);
@@ -40,6 +50,16 @@ jobs:
             const hash=s=>createHash('sha256').update(s.replace(/\r\n/g,'\n')).digest('hex');
             if(hash(live.body)!==hash(expected))throw Error('Deployed asset differs from reviewed source: '+name);
             console.log('PASS: '+name);
+          }
+          }
+          // Allow the independently triggered hosting deployment to finish.
+          for(let attempt=1;attempt<=6;attempt++){
+            try{await verifyClient();break;}
+            catch(error){
+              if(attempt===6)throw error;
+              console.warn('Attempt '+attempt+': '+error.message);
+              await new Promise(resolve=>setTimeout(resolve,15000));
+            }
           }
           JS
       - name: Verify deployed Worker
