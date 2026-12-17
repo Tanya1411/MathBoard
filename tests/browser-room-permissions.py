@@ -111,6 +111,13 @@ try:
                 assert 'підтверджено' in wd.locator('[data-status]').text_content()
                 wd.locator('[data-board-choice] option[value="local:default"]').wait_for(state='attached')
                 assert wd.locator('[data-title]').input_value()=='Test board'
+                assert wd.locator('[name=mb-class-publication][value=DRAFT]').is_checked()
+                assert wd.locator('[data-action=create]').text_content()=='Зберегти чернетку завдання'
+                wd.locator('[data-action=create]').click()
+                wd.locator('[data-status]').filter(has_text='Чернетку з посиланням створено').wait_for(state='visible')
+                assert publication_posts[-1][1]['state']=='DRAFT'
+                wd.locator('[name=mb-class-publication][value=PUBLISHED]').check()
+                assert wd.locator('[data-action=create]').text_content()=='Опублікувати завдання'
                 wd.locator('[data-action=create]').click()
                 wd.locator('[data-status]').filter(has_text='Опубліковано постійне').wait_for(state='visible')
                 post=publication_posts[-1]
@@ -118,11 +125,17 @@ try:
                 assert post[1]['state']=='PUBLISHED'
                 assert post[1]['materials'][0]['link']['url'].endswith('a'*64+'.'+'b'*184)
                 wd.locator('[data-publish-kind]').select_option('announcement')
+                assert wd.locator('[data-action=create]').text_content()=='Опублікувати допис'
+                wd.locator('[name=mb-class-publication][value=DRAFT]').check()
+                assert wd.locator('[data-action=create]').text_content()=='Зберегти чернетку допису'
+                wd.locator('[name=mb-class-publication][value=PUBLISHED]').check()
                 wd.locator('[data-action=create]').click()
                 wd.locator('[data-status]').filter(has_text='Опубліковано постійне').wait_for(state='visible')
                 assert publication_posts[-1][0].endswith('/announcements')
                 assert publication_posts[-1][1]['materials']==post[1]['materials']
                 wd.locator('[data-publish-kind]').select_option('existing')
+                assert not wd.locator('[data-publication-mode]').is_visible()
+                assert wd.locator('[data-action=create]').text_content()=='Підготувати посилання'
                 wd.locator('[data-assignment-choice] option[value=old-assignment]').wait_for(state='attached')
                 before=len(publication_posts)
                 wd.locator('[data-action=create]').click()
