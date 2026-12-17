@@ -64,7 +64,7 @@ try:
         workspace.route('https://www.googleapis.com/calendar/v3/**',lambda r:r.fulfill(json={'items':[]}))
         # Never send fixture credentials to an external API, including a mistyped URL.
         workspace.route('**/*',lambda r:r.fallback() if r.request.url.startswith(('https://classroom.googleapis.com/v1/','https://www.googleapis.com/calendar/v3/')) else r.abort())
-        workspace.set_content('<main>Workspace dialog fixture<nav id="mb709-board-tabs"><button id="mb721-save-indicator">Drive</button></nav><div id="mb18-board-pop"><div class="mb18-pop-grid"></div></div></main>')
+        workspace.set_content('<main>Workspace dialog fixture<div class="bar"><div class="top" style="display:flex"><button id="mb-teacher-menu-login">Account</button></div></div><nav id="mb709-board-tabs"><button id="mb721-save-indicator">Drive</button></nav><div id="mb18-board-pop"><div class="mb18-pop-grid"></div></div></main>')
         workspace.evaluate("""() => {
           window.MMCO_GOOGLE_CONFIG={clientId:'fixture.apps.googleusercontent.com',classroomEnabled:true,calendarEnabled:true};
           window.google={accounts:{oauth2:{initTokenClient(){}}}};
@@ -75,6 +75,10 @@ try:
         workspace.add_script_tag(path=str(ROOT/'google-workspace.js'))
         assert workspace.locator('#mb654-classroom').count()==0, 'Classroom must not have a standalone button'
         assert workspace.locator('#mb654-calendar').count()==1, 'Calendar remains available'
+        # Meet is a distinct top-row button immediately before the account control.
+        assert workspace.locator('.bar > .top > #mb-meet-button + #mb-teacher-menu-login').count()==1
+        assert workspace.locator('#mb709-board-tabs #mb-meet-button').count()==0
+        assert workspace.locator('#mb-meet-button').evaluate("b=>getComputedStyle(b).backgroundColor")=='rgb(8, 127, 105)'
         # Meet controls: no outbound navigation or camera/microphone access in the fixture.
         workspace.evaluate("() => {window.mb710Boards={active:()=>window.fixtureBoard||'a'}}")
         workspace.locator('#mb-meet-button').click()
@@ -216,6 +220,10 @@ try:
         p.on('pageerror',lambda e:startup_errors.append({'message':str(e),'stack':e.stack}))
         p.goto(base+'/board.html',wait_until='domcontentloaded')
         p.wait_for_function("typeof window.mb311RoomBoard?.read==='function'")
+        p.locator('.bar > .top > #mb-meet-button + #mb-teacher-menu-login').wait_for(state='attached')
+        assert p.locator('#mb-meet-button').count()==1
+        assert p.locator('#mb709-board-tabs #mb-meet-button').count()==0
+        assert p.locator('#mb-meet-button').evaluate("b=>getComputedStyle(b).backgroundColor")=='rgb(8, 127, 105)'
         p.bring_to_front()
         p.wait_for_function("document.hasFocus()",timeout=5000)
         print('BOARD NATIVE DIALOG',json.dumps(p.evaluate("""() => {const d=document.createElement('dialog'),b=document.createElement('button');d.id='mb-native-probe';b.textContent='Probe';b.autofocus=true;d.append(b);document.body.append(d);d.showModal();b.focus();const result={active:document.activeElement===b,tag:document.activeElement.tagName};d.close();d.remove();return result;}""")),flush=True)
