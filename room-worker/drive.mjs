@@ -45,8 +45,9 @@ async function sync(storage,access,d){
 export async function unifiedGoogleGrant(env,code,origin,verifyIdentity){
  if(!driveConfigured(env)||typeof code!=='string'||!code||code.length>4096||!String(env.ALLOWED_ORIGIN||'').split(',').map(x=>x.trim()).includes(origin))throw Error('Invalid authorization');
  const g=await grant(env,{grant_type:'authorization_code',code,redirect_uri:origin});
- if(!String(g.scope||'').split(/\s+/).includes(SCOPE)||typeof g.id_token!=='string')throw Error('Google Drive permission missing');
- const sub=await verifyIdentity(g.id_token,env.GOOGLE_CLIENT_ID);if(!sub)throw Error('Google identity invalid');
+ if(!scopeList(g.scope).includes(SCOPE))throw Object.assign(Error('Google Drive permission missing'),{reason:'drive_scope_missing'});
+ if(typeof g.id_token!=='string')throw Object.assign(Error('Google identity missing'),{reason:'identity_missing'});
+ let sub;try{sub=await verifyIdentity(g.id_token,env.GOOGLE_CLIENT_ID)}catch{throw Object.assign(Error('Google identity verification unavailable'),{reason:'identity_unavailable'})}if(!sub)throw Object.assign(Error('Google identity invalid'),{reason:'identity_invalid'});
  const p=JSON.parse(dec.decode(Uint8Array.from(atob(g.id_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))));
  return {sub,name:typeof p.given_name==='string'?p.given_name.slice(0,60):typeof p.name==='string'?p.name.slice(0,60):'',grant:g};
 }
