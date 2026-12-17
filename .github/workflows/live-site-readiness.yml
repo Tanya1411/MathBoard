@@ -1,0 +1,47 @@
+name: MathBoard live site readiness
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/live-site-readiness.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live-site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compare live client assets with reviewed release
+        run: |
+          node --input-type=module <<'JS'
+          import {readFile} from 'node:fs/promises';
+          import {createHash} from 'node:crypto';
+          const origin='https://mathboard.pp.ua';
+          async function get(url){
+            const response=await fetch(url,{headers:{'Cache-Control':'no-cache'},signal:AbortSignal.timeout(15000)});
+            if(!response.ok||new URL(response.url).origin!==origin)throw Error('Unexpected response for '+url+': '+response.status);
+            return {url:response.url,body:await response.text()};
+          }
+          const board=await get(origin+'/board.html');
+          for(const name of ['rooms-config.js','rooms.js','google-workspace.js']){
+            const escaped=name.replaceAll('.','\\.');
+            const src=board.body.match(new RegExp('src=["\\\']([^"\\\']*'+escaped+'(?:\\?[^"\\\']*)?)["\\\']','i'))?.[1];
+            if(!src)throw Error('Missing script reference: '+name);
+            const url=new URL(src,board.url);
+            if(url.origin!==origin)throw Error('Unexpected script origin: '+name);
+            const live=await get(url);
+            const expected=await readFile('public/'+name,'utf8');
+            const hash=s=>createHash('sha256').update(s.replace(/\\r\\n/g,'\\n')).digest('hex');
+            if(hash(live.body)!==hash(expected))throw Error('Deployed asset differs from reviewed source: '+name);
+            console.log('PASS: '+name);
+          }
+          JS
+      - name: Verify deployed Worker
+        run: node room-worker/smoke-permanent-boards.mjs
