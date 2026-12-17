@@ -88,6 +88,95 @@ async function codeRequest(d,env){
  return codeStub(env,code).fetch('https://room.internal/'+(d.action==='code-revoke'?'code-remove':'code-enter'),{method:'POST',body:JSON.stringify(d.action==='code-revoke'?{revoke:d.revoke}:{})});
 }
 
+// Permanent, owner-managed board publications are independent of live-room TTLs.
+// The encrypted locator routes a reader to the owner's account without exposing
+// the Google subject. A publication is a snapshot, not a collaborative session.
+const SHARE_LIMIT=40, sharePrefix='drive-file:shared:', shareRawPrefix='share-raw:';
+const shareLocatorOK=v=>typeof v==='string'&&/^[a-f0-9]{184}$/.test(v);
+async function shareKey(env){
+ const secret=env.DRIVE_TOKEN_KEY;
+ if(typeof secret!=='string'||secret.length<24)throw Error('Publication key not configured');
+ return crypto.subtle.importKey('raw',await crypto.subtle.digest('SHA-256',enc.encode('mathboard-publication-v1:'+secret)),'AES-GCM',false,['encrypt','decrypt']);
+}
+async function shareLocator(subject,id,env){
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const sealed=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode(id)},await shareKey(env),enc.encode(subject)));
+ return toHex(iv)+toHex(sealed);
+}
+async function readShareLocator(locator,id,env){
+ try{if(!shareLocatorOK(locator)||!valid(id))return null;
+  const bytes=hexBytes(locator),raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12),additionalData:enc.encode(id)},await shareKey(env),bytes.slice(12));
+  const subject=new TextDecoder().decode(raw);return valid(subject)?subject:null;
+ }catch{return null;}
+}
+const shareName=v=>typeof v==='string'&&v.trim()&&v.trim().length<=80?v.trim():'';
+function shareSnapshot(raw){
+ if(typeof raw!=='string'||size(raw)>MAX_BOARD)throw Error('Invalid board size');
+ validateBoard(raw);const d=JSON.parse(raw),imgs=Object.create(null);
+ for(const o of d.pages.flat())if(o.type==='img'&&typeof o.iid==='string'&&Object.hasOwn(d.imgs||{},o.iid))imgs[o.iid]=d.imgs[o.iid];
+ // Never transfer lesson metadata, private lesson notes, or unreferenced images.
+ const appearance={};for(const key of ['theme','bg','cell','unit','sx','sy','gridX','gridY'])if(typeof d.boardAppearance?.[key]==='string'||Number.isFinite(d.boardAppearance?.[key]))appearance[key]=d.boardAppearance[key];
+ const result=JSON.stringify({pi:0,pages:d.pages,imgs,boardAppearance:appearance});
+ validateBoard(result);if(size(result)>MAX_BOARD)throw Error('Invalid board size');return result;
+}
+async function publicationRequest(d,env){
+ if(!sessionConfigured(env)||!driveConfigured(env))return err('Permanent boards not configured',503);
+ if(d.action==='share-read'){
+  const subject=await readShareLocator(d.locator,d.id,env);
+  return subject?roomInternal(env,'drive-account:'+subject,'share-read',{id:d.id,locator:d.locator}):err('Board unavailable',404);
+ }
+ const subject=await teacherIdentity(d.teacherToken,sessionSecret(env));
+ if(!subject)return err('Teacher sign-in required',401);
+ const action=d.action;
+ if(action==='share-list')return roomInternal(env,'drive-account:'+subject,action,{});
+ if(action==='share-create'){
+  const name=shareName(d.name);if(!name)return err('Invalid board name');
+  let raw;try{raw=shareSnapshot(d.raw)}catch{return err('Invalid board snapshot');}
+  const id=random(),locator=await shareLocator(subject,id,env);
+  return roomInternal(env,'drive-account:'+subject,action,{id,locator,name,raw});
+ }
+ if(!valid(d.id))return err('Invalid board identifier');
+ if(action==='share-update'){
+  const name=shareName(d.name);if(!name||!Number.isSafeInteger(d.revision)||d.revision<1)return err('Invalid board update');
+  let raw;try{raw=shareSnapshot(d.raw)}catch{return err('Invalid board snapshot');}
+  return roomInternal(env,'drive-account:'+subject,action,{id:d.id,name,raw,revision:d.revision});
+ }
+ if(action==='share-state'&&typeof d.enabled==='boolean')return roomInternal(env,'drive-account:'+subject,action,{id:d.id,enabled:d.enabled});
+ if(action==='share-delete'&&d.confirm==='DELETE_BOARD')return roomInternal(env,'drive-account:'+subject,action,{id:d.id});
+ return err('Invalid publication request');
+}
+async function publicationStorage(storage,action,d){
+ if(action==='share-list'){
+  const rows=await storage.list({prefix:sharePrefix,limit:SHARE_LIMIT+1});return json({boards:[...rows.values()]});
+ }
+ const key=sharePrefix+d.id,rawKey=shareRawPrefix+d.id,old=await storage.get(key);
+ if(action==='share-read'){
+  if(!old||old.enabled!==true||old.locator!==d.locator)return err('Board unavailable',404);
+  const raw=await storage.get(rawKey);return typeof raw==='string'?json({name:old.name,raw,revision:old.revision}):err('Board unavailable',404);
+ }
+ // Management is reachable only from the authenticated owner route. Prevent
+ // stale teacher sessions from recreating boards after account deletion.
+ if(!await storage.get('drive-grant'))return err('Google account reconnect required',401);
+ if(action==='share-create'){
+  if(old)return err('Board identifier conflict',409);
+  if((await storage.list({prefix:sharePrefix,limit:SHARE_LIMIT})).size>=SHARE_LIMIT)return err('Permanent board limit',429);
+  const meta={id:d.id,locator:d.locator,name:d.name,enabled:true,revision:1,updatedAt:Date.now()};
+  await storage.put({[key]:meta,[rawKey]:d.raw});return json(meta,201);
+ }
+ if(!old)return err('Board unavailable',404);
+ if(action==='share-update'){
+  if(old.revision!==d.revision)return err('Board version changed',409);
+  const meta={...old,name:d.name,revision:old.revision+1,updatedAt:Date.now()};
+  await storage.put({[key]:meta,[rawKey]:d.raw});return json(meta);
+ }
+ if(action==='share-state'){
+  const meta={...old,enabled:d.enabled,updatedAt:Date.now()};await storage.put(key,meta);return json(meta);
+ }
+ if(action==='share-delete'){
+  await storage.delete([key,rawKey]);return json({deleted:true,id:d.id});
+ }
+ return err('Invalid publication request');
+}
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 const err=(message,status=400)=>json({error:message},status);
 async function smallJSON(req){
@@ -160,8 +249,9 @@ export default {async fetch(req,env){
   else if(new URL(req.url).pathname!=='/api/rooms')res=err('Not found',404);
   else {
    const d=await smallJSON(req);
-   if(!['board-write','create-task'].includes(d.action)&&JSON.stringify(d).length>(d.action==='code-create'?14000:['teacher-login','google-login'].includes(d.action)?9000:2048))throw Error('Body too large');
-   if(d.action==='google-login'){
+   if(!['board-write','create-task','share-create','share-update'].includes(d.action)&&JSON.stringify(d).length>(d.action==='code-create'?14000:['teacher-login','google-login'].includes(d.action)?9000:2048))throw Error('Body too large');
+   if(['share-create','share-list','share-read','share-update','share-state','share-delete'].includes(d.action))res=await publicationRequest(d,env);
+   else if(d.action==='google-login'){
     if(req.headers.get('X-Requested-With')!=='MathBoard')res=err('Invalid authorization request',403);
     else if(!sessionConfigured(env)||!driveConfigured(env))res=err('Google unified sign-in not configured',503);
     else {try{
@@ -261,7 +351,7 @@ export class Room {
   });
  }
 
- async fetch(req){const action=new URL(req.url).pathname.slice(1);if(action==='socket')return this.socket(req);const d=await req.json();if(['drive-unified-store','drive-access','drive-delete-account'].includes(action))return this.ctx.blockConcurrencyWhile(()=>driveAccount(this.storage,this.env,action,d,verifyGoogleCredential));if(action==='teacher-budget')return this.ctx.blockConcurrencyWhile(async()=>{const now=Date.now();let b=await this.storage.get('teacher-budget');if(!b||now>=b.until)b={until:now+TEACHER_WINDOW,count:0};if(b.count>=TEACHER_LIMIT)return err('Teacher creation limit',429);b.count++;await this.storage.put('teacher-budget',b);await this.storage.setAlarm(b.until);return json({allowed:true});});if(['code-store','code-enter','code-remove'].includes(action))return this.lessonCode(action,d);return this.ctx.blockConcurrencyWhile(async()=>{
+ async fetch(req){const action=new URL(req.url).pathname.slice(1);if(action==='socket')return this.socket(req);const d=await req.json();if(['share-create','share-list','share-read','share-update','share-state','share-delete'].includes(action))return this.ctx.blockConcurrencyWhile(()=>publicationStorage(this.storage,action,d));if(['drive-unified-store','drive-access','drive-delete-account'].includes(action))return this.ctx.blockConcurrencyWhile(()=>driveAccount(this.storage,this.env,action,d,verifyGoogleCredential));if(action==='teacher-budget')return this.ctx.blockConcurrencyWhile(async()=>{const now=Date.now();let b=await this.storage.get('teacher-budget');if(!b||now>=b.until)b={until:now+TEACHER_WINDOW,count:0};if(b.count>=TEACHER_LIMIT)return err('Teacher creation limit',429);b.count++;await this.storage.put('teacher-budget',b);await this.storage.setAlarm(b.until);return json({allowed:true});});if(['code-store','code-enter','code-remove'].includes(action))return this.lessonCode(action,d);return this.ctx.blockConcurrencyWhile(async()=>{
   const now=Date.now();let s=await this.storage.get('room');
   if(action==='create'){
    if(s)return err('Room exists',409);
