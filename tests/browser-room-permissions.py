@@ -38,13 +38,18 @@ try:
         workspace_errors=[]
         workspace.on('pageerror',lambda e:workspace_errors.append(str(e)))
         course_posts=[]
+        pending_course={'accepted':False}
         def workspace_classroom(route):
             if route.request.method=='POST':
                 body=route.request.post_data_json
                 course_posts.append(body)
-                route.fulfill(json={'id':'created-course','name':body['name'],'courseState':'ACTIVE'})
+                pending_course['accepted']=False
+                route.fulfill(json={'id':'created-course','name':body['name'],'courseState':'PROVISIONED'})
             else:
-                route.fulfill(json={'courses':[{'id':'test-course','name':'Test class','courseState':'ACTIVE'}]})
+                rows=[{'id':'test-course','name':'Test class','courseState':'ACTIVE'}]
+                if course_posts:
+                    rows.append({'id':'created-course','name':course_posts[-1]['name'],'courseState':'ACTIVE' if pending_course['accepted'] else 'PROVISIONED'})
+                route.fulfill(json={'courses':rows})
         workspace.route('https://classroom.googleapis.com/**',workspace_classroom)
         workspace.route('https://www.googleapis.com/calendar/v3/**',lambda r:r.fulfill(json={'items':[]}))
         # Never send fixture credentials to an external API, including a mistyped URL.
@@ -63,17 +68,25 @@ try:
             assert wd.evaluate("(d)=>d.matches(':modal')")
             assert wd.locator('[data-workspace-content]').is_visible()
             if service=='classroom':
-                wd.locator('[data-courses] option').wait_for(state='attached')
-                assert wd.locator('[data-courses] option').text_content()=='Test class'
+                wd.locator('[data-courses] option[value=test-course]').wait_for(state='attached')
+                assert wd.locator('[data-courses] option').first.text_content()=='Test class'
                 wd.get_by_text('Мої чернетки',exact=True).click()
                 assert wd.locator('[data-action=drafts]').is_visible()
                 assert wd.locator('[data-state]').text_content()=='✓'
                 wd.locator('[data-course-new] summary').click()
                 wd.locator('[data-course-name]').fill('Test new class')
                 wd.locator('[data-action=course-create]').click()
-                wd.locator('[data-status]').filter(has_text='створено та вибрано').wait_for(state='visible')
-                assert wd.locator('[data-courses]').input_value()=='created-course'
-                assert course_posts[-1]=={'name':'Test new class','ownerId':'me','courseState':'ACTIVE'}
+                wd.locator('[data-status]').filter(has_text='Підтвердьте його в Google Classroom').wait_for(state='visible')
+                assert wd.locator('[data-course-pending]').is_visible()
+                assert wd.locator('[data-course-pending] a').get_attribute('href')=='https://classroom.google.com/'
+                assert course_posts[-1]=={'name':'Test new class','ownerId':'me','courseState':'PROVISIONED'}
+                wd.locator('[data-action=list]').click()
+                wd.locator('[data-status]').filter(has_text='очікують підтвердження: 1').wait_for(state='visible')
+                assert wd.locator('[data-courses] option[value=created-course]').count()==0
+                pending_course['accepted']=True
+                wd.locator('[data-action=list]').click()
+                wd.locator('[data-courses] option[value=created-course]').wait_for(state='attached')
+                assert not wd.locator('[data-course-pending]').is_visible()
             else:
                 wd.get_by_text('Керування подіями',exact=True).click()
                 assert wd.locator('[data-action=event-edit]').is_visible()
