@@ -557,7 +557,7 @@ function renderTeacherAuth(){
  q('[data-auth-title]').textContent=active?(displayName||'Ваш акаунт MathBoard'):'Ваш акаунт MathBoard';
  status.textContent=teacherDeleting?'Видаляємо дані входу…':teacherSigningIn?'Перевіряємо вхід…':teacherGsiError||(active?(driveReady?'Автозбереження працює.':(unifiedReauthSession===teacherLoginSession?'Google потребує повторного підтвердження доступу.':'Відновіть збережений доступ до Google Drive без повторної авторизації.')):'Увійдіть через Google. Google Drive підключиться разом з акаунтом для автозбереження дощок.');
  for(const b of [q('[data-create]'),q('[data-task-create]')])if(b)b.disabled=busy||!active;
- if(active&&driveReady){if(all&&!all.hidden&&!window.google?.accounts?.oauth2?.initCodeClient&&!teacherSigningIn&&!teacherDeleting&&!teacherGsiError){loadTeacherGsi().then(()=>{if(dialog?.open&&roomScreen==='auth'&&teacherActive())renderTeacherAuth();}).catch(e=>{teacherGsiError=e.message;renderTeacherAuth();});}return;}
+ if(active&&driveReady)return;
  if(teacherSigningIn||teacherDeleting||teacherGsiHost===host||teacherGsiError)return;
  teacherGsiHost=host;
  loadTeacherGsi().then(()=>{

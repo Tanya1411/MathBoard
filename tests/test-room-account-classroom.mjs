@@ -20,3 +20,5 @@ const cfg={window:{}};vm.runInNewContext(read('google-config.js'),cfg);assert.eq
 
 assert.ok(!rooms.includes('data-account-all'),'Redundant account-wide connection button must not be present');
 assert.ok(rooms.includes('b.onclick=()=>beginUnifiedLogin(false)'),'Existing Google login behavior must remain unchanged');
+
+assert.ok(!rooms.includes('if(all&&!all.hidden'),'Removed account button must not be referenced during successful sign-in');
