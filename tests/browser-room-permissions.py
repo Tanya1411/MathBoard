@@ -68,7 +68,7 @@ try:
             assert wd.evaluate("(d)=>d.matches(':modal')")
             assert wd.locator('[data-workspace-content]').is_visible()
             if service=='classroom':
-                wd.locator('[data-courses] option').wait_for(state='attached')
+                wd.locator('[data-courses] option[value=test-course]').wait_for(state='attached')
                 assert wd.locator('[data-courses] option').first.text_content()=='Test class'
                 wd.get_by_text('Мої чернетки',exact=True).click()
                 assert wd.locator('[data-action=drafts]').is_visible()
