@@ -169,7 +169,7 @@ export default {async fetch(req,env){
      const stored=await roomInternal(env,'drive-account:'+signed.subject,'drive-unified-store',{subject:signed.subject,grant});
      if(!stored.ok)res=err('Offline Drive permission missing',stored.status);
      else {const t=await stored.json();res=json({...signed,displayName:name,accessToken:t.accessToken,expiresIn:t.expiresIn,scopes:t.scopes});}
-    }catch{res=err('Google authorization failed',401);}}
+    }catch(e){const reason=['invalid_grant','invalid_client','redirect_uri_mismatch','unauthorized_client','invalid_scope','access_denied','invalid_request','token_missing_access','google_timeout','google_network','google_redirect','drive_scope_missing','identity_missing','identity_invalid','identity_unavailable'].includes(e?.reason)?e.reason:'authorization_failed';res=json({error:'Google authorization failed',reason},['google_timeout','google_network','identity_unavailable'].includes(reason)?503:401);}}
    }else if(d.action==='google-drive-access'){
     if(!sessionConfigured(env)||!driveConfigured(env))res=err('Google unified sign-in not configured',503);
     else {const subject=await teacherIdentity(d.teacherToken,sessionSecret(env));res=subject?await roomInternal(env,'drive-account:'+subject,'drive-access',{subject}):err('Teacher sign-in required',401);}
