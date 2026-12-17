@@ -32,8 +32,10 @@ const hash=async v=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-25
  async function getGoogleKeys(){
   if(googleKeys&&Date.now()<googleKeysUntil)return googleKeys;
   if(!googleKeysRequest)googleKeysRequest=(async()=>{
-   const r=await fetch('https://www.googleapis.com/oauth2/v3/certs',{redirect:'error',signal:AbortSignal.timeout(5000)});
-   if(!r.ok)throw Error('Google keys unavailable');
+   // Match the Worker-compatible Google token exchange: manual redirects,
+   // then reject every non-success response without following redirects.
+   const r=await fetch('https://www.googleapis.com/oauth2/v3/certs',{redirect:'manual',signal:AbortSignal.timeout(10000)});
+   if(!r.ok||r.status>=300)throw Error('Google keys unavailable');
    const data=await r.json();if(!Array.isArray(data.keys)||!data.keys.length)throw Error('Invalid Google keys');
    const ttl=Number(r.headers.get('Cache-Control')?.match(/max-age=(\d+)/)?.[1]||300);
    googleKeys=data.keys;googleKeysUntil=Date.now()+Math.max(60,Math.min(ttl,3600))*1000;return googleKeys;
