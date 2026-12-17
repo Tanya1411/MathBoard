@@ -38,9 +38,16 @@ try:
         workspace_errors=[]
         workspace.on('pageerror',lambda e:workspace_errors.append(str(e)))
         course_posts=[]
+        publication_posts=[]
         pending_course={'accepted':False,'checks':0}
         def workspace_classroom(route):
-            if route.request.method=='POST':
+            if '/courseWork?' in route.request.url:
+                route.fulfill(json={'courseWork':[{'id':'old-assignment','title':'Existing assignment','workType':'ASSIGNMENT','state':'PUBLISHED','alternateLink':'https://classroom.google.com/c/Y2xhc3M/a/YXNzaWdubWVudA/details'}]})
+            elif route.request.method=='POST' and route.request.url.endswith(('/courseWork','/announcements')):
+                body=route.request.post_data_json
+                publication_posts.append((route.request.url,body))
+                route.fulfill(json={'id':'publication-'+str(len(publication_posts)),'state':body['state']})
+            elif route.request.method=='POST':
                 body=route.request.post_data_json
                 course_posts.append(body)
                 pending_course['accepted']=False
@@ -62,6 +69,8 @@ try:
           window.MMCO_GOOGLE_CONFIG={clientId:'fixture.apps.googleusercontent.com',classroomEnabled:true,calendarEnabled:true};
           window.google={accounts:{oauth2:{initTokenClient(){}}}};
           window.mbUnifiedAccount={active:()=>true,workspaceGrant:()=>({accessToken:'fixture-token',expires:Date.now()+600000})};window.mbDialogs={confirm:async()=>true};
+          const board={id:'a'.repeat(64),locator:'b'.repeat(184),name:'Test board',enabled:true,revision:1};
+          window.mbPermanentBoards={available:()=>true,local:()=>[{id:'default',name:'Test board',active:true,pageCount:1}],list:async()=>[],create:async()=>board,url:m=>'https://mathboard.pp.ua/board?mbWorkspace='+m.id.slice(0,32)+'&mbSharedCopy=1#mbshare='+m.id+'.'+m.locator};
         }""")
         workspace.add_script_tag(path=str(ROOT/'google-workspace.js'))
         assert workspace.locator('#mb654-classroom').count()==0, 'Classroom must not have a standalone button'
@@ -100,6 +109,27 @@ try:
                 wd.locator('[data-course-pending]').wait_for(state='hidden')
                 assert pending_course['checks']>before_checks
                 assert 'підтверджено' in wd.locator('[data-status]').text_content()
+                wd.locator('[data-board-choice] option[value="local:default"]').wait_for(state='attached')
+                assert wd.locator('[data-title]').input_value()=='Test board'
+                wd.locator('[data-action=create]').click()
+                wd.locator('[data-status]').filter(has_text='Опубліковано постійне').wait_for(state='visible')
+                post=publication_posts[-1]
+                assert post[0].endswith('/courseWork')
+                assert post[1]['state']=='PUBLISHED'
+                assert post[1]['materials'][0]['link']['url'].endswith('a'*64+'.'+'b'*184)
+                wd.locator('[data-publish-kind]').select_option('announcement')
+                wd.locator('[data-action=create]').click()
+                wd.locator('[data-status]').filter(has_text='Опубліковано постійне').wait_for(state='visible')
+                assert publication_posts[-1][0].endswith('/announcements')
+                assert publication_posts[-1][1]['materials']==post[1]['materials']
+                wd.locator('[data-publish-kind]').select_option('existing')
+                wd.locator('[data-assignment-choice] option[value=old-assignment]').wait_for(state='attached')
+                before=len(publication_posts)
+                wd.locator('[data-action=create]').click()
+                wd.locator('[data-manual-assignment]').wait_for(state='visible')
+                assert wd.locator('[data-board-link]').input_value()==post[1]['materials'][0]['link']['url']
+                assert wd.locator('[data-assignment-link]').get_attribute('href').endswith('/details')
+                assert len(publication_posts)==before
             else:
                 wd.get_by_text('Керування подіями',exact=True).click()
                 assert wd.locator('[data-action=event-edit]').is_visible()

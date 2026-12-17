@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+const require=createRequire(import.meta.url);
+const a=require('../public/google-workspace.js');
+const id='a'.repeat(64),locator='b'.repeat(184);
+const link='https://mathboard.pp.ua/board?mbWorkspace='+id.slice(0,32)+'&mbSharedCopy=1#mbshare='+id+'.'+locator;
+assert.equal(a.permanentLink(link),link);
+for(const bad of [link.replace('https://','http://'),link.replace('mathboard.pp.ua','mathboard.pp.ua.evil.example'),link.replace(id.slice(0,32),'c'.repeat(32)),link.replace('&mbSharedCopy=1',''),link.replace('#mbshare=','#mbroom='),link.replace('#mbshare=','&x=1#mbshare=')])assert.equal(a.permanentLink(bad),'');
+const d=a.draft('Board','Description',link,'PUBLISHED');
+assert.equal(d.state,'PUBLISHED');assert.deepEqual(d.materials,[{link:{url:link}}]);
+const post=a.announcementData('Board','Description',link,'DRAFT');
+assert.deepEqual(post,{text:'Board\n\nDescription',state:'DRAFT',materials:[{link:{url:link}}]});
+assert.throws(()=>a.announcementData('Board','Description','https://example.com/'));
+assert.throws(()=>a.draft('Board','Description','https://example.com/'));
+assert.equal(a.publishable({...d,state:'DRAFT',id:'d',courseId:'c',associatedWithDeveloper:true},'c','d'),true);
+assert.equal(a.assignmentLink({alternateLink:'https://classroom.google.com/c/abc/a/def/details'}),'https://classroom.google.com/c/abc/a/def/details');
+assert.equal(a.assignmentLink({alternateLink:'https://classroom.google.com.evil.example/c/abc/a/def/details'}),'');
+console.log('PASS: permanent Classroom assignment/announcement links and restricted deep links');

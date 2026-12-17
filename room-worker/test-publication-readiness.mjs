@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import worker from './worker.mjs';
+import {probePermanentBoards} from './smoke-permanent-boards.mjs';
+const endpoint='https://rooms.example',origin='https://mathboard.example';
+const env={ALLOWED_ORIGIN:origin,ROOM_CREATE_KEY:'fixture-session-key-24-characters',GOOGLE_CLIENT_ID:'fixture.apps.googleusercontent.com',GOOGLE_OAUTH_CLIENT_SECRET:'fixture-secret-1234',DRIVE_TOKEN_KEY:'fixture-encryption-key-32-characters'};
+let calls=0;
+const fetcher=(url,options)=>{calls++;return worker.fetch(new Request(url,options),env);};
+assert.deepEqual(await probePermanentBoards({endpoint,origin,fetcher}),{endpoint,origin,publicationRoute:true,cors:true,unauthenticatedAccessDenied:true});
+assert.equal(calls,3);
+await assert.rejects(probePermanentBoards({endpoint,origin,fetcher:(url,options)=>worker.fetch(new Request(url,options),{...env,DRIVE_TOKEN_KEY:''})}),/not configured/);
+await assert.rejects(probePermanentBoards({endpoint,origin:'https://denied.example',fetcher}),/CORS preflight failed/);
+await assert.rejects(probePermanentBoards({endpoint:'http://rooms.example',origin,fetcher}),/HTTPS origin/);
+await assert.rejects(probePermanentBoards({endpoint,origin,fetcher:async(url,options)=>options.method==='OPTIONS'?worker.fetch(new Request(url,options),env):Response.json({error:'Invalid room request'},{status:400,headers:{'Access-Control-Allow-Origin':origin}})}),/Check Worker version/);
+console.log('PASS: publication readiness checks, old server, missing configuration and rejected origin');
