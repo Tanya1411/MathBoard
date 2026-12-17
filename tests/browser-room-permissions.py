@@ -64,7 +64,7 @@ try:
         workspace.route('https://www.googleapis.com/calendar/v3/**',lambda r:r.fulfill(json={'items':[]}))
         # Never send fixture credentials to an external API, including a mistyped URL.
         workspace.route('**/*',lambda r:r.fallback() if r.request.url.startswith(('https://classroom.googleapis.com/v1/','https://www.googleapis.com/calendar/v3/')) else r.abort())
-        workspace.set_content('<main>Workspace dialog fixture</main>')
+        workspace.set_content('<main>Workspace dialog fixture<div id="mb18-board-pop"><div class="mb18-pop-grid"></div></div></main>')
         workspace.evaluate("""() => {
           window.MMCO_GOOGLE_CONFIG={clientId:'fixture.apps.googleusercontent.com',classroomEnabled:true,calendarEnabled:true};
           window.google={accounts:{oauth2:{initTokenClient(){}}}};
@@ -73,6 +73,8 @@ try:
           window.mbPermanentBoards={available:()=>true,local:()=>[{id:'default',name:'Test board',active:true,pageCount:1}],list:async()=>[],create:async()=>board,url:m=>'https://mathboard.pp.ua/board?mbWorkspace='+m.id.slice(0,32)+'&mbSharedCopy=1#mbshare='+m.id+'.'+m.locator};
         }""")
         workspace.add_script_tag(path=str(ROOT/'google-workspace.js'))
+        assert workspace.locator('#mb654-classroom').count()==0, 'Classroom must not have a standalone button'
+        assert workspace.locator('#mb654-calendar').count()==1, 'Calendar remains available'
         for service in ['classroom','calendar','classroom']:
             workspace.evaluate("(kind)=>window.mbWorkspaceClassroom.open(kind)",service)
             wd=workspace.locator('#mb654-workspace')
