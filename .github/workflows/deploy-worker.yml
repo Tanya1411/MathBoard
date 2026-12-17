@@ -1,0 +1,83 @@
+name: Deploy MathBoard Worker (manual)
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Deploy the reviewed PR 43 Worker to mathboard-rooms
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mathboard-worker-production
+  cancel-in-progress: false
+
+env:
+  RELEASE_SHA: 2acdf2d626d046322806d61ffa038845321f074c
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && inputs.confirm == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Require successful regression run for the exact release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/room-regression.yml/runs?head_sha=$RELEASE_SHA&status=success&per_page=20" \
+            --jq '.workflow_runs | length' | grep -E '^[1-9][0-9]*$'
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check Worker source and production target
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          grep -Eq '^name = "mathboard-rooms"$' room-worker/wrangler.toml
+          grep -Eq '^keep_vars = true$' room-worker/wrangler.toml
+          node --check room-worker/worker.mjs
+          for test in room-worker/test*.mjs; do node "$test"; done
+
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: cloudflare-production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify deployment credentials are configured
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Configure the two Cloudflare secrets in the cloudflare-production environment."
+            exit 1
+          fi
+      - name: Deploy the verified Worker
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy --config room-worker/wrangler.toml
+      - name: Verify live publication endpoint
+        run: node room-worker/smoke-permanent-boards.mjs
