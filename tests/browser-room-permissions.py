@@ -64,7 +64,7 @@ try:
         workspace.route('https://www.googleapis.com/calendar/v3/**',lambda r:r.fulfill(json={'items':[]}))
         # Never send fixture credentials to an external API, including a mistyped URL.
         workspace.route('**/*',lambda r:r.fallback() if r.request.url.startswith(('https://classroom.googleapis.com/v1/','https://www.googleapis.com/calendar/v3/')) else r.abort())
-        workspace.set_content('<main>Workspace dialog fixture<div id="mb18-board-pop"><div class="mb18-pop-grid"></div></div></main>')
+        workspace.set_content('<main>Workspace dialog fixture<nav id="mb709-board-tabs"><button id="mb721-save-indicator">Drive</button></nav><div id="mb18-board-pop"><div class="mb18-pop-grid"></div></div></main>')
         workspace.evaluate("""() => {
           window.MMCO_GOOGLE_CONFIG={clientId:'fixture.apps.googleusercontent.com',classroomEnabled:true,calendarEnabled:true};
           window.google={accounts:{oauth2:{initTokenClient(){}}}};
@@ -75,6 +75,28 @@ try:
         workspace.add_script_tag(path=str(ROOT/'google-workspace.js'))
         assert workspace.locator('#mb654-classroom').count()==0, 'Classroom must not have a standalone button'
         assert workspace.locator('#mb654-calendar').count()==1, 'Calendar remains available'
+        # Meet controls: no outbound navigation or camera/microphone access in the fixture.
+        workspace.evaluate("() => {window.mb710Boards={active:()=>window.fixtureBoard||'a'}}")
+        workspace.locator('#mb-meet-button').click()
+        md=workspace.locator('#mb-meet-dialog')
+        assert md.is_visible()
+        assert md.locator('.mb-meet-primary').get_attribute('href')=='https://meet.new/'
+        mi=md.locator('[data-meet-input]')
+        mi.fill('https://meet.google.com.evil.invalid/abc-defg-hij')
+        assert md.locator('[data-meet-join]').get_attribute('aria-disabled')=='true'
+        assert md.locator('[data-meet-copy]').is_disabled()
+        mi.fill('abc-defg-hij')
+        assert md.locator('[data-meet-join]').get_attribute('href')=='https://meet.google.com/abc-defg-hij'
+        assert md.locator('[data-meet-join]').get_attribute('rel')=='noopener noreferrer'
+        assert md.locator('[data-meet-copy]').is_enabled()
+        md.locator('[data-meet-clear]').click()
+        assert mi.input_value()==''
+        md.locator('[data-meet-close]').click()
+        md.wait_for(state='detached')
+        workspace.locator('#mb-meet-button').click()
+        assert workspace.locator('#mb-meet-dialog').is_visible()
+        workspace.keyboard.press('Escape')
+        workspace.locator('#mb-meet-dialog').wait_for(state='detached')
         for service in ['classroom','calendar','classroom']:
             workspace.evaluate("(kind)=>window.mbWorkspaceClassroom.open(kind)",service)
             wd=workspace.locator('#mb654-workspace')
