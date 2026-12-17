@@ -5,6 +5,13 @@ const base={classroom:'https://classroom.googleapis.com/v1',calendar:'https://ww
 const board='https://mathboard.pp.ua/board';
 function text(v,max,required=false){const s=String(v??'').trim();if((required&&!s)||s.length>max)throw Error('Перевірте довжину тексту.');return s;}
 function coursesPage(data){if(!data||typeof data!=='object'||(data.courses!=null&&!Array.isArray(data.courses))||(data.nextPageToken!=null&&typeof data.nextPageToken!=='string'))throw Error('Некоректний список класів.');const rows=data.courses||[];if(rows.some(c=>!c||typeof c.id!=='string'||!c.id||typeof c.name!=='string'))throw Error('Некоректні дані класу.');return {rows,next:data.nextPageToken||''};}
+// Prefer the official course deep link returned by Classroom, without guessing
+// account numbers or undocumented teacher-view routes.
+function courseLink(course){
+ const value=course?.alternateLink;
+ if(typeof value!=='string'||!value)return '';
+ try{const u=new URL(value);return u.origin==='https://classroom.google.com'&&!u.username&&!u.password&&/^\/(?:u\/\d+\/)?c\/[A-Za-z0-9_=-]+\/?$/.test(u.pathname)?u.href:'';}catch{return '';}
+}
 function resourcePage(data,key){if(!data||typeof data!=='object'||Array.isArray(data)||(data[key]!=null&&!Array.isArray(data[key]))||(data.nextPageToken!=null&&typeof data.nextPageToken!=='string'))throw Error('Некоректний список Google.');const rows=data[key]||[];if(rows.some(x=>!x||typeof x.id!=='string'||!x.id))throw Error('Некоректний ідентифікатор Google.');return {rows,next:data.nextPageToken||''};}
 function ownDrafts(data){const p=resourcePage(data,'courseWork');return {rows:p.rows.filter(x=>x.state==='DRAFT'&&x.associatedWithDeveloper===true),next:p.next};}
 function calendarPage(data){const p=resourcePage(data,'items');return {rows:p.rows.filter(x=>x.status!=='cancelled'),next:p.next};}
@@ -20,7 +27,7 @@ function editableEvent(item,id){return !!item&&item.id===id&&item.extendedProper
 function eventPatch(title,description,start,end){const e=eventData(title,description,start,end);return {summary:e.summary,description:e.description,start:e.start,end:e.end};}
 function localInput(iso){const d=new Date(iso),p=n=>String(n).padStart(2,'0');if(!Number.isFinite(d.getTime()))throw Error('Некоректний час події.');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;}
 function accepted(r,service,oauth){return !!r&&!r.error&&typeof r.access_token==='string'&&!!r.access_token&&Number.isFinite(Number(r.expires_in))&&Number(r.expires_in)>30&&oauth.hasGrantedAllScopes(r,...scopes[service]);}
-if(typeof module==='object'&&module.exports){module.exports={scopes,base,text,coursesPage,draft,studentMaterial,localDate,eventData,accepted,resourcePage,ownDrafts,calendarPage,calendarQuery,draftQuery,publishable,editableEvent,eventPatch,localInput};return;}
+if(typeof module==='object'&&module.exports){module.exports={scopes,base,text,coursesPage,courseLink,draft,studentMaterial,localDate,eventData,accepted,resourcePage,ownDrafts,calendarPage,calendarQuery,draftQuery,publishable,editableEvent,eventPatch,localInput};return;}
 const cfg=window.MMCO_GOOGLE_CONFIG||{};
 let dialog=null,service='',token='',expires=0,expiry=null,attempt=null,busy=false,loader=null,courses=new Map(),pendingCourses=new Map(),next='',uncertain=false,events=new Map(),eventNext='',eventParams=null,drafts=new Map(),draftNext='',draftCourse='',editing=null;
 const configured=()=>/^[\w.-]+\.apps\.googleusercontent\.com$/.test(cfg.clientId||'');
@@ -59,11 +66,13 @@ function renderPendingCourses(){
  for(const course of pendingCourses.values()){
   const p=document.createElement('p'),a=document.createElement('a');
   p.textContent=course.name+' — очікує підтвердження. ';
-  a.href='https://classroom.google.com/';a.target='_blank';a.rel='noopener noreferrer';a.textContent='Підтвердити в Google Classroom';
+  const direct=courseLink(course);
+  a.href=direct||'https://classroom.google.com/';a.target='_blank';a.rel='noopener noreferrer';a.textContent=direct?'Відкрити цей клас і підтвердити':'Відкрити Classroom → Курси, які я викладаю';
+  if(!direct)p.title='Google не повернув пряме посилання. Виберіть у Classroom той самий акаунт і розділ курсів, які ви викладаєте.';
   p.append(a);host.append(p);
  }
 }
-async function listCourses(more=false){const params=new URLSearchParams({teacherId:'me',courseStates:'ACTIVE',pageSize:'50',fields:'nextPageToken,courses(id,name,section,courseState)'});params.append('courseStates','PROVISIONED');if(more&&next)params.set('pageToken',next);const page=coursesPage(await request(base.classroom+'/courses?'+params));if(!more){courses.clear();pendingCourses.clear();}for(const c of page.rows){if(c.courseState==='ACTIVE'){courses.set(c.id,c);pendingCourses.delete(c.id);}else if(c.courseState==='PROVISIONED'&&!courses.has(c.id))pendingCourses.set(c.id,c);}renderPendingCourses();next=page.next;const sel=el('[data-courses]'),old=sel.value;sel.replaceChildren();for(const c of courses.values()){const opt=document.createElement('option');opt.value=c.id;opt.textContent=c.name+(c.section?' · '+c.section:'');sel.append(opt);}if(courses.has(old))sel.value=old;if(draftCourse!==sel.value)resetDrafts();if(!courses.size&&!next&&!pendingCourses.size){el('[data-course-new]').open=true;status('Активних класів немає. Створіть новий клас нижче.');}else status('Активних учительських класів: '+courses.size+(pendingCourses.size?' · очікують підтвердження: '+pendingCourses.size:'')+(next?' · є ще':'')+'.');}
+async function listCourses(more=false){const params=new URLSearchParams({teacherId:'me',courseStates:'ACTIVE',pageSize:'50',fields:'nextPageToken,courses(id,name,section,courseState,alternateLink)'});params.append('courseStates','PROVISIONED');if(more&&next)params.set('pageToken',next);const page=coursesPage(await request(base.classroom+'/courses?'+params));if(!more){courses.clear();pendingCourses.clear();}for(const c of page.rows){if(c.courseState==='ACTIVE'){courses.set(c.id,c);pendingCourses.delete(c.id);}else if(c.courseState==='PROVISIONED'&&!courses.has(c.id))pendingCourses.set(c.id,c);}renderPendingCourses();next=page.next;const sel=el('[data-courses]'),old=sel.value;sel.replaceChildren();for(const c of courses.values()){const opt=document.createElement('option');opt.value=c.id;opt.textContent=c.name+(c.section?' · '+c.section:'');sel.append(opt);}if(courses.has(old))sel.value=old;if(draftCourse!==sel.value)resetDrafts();if(!courses.size&&!next&&!pendingCourses.size){el('[data-course-new]').open=true;status('Активних класів немає. Створіть новий клас нижче.');}else status('Активних учительських класів: '+courses.size+(pendingCourses.size?' · очікують підтвердження: '+pendingCourses.size:'')+(next?' · є ще':'')+'.');}
 async function createCourse(){
  if(!courseGrantOK()||uncertain)return;
  const host=dialog,account=token,name=text(el('[data-course-name]').value,200,true),section=text(el('[data-course-section]').value,200);

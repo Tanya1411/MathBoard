@@ -44,11 +44,11 @@ try:
                 body=route.request.post_data_json
                 course_posts.append(body)
                 pending_course['accepted']=False
-                route.fulfill(json={'id':'created-course','name':body['name'],'courseState':'PROVISIONED'})
+                route.fulfill(json={'id':'created-course','name':body['name'],'courseState':'PROVISIONED','alternateLink':'https://classroom.google.com/c/Y3JlYXRlZA'})
             else:
                 rows=[{'id':'test-course','name':'Test class','courseState':'ACTIVE'}]
                 if course_posts:
-                    rows.append({'id':'created-course','name':course_posts[-1]['name'],'courseState':'ACTIVE' if pending_course['accepted'] else 'PROVISIONED'})
+                    rows.append({'id':'created-course','name':course_posts[-1]['name'],'courseState':'ACTIVE' if pending_course['accepted'] else 'PROVISIONED','alternateLink':'https://classroom.google.com/c/Y3JlYXRlZA'})
                 route.fulfill(json={'courses':rows})
         workspace.route('https://classroom.googleapis.com/**',workspace_classroom)
         workspace.route('https://www.googleapis.com/calendar/v3/**',lambda r:r.fulfill(json={'items':[]}))
@@ -78,11 +78,12 @@ try:
                 wd.locator('[data-action=course-create]').click()
                 wd.locator('[data-status]').filter(has_text='Підтвердьте його в Google Classroom').wait_for(state='visible')
                 assert wd.locator('[data-course-pending]').is_visible()
-                assert wd.locator('[data-course-pending] a').get_attribute('href')=='https://classroom.google.com/'
+                assert wd.locator('[data-course-pending] a').get_attribute('href')=='https://classroom.google.com/c/Y3JlYXRlZA'
                 assert course_posts[-1]=={'name':'Test new class','ownerId':'me','courseState':'PROVISIONED'}
                 wd.locator('[data-action=list]').click()
                 wd.locator('[data-status]').filter(has_text='очікують підтвердження: 1').wait_for(state='visible')
                 assert wd.locator('[data-courses] option[value=created-course]').count()==0
+                assert wd.locator('[data-course-pending] a').get_attribute('href')=='https://classroom.google.com/c/Y3JlYXRlZA'
                 pending_course['accepted']=True
                 wd.locator('[data-action=list]').click()
                 wd.locator('[data-courses] option[value=created-course]').wait_for(state='attached')
