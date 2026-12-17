@@ -468,7 +468,7 @@ function cleanTeacherName(value){
 let unifiedRenewing=null,unifiedAttempt=0,teacherDeleting=false,unifiedReauthSession=null,unifiedWorkspaceGrant=null;
 const workspaceScopes={classroom:['https://www.googleapis.com/auth/classroom.courses.readonly','https://www.googleapis.com/auth/classroom.coursework.students'],calendar:['https://www.googleapis.com/auth/calendar.events.owned']};
 function acceptWorkspaceGrant(d){unifiedWorkspaceGrant=typeof d?.accessToken==='string'&&Number(d.expiresIn)>60?{accessToken:d.accessToken,expires:Date.now()+(Number(d.expiresIn)-60)*1000,scopes:Array.isArray(d.scopes)?d.scopes:[]}:null;window.dispatchEvent(new Event('mb-unified-workspace-change'));}
-function workspaceGrant(kind){const g=unifiedWorkspaceGrant;return teacherActive()&&g&&Date.now()<g.expires&&workspaceScopes[kind]?.every(s=>g.scopes.includes(s))?{accessToken:g.accessToken,expires:g.expires}:null;}
+function workspaceGrant(kind){const g=unifiedWorkspaceGrant,full='https://www.googleapis.com/auth/classroom.courses';const required=kind==='classroomCreate'?[full]:workspaceScopes[kind];return teacherActive()&&g&&Date.now()<g.expires&&required?.every(s=>g.scopes.includes(s)||(s==='https://www.googleapis.com/auth/classroom.courses.readonly'&&g.scopes.includes(full)))?{accessToken:g.accessToken,expires:g.expires}:null;}
 async function renewUnifiedDrive(){
  if(!teacherActive())throw Error('Увійдіть у MathBoard повторно.');
  const login=teacherLoginSession;
@@ -476,9 +476,11 @@ async function renewUnifiedDrive(){
  const p=(async()=>{const d=await call('google-drive-access',{teacherToken:login.teacherToken});if(login!==teacherLoginSession||!teacherActive())throw Error('Акаунт змінився.');if(!window.mbUnifiedDrive?.accept({...d,subject:login.teacherToken.split('.')[0]}))throw Error('Не вдалося відновити Google Drive.');acceptWorkspaceGrant(d);return true;})();
  unifiedRenewing=p;try{return await p;}finally{if(unifiedRenewing===p)unifiedRenewing=null;}
 }
-window.mbUnifiedAccount={active:teacherActive,open:()=>open('auth'),renew:renewUnifiedDrive,workspaceGrant,upgrade:()=>beginUnifiedLogin(true),signOut:()=>{if(teacherActive())teacherSignOut();}};
+window.mbUnifiedAccount={active:teacherActive,open:()=>open('auth'),renew:renewUnifiedDrive,workspaceGrant,upgrade:()=>beginUnifiedLogin(true),upgradeCourse:()=>beginUnifiedLogin('classroom-create'),signOut:()=>{if(teacherActive())teacherSignOut();}};
 function beginUnifiedLogin(allServices=false){
- allServices=allServices===true;
+ const courseCreation=allServices==='classroom-create';
+ allServices=allServices===true||courseCreation;
+ if(courseCreation&&(!teacherActive()||window.MMCO_GOOGLE_CONFIG?.classroomEnabled!==true))return;
  if(teacherSigningIn||teacherDeleting)return;
  const login=teacherActive()?teacherLoginSession:null;
  if(!allServices&&login&&window.mbUnifiedDrive?.ready?.())return;
@@ -492,7 +494,7 @@ function beginUnifiedLogin(allServices=false){
  const serial=++unifiedAttempt,previous=teacherActive()?teacherLoginSession:null;
  teacherSigningIn=true;teacherGsiError='';renderTeacherAuth();
  const finishError=e=>{if(serial!==unifiedAttempt)return;teacherSigningIn=false;teacherGsiError=e?.message||'Вхід скасовано або не завершено.';teacherGsiHost=null;render();};
- try{const client=oauth.initCodeClient({client_id:id,scope:['openid','profile','https://www.googleapis.com/auth/drive.file',...(allServices?Object.entries(workspaceScopes).filter(([kind])=>window.MMCO_GOOGLE_CONFIG?.[kind+'Enabled']===true).flatMap(([,scopes])=>scopes):[])].join(' '),ux_mode:'popup',include_granted_scopes:true,select_account:!previous,callback:async result=>{
+ try{const client=oauth.initCodeClient({client_id:id,scope:['openid','profile','https://www.googleapis.com/auth/drive.file',...(allServices?Object.entries(workspaceScopes).filter(([kind])=>(!courseCreation||kind==='classroom')&&window.MMCO_GOOGLE_CONFIG?.[kind+'Enabled']===true).flatMap(([,scopes])=>scopes):[]),...(courseCreation?['https://www.googleapis.com/auth/classroom.courses']:[])].join(' '),ux_mode:'popup',include_granted_scopes:true,select_account:!previous,callback:async result=>{
   try{
    if(serial!==unifiedAttempt||result.error||typeof result.code!=='string')throw Error('Дозвіл Google не надано.');
    const d=await call('google-login',{code:result.code,...(previous?{teacherToken:previous.teacherToken}:{})});
