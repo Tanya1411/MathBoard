@@ -42,3 +42,6 @@ s=scenario({active:true,ready:true});s.click(true);assert.equal(s.counts().popup
 s=scenario({active:false});s.click();assert.ok(!s.requested().scope.includes('classroom-test'));assert.ok(s.requested().scope.includes('drive.file'));
 s=scenario({active:false});s.click({type:'click'});assert.ok(!s.requested().scope.includes('classroom-test'),'DOM click event must not request optional scopes');
 console.log('Unified account restores existing Drive grant before OAuth popup');
+
+s=scenario({active:true,ready:true});s.click('classroom-create');assert.equal(s.counts().popups,1);assert.ok(s.requested().scope.includes('https://www.googleapis.com/auth/classroom.courses'));assert.ok(!s.requested().scope.includes('calendar-test'));
+s=scenario({active:false});s.click('classroom-create');assert.equal(s.counts().popups,0);
