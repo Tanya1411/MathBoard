@@ -77,7 +77,7 @@ async function refresh(){
  const host=panel,old=state;
  const next=await api().request('video-state');if(host!==panel)return;
  state=next;
- if(room&&(!next.active||!next.allowed||old?.generation!==next.generation))disconnect();
+ if(room&&(!next.configured||!next.active||!next.allowed||old?.generation!==next.generation))disconnect();
  render();say(description());
 }
 async function run(fn){
