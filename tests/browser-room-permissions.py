@@ -222,8 +222,9 @@ try:
         p.locator('.bar > .top > #mb-teacher-menu-login').wait_for(state='attached')
         assert p.locator('#mb-meet-button').count()==0
         # LiveKit occupies the previous Meet slot, but cannot open media outside a room.
-        local_video=p.locator('.bar > .top > #mb-livekit-open + #mb-teacher-menu-login')
+        local_video=p.locator('.bar > .top > #mb-livekit-open')
         local_video.wait_for(state='visible')
+        assert p.locator('.bar > .top > #mb-livekit-open + #mb-teacher-menu-login').count()==1
         p.mouse.move(5,895)
         p.wait_for_function("getComputedStyle(document.querySelector('#mb-livekit-open')).backgroundColor==='rgb(101, 77, 181)'",timeout=5000)
         p.evaluate("""()=>{window.__lkClick=[];document.addEventListener('click',e=>{window.__lkClick.push({phase:'capture',id:e.target.closest('button')?.id})},true);document.querySelector('#mb-livekit-open').addEventListener('click',()=>window.__lkClick.push({phase:'target'}));}""")
@@ -235,6 +236,8 @@ try:
             print('LIVEKIT ENTRY DIAGNOSTICS',json.dumps(p.evaluate("""()=>({clicks:window.__lkClick,classes:document.body.className,available:window.mbRoomVideo?.available(),handler:typeof document.getElementById('mb-livekit-open')?.onclick,dialogs:[...document.querySelectorAll('dialog[open]')].map(d=>d.id)})"""),ensure_ascii=False),flush=True)
             print('BOARD ERRORS',json.dumps(startup_errors,ensure_ascii=False),flush=True)
             raise
+        assert p.evaluate("window.__lkClick.some(x=>x.phase==='target')"),p.evaluate('window.__lkClick')
+        assert gate.get_attribute('data-room-screen')=='home'
         hint=gate.locator('[data-video-entry-hint]')
         hint.wait_for(state='visible',timeout=7000)
         assert 'приватну спільну кімнату' in hint.inner_text()
