@@ -28,15 +28,17 @@ window.RTCPeerConnection=class {
 };
 Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{async getUserMedia(c){
  captures++;
- const canvas=document.createElement('canvas');canvas.width=16;canvas.height=16;
- const stream=canvas.captureStream(1);tracks.push(...stream.getTracks());return stream;
+ let stream;
+ if(c.audio){window.fixtureAudio??=new AudioContext();stream=fixtureAudio.createMediaStreamDestination().stream;}
+ else {const canvas=document.createElement('canvas');canvas.width=16;canvas.height=16;stream=canvas.captureStream(1);}
+ tracks.push(...stream.getTracks());return stream;
 }}});
 """
 with sync_playwright() as p:
     kwargs={"headless":True,"args":["--no-sandbox"]}
     if os.environ.get("CHROMIUM_PATH"): kwargs["executable_path"]=os.environ["CHROMIUM_PATH"]
     browser=p.chromium.launch(**kwargs)
-    for width,height in [(360,640),(1280,720)]:
+    for width,height in [(360,640),(390,844),(768,1024),(1024,768),(1280,720)]:
         page=browser.new_page(viewport={"width":width,"height":height})
         page.route("http://127.0.0.1:8777/**",lambda route:route.fulfill(status=200,content_type="text/html",body="<html><head></head><body><div class='bar'><div class='top'><button id='mb-livekit-open'>Video</button></div></div></body></html>"))
         page.goto("http://127.0.0.1:8777/")
@@ -59,6 +61,9 @@ with sync_playwright() as p:
         panel.locator("[data-camera]").click()
         page.wait_for_function("document.querySelector('[data-camera]').getAttribute('aria-pressed')==='true'")
         assert page.evaluate("captures")==2
+        panel.locator("[data-mic]").click()
+        page.wait_for_function("document.querySelector('[data-mic]').getAttribute('aria-pressed')==='true'")
+        assert page.evaluate("captures")==3
         rect=panel.bounding_box();assert rect["x"]>=0 and rect["x"]+rect["width"]<=width and rect["y"]+rect["height"]<=height
         panel.locator("[data-close]").click()
         panel.wait_for(state="detached")
@@ -67,4 +72,4 @@ with sync_playwright() as p:
         assert not page.evaluate("calls.some(x=>x.startsWith('video-'))")
         page.close()
     browser.close()
-print("PASS Realtime panel: desktop/mobile, no capture on join, explicit camera, stop on close, test-only provider")
+print("PASS Realtime panel: desktop/tablet/mobile, no capture on join, explicit camera and microphone, stop on close, test-only provider")
