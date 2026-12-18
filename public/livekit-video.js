@@ -246,7 +246,12 @@ function open(){
  $('[data-share]').onclick=$('[data-stop-share]').onclick=()=>run(()=>toggleMedia('share'));
  $('[data-backup]').onclick=()=>{if(!room&&state?.owner&&window.mbGoogleMeet?.available?.())window.mbGoogleMeet.open();};
  $('[data-refresh]').onclick=()=>run(refresh);
- $('[data-start]').onclick=()=>run(async()=>{if(await changeState('video-start'))say(description())});
+ $('[data-start]').onclick=()=>run(async()=>{
+  const host=panel;
+  // Verify the packaged SDK before allocating a Cloud room.
+  if(state?.cloud)await sdk();
+  if(panel===host&&await changeState('video-start'))say(description());
+ });
  $('[data-end]').onclick=()=>run(async()=>{const host=panel,generation=state?.generation;if(window.mbDialogs?.confirm&&!await window.mbDialogs.confirm('Завершити відеозустріч для всіх? Дошка залишиться відкритою.'))return;if(host!==panel||generation!==state?.generation||!await changeState('video-stop'))return;disconnect();say('Зустріч завершено.');});
  $('[data-join]').onclick=()=>run(join);
  $('[data-leave]').onclick=()=>{disconnect();say(description());};

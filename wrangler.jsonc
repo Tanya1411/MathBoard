@@ -1,6 +1,9 @@
 {
   "name": "mathboard",
   "compatibility_date": "2026-12-12",
+  "build": {
+    "command": "sh scripts/build-livekit.sh"
+  },
   "assets": {
     "directory": "./public"
   },

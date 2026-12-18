@@ -227,6 +227,26 @@ with sync_playwright() as p:
     panel.locator('[data-close]').click()
     page.evaluate('finishShare()')
     page.wait_for_function('mediaChanges.length===8&&mediaChanges.at(-1)===false')
+    # Missing SDK must not allocate a Cloud room or leave a rejected loader cached.
+    page.route("**/vendor/livekit-client.umd.js",lambda route:route.abort())
+    page.evaluate('''() => {
+      window.clientMock=window.LivekitClient;delete window.LivekitClient;
+      Object.assign(conf,{active:false,generation:''});window.starts=0;
+      const request=window.mbRoomVideo.request;
+      window.mbRoomVideo.request=async (action,d)=>{
+        if(action==='video-start'){starts++;return {...conf,active:true,generation:'next'}}
+        return request(action,d);
+      };
+      window.mbLivekitPanel.open();
+    }''')
+    panel.locator('[data-start]').click()
+    expect(panel.locator('[data-status]')).to_contain_text('Модуль LiveKit')
+    assert page.evaluate('starts')==0
+    page.evaluate('window.LivekitClient=clientMock')
+    panel.locator('[data-start]').click()
+    expect(panel.locator('[data-join]')).to_be_visible()
+    assert page.evaluate('starts')==1
+    panel.locator('[data-close]').click()
     assert not errors,errors
     print('PASS Cloud panel mock: pinned endpoint, manual Meet, explicit owner screen share, collapsed stop, delayed capture cleanup')
     browser.close()
