@@ -239,10 +239,28 @@ try:
             assert box and box['x']>=0 and box['x']+box['width']<=width+1,box
             local_video.click()
             gate.wait_for(state='visible',timeout=7000)
-            assert gate.get_attribute('data-room-screen')=='home'
+            assert gate.get_attribute('data-room-screen')=='video'
+            assert gate.locator('[data-room-heading]').inner_text()=='Відеозустріч MathBoard'
+            assert not gate.locator('[data-room-home]').is_visible()
+            assert gate.locator('[data-video-create]').is_visible()
+            assert gate.locator('[data-video-join]').is_visible()
+            assert not gate.locator('[data-video-existing]').is_visible()
             hint=gate.locator('[data-video-entry-hint]')
             hint.wait_for(state='visible')
             assert 'приватній спільній кімнаті' in hint.inner_text()
+            assert 'не вмикаються автоматично' in hint.inner_text()
+            # Both video actions use the existing secure room flows, with Back to video.
+            gate.locator('[data-video-create]').click()
+            assert gate.get_attribute('data-room-screen')=='create'
+            assert gate.locator('[data-room-heading]').inner_text()=='Підготувати відеозустріч'
+            assert not gate.locator('[data-create-kind]').is_visible()
+            assert gate.locator('[data-create-kind]').input_value()=='standard'
+            gate.locator('[data-room-back]').click()
+            assert gate.get_attribute('data-room-screen')=='video'
+            gate.locator('[data-video-join]').click()
+            assert gate.get_attribute('data-room-screen')=='join'
+            gate.locator('[data-room-back]').click()
+            assert gate.get_attribute('data-room-screen')=='video'
             assert not gate.locator('[data-room-video]').is_visible()
             assert p.locator('#mb-livekit-panel').count()==0
             assert not p.evaluate("document.body.classList.contains('mb1708-open')")
@@ -253,6 +271,14 @@ try:
         p.wait_for_function("!document.body.classList.contains('mb1708-mobile')")
         p.locator('#mb669-menu .mb670-service').click()
         gate.wait_for(state='visible')
+        assert gate.get_attribute('data-room-screen')=='home'
+        assert gate.locator('[data-room-heading]').inner_text()=='Спільна робота'
+        assert gate.locator('[data-room-home]').is_visible()
+        assert not gate.locator('[data-video-create]').is_visible()
+        gate.locator('[data-room-nav="create"]').click()
+        assert gate.locator('[data-create-kind]').is_visible()
+        gate.locator('[data-room-back]').click()
+        assert gate.get_attribute('data-room-screen')=='home'
         gate.locator('[data-dismiss]').click()
         gate.wait_for(state='hidden')
         p.bring_to_front()
