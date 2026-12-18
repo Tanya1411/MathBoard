@@ -1,43 +1,46 @@
 """End-to-end local WebRTC transport exercise; no Cloud account or real devices."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from threading import Thread
+from threading import Thread, RLock
 import json
 import re
 import subprocess
-import urllib.request
-import uuid
 from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[1]
-# Hard-coded loopback is intentionally only in this test. The production panel
-# still requires an HTTPS LiveKit Cloud project and authenticated room access.
+# The browser uses the real SDK and the real MathBoard provider code.
+# All credentials are synthetic and only valid on this isolated loopback SFU.
 SIGNAL = 'ws://127.0.0.1:7880'
-ROOM_SERVICE = 'http://127.0.0.1:7880/twirp/livekit.RoomService/'
-ROOM = 'mathboard-test-' + uuid.uuid4().hex
+room_state = {'members':[
+    {'id':'test-owner','role':'owner','label':'Учитель'},
+    {'id':'test-guest','role':'viewer','label':'Учасник 1'}
+]}
+lock = RLock()
 SCRIPT = """
-import {signLivekit} from './room-worker/livekit.mjs';
-const room=process.argv[1], config={key:'devkey',secret:'secret'};
-const grant={room,roomJoin:true,canPublish:true,canSubscribe:true,canPublishSources:['camera','microphone'],canPublishData:false,canUpdateOwnMetadata:false};
-console.log(JSON.stringify({
- owner:await signLivekit(config,'test-owner',grant,Date.now(),'Учитель'),
- guest:await signLivekit(config,'test-guest',grant,Date.now(),'Учасник 1'),
- admin:await signLivekit(config,'test-admin',{roomCreate:true})
-}));
+import {readFileSync} from 'node:fs';
+import {videoAction} from './room-worker/livekit.mjs';
+const {room,role,action,fields}=JSON.parse(readFileSync(0,'utf8'));
+const member=room.members.find(m=>m.id==='test-'+role);
+const env={LIVEKIT_MODE:'local-test',LIVEKIT_ENABLED:'true',LIVEKIT_URL:'ws://127.0.0.1:7880',
+ ALLOWED_ORIGIN:'http://127.0.0.1:9000',LIVEKIT_API_KEY:'mb-local-test',LIVEKIT_API_SECRET:'synthetic-loopback-only-secret-123456789'};
+const res=await videoAction({put:async()=>{}},room,member,action,fields,env,Date.now());
+console.log(JSON.stringify({room,status:res.status,data:await res.json()}));
 """
-# Test-only development key, used solely against the loopback service.
-def tokens():
-    return json.loads(subprocess.check_output(
-        ['node','--input-type=module','-e',SCRIPT,ROOM], cwd=ROOT, text=True))
+def backend(role,action,fields=None):
+    global room_state
+    with lock:
+        result=json.loads(subprocess.check_output(
+            ['node','--input-type=module','-e',SCRIPT],cwd=ROOT,text=True,
+            input=json.dumps({'room':room_state,'role':role,'action':action,'fields':fields or {}}),
+            timeout=20))
+        room_state=result['room']
+        return result['status'],result['data']
 
-def delete_room(token):
-    req = urllib.request.Request(
-        ROOM_SERVICE + 'DeleteRoom',
-        data=json.dumps({'room':ROOM}).encode(),
-        headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'},
-        method='POST')
-    with urllib.request.urlopen(req,timeout=10) as res:
-        assert res.status == 200
+def request(role,action,fields):
+    status,data=backend(role,action,fields)
+    if status!=200:
+        raise RuntimeError(data.get('error','Local provider operation failed'))
+    return data
 
 class FixtureHandler(BaseHTTPRequestHandler):
     def do_GET(self):
@@ -56,7 +59,6 @@ def scrub(value):
     value=re.sub(r'(?i)(access_token|token)=([^\s\x27\x22]+)',r'\1=[redacted]',str(value))
     return re.sub(r'eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+','[test-token]',value)
 try:
-    media_tokens = tokens()
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True,args=[
             '--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream',
@@ -75,37 +77,29 @@ try:
             page.route_web_socket(re.compile(r'^(?!ws://127\.0\.0\.1:7880/).*'),lambda ws:ws.close(code=1008,reason='Loopback only'))
             page.goto(origin)
             page.add_script_tag(path=str(ROOT/'public/vendor/livekit-client.umd.js'))
-            page.expose_function('fixtureEnd',lambda:delete_room(tokens()['admin']))
-            page.evaluate("""({role,token,room,signal})=>{
-               const real=window.LivekitClient;
-               // Keep all real SDK behavior; only translate the development URL.
-               // SDK v2.25 creates connect as an instance field in CoreRoom.
-               // Wrap it AFTER super(), not as a prototype method.
-               class LocalRoom extends real.Room {
-                 constructor(...args){
-                   super(...args);
-                   const original=this.connect;
-                   this.connect=async (url,t,opts)=>{
-                     if(url!=='wss://fixture.livekit.cloud')throw Error('Unexpected provider');
-                     try{return await original.call(this,signal,t,opts)}catch(e){console.error('TEST SDK connect error:',e.name,e.message);throw e}
-                   };
-                 }
-               }
-               window.LivekitClient={...real,Room:LocalRoom};
-               if(window.LivekitClient.Room!==LocalRoom)throw Error('Loopback adapter not installed');
-               let active=true;
+            page.expose_function('fixtureRequest',lambda action,fields=None,role=role:request(role,action,fields))
+            page.evaluate("""()=>{
                window.mbDialogs={confirm:async()=>true};
-               window.mbRoomVideo={available:()=>true,async request(action){
-                 if(action==='video-token')return {url:'wss://fixture.livekit.cloud',token,generation:room};
-                 if(action==='video-stop'){await window.fixtureEnd();active=false;}
-                 return {configured:true,active,allowed:active,owner:role==='owner',generation:active?room:'',members:[]};
-               }};
-            }""",{'role':role,'token':media_tokens[role],'room':ROOM,'signal':SIGNAL})
+               window.mbRoomVideo={available:()=>true,request:(action,fields={})=>window.fixtureRequest(action,fields)};
+            }""")
             page.add_script_tag(path=str(ROOT/'public/livekit-video.js'))
             page.evaluate('window.mbLivekitPanel.open()')
             pages.append(page)
         owner,guest=pages
         panels=[page.locator('#mb-livekit-panel') for page in pages]
+        expect(panels[0].locator('[data-start]')).to_be_visible()
+        panels[0].locator('[data-start]').click()
+        expect(panels[0].locator('[data-join]')).to_be_visible()
+        first_generation=room_state['video']['name']
+        panels[1].locator('[data-refresh]').click()
+        expect(panels[1].locator('[data-status]')).to_contain_text('дозволу')
+        expect(panels[1].locator('[data-join]')).to_be_hidden()
+        assert backend('guest','video-token')[0]==403
+        panels[0].locator('[data-admissions] summary').click()
+        panels[0].locator('[data-members] button').click()
+        expect(panels[0].locator('[data-members] button')).to_have_text('Відкликати')
+        panels[1].locator('[data-refresh]').click()
+        expect(panels[1].locator('[data-join]')).to_be_visible()
         for panel in panels:
             panel.locator('[data-join]').click(timeout=15000)
             try:
@@ -140,15 +134,35 @@ try:
         expect(panels[1].locator('.mb-lk-body')).to_be_hidden()
         guest.evaluate('window.mbLivekitPanel.open()')
         expect(panels[1].locator('[data-camera]')).to_have_attribute('aria-pressed','true')
-        panels[0].locator('[data-end]').click()
+        # Cached tokens in open-source LiveKit must not recreate the closed room.
+        status,old=backend('guest','video-token')
+        assert status==200
+        panels[0].locator('[data-members] button').click()
+        expect(panels[0].locator('[data-start]')).to_be_visible(timeout=15000)
         expect(panels[0].locator('[data-leave]')).to_be_hidden(timeout=15000)
         expect(panels[1].locator('[data-leave]')).to_be_hidden(timeout=15000)
         assert panels[1].locator('video,audio').count()==0
+        assert backend('guest','video-token')[0]==409
+        replay=guest.evaluate("""async ({url,token})=>{
+            const r=new LivekitClient.Room();
+            try{
+              await r.connect(url,token,{maxRetries:0,websocketTimeout:5000});
+              return false;
+            }catch{return true;}
+            finally{await r.disconnect();}
+        }""",{'url':old['url'],'token':old['token']})
+        assert replay,'Closed generation could be re-created with a previously issued token'
+        panels[0].locator('[data-start]').click()
+        expect(panels[0].locator('[data-join]')).to_be_visible()
+        assert room_state['video']['name']!=first_generation
+        assert backend('guest','video-token')[0]==403
+        panels[0].locator('[data-end]').click()
+        expect(panels[0].locator('[data-start]')).to_be_visible(timeout=15000)
         assert not errors,errors
         for context in contexts:
             context.close()
         browser.close()
-    print('PASS real LiveKit local SFU: two browsers, decoded video both ways, remote audio track, explicit toggles and server-end disconnect')
+    print('PASS self-hosted LiveKit: actual MathBoard authorization, two browsers, decoded video both ways, remote audio, whole-room revocation, rejected stale token and fresh room')
 finally:
     http.shutdown()
     http.server_close()

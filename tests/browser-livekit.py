@@ -9,6 +9,8 @@ with sync_playwright() as p:
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.route('**/*', lambda route: route.abort())
+    page.route('http://127.0.0.1:9000/**', lambda route: route.fulfill(status=200,body=''))
+    page.goto('http://127.0.0.1:9000/')
     page.set_content('<main><button id="mb-livekit-open">Відеозв’язок</button><canvas id="board" width="600" height="500"></canvas></main>')
     # Load the real packaged SDK without connecting or requesting permissions.
     page.add_script_tag(path=str(ROOT / 'vendor' / 'livekit-client.umd.js'))
@@ -21,9 +23,9 @@ with sync_playwright() as p:
         if(action==='video-state'&&window.failRefresh)throw Error('Fixture network disappeared');
         if(action===window.deferAction){window.deferAction=null;return new Promise(resolve=>window.resolveDeferred=resolve)}
         if(action==='video-start')Object.assign(state,{active:true,allowed:true,generation:'fixture-video'});
-        if(action==='video-admit')state.members[0].allowed=d.allowed;
+        if(action==='video-admit'){state.members[0].allowed=d.allowed;if(!d.allowed)Object.assign(state,{active:false,allowed:false,generation:''});}
         if(action==='video-stop')Object.assign(state,{active:false,allowed:false,generation:''});
-        if(action==='video-token')return {url:'wss://fixture.livekit.cloud',token:'fixture-token',generation:state.generation};
+        if(action==='video-token')return {url:'ws://127.0.0.1:7880',token:'fixture-token',generation:state.generation};
         return structuredClone(state);
       }};
       window.mbDialogs={confirm:async()=>true};

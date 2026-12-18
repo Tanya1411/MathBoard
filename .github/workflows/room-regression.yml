@@ -13,6 +13,7 @@ on:
       - 'scripts/livekit-preview-config.mjs'
       - 'tests/browser-livekit.py'
       - 'tests/browser-livekit-transport.py'
+      - 'tests/livekit-loopback.yaml'
       - 'public/action-dialogs.js'
       - 'public/board-layout-*.css'
       - 'tests/test-room*.mjs'
@@ -171,7 +172,7 @@ jobs:
       - name: Start isolated loopback LiveKit development server
         run: |
           set -euo pipefail
-          docker run --detach --rm --name mathboard-livekit-test --network host livekit/livekit-server:v1.9.12 --dev --bind 127.0.0.1 --node-ip 127.0.0.1
+          docker run --detach --rm --name mathboard-livekit-test --network host -v "$PWD/tests/livekit-loopback.yaml:/etc/livekit.yaml:ro" livekit/livekit-server:v1.9.12 --config /etc/livekit.yaml --bind 127.0.0.1 --node-ip 127.0.0.1
           for i in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:7880/ >/dev/null; then exit 0; fi
             sleep 1

@@ -4,7 +4,7 @@ let panel=null,room=null,sdkPromise=null,poll=null,busy=false,epoch=0,state=null
 const $=sel=>panel?.querySelector(sel);
 const say=msg=>{const out=$('[data-status]');if(out)out.textContent=msg;};
 const connected=()=>!!room&&room.state==='connected';
-const escapeHost=url=>{try{const u=new URL(url);return u.protocol==='wss:'&&u.hostname.endsWith('.livekit.cloud')&&u.pathname==='/'&&!u.port&&!u.search&&!u.hash&&!u.username&&!u.password;}catch{return false;}};
+const escapeHost=url=>{try{const u=new URL(url);return ['http:','https:'].includes(location.protocol)&&location.hostname==='127.0.0.1'&&u.protocol==='ws:'&&u.hostname==='127.0.0.1'&&!!u.port&&u.origin===url;}catch{return false;}};
 function sdk(){
  if(window.LivekitClient?.Room)return Promise.resolve(window.LivekitClient);
  if(!sdkPromise)sdkPromise=new Promise((resolve,reject)=>{
@@ -36,7 +36,12 @@ function render(){
   for(const m of state.members||[]){
    const row=document.createElement('div'),name=document.createElement('span'),button=document.createElement('button');
    name.textContent=m.label;button.type='button';button.textContent=m.allowed?'Відкликати':'Допустити';button.disabled=busy;
-   button.onclick=()=>run(async()=>{if(await changeState('video-admit',{id:m.id,allowed:!m.allowed}))say(m.allowed?'Доступ до відео відкликано.':'Учаснику дозволено приєднатися.');});row.append(name,button);list.append(row);
+   button.onclick=()=>run(async()=>{
+    const host=panel,generation=state?.generation;
+    if(m.allowed&&window.mbDialogs?.confirm&&!await window.mbDialogs.confirm('Відкликання доступу завершить цей відеодзвінок для всіх. Дошка залишиться відкритою. Продовжити?'))return;
+    if(host!==panel||generation!==state?.generation)return;
+    if(await changeState('video-admit',{id:m.id,allowed:!m.allowed}))say(m.allowed?'Відеозустріч завершено для всіх. Почніть нову зустріч за потреби.':'Учаснику дозволено приєднатися.');
+   });row.append(name,button);list.append(row);
   }
   if(!list.children.length)list.textContent='Учасники з’являться після входу до спільної дошки.';
  }
