@@ -3,6 +3,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 import json
+import re
 import subprocess
 import urllib.request
 import uuid
@@ -51,6 +52,8 @@ http = ThreadingHTTPServer(('127.0.0.1',0),FixtureHandler)
 Thread(target=http.serve_forever,daemon=True).start()
 origin = 'http://127.0.0.1:' + str(http.server_port)
 errors=[]
+def scrub(value):
+    return re.sub(r'[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+','[test-token]',str(value))
 try:
     media_tokens = tokens()
     with sync_playwright() as pw:
@@ -62,7 +65,9 @@ try:
         pages=[]
         for context, role in zip(contexts,['owner','guest']):
             page=context.new_page()
-            page.on('pageerror',lambda e:errors.append(str(e)))
+            page.on('pageerror',lambda e:errors.append(scrub(e)))
+            page.on('console', lambda m: print('BROWSER',m.type,scrub(m.text),flush=True) if m.type in ('error','warning') else None)
+            page.on('requestfailed',lambda req:print('REQUEST FAILED',req.url.split('?')[0],req.failure,flush=True))
             # No unrelated external HTTP requests are permitted from either test page.
             page.route('**/*',lambda route:route.continue_() if route.request.url.startswith('http://127.0.0.1:') else route.abort())
             page.goto(origin)
@@ -72,7 +77,7 @@ try:
                const real=window.LivekitClient;
                // Keep all real SDK behavior; only translate the development URL.
                window.LivekitClient={...real,Room:class extends real.Room{
-                 connect(url,t,opts){if(url!=='wss://fixture.livekit.cloud')throw Error('Unexpected provider');return super.connect(signal,t,opts)}
+                 async connect(url,t,opts){if(url!=='wss://fixture.livekit.cloud')throw Error('Unexpected provider');try{return await super.connect(signal,t,opts)}catch(e){console.error('TEST SDK connect error:',e.name,e.message);throw e}}
                }};
                let active=true;
                window.mbDialogs={confirm:async()=>true};
@@ -89,7 +94,11 @@ try:
         panels=[page.locator('#mb-livekit-panel') for page in pages]
         for panel in panels:
             panel.locator('[data-join]').click(timeout=15000)
-            expect(panel.locator('[data-camera]')).to_be_visible(timeout=30000)
+            try:
+                expect(panel.locator('[data-camera]')).to_be_visible(timeout=30000)
+            except AssertionError:
+                print('PANEL STATUS:',panel.locator('[data-status]').inner_text(),flush=True)
+                raise
             expect(panel.locator('[data-camera]')).to_have_attribute('aria-pressed','false')
             expect(panel.locator('[data-mic]')).to_have_attribute('aria-pressed','false')
             assert panel.locator('video,audio').count()==0
