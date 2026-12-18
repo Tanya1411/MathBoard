@@ -1,12 +1,10 @@
 """Test the LiveKit panel without real video, accounts, or network requests."""
 from pathlib import Path
-import shutil
 from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[1] / 'public'
 with sync_playwright() as p:
-    binary = shutil.which('chromium')
-    browser = p.chromium.launch(headless=True, **({'executable_path': binary} if binary else {}))
+    browser = p.chromium.launch(headless=True)
     page = browser.new_page(viewport={'width': 1366, 'height': 900})
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
