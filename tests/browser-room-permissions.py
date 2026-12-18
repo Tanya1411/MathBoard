@@ -221,27 +221,16 @@ try:
         p.wait_for_function("typeof window.mb311RoomBoard?.read==='function'")
         p.locator('.bar > .top > #mb-teacher-menu-login').wait_for(state='attached')
         assert p.locator('#mb-meet-button').count()==0
-        # Video occupies the previous Meet slot, but cannot open media outside a room.
-        local_video=p.locator('.bar > .top > #mb-livekit-open')
-        local_video.wait_for(state='visible')
-        assert local_video.get_attribute('title') is None
-        assert p.locator('.bar > .top > #mb-livekit-open + #mb-teacher-menu-login').count()==1
-        p.mouse.move(5,895)
-        p.wait_for_function("getComputedStyle(document.querySelector('#mb-livekit-open')).backgroundColor==='rgb(101, 77, 181)'",timeout=5000)
-        p.evaluate("""()=>{window.__lkClick=[];document.addEventListener('click',e=>{window.__lkClick.push({phase:'capture',id:e.target.closest('button')?.id})},true);document.querySelector('#mb-livekit-open').addEventListener('click',()=>window.__lkClick.push({phase:'target'}));}""")
-        local_video.click()
+        # Personal boards use the existing collaboration menu; no duplicate video shortcut.
+        assert p.locator('#mb-livekit-open').count()==0
+        p.locator('#mb669-menu .mb670-service').click()
         gate=p.locator('#mb310-rooms')
-        try:
-            gate.wait_for(state='visible',timeout=7000)
-        except Exception:
-            print('LIVEKIT ENTRY DIAGNOSTICS',json.dumps(p.evaluate("""()=>({clicks:window.__lkClick,classes:document.body.className,available:window.mbRoomVideo?.available(),handler:typeof document.getElementById('mb-livekit-open')?.onclick,dialogs:[...document.querySelectorAll('dialog[open]')].map(d=>d.id)})"""),ensure_ascii=False),flush=True)
-            print('BOARD ERRORS',json.dumps(startup_errors,ensure_ascii=False),flush=True)
-            raise
-        assert p.evaluate("window.__lkClick.some(x=>x.phase==='target')"),p.evaluate('window.__lkClick')
+        gate.wait_for(state='visible',timeout=7000)
         assert gate.get_attribute('data-room-screen')=='home'
         hint=gate.locator('[data-video-entry-hint]')
         hint.wait_for(state='visible',timeout=7000)
-        assert 'приватну спільну кімнату' in hint.inner_text()
+        assert 'приватній спільній кімнаті' in hint.inner_text()
+        assert not gate.locator('[data-room-video]').is_visible()
         gate.locator('[data-dismiss]').click()
         gate.wait_for(state='hidden')
         assert p.locator('#mb-livekit-panel').count()==0
@@ -356,6 +345,23 @@ try:
             assert video.get_attribute('aria-label')=='Відеозв’язок MathBoard'
             assert video.get_attribute('title') is None, 'native tooltip must not cover board menus'
             assert not state['video'], 'Video must not be requested until the user opens the panel'
+            # The room menu opens the same video panel, even for viewers.
+            p.locator('#mb669-menu .mb670-service').click()
+            meeting=p.locator('#mb310-rooms [data-room-video]')
+            meeting.wait_for(state='visible')
+            meeting.click()
+            panel=p.locator('#mb-livekit-panel')
+            panel.wait_for(state='visible')
+            p.wait_for_function("document.querySelector('#mb-livekit-panel [data-status]').textContent.includes('не налаштовано')")
+            assert not panel.locator('[data-start]').is_visible()
+            panel.locator('[data-collapse]').click()
+            assert panel.locator('[data-collapse]').get_attribute('aria-expanded')=='false'
+            panel.locator('[data-collapse]').click()
+            assert panel.locator('[data-collapse]').get_attribute('aria-expanded')=='true'
+            panel.locator('[data-close]').click()
+            panel.wait_for(state='detached')
+            assert state['video']==['video-state'],state['video']
+            state['video'].clear()
             if role=='owner':
                 def video_in_bounds():
                     box=video.bounding_box()
