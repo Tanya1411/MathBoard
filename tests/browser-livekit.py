@@ -10,6 +10,9 @@ with sync_playwright() as p:
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.route('**/*', lambda route: route.abort())
     page.set_content('<main><button id="mb-livekit-open">Відеозв’язок</button><canvas id="board" width="600" height="500"></canvas></main>')
+    # Load the real packaged SDK without connecting or requesting permissions.
+    page.add_script_tag(path=str(ROOT / 'vendor' / 'livekit-client.umd.js'))
+    assert page.evaluate("typeof LivekitClient.Room === 'function' && !!LivekitClient.RoomEvent")
     page.evaluate("""() => {
       const state=window.fixture={configured:true,active:false,allowed:false,owner:true,members:[{id:'fixture-member',label:'Учасник 1',allowed:false}],generation:''};
       window.calls=[];window.mediaChanges=[];window.disconnects=0;
