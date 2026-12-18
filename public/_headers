@@ -55,5 +55,5 @@
 
 /livekit-video.js
   Cache-Control: no-cache
-/vendor/livekit-client.umd.min.js
+/vendor/livekit-client.umd.js
   Cache-Control: no-cache
