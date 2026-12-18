@@ -712,10 +712,10 @@ function installRoomVideo(){
   if(b.disabled)return;
   if(!window.mbRoomVideo.available()){
    if(!personalVideoEntry())return;
-   if(await window.mbDialogs?.confirm('Відеозв’язок доступний у приватній спільній кімнаті. Відкрити спільну роботу?')){
-    if(!personalVideoEntry())return;
-    document.body.classList.remove('mb1708-open');open();
-   }
+   // Opening the room menu does not create a room, join a call or request media.
+   // Do not put an additional confirmation dialog in front of the room menu.
+   document.body.classList.remove('mb1708-open');
+   open();note('Для відеозв’язку відкрийте приватну спільну кімнату.');
    return;
   }
   if(!window.mbLivekitPanel){

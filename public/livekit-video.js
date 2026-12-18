@@ -36,7 +36,7 @@ function render(){
   for(const m of state.members||[]){
    const row=document.createElement('div'),name=document.createElement('span'),button=document.createElement('button');
    name.textContent=m.label;button.type='button';button.textContent=m.allowed?'Відкликати':'Допустити';button.disabled=busy;
-   button.onclick=()=>run(async()=>{state=await api().request('video-admit',{id:m.id,allowed:!m.allowed});say(m.allowed?'Доступ до відео відкликано.':'Учаснику дозволено приєднатися.');});row.append(name,button);list.append(row);
+   button.onclick=()=>run(async()=>{if(await changeState('video-admit',{id:m.id,allowed:!m.allowed}))say(m.allowed?'Доступ до відео відкликано.':'Учаснику дозволено приєднатися.');});row.append(name,button);list.append(row);
   }
   if(!list.children.length)list.textContent='Учасники з’являться після входу до спільної дошки.';
  }
@@ -65,7 +65,7 @@ function removeParticipant(p){
  tiles.get(p.identity)?.remove();tiles.delete(p.identity);
 }
 function disconnect(){const old=room;room=null;epoch++;clearMedia();if(old)Promise.resolve(old.disconnect()).catch(()=>{});render();}
-function shutdown(){clearTimeout(poll);poll=null;disconnect();panel?.remove();panel=null;state=null;busy=false;document.querySelector('#mb-livekit-open')?.setAttribute('aria-expanded','false');}
+function shutdown(){clearTimeout(poll);poll=null;disconnect();panel?.remove();panel=null;state=null;busy=false;collapsed=false;document.querySelector('#mb-livekit-open')?.setAttribute('aria-expanded','false');}
 function description(){
  if(!state?.configured)return 'Відеозв’язок ще не налаштовано на сервері.';
  if(state.stopping)return 'Завершення відеозустрічі не підтверджено. Власник може повторити дію.';
@@ -73,9 +73,22 @@ function description(){
  if(!state.allowed)return 'Очікуємо дозволу власника на відеозв’язок.';
  return connected()?'Ви у відеозустрічі.':'Можна приєднатися. Камера й мікрофон спочатку вимкнені.';
 }
+async function changeState(action,fields){
+ const host=panel;if(!host)return false;
+ const next=await api().request(action,fields);
+ if(host!==panel)return false;
+ state=next;return true;
+}
 async function refresh(){
  const host=panel,old=state;
- const next=await api().request('video-state');if(host!==panel)return;
+ let next;
+ try{next=await api().request('video-state');}
+ catch{
+  if(host!==panel)return;
+  state=null;if(room)disconnect();else render();
+  throw Error('Не підтверджено доступ до відеозв’язку. Спробуйте оновити.');
+ }
+ if(host!==panel)return;
  state=next;
  if(room&&(!next.configured||!next.active||!next.allowed||old?.generation!==next.generation))disconnect();
  render();say(description());
@@ -86,8 +99,8 @@ async function run(fn){
  finally{if(host===panel){busy=false;render()}}
 }
 function schedule(){
- clearTimeout(poll);if(!panel)return;
- poll=setTimeout(async()=>{if(!panel)return;if(!busy){try{await refresh()}catch{if(room)disconnect();say('Не підтверджено доступ до відеозв’язку. Спробуйте оновити.');}}schedule();},10000);
+ clearTimeout(poll);const host=panel;if(!host)return;
+ poll=setTimeout(async()=>{if(host!==panel)return;if(!busy){try{await refresh()}catch(e){if(host===panel)say(e.message);}}if(host===panel)schedule();},10000);
 }
 async function join(){
  const start=++epoch,host=panel;
@@ -100,11 +113,11 @@ async function join(){
  const r=new LK.Room({adaptiveStream:true,dynacast:true});room=r;
  const E=LK.RoomEvent;
  r.on(E.TrackSubscribed,(t,pub,p)=>{if(room===r)attach(t,p)});
- r.on(E.TrackUnsubscribed,t=>detach(t));
+ r.on(E.TrackUnsubscribed,t=>{if(room===r)detach(t)});
  r.on(E.ParticipantConnected,p=>{if(room===r)tile(p)});
- r.on(E.ParticipantDisconnected,p=>removeParticipant(p));
+ r.on(E.ParticipantDisconnected,p=>{if(room===r)removeParticipant(p)});
  r.on(E.LocalTrackPublished,pub=>{if(room===r&&pub.track)attach(pub.track,r.localParticipant,true)});
- r.on(E.LocalTrackUnpublished,pub=>{if(pub.track)detach(pub.track);else for(const [track,el] of media)if(track.kind==='video'&&el.parentElement===tiles.get(r.localParticipant.identity))detach(track)});
+ r.on(E.LocalTrackUnpublished,pub=>{if(room!==r)return;if(pub.track)detach(pub.track);else for(const [track,el] of media)if(track.kind==='video'&&el.parentElement===tiles.get(r.localParticipant.identity))detach(track)});
  r.on(E.Disconnected,()=>{if(room===r){room=null;clearMedia();render();say('Відеозустріч від’єднано.');}});
  try{
   await r.connect(data.url,data.token);
@@ -112,6 +125,18 @@ async function join(){
   tile(r.localParticipant,true);for(const p of r.remoteParticipants.values()){tile(p);for(const pub of p.trackPublications.values())if(pub.track)attach(pub.track,p)}
   say('Ви у відеозустрічі. Камера й мікрофон вимкнені.');
  }catch{if(room===r)disconnect();throw Error('Не вдалося підключити LiveKit. Перевірте мережу.');}
+}
+async function toggleMedia(kind){
+ const host=panel,r=room,p=r?.localParticipant;
+ if(!p||!connected())return;
+ const method=kind==='camera'?'setCameraEnabled':'setMicrophoneEnabled';
+ const enabled=kind==='camera'?p.isCameraEnabled:p.isMicrophoneEnabled;
+ try{await p[method](!enabled);}
+ finally{
+  // A permission prompt can outlive the panel or room. Never leave that old
+  // participant's media enabled after the awaited operation completes.
+  if(!enabled&&(room!==r||panel!==host))try{await p[method](false)}catch{}
+ }
 }
 function positionPanel(){
  if(!panel)return;
@@ -129,12 +154,12 @@ function open(){
  $('[data-close]').onclick=shutdown;
  $('[data-collapse]').onclick=()=>{collapsed=!collapsed;panel.classList.toggle('mb-lk-collapsed',collapsed);$('[data-collapse]').textContent=collapsed?'+':'−';};
  $('[data-refresh]').onclick=()=>run(refresh);
- $('[data-start]').onclick=()=>run(async()=>{state=await api().request('video-start');say(description())});
- $('[data-end]').onclick=()=>run(async()=>{if(window.mbDialogs?.confirm&&!await window.mbDialogs.confirm('Завершити відеозустріч для всіх? Дошка залишиться відкритою.'))return;state=await api().request('video-stop');disconnect();say('Зустріч завершено.');});
+ $('[data-start]').onclick=()=>run(async()=>{if(await changeState('video-start'))say(description())});
+ $('[data-end]').onclick=()=>run(async()=>{const host=panel;if(window.mbDialogs?.confirm&&!await window.mbDialogs.confirm('Завершити відеозустріч для всіх? Дошка залишиться відкритою.'))return;if(host!==panel||!await changeState('video-stop'))return;disconnect();say('Зустріч завершено.');});
  $('[data-join]').onclick=()=>run(join);
  $('[data-leave]').onclick=()=>{disconnect();say(description());};
- $('[data-camera]').onclick=()=>run(async()=>{const p=room?.localParticipant;if(!p)return;await p.setCameraEnabled(!p.isCameraEnabled);});
- $('[data-mic]').onclick=()=>run(async()=>{const p=room?.localParticipant;if(!p)return;await p.setMicrophoneEnabled(!p.isMicrophoneEnabled);});
+ $('[data-camera]').onclick=()=>run(()=>toggleMedia('camera'));
+ $('[data-mic]').onclick=()=>run(()=>toggleMedia('mic'));
  $('[data-sound]').onclick=()=>run(async()=>{await room?.startAudio();});
  panel.addEventListener('keydown',e=>e.stopPropagation());
  const header=$('header');let drag=null;

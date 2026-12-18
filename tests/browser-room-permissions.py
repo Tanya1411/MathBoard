@@ -226,12 +226,18 @@ try:
         local_video.wait_for(state='visible')
         p.mouse.move(5,895)
         p.wait_for_function("getComputedStyle(document.querySelector('#mb-livekit-open')).backgroundColor==='rgb(101, 77, 181)'",timeout=5000)
+        p.evaluate("""()=>{window.__lkClick=[];document.addEventListener('click',e=>{window.__lkClick.push({phase:'capture',id:e.target.closest('button')?.id})},true);document.querySelector('#mb-livekit-open').addEventListener('click',()=>window.__lkClick.push({phase:'target'}));}""")
         local_video.click()
-        gate=p.locator('#mb-action-dialog')
-        gate.wait_for(state='visible')
-        assert 'приватній спільній кімнаті' in gate.inner_text()
-        gate.get_by_role('button',name='Скасувати',exact=True).click()
-        gate.wait_for(state='detached')
+        gate=p.locator('#mb310-rooms')
+        try:
+            gate.wait_for(state='visible',timeout=7000)
+        except Exception:
+            print('LIVEKIT ENTRY DIAGNOSTICS',json.dumps(p.evaluate("""()=>({clicks:window.__lkClick,classes:document.body.className,available:window.mbRoomVideo?.available(),handler:typeof document.getElementById('mb-livekit-open')?.onclick,dialogs:[...document.querySelectorAll('dialog[open]')].map(d=>d.id)})"""),ensure_ascii=False),flush=True)
+            print('BOARD ERRORS',json.dumps(startup_errors,ensure_ascii=False),flush=True)
+            raise
+        assert 'приватну спільну кімнату' in gate.locator('[data-status]').inner_text()
+        gate.locator('[data-dismiss]').click()
+        gate.wait_for(state='hidden')
         assert p.locator('#mb-livekit-panel').count()==0
         p.bring_to_front()
         p.wait_for_function("document.hasFocus()",timeout=5000)
