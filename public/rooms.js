@@ -686,17 +686,23 @@ function personalVideoEntry(){
 }
 function installRoomVideo(){
  const id='mb-livekit-open',existing=document.getElementById(id);
- if(!window.mbRoomVideo.available()){
+ const available=window.mbRoomVideo.available(),personal=personalVideoEntry();
+ if(!available&&!personal){
   if(existing){window.mbLivekitPanel?.close?.();existing.remove();}
   return;
  }
+ const syncAria=button=>{
+  button.setAttribute('aria-controls',available?'mb-livekit-panel':'mb310-rooms');
+  if(available){button.removeAttribute('aria-haspopup');if(!button.hasAttribute('aria-expanded'))button.setAttribute('aria-expanded','false');}
+  else{window.mbLivekitPanel?.close?.();button.removeAttribute('aria-expanded');button.setAttribute('aria-haspopup','dialog');}
+ };
  const top=document.querySelector('.bar > .top');if(!top)return;
  // Google Meet is now inside the account menu; keep LiveKit directly before Account.
  const anchor=top.querySelector('#mb-teacher-menu-login');
- if(existing){if(existing.parentElement!==top||existing.nextElementSibling!==anchor)top.insertBefore(existing,anchor||null);return;}
+ if(existing){syncAria(existing);if(existing.parentElement!==top||existing.nextElementSibling!==anchor)top.insertBefore(existing,anchor||null);return;}
  const b=document.createElement('button');b.id=id;b.type='button';
  b.setAttribute('aria-label','Відеозв’язок MathBoard');
- b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls','mb-livekit-panel');
+ syncAria(b);
  // Preserve the service accent against generic board/theme button rules.
  b.style.setProperty('background','var(--mb-lk-button-fill,#654db5)','important');b.style.setProperty('color','#fff','important');
  b.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg>';
@@ -710,7 +716,13 @@ function installRoomVideo(){
  }
  b.onclick=async()=>{
   if(b.disabled)return;
-  if(!window.mbRoomVideo.available())return;
+  if(!window.mbRoomVideo.available()){
+   if(!personalVideoEntry())return;
+   // A personal board can open the room chooser, but cannot start media.
+   document.body.classList.remove('mb1708-open');
+   open();
+   return;
+  }
   if(!window.mbLivekitPanel){
    if(!videoPanelLoad)videoPanelLoad=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='./livekit-video.js';script.onload=resolve;script.onerror=()=>{script.remove();reject(Error('Не вдалося завантажити відеопанель.'))};document.head.append(script)}).catch(e=>{videoPanelLoad=null;throw e});
    b.disabled=true;b.setAttribute('aria-busy','true');
