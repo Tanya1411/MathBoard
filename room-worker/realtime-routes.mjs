@@ -2,7 +2,7 @@
 // this by setting a flag: a synthetic transport function is also required.
 import {createRealtimeApi} from './realtime-api.mjs';
 import {beginRoomRealtime,admitRoomRealtime,connectRoomRealtime,publishRoomRealtime,confirmRoomPublication,subscribeRoomRealtime,answerRoomRealtime,stopRoomRealtime,cleanupRoomRealtime} from './realtime-room.mjs';
-export const REALTIME_ACTIONS=['realtime-state','realtime-start','realtime-admit','realtime-connect','realtime-publish','realtime-published','realtime-subscribe','realtime-answer','realtime-stop','realtime-revoke'];
+export const REALTIME_ACTIONS=['realtime-state','realtime-start','realtime-admit','realtime-connect','realtime-publish','realtime-published','realtime-subscribe','realtime-answer','realtime-stop','realtime-revoke','realtime-disconnect'];
 export function realtimeTestApi(env){
  try{
   if(env.REALTIME_MODE!=='local-test'||!/^https:\/\/127\.0\.0\.1:[0-9]+$/.test(env.ALLOWED_ORIGIN)||typeof env.REALTIME_TEST_TRANSPORT!=='function')return null;
@@ -41,6 +41,10 @@ export async function realtimeRoomAction(storage,room,member,action,d,env){
    case 'realtime-published':await confirmRoomPublication(storage,room,member,d.generation);break;
    case 'realtime-subscribe':return json(await subscribeRoomRealtime(storage,room,member,d.generation,d.id,d.kind,api));
    case 'realtime-answer':return json(await answerRoomRealtime(storage,room,member,d.generation,d.description,api));
+   case 'realtime-disconnect':
+    if(!room.realtime||room.realtime.generation!==d.generation||!room.realtime.members.some(m=>m.id===member.id))return json({error:'Admission required'},403);
+    if(!await cleanupRealtimeRoom(storage,room,env))return json({error:'Media closure not confirmed'},503);
+    break;
    case 'realtime-stop':case 'realtime-revoke':
     if(action==='realtime-revoke'&&typeof d.id!=='string')throw Error('Participant required');
     if(!await stopRoomRealtime(storage,room,member,d.generation,api,action==='realtime-revoke'?d.id:undefined))return json({error:'Media closure not confirmed'},503);
