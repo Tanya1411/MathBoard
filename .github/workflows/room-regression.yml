@@ -161,5 +161,5 @@ jobs:
       - name: Stop loopback test server
         if: always()
         run: |
-          docker logs mathboard-livekit-test 2>/dev/null || true
+          docker logs mathboard-livekit-test || true
           docker stop mathboard-livekit-test 2>/dev/null || true
