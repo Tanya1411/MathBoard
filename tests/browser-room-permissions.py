@@ -224,6 +224,7 @@ try:
         # Video occupies the previous Meet slot, but cannot open media outside a room.
         local_video=p.locator('.bar > .top > #mb-livekit-open')
         local_video.wait_for(state='visible')
+        assert local_video.get_attribute('title') is None
         assert p.locator('.bar > .top > #mb-livekit-open + #mb-teacher-menu-login').count()==1
         p.mouse.move(5,895)
         p.wait_for_function("getComputedStyle(document.querySelector('#mb-livekit-open')).backgroundColor==='rgb(101, 77, 181)'",timeout=5000)
@@ -353,6 +354,7 @@ try:
             p.mouse.move(5,895)
             p.wait_for_function("getComputedStyle(document.querySelector('#mb-livekit-open')).backgroundColor==='rgb(101, 77, 181)'",timeout=5000)
             assert video.get_attribute('aria-label')=='Відеозв’язок MathBoard'
+            assert video.get_attribute('title') is None, 'native tooltip must not cover board menus'
             assert not state['video'], 'Video must not be requested until the user opens the panel'
             if role=='owner':
                 def video_in_bounds():
