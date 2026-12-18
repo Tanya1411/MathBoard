@@ -154,5 +154,80 @@ with sync_playwright() as p:
     panel.locator('[data-close]').click()
     expect(panel).to_have_count(0)
     assert not errors, errors
+    # HTTPS fixture only. No network, screen capture, account or Cloud project.
+    page.route('https://mathboard-livekit-preview.pages.dev/**',lambda route:route.fulfill(status=200,body='<main></main>',content_type='text/html'))
+    page.goto('https://mathboard-livekit-preview.pages.dev/')
+    page.evaluate("""() => {
+      const url='wss://fixture-123.livekit.cloud';
+      window.conf={active:true,owner:true,allowed:true,configured:true,canShareScreen:true,cloud:true,cloudUrl:url,generation:'session'};
+      window.mediaChanges=[];window.connects=[];window.fallback=0;
+      window.mbGoogleMeet={available:()=>true,open:()=>fallback++};
+      window.mbRoomVideo={available:()=>true,async request(action,d){
+        if(action==='video-state')return structuredClone(conf);
+        if(action!=='video-token'||d?.generation!==conf.generation)throw Error('Unexpected request');
+        return {url:window.badUrl||url,token:'mock',generation:conf.generation};
+      }};
+      Object.defineProperty(navigator.mediaDevices,'getDisplayMedia',{value:()=>{throw Error('no real capture')}});
+      window.LivekitClient={RoomEvent:{},Room:class {
+        constructor(){
+          window.current=this;this.remoteParticipants=new Map();
+          this.localParticipant={identity:'owner',isScreenShareEnabled:false,setScreenShareEnabled:async(on,options)=>{
+            if(on&&options.audio!==false)throw Error('Unexpected audio');
+            if(on&&window.delayShare)await new Promise(resolve=>window.finishShare=resolve);
+            this.localParticipant.isScreenShareEnabled=on;mediaChanges.push(on);
+          }};
+        }
+        on(){return this}
+        async connect(url){connects.push(url);this.state='connected'}
+        async disconnect(){this.state='disconnected'}
+      }};
+    }""")
+    page.add_script_tag(path=str(ROOT / 'livekit-video.js'))
+    page.evaluate('window.mbLivekitPanel.open()')
+    expect(panel.locator('[data-usage]')).to_be_visible()
+    expect(panel.locator('[data-backup]')).to_be_visible()
+    assert page.evaluate('fallback')==0
+    panel.locator('[data-backup]').click()
+    assert page.evaluate('fallback')==1
+    for bad in ['ws://127.0.0.1:7880','wss://other.livekit.cloud','wss://fixture-123.livekit.cloud.evil.example','wss://fixture-123.livekit.cloud/path']:
+        page.evaluate('url=>window.badUrl=url',bad)
+        panel.locator('[data-join]').click()
+        expect(panel.locator('[data-status]')).to_contain_text('Не підтверджено')
+        assert page.evaluate('connects.length')==0
+    page.evaluate('window.badUrl=null')
+    panel.locator('[data-join]').click()
+    expect(panel.locator('[data-share]')).to_have_attribute('aria-pressed','false')
+    assert page.evaluate('mediaChanges.length')==0
+    for width,height in [(360,640),(768,1024),(1366,900)]:
+        page.set_viewport_size({'width':width,'height':height})
+        panel.locator('[data-share]').click()
+        expect(panel.locator('[data-share]')).to_have_attribute('aria-pressed','true')
+        panel.locator('[data-collapse]').click()
+        stop=panel.locator('[data-stop-share]')
+        expect(stop).to_be_visible()
+        bounds=stop.bounding_box()
+        assert bounds['x']>=0 and bounds['x']+bounds['width']<=width+1
+        stop.click()
+        expect(stop).to_be_hidden()
+        panel.locator('[data-collapse]').click()
+    assert page.evaluate('mediaChanges')==[True,False]*3
+    panel.locator('[data-leave]').click()
+    page.evaluate("Object.assign(conf,{owner:false,canShareScreen:false})")
+    panel.locator('[data-refresh]').click()
+    panel.locator('[data-join]').click()
+    expect(panel.locator('[data-camera]')).to_be_visible()
+    expect(panel.locator('[data-share]')).to_be_hidden()
+    expect(panel.locator('[data-usage]')).to_be_hidden()
+    panel.locator('[data-leave]').click()
+    page.evaluate("Object.assign(conf,{owner:true,canShareScreen:true});window.delayShare=true")
+    panel.locator('[data-refresh]').click()
+    panel.locator('[data-join]').click()
+    panel.locator('[data-share]').click()
+    page.wait_for_function("typeof window.finishShare==='function'")
+    panel.locator('[data-close]').click()
+    page.evaluate('finishShare()')
+    page.wait_for_function('mediaChanges.length===8&&mediaChanges.at(-1)===false')
+    assert not errors,errors
+    print('PASS Cloud panel mock: pinned endpoint, manual Meet, explicit owner screen share, collapsed stop, delayed capture cleanup')
     browser.close()
 print('PASS LiveKit floating panel: owner admission, muted join, explicit camera/mic, collapse, viewport, stop, revoked access, stale commands and delayed media cleanup')

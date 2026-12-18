@@ -5,7 +5,21 @@ let panel=null,room=null,sdkPromise=null,poll=null,busy=false,epoch=0,state=null
 const $=sel=>panel?.querySelector(sel);
 const say=msg=>{const out=$('[data-status]');if(out)out.textContent=msg;};
 const connected=()=>!!room&&room.state==='connected';
-const escapeHost=url=>{try{const u=new URL(url);return ['http:','https:'].includes(location.protocol)&&location.hostname==='127.0.0.1'&&u.protocol==='ws:'&&u.hostname==='127.0.0.1'&&!!u.port&&u.origin===url;}catch{return false;}};
+function trustedEndpoint(url){
+ try{
+  const u=new URL(url);
+  if(state?.cloud===true){
+   return location.protocol==='https:'&&window.isSecureContext&&url===state.cloudUrl&&
+    u.origin===url&&/^wss:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.livekit\.cloud$/.test(url);
+  }
+  return ['http:','https:'].includes(location.protocol)&&location.hostname==='127.0.0.1'&&
+   u.protocol==='ws:'&&u.hostname==='127.0.0.1'&&!!u.port&&u.origin===url;
+ }catch{return false;}
+}
+function canShare(){
+ return !!(connected()&&!room.peer&&state?.owner&&state?.canShareScreen&&
+  navigator.mediaDevices?.getDisplayMedia&&room.localParticipant?.setScreenShareEnabled);
+}
 function sdk(){
  if(window.LivekitClient?.Room)return Promise.resolve(window.LivekitClient);
  if(!sdkPromise)sdkPromise=new Promise((resolve,reject)=>{
@@ -24,13 +38,20 @@ function render(){
   ['join',ok&&active&&!!state?.allowed&&!online,!busy&&!room],
   ['leave',!!room,!busy||!!room],
   ['mic',online,!busy],['camera',online,!busy],
-  ['sound',online,!busy],['refresh',true,!busy]
+  ['share',canShare(),!busy],['sound',online,!busy],['refresh',true,!busy]
  ]){
   const el=$('[data-'+key+']');el.hidden=!show;el.disabled=!enabled;
  }
  for(const [k,enabled] of [['mic',room?.localParticipant?.isMicrophoneEnabled],['camera',room?.localParticipant?.isCameraEnabled]]){
   const el=$('[data-'+k+']');el.setAttribute('aria-pressed',String(!!enabled));el.textContent=k==='mic'?(enabled?'Мікрофон увімк.':'Мікрофон вимк.'):(enabled?'Камера увімк.':'Камера вимк.');
  }
+ const sharing=!!room?.localParticipant?.isScreenShareEnabled;
+ const share=$('[data-share]');
+ share.setAttribute('aria-pressed',String(sharing));
+ share.textContent=sharing?'Зупинити показ':'Показати екран';
+ $('[data-stop-share]').hidden=!sharing||!collapsed;
+ $('[data-usage]').hidden=!(state?.owner&&state?.cloud);
+ $('[data-backup]').hidden=!!room||!state?.owner||!window.mbGoogleMeet?.available?.();
  const box=$('[data-admissions]');box.hidden=!state?.owner||!active;
  const list=$('[data-members]');list.replaceChildren();
  if(!box.hidden){
@@ -39,9 +60,9 @@ function render(){
    name.textContent=m.label;button.type='button';button.textContent=m.allowed?'Відкликати':'Допустити';button.disabled=busy;
    button.onclick=()=>run(async()=>{
     const host=panel,generation=state?.generation;
-    if(m.allowed&&window.mbDialogs?.confirm&&!await window.mbDialogs.confirm('Відкликання доступу завершить цей відеодзвінок для всіх. Дошка залишиться відкритою. Продовжити?'))return;
+    if(m.allowed&&window.mbDialogs?.confirm&&!await window.mbDialogs.confirm(state.cloud?'Від’єднати цього учасника від відео? Доступ до дошки збережеться.':'Відкликання доступу завершить цей відеодзвінок для всіх. Дошка залишиться відкритою. Продовжити?'))return;
     if(host!==panel||generation!==state?.generation)return;
-    if(await changeState('video-admit',{id:m.id,allowed:!m.allowed}))say(m.allowed?'Відеозустріч завершено для всіх. Почніть нову зустріч за потреби.':'Учаснику дозволено приєднатися.');
+    if(await changeState('video-admit',{id:m.id,allowed:!m.allowed}))say(m.allowed?(state.active?'Доступ учасника до відеозустрічі відкликано.':'Відеозустріч завершено для всіх. Почніть нову зустріч за потреби.'):'Учаснику дозволено приєднатися.');
    });row.append(name,button);list.append(row);
   }
   if(!list.children.length)list.textContent='Учасники з’являться після входу до спільної дошки.';
@@ -58,7 +79,14 @@ function tile(p,local=false){
 function attach(track,p,local=false){
  if(!panel||!track||media.has(track)||local&&track.kind==='audio')return;
  const el=track.attach();el.autoplay=true;
- if(track.kind==='video'){el.playsInline=true;el.muted=local;tile(p,local)?.prepend(el)}
+ if(track.kind==='video'){
+  el.playsInline=true;el.muted=local;
+  if(track.source==='screen_share'){
+   el.dataset.screen=p.identity;
+   el.setAttribute('aria-label',local?'Ваш екран':'Екран власника');
+   $('[data-screen]').append(el);
+  }else tile(p,local)?.prepend(el);
+ }
  else if(track.kind==='audio')$('[data-audio]').append(el);
  else {track.detach(el);el.remove();return}
  media.set(track,el);
@@ -68,13 +96,14 @@ function detach(track){
 }
 function removeParticipant(p){
  for(const pub of p.trackPublications?.values?.()||[])if(pub.track)detach(pub.track);
+ for(const [track,el] of media)if(el.dataset.screen===p.identity||el.parentElement===tiles.get(p.identity))detach(track);
  tiles.get(p.identity)?.remove();tiles.delete(p.identity);
 }
 function disconnect(){const old=room;room=null;epoch++;clearMedia();if(old)Promise.resolve(old.disconnect()).catch(()=>{});render();}
 function shutdown(){clearTimeout(poll);provider='undecided';poll=null;disconnect();panel?.remove();panel=null;state=null;busy=false;collapsed=false;document.querySelector('#mb-livekit-open')?.setAttribute('aria-expanded','false');}
 function description(){
+ if(state?.stopping)return 'Завершення відеозустрічі не підтверджено. Власник може повторити дію.';
  if(!state?.configured)return 'Відеозв’язок ще не налаштовано на сервері.';
- if(state.stopping)return 'Завершення відеозустрічі не підтверджено. Власник може повторити дію.';
  if(!state.active)return state.owner?'Почніть відеозустріч для цієї дошки.':'Очікуємо, поки власник почне відеозустріч.';
  if(!state.allowed)return 'Очікуємо дозволу власника на відеозв’язок.';
  return connected()?'Ви у відеозустрічі.':'Можна приєднатися. Камера й мікрофон спочатку вимкнені.';
@@ -84,7 +113,9 @@ async function changeState(action,fields){
  const target=provider==='realtime'?(action==='video-admit'?(fields.allowed?'realtime-admit':'realtime-revoke'):action.replace('video-','realtime-')):action;
  const next=await api().request(target,{...fields,generation:state?.generation});
  if(host!==panel)return false;
- state=next;return true;
+ state=next;
+ if(room&&(!next.active||!next.allowed||!next.configured))disconnect();
+ return true;
 }
 async function refresh(){
  const host=panel,old=state;
@@ -101,9 +132,9 @@ async function refresh(){
   state=null;if(room)disconnect();else render();
   throw Error('Не підтверджено доступ до відеозв’язку. Спробуйте оновити.');
  }
- if(host!==panel)return;
+ if(host!==panel||old!==state)return;
  state=next;
- if(room&&(!next.configured||!next.active||!next.allowed||old?.generation!==next.generation))disconnect();
+ if(room&&(!next.configured||!next.active||!next.allowed||old?.generation!==next.generation||old?.cloudUrl!==next.cloudUrl))disconnect();
  if(room?.peer&&next.active&&next.allowed)await room.peer.sync(next.publications);
  if(host!==panel)return;render();say(description());
 }
@@ -146,17 +177,30 @@ async function join(){
  say('Підключення…');
  const LK=await sdk();
  if(start!==epoch||host!==panel)return;
- const data=await api().request('video-token');
+ const data=await api().request('video-token',{generation:state?.generation});
  if(start!==epoch||host!==panel)return;
- if(!escapeHost(data.url)||typeof data.token!=='string'||data.generation!==state?.generation)throw Error('Не підтверджено параметри відеозустрічі.');
+ if(!trustedEndpoint(data.url)||typeof data.token!=='string'||!data.token||data.generation!==state?.generation)throw Error('Не підтверджено параметри відеозустрічі.');
  const r=new LK.Room({adaptiveStream:true,dynacast:true});room=r;
  const E=LK.RoomEvent;
  r.on(E.TrackSubscribed,(t,pub,p)=>{if(room===r)attach(t,p)});
  r.on(E.TrackUnsubscribed,t=>{if(room===r)detach(t)});
  r.on(E.ParticipantConnected,p=>{if(room===r)tile(p)});
  r.on(E.ParticipantDisconnected,p=>{if(room===r)removeParticipant(p)});
- r.on(E.LocalTrackPublished,pub=>{if(room===r&&pub.track)attach(pub.track,r.localParticipant,true)});
- r.on(E.LocalTrackUnpublished,pub=>{if(room!==r)return;if(pub.track)detach(pub.track);else for(const [track,el] of media)if(track.kind==='video'&&el.parentElement===tiles.get(r.localParticipant.identity))detach(track)});
+ r.on(E.LocalTrackPublished,pub=>{
+  if(room!==r)return;
+  if(pub.track)attach(pub.track,r.localParticipant,true);
+  render();
+ });
+ r.on(E.LocalTrackUnpublished,pub=>{
+  if(room!==r)return;
+  if(pub.track)detach(pub.track);
+  else for(const [track,el] of media){
+   if(track.source===pub.source&&(el.parentElement===tiles.get(r.localParticipant.identity)||el.dataset.screen===r.localParticipant.identity))detach(track);
+  }
+  render();
+ });
+ if(E.Reconnecting)r.on(E.Reconnecting,()=>{if(room===r){render();say('Відновлюємо відеозв’язок…');}});
+ if(E.Reconnected)r.on(E.Reconnected,()=>{if(room===r)run(refresh);});
  r.on(E.Disconnected,()=>{if(room===r){room=null;clearMedia();render();say('Відеозустріч від’єднано.');}});
  try{
   await r.connect(data.url,data.token);
@@ -166,12 +210,18 @@ async function join(){
  }catch{if(room===r)disconnect();throw Error('Не вдалося підключити LiveKit. Перевірте мережу.');}
 }
 async function toggleMedia(kind){
+ if(kind==='share'&&!canShare())return;
  if(room?.peer){await room.peer.toggle(kind==='camera'?'video':'audio');return;}
  const host=panel,r=room,p=r?.localParticipant;
  if(!p||!connected())return;
- const method=kind==='camera'?'setCameraEnabled':'setMicrophoneEnabled';
- const enabled=kind==='camera'?p.isCameraEnabled:p.isMicrophoneEnabled;
- try{await p[method](!enabled);}
+ const [method,enabled]=kind==='share'?['setScreenShareEnabled',p.isScreenShareEnabled]:
+  kind==='camera'?['setCameraEnabled',p.isCameraEnabled]:['setMicrophoneEnabled',p.isMicrophoneEnabled];
+ try{
+  if(kind==='share')await p.setScreenShareEnabled(!enabled,{audio:false});
+  else await p[method](!enabled);
+ }catch{
+  throw Error(kind==='share'?'Браузер не змінив показ екрана. Перевірте дозвіл або повторіть вибір вікна.':'Перевірте доступ до камери й мікрофона в браузері.');
+ }
  finally{
   // A permission prompt can outlive the panel or room. Never leave that old
   // participant's media enabled after the awaited operation completes.
@@ -187,15 +237,17 @@ function positionPanel(){
  panel.style.left='';panel.style.right='12px';panel.style.top='';
 }
 function open(){
- if(!api()?.available())return;if(panel){collapsed=false;panel.classList.remove('mb-lk-collapsed');$('[data-collapse]').textContent='−';$('[data-collapse]').setAttribute('aria-expanded','true');$('[data-collapse]').setAttribute('aria-label','Згорнути відеопанель');return}
+ if(!api()?.available())return;if(panel){collapsed=false;panel.classList.remove('mb-lk-collapsed');render();$('[data-collapse]').textContent='−';$('[data-collapse]').setAttribute('aria-expanded','true');$('[data-collapse]').setAttribute('aria-label','Згорнути відеопанель');return}
  panel=document.createElement('section');panel.id='mb-livekit-panel';panel.setAttribute('aria-label','Відеозв’язок MathBoard');
- panel.innerHTML='<header><strong>Відеозустріч</strong><button type="button" data-collapse aria-label="Згорнути відеопанель" aria-expanded="true" aria-controls="mb-lk-body">−</button><button type="button" data-close aria-label="Закрити відеопанель і вийти із зустрічі">×</button></header><div class="mb-lk-body" id="mb-lk-body"><p data-status role="status" aria-live="polite">Перевірка доступу…</p><div data-tiles></div><div data-audio hidden></div><div class="mb-lk-controls"><div class="mb-lk-group"><button type="button" data-start hidden>Почати зустріч</button><button type="button" data-join hidden>Приєднатися</button></div><div class="mb-lk-group mb-lk-media"><button type="button" data-mic hidden>Мікрофон вимк.</button><button type="button" data-camera hidden>Камера вимк.</button><button type="button" data-sound hidden>Увімкнути звук</button></div><div class="mb-lk-group"><button type="button" data-leave hidden>Вийти із зустрічі</button><button type="button" data-end hidden>Завершити для всіх</button></div><button type="button" data-refresh>Оновити стан</button></div><details data-admissions hidden><summary>Допуск учасників</summary><div data-members></div></details></div>';
+ panel.innerHTML='<header><strong>Відеозустріч</strong><button type="button" data-stop-share hidden>Зупинити показ</button><button type="button" data-collapse aria-label="Згорнути відеопанель" aria-expanded="true" aria-controls="mb-lk-body">−</button><button type="button" data-close aria-label="Закрити відеопанель і вийти із зустрічі">×</button></header><div class="mb-lk-body" id="mb-lk-body"><p data-status role="status" aria-live="polite">Перевірка доступу…</p><div data-screen></div><div data-tiles></div><div data-audio hidden></div><div class="mb-lk-controls"><div class="mb-lk-group"><button type="button" data-start hidden>Почати зустріч</button><button type="button" data-join hidden>Приєднатися</button></div><div class="mb-lk-group mb-lk-media"><button type="button" data-mic hidden>Мікрофон вимк.</button><button type="button" data-camera hidden>Камера вимк.</button><button type="button" data-share hidden>Показати екран</button><button type="button" data-sound hidden>Увімкнути звук</button></div><div class="mb-lk-group"><button type="button" data-leave hidden>Вийти із зустрічі</button><button type="button" data-end hidden>Завершити для всіх</button></div><div class="mb-lk-group"><button type="button" data-backup hidden>Google Meet</button><button type="button" data-refresh>Оновити стан</button></div><small data-usage hidden>Перевірити квоту у <a href="https://cloud.livekit.io/" target="_blank" rel="noopener noreferrer">LiveKit Cloud → Usage</a></small></div><details data-admissions hidden><summary>Допуск учасників</summary><div data-members></div></details></div>';
  document.body.append(panel);positionPanel();document.querySelector('#mb-livekit-open')?.setAttribute('aria-expanded','true');
  $('[data-close]').onclick=shutdown;
- $('[data-collapse]').onclick=()=>{collapsed=!collapsed;panel.classList.toggle('mb-lk-collapsed',collapsed);$('[data-collapse]').textContent=collapsed?'+':'−';$('[data-collapse]').setAttribute('aria-expanded',String(!collapsed));$('[data-collapse]').setAttribute('aria-label',collapsed?'Розгорнути відеопанель':'Згорнути відеопанель');};
+ $('[data-collapse]').onclick=()=>{collapsed=!collapsed;panel.classList.toggle('mb-lk-collapsed',collapsed);render();$('[data-collapse]').textContent=collapsed?'+':'−';$('[data-collapse]').setAttribute('aria-expanded',String(!collapsed));$('[data-collapse]').setAttribute('aria-label',collapsed?'Розгорнути відеопанель':'Згорнути відеопанель');};
+ $('[data-share]').onclick=$('[data-stop-share]').onclick=()=>run(()=>toggleMedia('share'));
+ $('[data-backup]').onclick=()=>{if(!room&&state?.owner&&window.mbGoogleMeet?.available?.())window.mbGoogleMeet.open();};
  $('[data-refresh]').onclick=()=>run(refresh);
  $('[data-start]').onclick=()=>run(async()=>{if(await changeState('video-start'))say(description())});
- $('[data-end]').onclick=()=>run(async()=>{const host=panel;if(window.mbDialogs?.confirm&&!await window.mbDialogs.confirm('Завершити відеозустріч для всіх? Дошка залишиться відкритою.'))return;if(host!==panel||!await changeState('video-stop'))return;disconnect();say('Зустріч завершено.');});
+ $('[data-end]').onclick=()=>run(async()=>{const host=panel,generation=state?.generation;if(window.mbDialogs?.confirm&&!await window.mbDialogs.confirm('Завершити відеозустріч для всіх? Дошка залишиться відкритою.'))return;if(host!==panel||generation!==state?.generation||!await changeState('video-stop'))return;disconnect();say('Зустріч завершено.');});
  $('[data-join]').onclick=()=>run(join);
  $('[data-leave]').onclick=()=>{disconnect();say(description());};
  $('[data-camera]').onclick=()=>run(()=>toggleMedia('camera'));
@@ -209,6 +261,7 @@ function open(){
  run(refresh);schedule();
 }
 const css=document.createElement('style');css.textContent='#mb-livekit-panel{position:fixed;top:var(--mb-lk-top,105px);right:12px;z-index:1100;width:min(360px,calc(100vw - 16px));min-width:min(230px,calc(100vw - 16px));max-width:calc(100vw - 16px);max-height:calc(100dvh - var(--mb-lk-top,105px) - 8px);resize:both;overflow:auto;box-sizing:border-box;background:var(--panel,#182136);color:var(--ink,#fff);border:1px solid var(--line,#546579);border-radius:12px;box-shadow:0 10px 32px #0005;font:13px system-ui}#mb-livekit-panel *{box-sizing:border-box}#mb-livekit-panel [hidden]{display:none!important}#mb-livekit-panel header{display:flex;align-items:center;gap:6px;padding:8px;background:var(--panel,#182136);border-bottom:1px solid var(--line,#546579);touch-action:none;cursor:move;position:sticky;top:0;z-index:1}#mb-livekit-panel header strong{flex:1}#mb-livekit-panel button{background:var(--panel,#182136);color:inherit;border:1px solid var(--line,#546579);border-radius:8px;padding:6px;min-height:36px;cursor:pointer;font:inherit}#mb-livekit-panel button:disabled{opacity:.5}#mb-livekit-panel [data-start],#mb-livekit-panel [data-join]{background:#087f69;color:white}#mb-livekit-panel [data-end]{color:#e25d5d}#mb-livekit-panel .mb-lk-body{padding:10px;display:grid;gap:8px}#mb-livekit-panel p{margin:0;overflow-wrap:anywhere}#mb-livekit-panel [data-tiles]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-height:40dvh;overflow:auto}#mb-livekit-panel .mb-lk-tile{background:#233047;color:#fff;aspect-ratio:4/3;overflow:hidden;border-radius:8px;position:relative;display:grid;place-items:center}#mb-livekit-panel .mb-lk-tile video{width:100%;height:100%;object-fit:contain;position:absolute}#mb-livekit-panel .mb-lk-tile span{position:absolute;bottom:4px;left:6px;padding:2px 5px;background:#101828b3;border-radius:4px}#mb-livekit-panel .mb-lk-controls{display:grid;gap:8px}#mb-livekit-panel .mb-lk-group{display:flex;flex-wrap:wrap;gap:6px}#mb-livekit-panel .mb-lk-group:not(:has(button:not([hidden]))){display:none}#mb-livekit-panel .mb-lk-group button{flex:1 1 auto}#mb-livekit-panel .mb-lk-media button[aria-pressed="true"]{background:#087f69;color:#fff}#mb-livekit-panel .mb-lk-media button[aria-pressed="false"]{border-style:dashed}#mb-livekit-panel [data-refresh]{justify-self:end;color:var(--muted,var(--ink))}#mb-livekit-panel [data-tiles]:empty{display:none}#mb-livekit-panel [data-leave]{color:#e25d5d}#mb-livekit-panel header button{min-width:36px}#mb-livekit-panel [data-members]>div{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 0}#mb-livekit-panel.mb-lk-collapsed{resize:none;height:auto!important}#mb-livekit-panel.mb-lk-collapsed .mb-lk-body{display:none}@media(max-width:600px),(pointer:coarse){#mb-livekit-panel{resize:none}#mb-livekit-panel button{min-height:44px}}';
+css.textContent+='#mb-livekit-panel [data-screen]:empty{display:none}#mb-livekit-panel [data-screen] video{display:block;width:100%;max-height:40dvh;object-fit:contain;background:#111827;border-radius:8px}#mb-livekit-panel [data-usage] a{color:inherit;text-decoration:underline}#mb-livekit-panel [data-stop-share]{background:#a32838;color:#fff}#mb-livekit-panel [data-screen]:not(:empty)+[data-tiles]{max-height:16dvh}#mb-livekit-panel header strong{min-width:0;overflow-wrap:anywhere}';
 document.head.append(css);
 window.addEventListener('resize',positionPanel);
 window.addEventListener('pagehide',shutdown);
