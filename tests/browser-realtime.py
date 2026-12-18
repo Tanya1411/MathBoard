@@ -17,7 +17,7 @@ window.mbRoomVideo={available:()=>true, async request(action,fields={}){
  if(action==='realtime-disconnect'||action==='realtime-stop'){testState.active=false;testState.allowed=false;return {...testState};}
  throw Error('unexpected '+action);
 }};
-window.testState={configured:true,active:false,owner:true,allowed:false,generation:'fixture',members:[],publications:[]};
+window.testState={provider:'realtime',configured:true,active:false,owner:true,allowed:false,generation:'fixture',members:[],publications:[]};
 window.RTCPeerConnection=class {
  constructor(){this.iceGatheringState='complete';this.connectionState='new';this.count=0;}
  addTransceiver(){return {mid:String(this.count++),sender:{replaceTrack:async()=>{}}};}
