@@ -24,8 +24,10 @@ function sdk(){
  if(window.LivekitClient?.Room)return Promise.resolve(window.LivekitClient);
  if(!sdkPromise)sdkPromise=new Promise((resolve,reject)=>{
   const s=document.createElement('script');s.src='./vendor/livekit-client.umd.js';s.async=true;
-  const fail=()=>{s.remove();reject(Error('Модуль LiveKit ще не встановлено.'))};
-  s.onload=()=>window.LivekitClient?.Room?resolve(window.LivekitClient):fail();s.onerror=fail;document.head.append(s);
+  const fail=()=>{clearTimeout(timer);s.remove();reject(Error('Модуль LiveKit не завантажився. Спробуйте ще раз.'))};
+  const timer=setTimeout(fail,10000);
+  s.onload=()=>{clearTimeout(timer);window.LivekitClient?.Room?resolve(window.LivekitClient):fail()};
+  s.onerror=fail;document.head.append(s);
  }).catch(e=>{sdkPromise=null;throw e;});
  return sdkPromise;
 }
@@ -270,5 +272,10 @@ css.textContent+='#mb-livekit-panel [data-screen]:empty{display:none}#mb-livekit
 document.head.append(css);
 window.addEventListener('resize',positionPanel);
 window.addEventListener('pagehide',shutdown);
-window.mbLivekitPanel=Object.freeze({open,close:shutdown});
+// Checking the client never constructs a Room, obtains a token or captures media.
+async function checkClient(){
+ const client=await sdk();
+ return typeof client.Room==='function'&&!!client.RoomEvent;
+}
+window.mbLivekitPanel=Object.freeze({open,close:shutdown,checkClient});
 })();

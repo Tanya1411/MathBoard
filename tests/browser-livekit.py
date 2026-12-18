@@ -12,8 +12,12 @@ with sync_playwright() as p:
     page.route('http://127.0.0.1:9000/**', lambda route: route.fulfill(status=200,body=''))
     page.goto('http://127.0.0.1:9000/')
     page.set_content('<main><button id="mb-livekit-open">Відеозв’язок</button><canvas id="board" width="600" height="500"></canvas></main>')
-    # Load the real packaged SDK without connecting or requesting permissions.
-    page.add_script_tag(path=str(ROOT / 'vendor' / 'livekit-client.umd.js'))
+    # Trigger the real lazy loader. It must not request a token or media before joining.
+    page.route('**/vendor/livekit-client.umd.js',lambda r:r.fulfill(path=str(ROOT/'vendor'/'livekit-client.umd.js'),content_type='application/javascript'))
+    page.add_script_tag(path=str(ROOT / 'livekit-video.js'))
+    assert page.evaluate('window.mbLivekitPanel.checkClient()')
+    assert page.locator('#mb-livekit-panel').count()==0
+    print('PASS readiness loaded packaged LiveKit SDK without opening a room')
     assert page.evaluate("typeof LivekitClient.Room === 'function' && !!LivekitClient.RoomEvent")
     page.evaluate("""() => {
       const state=window.fixture={configured:true,active:false,allowed:false,owner:true,members:[{id:'fixture-member',label:'Учасник 1',allowed:false}],generation:''};
@@ -38,7 +42,6 @@ with sync_playwright() as p:
         async startAudio(){}
       }};
     }""")
-    page.add_script_tag(path=str(ROOT / 'livekit-video.js'))
     page.evaluate('window.mbLivekitPanel.open()')
     panel = page.locator('#mb-livekit-panel')
     expect(panel).to_be_visible()

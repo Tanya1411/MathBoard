@@ -66,6 +66,17 @@ async function call(body,status=200,site=origin){
  return out;
 }
 try{
+ const probe={action:'video-availability'};
+ assert.deepEqual(await call(probe),{configured:true});
+ await call(probe,403,other);
+ await call(probe,403,'https://wrong.example');
+ assert.equal(calls.length,0);assert.equal(db.size,0);
+ assert.deepEqual(await call({...probe,room:'untrusted',token:'untrusted'}),{configured:true});
+ env.LIVEKIT_ENABLED='false';
+ assert.deepEqual(await call(probe),{configured:false});
+ env.LIVEKIT_ENABLED='true';
+ assert.equal(calls.length,0);assert.equal(db.size,0);
+ console.log('PASS video availability: only a boolean, no provider requests or room allocations');
  const owner=await call({action:'create',teacherToken:(await signTeacherSession('test-account',env.ROOM_CREATE_KEY)).teacherToken},201);
  const a={room:owner.room,token:owner.token};
  const guest=await call({action:'join',room:a.room,token:owner.invite}),b={room:a.room,token:guest.token};
