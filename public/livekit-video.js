@@ -8,7 +8,7 @@ const escapeHost=url=>{try{const u=new URL(url);return u.protocol==='wss:'&&u.ho
 function sdk(){
  if(window.LivekitClient?.Room)return Promise.resolve(window.LivekitClient);
  if(!sdkPromise)sdkPromise=new Promise((resolve,reject)=>{
-  const s=document.createElement('script');s.src='./vendor/livekit-client.umd.min.js';s.async=true;
+  const s=document.createElement('script');s.src='./vendor/livekit-client.umd.js';s.async=true;
   const fail=()=>{s.remove();reject(Error('Модуль LiveKit ще не встановлено.'))};
   s.onload=()=>window.LivekitClient?.Room?resolve(window.LivekitClient):fail();s.onerror=fail;document.head.append(s);
  }).catch(e=>{sdkPromise=null;throw e;});
