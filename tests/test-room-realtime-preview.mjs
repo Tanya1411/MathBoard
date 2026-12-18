@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import {realtimePreviewConfig,renderRealtimeSite,renderRealtimeGoogle,renderRealtimeWorker} from '../scripts/realtime-preview-config.mjs';
+const site='https://mathboard-realtime-preview.pages.dev',worker='https://mathboard-rooms-realtime-preview.fixture.workers.dev',test='1234567890-fixture.apps.googleusercontent.com',prod='877919715862-fixture.apps.googleusercontent.com';
+const c=realtimePreviewConfig(site,worker,test,prod);
+const context=origin=>({window:{location:{origin}}});
+for(const input of ['https://mathboard.pp.ua','https://mathboard-realtime-preview.pages.dev/','https://mathboard-realtime-preview.pages.dev.evil.example','http://mathboard-realtime-preview.pages.dev','https://x.mathboard-realtime-preview.pages.dev','https://mathboard-realtime-preview.pages.dev:443'])assert.throws(()=>realtimePreviewConfig(input,worker,test,prod),/origin/);
+assert.throws(()=>realtimePreviewConfig(site,'https://mathboard-rooms.fixture.workers.dev',test,prod),/origin/);
+assert.throws(()=>realtimePreviewConfig(site,worker,'877919715862-other.apps.googleusercontent.com',prod),/Separate/);
+const good=context(site);vm.runInNewContext(renderRealtimeSite(c),good);vm.runInNewContext(renderRealtimeGoogle(c),good);
+assert.equal(good.window.MB_ROOMS_CONFIG.endpoint,worker);assert.equal(good.window.MMCO_GOOGLE_CONFIG.clientId,test);assert.equal(good.window.MMCO_GOOGLE_CONFIG.classroomEnabled,false);
+const bad=context('https://mathboard.pp.ua');vm.runInNewContext(renderRealtimeSite(c),bad);vm.runInNewContext(renderRealtimeGoogle(c),bad);assert.equal(bad.window.MB_ROOMS_CONFIG.endpoint,'');assert.equal(bad.window.MMCO_GOOGLE_CONFIG.clientId,'');
+const template=readFileSync(new URL('../room-worker/wrangler.realtime-preview.toml',import.meta.url),'utf8');
+const out=renderRealtimeWorker(template,c);assert.match(out,/REALTIME_MODE = "disabled"/);assert.match(out,/LIVEKIT_ENABLED = "false"/);assert.ok(out.includes(site));assert.ok(!out.includes(prod));assert.throws(()=>renderRealtimeWorker(template.replace('keep_vars = false','keep_vars = true'),c),/disabled/);assert.throws(()=>renderRealtimeWorker(template.replace('REALTIME_MODE = "disabled"','REALTIME_MODE = "enabled"'),c),/disabled/);
+console.log('PASS Realtime preview isolation: exact origins, separate OAuth, no production fallback, disabled Worker');

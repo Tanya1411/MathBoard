@@ -695,7 +695,7 @@ function installRoomVideo(){
  const anchor=top.querySelector('#mb-teacher-menu-login');
  if(existing){if(existing.parentElement!==top||existing.nextElementSibling!==anchor)top.insertBefore(existing,anchor||null);return;}
  const b=document.createElement('button');b.id=id;b.type='button';
- b.title='Відеозв’язок MathBoard';b.setAttribute('aria-label',b.title);
+ b.setAttribute('aria-label','Відеозв’язок MathBoard');
  b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls','mb-livekit-panel');
  // Preserve the service accent against generic board/theme button rules.
  b.style.setProperty('background','var(--mb-lk-button-fill,#654db5)','important');b.style.setProperty('color','#fff','important');
@@ -721,11 +721,11 @@ function installRoomVideo(){
   if(!window.mbLivekitPanel){
    if(!videoPanelLoad)videoPanelLoad=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='./livekit-video.js';script.onload=resolve;script.onerror=()=>{script.remove();reject(Error('Не вдалося завантажити відеопанель.'))};document.head.append(script)}).catch(e=>{videoPanelLoad=null;throw e});
    b.disabled=true;b.setAttribute('aria-busy','true');
-   try{await videoPanelLoad}catch{b.title='Не вдалося завантажити відеопанель. Спробуйте ще раз.';return}
+   try{await videoPanelLoad}catch{const message='Не вдалося завантажити відеопанель. Спробуйте ще раз.';b.setAttribute('aria-label',message);window.mbDialogs?.alert?.(message);return}
    finally{b.disabled=false;b.removeAttribute('aria-busy')}
   }
   if(!b.isConnected||!window.mbRoomVideo.available())return;
-  b.title='Відеозв’язок MathBoard';
+  b.setAttribute('aria-label','Відеозв’язок MathBoard');
   document.body.classList.remove('mb1708-open');
   window.mbLivekitPanel?.open?.();
  };
