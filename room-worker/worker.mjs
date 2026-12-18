@@ -366,7 +366,7 @@ export class Room {
   if(!valid(d.token))return err('Invalid access token',403);
   const h=await hash(d.token);
   // Remove inactive guests; owner remains until expiry/close. An expired guest can rejoin.
-  for(const m of s.members)if(m.role!=='owner'&&now-m.seen>=600000)this.closeSockets(m.id);s.members=s.members.filter(m=>m.role==='owner'||now-m.seen<10*60*1000);
+  for(const m of s.members)if(m.role!=='owner'&&now-m.seen>=600000&&!s.video?.members?.[m.id]?.allowed)this.closeSockets(m.id);s.members=s.members.filter(m=>m.role==='owner'||now-m.seen<10*60*1000||s.video?.members?.[m.id]?.allowed);
   if(action==='join'||action==='join-code'){
    if(h!==s.invite)return err('Invitation invalid',403);
    if(s.members.length>=(s.kind==='individual'?2:LIMIT))return err('Room full',409);
