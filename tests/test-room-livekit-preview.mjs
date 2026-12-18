@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync,writeFileSync,mkdtempSync,mkdirSync,copyFileSync,existsSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {spawnSync} from 'node:child_process';
 import vm from 'node:vm';
 import {previewConfig,productionGoogleClient,renderSite,renderGoogle,renderWorker} from '../scripts/livekit-preview-config.mjs';
 const origin='https://mathboard-livekit-preview.pages.dev';
@@ -46,3 +49,50 @@ for(const bad of ['https://mathboard.pp.ua','https://preview.mathboard.pages.dev
 for(const bad of ['https://mathboard-rooms.example.workers.dev','https://example.com','https://mathboard-rooms-livekit-preview.example.workers.dev.evil.example',endpoint+'/',endpoint+'?x=1'])assert.throws(()=>make(origin,bad));
 assert.doesNotThrow(()=>make('https://branch.mathboard-livekit-preview.pages.dev',endpoint));
 console.log('PASS isolated preview config, origin guard, production rejection, isolated OAuth and disabled Worker');
+
+// Exercise the real CLI without changing the checkout, deploying, contacting
+// Google, or reading any developer credentials. Use a disposable fixture.
+const root=mkdtempSync(join(tmpdir(),'mathboard-livekit-preview-'));
+try{
+ for(const dir of ['scripts','public','room-worker'])mkdirSync(join(root,dir));
+ copyFileSync(new URL('../scripts/livekit-preview-config.mjs',import.meta.url),join(root,'scripts/livekit-preview-config.mjs'));
+ writeFileSync(join(root,'room-worker/wrangler.toml'),prodTemplate);
+ writeFileSync(join(root,'room-worker/wrangler.livekit-preview.toml'),template);
+ const sitePath=join(root,'public/rooms-config.js'),googlePath=join(root,'public/google-config.js');
+ const workerPath=join(root,'room-worker/wrangler.livekit-preview.generated.toml');
+ const oldSite='// original room config\n',oldGoogle='// original Google config\n';
+ writeFileSync(sitePath,oldSite);writeFileSync(googlePath,oldGoogle);
+ const env={MB_LIVEKIT_PREVIEW_ORIGIN:origin,MB_LIVEKIT_PREVIEW_WORKER:endpoint,MB_LIVEKIT_PREVIEW_GOOGLE_CLIENT_ID:client};
+ const invoke=(mode,overrides={})=>spawnSync(process.execPath,[join(root,'scripts/livekit-preview-config.mjs'),mode],{cwd:root,env:{...env,...overrides},encoding:'utf8',timeout:10000});
+ for(const invalid of [
+  {MB_LIVEKIT_PREVIEW_ORIGIN:'https://mathboard.pp.ua'},
+  {MB_LIVEKIT_PREVIEW_WORKER:'https://mathboard-rooms.example.workers.dev'},
+  {MB_LIVEKIT_PREVIEW_GOOGLE_CLIENT_ID:''},
+  {MB_LIVEKIT_PREVIEW_GOOGLE_CLIENT_ID:production},
+  {MB_LIVEKIT_PREVIEW_GOOGLE_CLIENT_ID:production.split('-')[0]+'-secondary.apps.googleusercontent.com'}
+ ]){
+  for(const mode of ['--site','--worker']){
+   const failure=invoke(mode,invalid);assert.notEqual(failure.status,0);
+   assert.equal(readFileSync(sitePath,'utf8'),oldSite);
+   assert.equal(readFileSync(googlePath,'utf8'),oldGoogle);
+   assert.equal(existsSync(workerPath),false);
+  }
+ }
+ for(const mode of ['--site','--worker']){
+  const result=invoke(mode);assert.equal(result.status,0,result.stderr);
+ }
+ const builds=[[sitePath,renderSite(config)],[googlePath,renderGoogle(config)],[workerPath,worker]];
+ for(const [path,expected] of builds){
+  const value=readFileSync(path,'utf8');assert.equal(value,expected);
+  assert.ok(!value.includes(production));
+ }
+ for(const mode of ['--site','--worker']){
+  assert.notEqual(invoke(mode,{MB_LIVEKIT_PREVIEW_GOOGLE_CLIENT_ID:production}).status,0);
+ }
+ for(const [path,expected] of builds)assert.equal(readFileSync(path,'utf8'),expected);
+ assert.equal(readFileSync(join(root,'room-worker/wrangler.toml'),'utf8'),prodTemplate);
+ assert.equal(readFileSync(join(root,'room-worker/wrangler.livekit-preview.toml'),'utf8'),template);
+ console.log('PASS real preview CLI: both outputs, no production fallback, rejected builds leave config unchanged');
+}finally{
+ rmSync(root,{recursive:true,force:true});
+}

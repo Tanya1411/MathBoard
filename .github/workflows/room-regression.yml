@@ -64,6 +64,21 @@ jobs:
             node "$test"
             echo "::endgroup::"
           done
+      - name: Smoke-build isolated LiveKit preview (synthetic, no deployment)
+        env:
+          MB_LIVEKIT_PREVIEW_ORIGIN: https://mathboard-livekit-preview.pages.dev
+          MB_LIVEKIT_PREVIEW_WORKER: https://mathboard-rooms-livekit-preview.example.workers.dev
+          MB_LIVEKIT_PREVIEW_GOOGLE_CLIENT_ID: 1234567890-synthetic-preview.apps.googleusercontent.com
+        run: |
+          set -euo pipefail
+          sh scripts/build-livekit-preview.sh
+          node scripts/livekit-preview-config.mjs --worker
+          node --check public/rooms-config.js
+          node --check public/google-config.js
+          test -s public/vendor/livekit-client.umd.js
+          test -s public/vendor/livekit-client.LICENSE
+          test -s room-worker/wrangler.livekit-preview.generated.toml
+          git diff --exit-code -- room-worker/wrangler.toml
   browser-permissions:
     runs-on: ubuntu-24.04
     strategy:
