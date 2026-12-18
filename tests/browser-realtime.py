@@ -36,12 +36,12 @@ Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{async g
 """
 
 # The server exchange is emulated locally, but these are native Chromium
-# RTCPeerConnections transferring real encoded synthetic video packets.
-# No ICE/STUN/TURN service, Cloudflare account or camera is used.
+# RTCPeerConnections transferring real encoded synthetic video and audio packets.
+# No ICE/STUN/TURN service, Cloudflare account, camera or microphone is used.
 loopback_fixture=r"""
 async () => {
-  const sources=[],timers=[],received=[],played=[],calls=[];
-  let sender=null,peer=null,reverse=null,errors=[];
+  const sources=[],timers=[],received=[],played=[],calls=[],localCaptures=[],oscillators=[];
+  let sender=null,peer=null,reverse=null,audioContext=null,errors=[];
   const receiver=new RTCPeerConnection({iceServers:[]});
   const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
   const synthetic=()=>{
@@ -52,8 +52,14 @@ async () => {
     draw();const stream=canvas.captureStream(12);timers.push(setInterval(draw,80));
     sources.push(...stream.getTracks());return stream;
   };
+  const syntheticAudio=async()=>{
+    audioContext??=new AudioContext();await audioContext.resume();
+    const oscill=audioContext.createOscillator(),gain=audioContext.createGain(),dest=audioContext.createMediaStreamDestination();
+    oscill.frequency.value=440;gain.gain.value=0.05;oscill.connect(gain);gain.connect(dest);oscill.start();oscillators.push(oscill);
+    sources.push(...dest.stream.getTracks());return dest.stream;
+  };
   const play=track=>{
-    const video=document.createElement('video');video.muted=true;video.autoplay=true;video.playsInline=true;
+    const video=document.createElement(track.kind==='audio'?'audio':'video');video.muted=true;video.autoplay=true;video.playsInline=true;
     video.srcObject=new MediaStream([track]);document.body.append(video);played.push(video);
     video.play().catch(()=>{});
   };
@@ -74,15 +80,16 @@ async () => {
     switch(action){
       case 'realtime-connect':return {sessionReady:true};
       case 'realtime-publish':
-        assert(fields.tracks.length===1&&fields.tracks[0].kind==='video','Expected one video track');
+        assert(fields.tracks.length===1&&['video','audio'].includes(fields.tracks[0].kind),'Expected one media track');
         await receiver.setRemoteDescription(fields.description);
         await receiver.setLocalDescription(await receiver.createAnswer());
         await gather(receiver);
         return {sessionDescription:sdp(receiver)};
       case 'realtime-published':return {};
       case 'realtime-subscribe':
-        assert(fields.id==='fixture-remote'&&fields.kind==='video','Unexpected subscription');
-        reverse=receiver.addTransceiver(synthetic().getVideoTracks()[0],{direction:'sendonly'});
+        assert(fields.id==='fixture-remote'&&['video','audio'].includes(fields.kind),'Unexpected subscription');
+        const source=fields.kind==='video'?synthetic():await syntheticAudio();
+        reverse=receiver.addTransceiver(source.getTracks()[0],{direction:'sendonly'});
         await receiver.setLocalDescription(await receiver.createOffer());
         await gather(receiver);
         return {sessionDescription:sdp(receiver),mid:reverse.mid};
@@ -97,7 +104,7 @@ async () => {
   function NativePeer(options){sender=new RTCPeerConnection(options);return sender}
   peer=window.mbRealtimePeer.create({
     request,generation:'actual-loopback',Peer:NativePeer,
-    capture:async options=>{assert(options.video&&!options.audio,'Camera-only synthetic source expected');return synthetic();},
+    capture:async options=>{assert(!!options.video!==!!options.audio,'One synthetic media source expected');const stream=options.video?synthetic():await syntheticAudio();localCaptures.push(...stream.getTracks());return stream;},
     onTrack:(track,id,kind)=>{received.push({id,kind});play(track)},
     onError:message=>errors.push(message)
   });
@@ -106,14 +113,21 @@ async () => {
     for(const r of stats.values())if(r.type==='inbound-rtp'&&(r.kind||r.mediaType)==='video'&&r.bytesReceived>0)n+=r.framesDecoded||0;
     return n;
   };
+  const audio=async pc=>{
+    let packets=0,samples=0,energy=0;
+    for(const row of (await pc.getStats()).values())if(row.type==='inbound-rtp'&&(row.kind||row.mediaType)==='audio'){packets+=row.packetsReceived||0;samples+=row.totalSamplesReceived||0;energy+=row.totalAudioEnergy||0;}
+    return {packets,samples,energy};
+  };
   window.loopback={
-    peer,calls,errors,received,sources,
-    senderFrames:()=>frames(sender),receiverFrames:()=>frames(receiver),
+    peer,calls,errors,received,sources,localCaptures,
+    senderFrames:()=>frames(sender),receiverFrames:()=>frames(receiver),senderAudio:()=>audio(sender),receiverAudio:()=>audio(receiver),
     async cleanup(){
       await peer.disconnect();
       receiver.close();
       for(const timer of timers)clearInterval(timer);
       for(const track of sources)track.stop();
+      for(const oscillator of oscillators)oscillator.stop();
+      if(audioContext)await audioContext.close();
       for(const video of played){video.srcObject=null;video.remove()}
     },
     states:()=>[sender.connectionState,receiver.connectionState],
@@ -125,7 +139,7 @@ async () => {
 """
 
 with sync_playwright() as p:
-    kwargs={"headless":True,"args":["--no-sandbox"]}
+    kwargs={"headless":True,"args":["--no-sandbox","--autoplay-policy=no-user-gesture-required"]}
     if os.environ.get("CHROMIUM_PATH"): kwargs["executable_path"]=os.environ["CHROMIUM_PATH"]
     browser=p.chromium.launch(**kwargs)
     for width,height in [(360,640),(390,844),(768,1024),(1024,768),(1280,720)]:
@@ -179,6 +193,23 @@ with sync_playwright() as p:
         assert page.evaluate("loopback.calls.filter(x=>x==='realtime-answer').length===1")
         assert page.evaluate("loopback.errors.length===0"),page.evaluate("loopback.errors")
         print("PASS Realtime native loopback: encoded video frames in both directions",flush=True)
+        # Negotiate audio after video on the same connection. Actual samples must decode.
+        assert page.evaluate("loopback.peer.toggle('audio')")
+        page.wait_for_function("async () => {const a=await loopback.receiverAudio();return a.packets>=5&&a.samples>0&&a.energy>0}",timeout=25000)
+        page.evaluate("loopback.peer.sync([{id:'fixture-remote',kind:'audio'}])")
+        page.wait_for_function("async () => {const a=await loopback.senderAudio();return a.packets>=5&&a.samples>0&&a.energy>0}",timeout=25000)
+        assert page.evaluate("loopback.received.some(x=>x.kind==='audio'&&x.id==='fixture-remote')")
+        assert page.evaluate("loopback.calls.filter(x=>x==='realtime-answer').length===2")
+        assert page.evaluate("loopback.errors.length===0"),page.evaluate("loopback.errors")
+        assert page.evaluate("loopback.peer.mic")
+        assert not page.evaluate("loopback.peer.toggle('audio')")
+        assert page.evaluate("!loopback.peer.mic&&loopback.localCaptures.filter(t=>t.kind==='audio').every(t=>t.readyState==='ended')")
+        audio_energy=page.evaluate("(async()=>{return (await loopback.receiverAudio()).energy})()")
+        assert page.evaluate("loopback.peer.toggle('audio')")
+        page.wait_for_function("async previous => (await loopback.receiverAudio()).energy>previous",arg=audio_energy,timeout=25000)
+        assert page.evaluate("loopback.calls.filter(x=>x==='realtime-publish').length===2")
+        assert page.evaluate("loopback.peer.camera&&loopback.peer.mic")
+        print("PASS Realtime native loopback: audio samples in both directions, mic mute and resume",flush=True)
     finally:
         page.evaluate("async () => {if(window.loopback)await loopback.cleanup()}")
     assert page.evaluate("loopback.sources.every(t=>t.readyState==='ended')")
