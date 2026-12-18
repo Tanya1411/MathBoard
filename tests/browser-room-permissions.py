@@ -221,7 +221,7 @@ try:
         p.wait_for_function("typeof window.mb311RoomBoard?.read==='function'")
         p.locator('.bar > .top > #mb-teacher-menu-login').wait_for(state='attached')
         assert p.locator('#mb-meet-button').count()==0
-        # LiveKit occupies the previous Meet slot, but cannot open media outside a room.
+        # Video occupies the previous Meet slot, but cannot open media outside a room.
         local_video=p.locator('.bar > .top > #mb-livekit-open')
         local_video.wait_for(state='visible')
         assert p.locator('.bar > .top > #mb-livekit-open + #mb-teacher-menu-login').count()==1
@@ -352,7 +352,7 @@ try:
             assert p.locator('.bar > .top > #mb-livekit-open + #mb-teacher-menu-login').count()==1
             p.mouse.move(5,895)
             p.wait_for_function("getComputedStyle(document.querySelector('#mb-livekit-open')).backgroundColor==='rgb(101, 77, 181)'",timeout=5000)
-            assert video.get_attribute('aria-label')=='Відеозв’язок MathBoard (LiveKit)'
+            assert video.get_attribute('aria-label')=='Відеозв’язок MathBoard'
             assert not state['video'], 'Video must not be requested until the user opens the panel'
             if role=='owner':
                 def video_in_bounds():

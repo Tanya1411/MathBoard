@@ -1,5 +1,6 @@
 (()=>{'use strict';
 const api=()=>window.mbRoomVideo;
+let provider='undecided',peerPromise=null;
 let panel=null,room=null,sdkPromise=null,poll=null,busy=false,epoch=0,state=null,collapsed=false,tiles=new Map(),media=new Map();
 const $=sel=>panel?.querySelector(sel);
 const say=msg=>{const out=$('[data-status]');if(out)out.textContent=msg;};
@@ -70,7 +71,7 @@ function removeParticipant(p){
  tiles.get(p.identity)?.remove();tiles.delete(p.identity);
 }
 function disconnect(){const old=room;room=null;epoch++;clearMedia();if(old)Promise.resolve(old.disconnect()).catch(()=>{});render();}
-function shutdown(){clearTimeout(poll);poll=null;disconnect();panel?.remove();panel=null;state=null;busy=false;collapsed=false;document.querySelector('#mb-livekit-open')?.setAttribute('aria-expanded','false');}
+function shutdown(){clearTimeout(poll);provider='undecided';poll=null;disconnect();panel?.remove();panel=null;state=null;busy=false;collapsed=false;document.querySelector('#mb-livekit-open')?.setAttribute('aria-expanded','false');}
 function description(){
  if(!state?.configured)return 'Відеозв’язок ще не налаштовано на сервері.';
  if(state.stopping)return 'Завершення відеозустрічі не підтверджено. Власник може повторити дію.';
@@ -80,14 +81,21 @@ function description(){
 }
 async function changeState(action,fields){
  const host=panel;if(!host)return false;
- const next=await api().request(action,fields);
+ const target=provider==='realtime'?(action==='video-admit'?(fields.allowed?'realtime-admit':'realtime-revoke'):action.replace('video-','realtime-')):action;
+ const next=await api().request(target,{...fields,generation:state?.generation});
  if(host!==panel)return false;
  state=next;return true;
 }
 async function refresh(){
  const host=panel,old=state;
  let next;
- try{next=await api().request('video-state');}
+ try{
+  if(provider==='undecided'){
+   if(location.hostname==='127.0.0.1'){const probe=await api().request('realtime-state').catch(()=>null);if(host!==panel)return;if(probe?.provider==='realtime'&&probe.configured===true){provider='realtime';next=probe;}}
+   if(provider==='undecided')provider='livekit';
+  }
+  if(!next)next=await api().request(provider==='realtime'?'realtime-state':'video-state');
+ }
  catch{
   if(host!==panel)return;
   state=null;if(room)disconnect();else render();
@@ -96,7 +104,8 @@ async function refresh(){
  if(host!==panel)return;
  state=next;
  if(room&&(!next.configured||!next.active||!next.allowed||old?.generation!==next.generation))disconnect();
- render();say(description());
+ if(room?.peer&&next.active&&next.allowed)await room.peer.sync(next.publications);
+ if(host!==panel)return;render();say(description());
 }
 async function run(fn){
  if(busy||!panel)return;const host=panel;busy=true;render();
@@ -107,7 +116,32 @@ function schedule(){
  clearTimeout(poll);const host=panel;if(!host)return;
  poll=setTimeout(async()=>{if(host!==panel)return;if(!busy){try{await refresh()}catch(e){if(host===panel)say(e.message);}}if(host===panel)schedule();},10000);
 }
+function loadPeer(){
+ if(window.mbRealtimePeer)return Promise.resolve(window.mbRealtimePeer);
+ if(!peerPromise)peerPromise=new Promise((resolve,reject)=>{
+  const script=document.createElement('script');script.src='./realtime-peer.js';script.onload=()=>window.mbRealtimePeer?resolve(window.mbRealtimePeer):reject(Error('Модуль Realtime недоступний.'));script.onerror=()=>{script.remove();reject(Error('Модуль Realtime недоступний.'))};document.head.append(script);
+ }).catch(e=>{peerPromise=null;throw e});
+ return peerPromise;
+}
+function nativeTrack(track){
+ return {kind:track.kind,attach(){const el=document.createElement(track.kind==='video'?'video':'audio');el.srcObject=new MediaStream([track]);return el;},detach(el){el.srcObject=null;}};
+}
+async function joinRealtime(){
+ const host=panel,start=++epoch,generation=state?.generation;
+ const module=await loadPeer();if(host!==panel||start!==epoch||generation!==state?.generation)return;
+ const local={identity:'realtime-local',name:'Ви'},localTracks=new Map();let r;
+ const peer=module.create({request:(action,fields)=>api().request(action,fields),generation,
+  onTrack:(track,id)=>{if(room===r)attach(nativeTrack(track),{identity:id,name:'Учасник'});},
+  onLocal:(track,kind)=>{if(room!==r)return;const old=localTracks.get(kind);if(old)detach(old);localTracks.delete(kind);if(track){const t=nativeTrack(track);localTracks.set(kind,t);attach(t,local,true);}},
+  onError:message=>{if(room===r){disconnect();say(message);}}
+ });
+ r={peer,get state(){return peer.state;},localParticipant:{get isCameraEnabled(){return peer.camera;},get isMicrophoneEnabled(){return peer.mic;}},disconnect:()=>peer.disconnect(),startAudio:async()=>{for(const el of media.values())if(el.tagName==='AUDIO')await el.play();}};
+ room=r;
+ try{await peer.join();if(host!==panel||room!==r||start!==epoch){await peer.disconnect();return;}tile(local,true);await peer.sync(state?.publications);say('Ви у відеозустрічі. Камера й мікрофон вимкнені.');}
+ catch(e){if(room===r)disconnect();throw e;}
+}
 async function join(){
+ if(provider==='realtime')return joinRealtime();
  const start=++epoch,host=panel;
  say('Підключення…');
  const LK=await sdk();
@@ -132,6 +166,7 @@ async function join(){
  }catch{if(room===r)disconnect();throw Error('Не вдалося підключити LiveKit. Перевірте мережу.');}
 }
 async function toggleMedia(kind){
+ if(room?.peer){await room.peer.toggle(kind==='camera'?'video':'audio');return;}
  const host=panel,r=room,p=r?.localParticipant;
  if(!p||!connected())return;
  const method=kind==='camera'?'setCameraEnabled':'setMicrophoneEnabled';
