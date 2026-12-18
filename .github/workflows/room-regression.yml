@@ -72,6 +72,10 @@ jobs:
       - run: pip install '${{ matrix.playwright }}'
       - run: python -m playwright install chromium --with-deps
       - run: python tests/browser-room-permissions.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: sh scripts/build-livekit.sh
       - run: python tests/browser-livekit.py
 
   browser-performance:
