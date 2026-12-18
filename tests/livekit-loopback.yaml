@@ -1,0 +1,9 @@
+# Synthetic CI fixture. Do not use these credentials or this config on a public server.
+port: 7880
+rtc:
+  use_external_ip: false
+  tcp_port: 7881
+room:
+  auto_create: false
+keys:
+  mb-local-test: synthetic-loopback-only-secret-123456789

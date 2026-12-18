@@ -52,3 +52,8 @@
 
 /terms.html
   Cache-Control: no-cache
+
+/livekit-video.js
+  Cache-Control: no-cache
+/vendor/livekit-client.umd.js
+  Cache-Control: no-cache

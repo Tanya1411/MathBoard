@@ -221,6 +221,29 @@ try:
         p.wait_for_function("typeof window.mb311RoomBoard?.read==='function'")
         p.locator('.bar > .top > #mb-teacher-menu-login').wait_for(state='attached')
         assert p.locator('#mb-meet-button').count()==0
+        # LiveKit occupies the previous Meet slot, but cannot open media outside a room.
+        local_video=p.locator('.bar > .top > #mb-livekit-open')
+        local_video.wait_for(state='visible')
+        assert p.locator('.bar > .top > #mb-livekit-open + #mb-teacher-menu-login').count()==1
+        p.mouse.move(5,895)
+        p.wait_for_function("getComputedStyle(document.querySelector('#mb-livekit-open')).backgroundColor==='rgb(101, 77, 181)'",timeout=5000)
+        p.evaluate("""()=>{window.__lkClick=[];document.addEventListener('click',e=>{window.__lkClick.push({phase:'capture',id:e.target.closest('button')?.id})},true);document.querySelector('#mb-livekit-open').addEventListener('click',()=>window.__lkClick.push({phase:'target'}));}""")
+        local_video.click()
+        gate=p.locator('#mb310-rooms')
+        try:
+            gate.wait_for(state='visible',timeout=7000)
+        except Exception:
+            print('LIVEKIT ENTRY DIAGNOSTICS',json.dumps(p.evaluate("""()=>({clicks:window.__lkClick,classes:document.body.className,available:window.mbRoomVideo?.available(),handler:typeof document.getElementById('mb-livekit-open')?.onclick,dialogs:[...document.querySelectorAll('dialog[open]')].map(d=>d.id)})"""),ensure_ascii=False),flush=True)
+            print('BOARD ERRORS',json.dumps(startup_errors,ensure_ascii=False),flush=True)
+            raise
+        assert p.evaluate("window.__lkClick.some(x=>x.phase==='target')"),p.evaluate('window.__lkClick')
+        assert gate.get_attribute('data-room-screen')=='home'
+        hint=gate.locator('[data-video-entry-hint]')
+        hint.wait_for(state='visible',timeout=7000)
+        assert 'приватну спільну кімнату' in hint.inner_text()
+        gate.locator('[data-dismiss]').click()
+        gate.wait_for(state='hidden')
+        assert p.locator('#mb-livekit-panel').count()==0
         p.bring_to_front()
         p.wait_for_function("document.hasFocus()",timeout=5000)
         print('BOARD NATIVE DIALOG',json.dumps(p.evaluate("""() => {const d=document.createElement('dialog'),b=document.createElement('button');d.id='mb-native-probe';b.textContent='Probe';b.autofocus=true;d.append(b);document.body.append(d);d.showModal();b.focus();const result={active:document.activeElement===b,tag:document.activeElement.tagName};d.close();d.remove();return result;}""")),flush=True)
@@ -280,7 +303,7 @@ try:
         initial=p.evaluate('window.mb311RoomBoard.read()')
         ctx.close()
         for role in ('owner','viewer','editor'):
-            state={'role':role,'raw':initial,'rev':1,'writes':0}
+            state={'role':role,'raw':initial,'rev':1,'writes':0,'video':[]}
             ctx=browser.new_context(viewport={'width':1440,'height':900},service_workers='block')
             session={'room':ROOM,'token':TOKEN,'role':role,'expires':253402300799000,'endpoint':ORIGIN,'permanent':True,'access':'view' if role=='viewer' else 'edit','label':'Browser fixture'}
             if role=='owner':session['invite']='c'*64
@@ -308,6 +331,9 @@ try:
                         if state['role']=='viewer':return r.fulfill(status=423,headers=h,body=json.dumps({'error':'Read only'}))
                         state['raw']=d['raw'];state['rev']+=1;state['writes']+=1;response={'revision':state['rev']}
                     elif a=='feedback-list':response={'revision':state['rev'],'threads':[]}
+                    elif a=='video-state':
+                        state['video'].append(a)
+                        response={'configured':False,'active':False,'allowed':False,'owner':role=='owner','members':[],'generation':''}
                     elif a=='code-create':response={'code':'23456789ABCD','revoke':'d'*64,'expires':253402300799000,'rooms':1}
                     else:response={}
                     return r.fulfill(status=200,headers=h,body=json.dumps(response))
@@ -320,6 +346,47 @@ try:
             p.goto(base+'/board.html?mbWorkspace='+ROOM[:32]+'&mbOnlineRoom='+ROOM,wait_until='domcontentloaded')
             p.locator('#mb311-sync-badge').wait_for()
             p.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.includes('Збережено')",timeout=20000)
+            video=p.locator('#mb-livekit-open')
+            video.wait_for(state='visible')
+            assert p.locator('.bar > .top > #mb-livekit-open').count()==1
+            assert p.locator('.bar > .top > #mb-livekit-open + #mb-teacher-menu-login').count()==1
+            p.mouse.move(5,895)
+            p.wait_for_function("getComputedStyle(document.querySelector('#mb-livekit-open')).backgroundColor==='rgb(101, 77, 181)'",timeout=5000)
+            assert video.get_attribute('aria-label')=='Відеозв’язок MathBoard (LiveKit)'
+            assert not state['video'], 'Video must not be requested until the user opens the panel'
+            if role=='owner':
+                def video_in_bounds():
+                    box=video.bounding_box()
+                    assert box and box['x']>=0 and box['x']+box['width']<=p.viewport_size['width']+1,box
+                    assert box['y']>=0 and box['y']+box['height']<=p.viewport_size['height']+1,box
+                video_in_bounds()
+                assert video.bounding_box()['x']<p.locator('#mb-teacher-menu-login').bounding_box()['x']
+                for width,height in [(900,768),(390,844)]:
+                    p.set_viewport_size({'width':width,'height':height})
+                    if width<700:
+                        p.wait_for_function("document.body.classList.contains('mb1708-mobile')")
+                        p.locator('#mb1708-toolbar [data-menu]').click()
+                        p.wait_for_function("document.body.classList.contains('mb1708-open')")
+                    video.wait_for(state='visible')
+                    assert not video.locator('span').is_visible()
+                    video_in_bounds()
+                    video.click()
+                    panel=p.locator('#mb-livekit-panel')
+                    panel.wait_for(state='visible')
+                    p.wait_for_function("document.querySelector('#mb-livekit-panel [data-status]').textContent.includes('не налаштовано')")
+                    assert not panel.locator('[data-start]').is_visible()
+                    assert not panel.locator('video,audio').count()
+                    assert not p.evaluate("document.body.classList.contains('mb1708-open')")
+                    box=panel.bounding_box()
+                    assert box and box['x']>=0 and box['x']+box['width']<=width+1 and box['y']+box['height']<=height+1,box
+                    panel.locator('[data-close]').click()
+                    panel.wait_for(state='detached')
+                    assert video.get_attribute('aria-expanded')=='false'
+                    print('PASS LiveKit toolbar '+str(width)+'x'+str(height),flush=True)
+                assert state['video']==['video-state','video-state'],state['video']
+                p.set_viewport_size({'width':1440,'height':900})
+                p.wait_for_function("!document.body.classList.contains('mb1708-mobile')")
+                video.wait_for(state='visible')
             if role=='owner':
                 p.locator('#mb-teacher-menu-login').wait_for(state='visible')
                 p.locator('#mb-teacher-menu-login').click()

@@ -7,6 +7,13 @@ on:
     paths:
       - 'room-worker/**'
       - 'public/rooms.js'
+      - 'public/livekit-video.js'
+      - 'scripts/build-livekit.sh'
+      - 'scripts/build-livekit-preview.sh'
+      - 'scripts/livekit-preview-config.mjs'
+      - 'tests/browser-livekit.py'
+      - 'tests/browser-livekit-transport.py'
+      - 'tests/livekit-loopback.yaml'
       - 'public/action-dialogs.js'
       - 'public/board-layout-*.css'
       - 'tests/test-room*.mjs'
@@ -40,10 +47,17 @@ jobs:
         run: |
           set -euo pipefail
           core=$(node -e 'const s=require("node:fs").readFileSync("public/board.html","utf8"); const m=s.match(/src="\.\/(board-core-v\d+\.js)"/); if(!m) process.exit(1); console.log(m[1]);')
-          for file in "$core" rooms.js rooms-config.js action-dialogs.js google-config.js google-drive.js google-workspace.js site.js sw.js; do
+          for file in "$core" rooms.js rooms-config.js livekit-video.js action-dialogs.js google-config.js google-drive.js google-workspace.js site.js sw.js; do
             node --check "public/$file"
           done
       - run: node --check room-worker/worker.mjs
+      - run: node --check room-worker/livekit.mjs
+      - name: Validate isolated preview build scripts
+        run: |
+          node --check scripts/livekit-preview-config.mjs
+          sh -n scripts/build-livekit-preview.sh
+      - name: Verify pinned LiveKit SDK build
+        run: sh scripts/build-livekit.sh
       - run: |
           set -euo pipefail
           for test in room-worker/test*.mjs tests/test-room*.mjs tests/test-lesson-error-review.mjs; do
@@ -51,6 +65,21 @@ jobs:
             node "$test"
             echo "::endgroup::"
           done
+      - name: Smoke-build isolated LiveKit preview (synthetic, no deployment)
+        env:
+          MB_LIVEKIT_PREVIEW_ORIGIN: https://mathboard-livekit-preview.pages.dev
+          MB_LIVEKIT_PREVIEW_WORKER: https://mathboard-rooms-livekit-preview.example.workers.dev
+          MB_LIVEKIT_PREVIEW_GOOGLE_CLIENT_ID: 1234567890-synthetic-preview.apps.googleusercontent.com
+        run: |
+          set -euo pipefail
+          sh scripts/build-livekit-preview.sh
+          node scripts/livekit-preview-config.mjs --worker
+          node --check public/rooms-config.js
+          node --check public/google-config.js
+          test -s public/vendor/livekit-client.umd.js
+          test -s public/vendor/livekit-client.LICENSE
+          test -s room-worker/wrangler.livekit-preview.generated.toml
+          git diff --exit-code -- room-worker/wrangler.toml
   browser-permissions:
     runs-on: ubuntu-24.04
     strategy:
@@ -66,6 +95,11 @@ jobs:
       - run: pip install '${{ matrix.playwright }}'
       - run: python -m playwright install chromium --with-deps
       - run: python tests/browser-room-permissions.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: sh scripts/build-livekit.sh
+      - run: python tests/browser-livekit.py
 
   browser-performance:
     runs-on: ubuntu-24.04
@@ -120,3 +154,34 @@ jobs:
           name: mathboard-large-workload
           path: mathboard-large-workload.json
           if-no-files-found: warn
+
+  livekit-transport:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright==1.57.0
+      - run: python -m playwright install chromium --with-deps
+      - run: sh scripts/build-livekit.sh
+      - name: Start isolated loopback LiveKit development server
+        run: |
+          set -euo pipefail
+          docker run --detach --rm --name mathboard-livekit-test --network host -v "$PWD/tests/livekit-loopback.yaml:/etc/livekit.yaml:ro" livekit/livekit-server:v1.9.12 --config /etc/livekit.yaml --bind 127.0.0.1 --node-ip 127.0.0.1
+          for i in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:7880/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          docker logs mathboard-livekit-test
+          exit 1
+      - run: python tests/browser-livekit-transport.py
+      - name: Stop loopback test server
+        if: always()
+        run: |
+          docker logs mathboard-livekit-test || true
+          docker stop mathboard-livekit-test 2>/dev/null || true
