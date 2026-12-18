@@ -715,7 +715,7 @@ function installRoomVideo(){
    // Opening the room menu does not create a room, join a call or request media.
    // Do not put an additional confirmation dialog in front of the room menu.
    document.body.classList.remove('mb1708-open');
-   open('video');
+   open();
    return;
   }
   if(!window.mbLivekitPanel){
@@ -772,6 +772,7 @@ function roomMenuState(){return {workspace:new URLSearchParams(location.search).
 function renderRoomMenu(){
  if(!dialog||!q('[data-room-home]'))return;
  const st=roomMenuState();roomScreen=roomMenuRoute(roomScreen,st);
+ q('[data-video-entry-hint]').hidden=!personalVideoEntry();
  dialog.dataset.roomScreen=roomScreen;
  const titles={home:'Спільна робота',create:'Створити заняття',join:'Приєднатися до заняття',tasks:'Мої заняття',auth:'Вхід через Google',active:st.role==='pending'?'Очікування дозволу':'Спільна кімната'};
  q('[data-room-heading]').textContent=titles[roomScreen];
@@ -879,7 +880,6 @@ function open(requestedScreen){cancelTeacherAuthClose();const dropdown=requested
  q('[data-cursor-share]').checked=shareCursor;q('[data-cursor-share]').onchange=e=>{shareCursor=e.target.checked;if(!shareCursor)hideCursor()};q('[data-board-enter]').onclick=run(enterBoard);q('[data-board-export]').onclick=run(async()=>downloadLocal());q('[data-board-reload]').onclick=run(reloadServer);q('[data-history-list]').onclick=run(loadHistory);q('[data-history-restore]').onclick=run(restoreHistory);q('[data-personal]').onclick=run(async()=>{if(!await window.mbDialogs.confirm('Вийти зі спільного полотна? Незбережені сервером зміни залишаться в окремій локальній копії.'))return;stopped=true;const u=new URL(location.href);u.searchParams.delete('mbWorkspace');u.searchParams.delete('mbOnlineRoom');u.hash='';location.assign(u.href)});
  q('[data-mode-toggle]').onclick=run(async()=>{updatePolicy(await call('mode-set',{...auth(),mode:roomMode==='demo'?'edit':'demo'}));await status()});q('[data-lock]').onclick=run(async()=>{if(!baseline||conflicted||syncBusy||canonical(bridge().read())!==baseline)throw Error('Спочатку синхронізуйте зміни.');const id=Number(q('[data-lock-object]').value);if(!Number.isSafeInteger(id)||id<1)throw Error('Оберіть об’єкт.');updatePolicy(await call('lock-set',{...auth(),id,locked:!lockedIds.includes(id),base:revision}));await status()});q('[data-view-prev]').onclick=()=>{followPresenter=false;render();bridge()?.viewPage(-1)};q('[data-view-next]').onclick=()=>{followPresenter=false;render();bridge()?.viewPage(1)};q('[data-refresh]').onclick=run(status);q('[data-dismiss]').onclick=()=>dialog.close();q('[data-legacy]').onclick=()=>{dialog.close();legacy()};dialog.addEventListener('close',()=>{if(dialog.open)return;stopStatusTimer();dialog.classList.remove('mb-teacher-dropdown');document.getElementById('mb-teacher-menu-login')?.setAttribute('aria-expanded','false');resetAutoRoomInvite();cancelTeacherAuthClose();q('[data-task-link]').value='';q('[data-task-link]').hidden=true;});
  }
- q('[data-video-entry-hint]').hidden=requestedScreen!=='video';
  if(!dialog.open){roomScreen=session&& (session.role!=='owner'||new URLSearchParams(location.search).has('mbOnlineRoom'))?'active':invitation()||codeLink()?'join':'home';taskScreen='rooms';}if(requestedScreen==='auth'){teacherReturnScreen='home';roomScreen='auth';}if(codeLink()&&!session)q('[data-join-code]').value=displayCode(codeLink());render();renderLocks();if(session&&session.role!=='pending'&&q('[data-feedback]').open)loadFeedback().catch(e=>{q('[data-feedback-status]').textContent=e.message;});paintSync(syncMessage);paintLive();if(!dialog.open){const anchored=dropdown&&roomScreen==='auth';dialog.classList.toggle('mb-teacher-dropdown',anchored);if(anchored){dialog.show();positionTeacherMenu();document.getElementById('mb-teacher-menu-login')?.setAttribute('aria-expanded','true');}else{document.getElementById('mb-teacher-menu-login')?.setAttribute('aria-expanded','false');dialog.showModal();}}autoRoomInvite();startStatusTimer();if(session)status();}
 // v311: compare-and-swap snapshot synchronisation, no automatic conflict overwrite.
 const maxBoard=512*1024, delay=2500;

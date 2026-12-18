@@ -236,7 +236,7 @@ try:
             print('BOARD ERRORS',json.dumps(startup_errors,ensure_ascii=False),flush=True)
             raise
         hint=gate.locator('[data-video-entry-hint]')
-        hint.wait_for(state='visible')
+        hint.wait_for(state='visible',timeout=7000)
         assert 'приватну спільну кімнату' in hint.inner_text()
         gate.locator('[data-dismiss]').click()
         gate.wait_for(state='hidden')
