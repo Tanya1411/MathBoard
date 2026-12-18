@@ -53,7 +53,8 @@ Thread(target=http.serve_forever,daemon=True).start()
 origin = 'http://127.0.0.1:' + str(http.server_port)
 errors=[]
 def scrub(value):
-    return re.sub(r'[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+','[test-token]',str(value))
+    value=re.sub(r'(?i)(access_token|token)=([^\s\x27\x22]+)',r'\1=[redacted]',str(value))
+    return re.sub(r'eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+','[test-token]',value)
 try:
     media_tokens = tokens()
     with sync_playwright() as pw:
@@ -70,15 +71,23 @@ try:
             page.on('requestfailed',lambda req:print('REQUEST FAILED',req.url.split('?')[0],req.failure,flush=True))
             # No unrelated external HTTP requests are permitted from either test page.
             page.route('**/*',lambda route:route.continue_() if route.request.url.startswith('http://127.0.0.1:') else route.abort())
+            # Native loopback sockets are untouched; reject any other WebSocket before it connects.
+            page.route_web_socket(re.compile(r'^(?!ws://127\.0\.0\.1:7880/).*'),lambda ws:ws.close(code=1008,reason='Loopback only'))
             page.goto(origin)
             page.add_script_tag(path=str(ROOT/'public/vendor/livekit-client.umd.js'))
             page.expose_function('fixtureEnd',lambda:delete_room(tokens()['admin']))
             page.evaluate("""({role,token,room,signal})=>{
                const real=window.LivekitClient;
                // Keep all real SDK behavior; only translate the development URL.
-               window.LivekitClient={...real,Room:class extends real.Room{
-                 async connect(url,t,opts){if(url!=='wss://fixture.livekit.cloud')throw Error('Unexpected provider');try{return await super.connect(signal,t,opts)}catch(e){console.error('TEST SDK connect error:',e.name,e.message);throw e}}
-               }};
+               const original=real.Room.prototype.connect;
+               const localConnect=async function(url,t,opts){
+                 if(url!=='wss://fixture.livekit.cloud')throw Error('Unexpected provider');
+                 try{return await original.call(this,signal,t,opts)}catch(e){console.error('TEST SDK connect error:',e.name,e.message);throw e}
+               };
+               // The UMD namespace exports read-only properties. Override the
+               // class method instead of replacing the global namespace.
+               Object.defineProperty(real.Room.prototype,'connect',{value:localConnect,configurable:true,writable:true});
+               if(real.Room.prototype.connect!==localConnect)throw Error('Loopback adapter not installed');
                let active=true;
                window.mbDialogs={confirm:async()=>true};
                window.mbRoomVideo={available:()=>true,async request(action){
