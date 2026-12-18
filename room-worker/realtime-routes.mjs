@@ -22,7 +22,7 @@ export function realtimeFields(action,d){
 }
 function state(room,member,api){
  const s=room.realtime,owner=member.role==='owner',admitted=!!s?.members.some(m=>m.id===member.id);
- return {configured:!!api,owner,active:!!s&&!s.stopping&&!s.uncertain,stopping:!!s&&(s.stopping||s.uncertain),allowed:!!api&&admitted&&!s?.stopping&&!s?.uncertain,
+ return {provider:'realtime',configured:!!api,owner,active:!!s&&!s.stopping&&!s.uncertain,stopping:!!s&&(s.stopping||s.uncertain),allowed:!!api&&admitted&&!s?.stopping&&!s?.uncertain,
   generation:admitted||owner?s?.generation||'':'',
   ...(owner?{members:room.members.filter(m=>!['owner','pending'].includes(m.role)).map(m=>({id:m.id,label:m.label,allowed:!!s?.members.some(a=>a.id===m.id)}))}:{}),
   publications:!!api&&admitted&&s&&!s.stopping&&!s.uncertain?s.members.filter(m=>m.id!==member.id&&!s.pending.includes(m.id)).flatMap(m=>m.tracks.map(t=>({id:m.id,kind:t.kind}))):[]};
