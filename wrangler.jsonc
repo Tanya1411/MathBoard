@@ -1,11 +1,25 @@
 {
   "name": "mathboard",
   "compatibility_date": "2026-12-12",
+  "main": "./room-worker/board-preview.mjs",
   "build": {
     "command": "sh scripts/build-livekit.sh"
   },
   "assets": {
-    "directory": "./public"
+    "directory": "./public",
+    "binding": "ASSETS"
   },
-  "previews": {}
+  "migrations": [
+    { "tag": "preview-v1", "new_sqlite_classes": ["PreviewRoom"] }
+  ],
+  "previews": {
+    "vars": {
+      "MB_VIDEO_PREVIEW": "test/livekit-cloud-build"
+    },
+    "durable_objects": {
+      "bindings": [
+        { "name": "PREVIEW_ROOMS", "class_name": "PreviewRoom" }
+      ]
+    }
+  }
 }
