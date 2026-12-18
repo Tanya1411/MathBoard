@@ -10,6 +10,7 @@ on:
       - 'public/livekit-video.js'
       - 'scripts/build-livekit.sh'
       - 'tests/browser-livekit.py'
+      - 'tests/browser-livekit-transport.py'
       - 'public/action-dialogs.js'
       - 'public/board-layout-*.css'
       - 'tests/test-room*.mjs'
@@ -131,3 +132,34 @@ jobs:
           name: mathboard-large-workload
           path: mathboard-large-workload.json
           if-no-files-found: warn
+
+  livekit-transport:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright==1.57.0
+      - run: python -m playwright install chromium --with-deps
+      - run: sh scripts/build-livekit.sh
+      - name: Start isolated loopback LiveKit development server
+        run: |
+          set -euo pipefail
+          docker run --detach --rm --name mathboard-livekit-test --network host livekit/livekit-server:v1.9.12 --dev --bind 127.0.0.1 --node-ip 127.0.0.1
+          for i in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:7880/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          docker logs mathboard-livekit-test
+          exit 1
+      - run: python tests/browser-livekit-transport.py
+      - name: Stop loopback test server
+        if: always()
+        run: |
+          docker logs mathboard-livekit-test 2>/dev/null || true
+          docker stop mathboard-livekit-test 2>/dev/null || true
