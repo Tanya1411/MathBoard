@@ -51,6 +51,7 @@ assert.deepEqual((await call({action:'realtime-state',...b})).publications,[{id:
 await call({action:'realtime-subscribe',...b,generation,id:ownerId,kind:'video'});
 await call({action:'realtime-answer',...b,generation,description:{type:'answer',sdp:'v=0\r\n'}});
 await call({action:'realtime-stop',...b,generation},403);
+await call({action:'realtime-disconnect',...b,generation:'old'},403);
 failClose=true;
 await call({action:'leave',...b},503);assert.equal((await call({action:'realtime-state',...a})).stopping,true);
 await call({action:'realtime-connect',...b,generation},409);
@@ -60,5 +61,6 @@ assert.ok(calls.some(x=>x.path.includes('fixture1/tracks/close')&&x.body.tracks[
 assert.ok(calls.some(x=>x.path.includes('fixture2/tracks/close')&&x.body.tracks[0].mid==='9'));
 await call({action:'status',...b},403);
 const restarted=await call({action:'realtime-start',...a});assert.notEqual(restarted.generation,generation);
+await call({action:'realtime-connect',...a,generation:restarted.generation});await call({action:'realtime-disconnect',...a,generation:restarted.generation});assert.equal((await call({action:'realtime-state',...a})).active,false);
 await call({action:'close',...a});await call({action:'status',...a},410);
 console.log('PASS Realtime Worker routes: disabled public origin, injectable test transport, authenticated admission, negotiation, leave cleanup, retry and close');
