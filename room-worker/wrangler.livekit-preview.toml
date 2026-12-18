@@ -1,0 +1,22 @@
+# Template for a dedicated preview Worker, never for production.
+# Generate the exact allowlist with scripts/livekit-preview-config.mjs --worker.
+name = "mathboard-rooms-livekit-preview"
+main = "worker.mjs"
+compatibility_date = "2026-01-01"
+workers_dev = true
+# A redeploy restores the disabled default rather than inheriting runtime vars.
+keep_vars = false
+
+[vars]
+ALLOWED_ORIGIN = ""
+LIVEKIT_ENABLED = "false"
+# Separate test OAuth configuration and credentials are set by the authorized
+# organization administrator only. Do not reuse production secrets.
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]

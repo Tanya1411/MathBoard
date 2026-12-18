@@ -9,6 +9,8 @@ on:
       - 'public/rooms.js'
       - 'public/livekit-video.js'
       - 'scripts/build-livekit.sh'
+      - 'scripts/build-livekit-preview.sh'
+      - 'scripts/livekit-preview-config.mjs'
       - 'tests/browser-livekit.py'
       - 'tests/browser-livekit-transport.py'
       - 'public/action-dialogs.js'
@@ -49,6 +51,10 @@ jobs:
           done
       - run: node --check room-worker/worker.mjs
       - run: node --check room-worker/livekit.mjs
+      - name: Validate isolated preview build scripts
+        run: |
+          node --check scripts/livekit-preview-config.mjs
+          sh -n scripts/build-livekit-preview.sh
       - name: Verify pinned LiveKit SDK build
         run: sh scripts/build-livekit.sh
       - run: |

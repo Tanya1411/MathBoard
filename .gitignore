@@ -8,3 +8,4 @@ node_modules/
 .dev.vars.*
 browser-results*/
 reports/test-results.json
+room-worker/wrangler.livekit-preview.generated.toml
