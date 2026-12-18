@@ -79,15 +79,20 @@ try:
             page.evaluate("""({role,token,room,signal})=>{
                const real=window.LivekitClient;
                // Keep all real SDK behavior; only translate the development URL.
-               const original=real.Room.prototype.connect;
-               const localConnect=async function(url,t,opts){
-                 if(url!=='wss://fixture.livekit.cloud')throw Error('Unexpected provider');
-                 try{return await original.call(this,signal,t,opts)}catch(e){console.error('TEST SDK connect error:',e.name,e.message);throw e}
-               };
-               // The UMD namespace exports read-only properties. Override the
-               // class method instead of replacing the global namespace.
-               Object.defineProperty(real.Room.prototype,'connect',{value:localConnect,configurable:true,writable:true});
-               if(real.Room.prototype.connect!==localConnect)throw Error('Loopback adapter not installed');
+               // SDK v2.25 creates connect as an instance field in CoreRoom.
+               // Wrap it AFTER super(), not as a prototype method.
+               class LocalRoom extends real.Room {
+                 constructor(...args){
+                   super(...args);
+                   const original=this.connect;
+                   this.connect=async (url,t,opts)=>{
+                     if(url!=='wss://fixture.livekit.cloud')throw Error('Unexpected provider');
+                     try{return await original.call(this,signal,t,opts)}catch(e){console.error('TEST SDK connect error:',e.name,e.message);throw e}
+                   };
+                 }
+               }
+               window.LivekitClient={...real,Room:LocalRoom};
+               if(window.LivekitClient.Room!==LocalRoom)throw Error('Loopback adapter not installed');
                let active=true;
                window.mbDialogs={confirm:async()=>true};
                window.mbRoomVideo={available:()=>true,async request(action){
