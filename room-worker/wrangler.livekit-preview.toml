@@ -9,6 +9,7 @@ keep_vars = false
 
 [vars]
 ALLOWED_ORIGIN = ""
+GOOGLE_CLIENT_ID = ""
 LIVEKIT_ENABLED = "false"
 # Separate test OAuth configuration and credentials are set by the authorized
 # organization administrator only. Do not reuse production secrets.
