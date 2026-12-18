@@ -235,7 +235,9 @@ try:
             print('LIVEKIT ENTRY DIAGNOSTICS',json.dumps(p.evaluate("""()=>({clicks:window.__lkClick,classes:document.body.className,available:window.mbRoomVideo?.available(),handler:typeof document.getElementById('mb-livekit-open')?.onclick,dialogs:[...document.querySelectorAll('dialog[open]')].map(d=>d.id)})"""),ensure_ascii=False),flush=True)
             print('BOARD ERRORS',json.dumps(startup_errors,ensure_ascii=False),flush=True)
             raise
-        assert 'приватну спільну кімнату' in gate.locator('[data-status]').inner_text()
+        hint=gate.locator('[data-video-entry-hint]')
+        hint.wait_for(state='visible')
+        assert 'приватну спільну кімнату' in hint.inner_text()
         gate.locator('[data-dismiss]').click()
         gate.wait_for(state='hidden')
         assert p.locator('#mb-livekit-panel').count()==0
