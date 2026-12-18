@@ -67,7 +67,7 @@ try:
             page.route('**/*',lambda route:route.continue_() if route.request.url.startswith('http://127.0.0.1:') else route.abort())
             page.goto(origin)
             page.add_script_tag(path=str(ROOT/'public/vendor/livekit-client.umd.js'))
-            page.expose_function('fixtureEnd',lambda:delete_room(media_tokens['admin']))
+            page.expose_function('fixtureEnd',lambda:delete_room(tokens()['admin']))
             page.evaluate("""({role,token,room,signal})=>{
                const real=window.LivekitClient;
                // Keep all real SDK behavior; only translate the development URL.
