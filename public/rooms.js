@@ -697,11 +697,13 @@ function installRoomVideo(){
  const b=document.createElement('button');b.id=id;b.type='button';
  b.title='Відеозв’язок MathBoard (LiveKit)';b.setAttribute('aria-label',b.title);
  b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls','mb-livekit-panel');
+ // Preserve the service accent against generic board/theme button rules.
+ b.style.setProperty('background','var(--mb-lk-button-fill,#654db5)','important');b.style.setProperty('color','#fff','important');
  b.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg>';
  if(!document.getElementById('mb-livekit-toolbar-style')){
   const style=document.createElement('style');style.id='mb-livekit-toolbar-style';style.textContent=
    'html body .bar>.top>#mb-livekit-open{order:8!important;display:inline-flex!important;align-items:center;justify-content:center;gap:0;flex:0 0 34px;width:34px;height:34px;min-width:34px;min-height:34px;padding:0;margin:0 0 0 auto!important;border:1px solid #7362cd!important;border-radius:8px;background:#654db5!important;color:#fff!important;white-space:nowrap;font:700 13px system-ui;cursor:pointer}'+
-   'html body .bar>.top>#mb-livekit-open:is(:hover,[aria-expanded="true"]){background:#4e3b99!important}html body .bar>.top>#mb-livekit-open:focus-visible{outline:2px solid #8b7ad7;outline-offset:2px}#mb-livekit-open svg{flex:none;pointer-events:none}html body .bar>.top>#mb-livekit-open[hidden]{display:none!important}'+
+   'html body .bar>.top>#mb-livekit-open:is(:hover,[aria-expanded="true"]){--mb-lk-button-fill:#4e3b99}html body .bar>.top>#mb-livekit-open:focus-visible{outline:2px solid #8b7ad7;outline-offset:2px}#mb-livekit-open svg{flex:none;pointer-events:none}html body .bar>.top>#mb-livekit-open[hidden]{display:none!important}'+
    'html body .bar>.top>#mb-livekit-open:not([hidden])+#mb-teacher-menu-login{margin-left:0!important}'+
    'html body.mb1708-mobile .bar>.top>#mb-livekit-open{height:36px;min-height:36px;margin-left:0!important}';
   document.head.append(style);
