@@ -221,19 +221,40 @@ try:
         p.wait_for_function("typeof window.mb311RoomBoard?.read==='function'")
         p.locator('.bar > .top > #mb-teacher-menu-login').wait_for(state='attached')
         assert p.locator('#mb-meet-button').count()==0
-        # Personal boards use the existing collaboration menu; no duplicate video shortcut.
-        assert p.locator('#mb-livekit-open').count()==0
-        p.locator('#mb669-menu .mb670-service').click()
+        # Purple video shortcut stays accessible on personal boards without starting media.
+        local_video=p.locator('.bar > .top > #mb-livekit-open')
         gate=p.locator('#mb310-rooms')
-        gate.wait_for(state='visible',timeout=7000)
-        assert gate.get_attribute('data-room-screen')=='home'
-        hint=gate.locator('[data-video-entry-hint]')
-        hint.wait_for(state='visible',timeout=7000)
-        assert 'приватній спільній кімнаті' in hint.inner_text()
-        assert not gate.locator('[data-room-video]').is_visible()
+        for width,height in [(1440,900),(900,768),(390,844)]:
+            p.set_viewport_size({'width':width,'height':height})
+            if width<700:
+                p.wait_for_function("document.body.classList.contains('mb1708-mobile')")
+                p.locator('#mb1708-toolbar [data-menu]').click()
+                p.wait_for_function("document.body.classList.contains('mb1708-open')")
+            local_video.wait_for(state='visible')
+            assert local_video.get_attribute('title') is None
+            assert local_video.get_attribute('aria-haspopup')=='dialog'
+            assert local_video.get_attribute('aria-controls')=='mb310-rooms'
+            assert p.locator('.bar > .top > #mb-livekit-open + #mb-teacher-menu-login').count()==1
+            box=local_video.bounding_box()
+            assert box and box['x']>=0 and box['x']+box['width']<=width+1,box
+            local_video.click()
+            gate.wait_for(state='visible',timeout=7000)
+            assert gate.get_attribute('data-room-screen')=='home'
+            hint=gate.locator('[data-video-entry-hint]')
+            hint.wait_for(state='visible')
+            assert 'приватній спільній кімнаті' in hint.inner_text()
+            assert not gate.locator('[data-room-video]').is_visible()
+            assert p.locator('#mb-livekit-panel').count()==0
+            assert not p.evaluate("document.body.classList.contains('mb1708-open')")
+            gate.locator('[data-dismiss]').click()
+            gate.wait_for(state='hidden')
+            print('PASS personal video shortcut '+str(width)+'x'+str(height),flush=True)
+        p.set_viewport_size({'width':1440,'height':900})
+        p.wait_for_function("!document.body.classList.contains('mb1708-mobile')")
+        p.locator('#mb669-menu .mb670-service').click()
+        gate.wait_for(state='visible')
         gate.locator('[data-dismiss]').click()
         gate.wait_for(state='hidden')
-        assert p.locator('#mb-livekit-panel').count()==0
         p.bring_to_front()
         p.wait_for_function("document.hasFocus()",timeout=5000)
         print('BOARD NATIVE DIALOG',json.dumps(p.evaluate("""() => {const d=document.createElement('dialog'),b=document.createElement('button');d.id='mb-native-probe';b.textContent='Probe';b.autofocus=true;d.append(b);document.body.append(d);d.showModal();b.focus();const result={active:document.activeElement===b,tag:document.activeElement.tagName};d.close();d.remove();return result;}""")),flush=True)
