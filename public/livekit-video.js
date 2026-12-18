@@ -91,7 +91,7 @@ async function refresh(){
  let next;
  try{
   if(provider==='undecided'){
-   if(location.hostname==='127.0.0.1'){const probe=await api().request('realtime-state').catch(()=>null);if(host!==panel)return;if(probe?.configured){provider='realtime';next=probe;}}
+   if(location.hostname==='127.0.0.1'){const probe=await api().request('realtime-state').catch(()=>null);if(host!==panel)return;if(probe?.provider==='realtime'&&probe.configured===true){provider='realtime';next=probe;}}
    if(provider==='undecided')provider='livekit';
   }
   if(!next)next=await api().request(provider==='realtime'?'realtime-state':'video-state');
