@@ -75,13 +75,12 @@ try:
         workspace.add_script_tag(path=str(ROOT/'google-workspace.js'))
         assert workspace.locator('#mb654-classroom').count()==0, 'Classroom must not have a standalone button'
         assert workspace.locator('#mb654-calendar').count()==1, 'Calendar remains available'
-        # Meet is a distinct top-row button immediately before the account control.
-        assert workspace.locator('.bar > .top > #mb-meet-button + #mb-teacher-menu-login').count()==1
-        assert workspace.locator('#mb709-board-tabs #mb-meet-button').count()==0
-        assert workspace.locator('#mb-meet-button').evaluate("b=>getComputedStyle(b).backgroundColor")=='rgb(8, 127, 105)'
+        # Meet no longer occupies a toolbar slot. The account menu uses its dialog API.
+        assert workspace.locator('#mb-meet-button').count()==0
+        assert workspace.evaluate("window.mbGoogleMeet.available()")
         # Meet controls: no outbound navigation or camera/microphone access in the fixture.
         workspace.evaluate("() => {window.mb710Boards={active:()=>window.fixtureBoard||'a'}}")
-        workspace.locator('#mb-meet-button').click()
+        workspace.evaluate("window.mbGoogleMeet.open()")
         md=workspace.locator('#mb-meet-dialog')
         assert md.is_visible()
         assert md.locator('.mb-meet-primary').get_attribute('href')=='https://meet.new/'
@@ -97,7 +96,7 @@ try:
         assert mi.input_value()==''
         md.locator('[data-meet-close]').click()
         md.wait_for(state='detached')
-        workspace.locator('#mb-meet-button').click()
+        workspace.evaluate("window.mbGoogleMeet.open()")
         assert workspace.locator('#mb-meet-dialog').is_visible()
         workspace.keyboard.press('Escape')
         workspace.locator('#mb-meet-dialog').wait_for(state='detached')
@@ -191,7 +190,7 @@ try:
             assert dimensions['scroll']<=dimensions['client']+2,dimensions
         for width,height in [(360,640),(390,844),(768,1024),(1024,768)]:
             workspace.set_viewport_size({'width':width,'height':height})
-            workspace.locator('#mb-meet-button').click()
+            workspace.evaluate("window.mbGoogleMeet.open()")
             md=workspace.locator('#mb-meet-dialog')
             md.wait_for(state='visible')
             assert_dialog_fits(md)
@@ -220,10 +219,8 @@ try:
         p.on('pageerror',lambda e:startup_errors.append({'message':str(e),'stack':e.stack}))
         p.goto(base+'/board.html',wait_until='domcontentloaded')
         p.wait_for_function("typeof window.mb311RoomBoard?.read==='function'")
-        p.locator('.bar > .top > #mb-meet-button + #mb-teacher-menu-login').wait_for(state='attached')
-        assert p.locator('#mb-meet-button').count()==1
-        assert p.locator('#mb709-board-tabs #mb-meet-button').count()==0
-        assert p.locator('#mb-meet-button').evaluate("b=>getComputedStyle(b).backgroundColor")=='rgb(8, 127, 105)'
+        p.locator('.bar > .top > #mb-teacher-menu-login').wait_for(state='attached')
+        assert p.locator('#mb-meet-button').count()==0
         p.bring_to_front()
         p.wait_for_function("document.hasFocus()",timeout=5000)
         print('BOARD NATIVE DIALOG',json.dumps(p.evaluate("""() => {const d=document.createElement('dialog'),b=document.createElement('button');d.id='mb-native-probe';b.textContent='Probe';b.autofocus=true;d.append(b);document.body.append(d);d.showModal();b.focus();const result={active:document.activeElement===b,tag:document.activeElement.tagName};d.close();d.remove();return result;}""")),flush=True)
@@ -288,6 +285,10 @@ try:
             session={'room':ROOM,'token':TOKEN,'role':role,'expires':253402300799000,'endpoint':ORIGIN,'permanent':True,'access':'view' if role=='viewer' else 'edit','label':'Browser fixture'}
             if role=='owner':session['invite']='c'*64
             ctx.add_init_script("sessionStorage.setItem('mb310-room-session',"+json.dumps(json.dumps(session))+");window.WebSocket=undefined;")
+            if role=='owner':
+                # Synthetic authenticated teacher; no real Google login or network.
+                teacher={'endpoint':ORIGIN,'teacherToken':'fixture-teacher-token','expires':253402300799000,'displayName':'Тестовий акаунт'}
+                ctx.add_init_script("sessionStorage.setItem('mb-teacher-session-v1',"+json.dumps(json.dumps(teacher))+");")
             def policy():
                 return dict(role=state['role'],mode='edit',permanent=True,access='view' if state['role']=='viewer' else 'edit',canEdit=state['role']!='viewer',locks=[],presenterPage=0,driveBacked=True,driveRevision=state['rev'],drivePending=False)
             def route(r):
@@ -323,8 +324,22 @@ try:
                 p.locator('#mb-teacher-menu-login').wait_for(state='visible')
                 p.locator('#mb-teacher-menu-login').click()
                 p.locator('section[data-room-screen=auth]').wait_for(state='visible')
-                # Account menus are anchored dropdowns on main, not modal windows.
+                # Meet must be a real account-service row, not a toolbar icon.
                 menu=p.locator('#mb310-rooms')
+                meet=menu.locator('[data-account-meet]')
+                meet.wait_for(state='visible')
+                assert meet.locator('span').inner_text()=='Google Meet'
+                assert meet.locator('small').inner_text()=='Відкрити'
+                assert meet.is_enabled()
+                assert p.locator('#mb-meet-button').count()==0
+                meet.click()
+                p.locator('#mb-meet-dialog').wait_for(state='visible')
+                assert not menu.is_visible()
+                p.locator('#mb-meet-dialog [data-meet-close]').click()
+                p.locator('#mb-meet-dialog').wait_for(state='detached')
+                # Reopen account; Meet remains available without creating a top-row icon.
+                p.locator('#mb-teacher-menu-login').click()
+                meet.wait_for(state='visible')
                 if menu.evaluate("(el)=>el.classList.contains('mb-teacher-dropdown')"):
                     p.keyboard.press('Escape')
                 else:
