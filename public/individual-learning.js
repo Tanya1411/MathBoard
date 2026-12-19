@@ -173,6 +173,7 @@ function report(){
  qs('#report').innerHTML=out;
 }
 function setData(d){
+ qs('#report').replaceChildren();qs('#goals').replaceChildren();
  data=d;dirty=false;index=d.items.findIndex(x=>!x.first);if(index<0)index=0;
  qs('#settings').open=false;all('[data-meta]').forEach(e=>e.value=d.meta[e.dataset.meta]);show(0,false);window.scrollTo(0,0)
 }
@@ -194,7 +195,10 @@ qs('#upload').onchange=async e=>{
  }
  if(d.items.filter(x=>x.focus).length>3)throw Error();
  if(dirty&&!(await ask('Замінити незбережені записи даними з вибраного файла?')))return;
- setData(d);say('Записи відкрито.')
+ const clean=blank();
+ for(const field of mkeys)clean.meta[field]=d.meta[field];
+ clean.items.forEach((row,i)=>{for(const field of Object.keys(row))row[field]=d.items[i][field]});
+ setData(clean);say('Записи відкрито.')
  }catch(err){say('Не вдалося прочитати файл. Оберіть JSON, збережений у цій формі.')}
 };
 

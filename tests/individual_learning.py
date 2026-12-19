@@ -9,7 +9,8 @@ def open_learning(page):
     page.locator('#mb18-lesson-btn').click(timeout=5000)
     page.locator('#mb-individual-open').click(timeout=5000)
     frame = page.frame_locator('#mb-individual-panel iframe')
-    frame.locator('[data-send=main]').wait_for(state='visible', timeout=8000)
+    frame.locator('#choose option').nth(23).wait_for(state='attached', timeout=8000)
+    frame.locator('[data-tab="0"]').wait_for(state='visible', timeout=8000)
     assert frame.locator('body').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
     return frame
 
@@ -67,9 +68,19 @@ def test_individual_learning(browser, base):
         p.set_viewport_size(dict(width=390, height=844))
         p.wait_for_function("document.body.classList.contains('mb1708-mobile')")
         f = open_learning(p)
+        assert f.locator('#report').is_visible()
         f.locator('[data-tab="0"]').click()
         assert f.locator('[data-k=note]').input_value() == 'MB_PRIVATE_NOTE'
         assert p.locator('#mb-individual-panel').bounding_box()['width'] <= 390
+        f.locator('#settings summary').click()
+        f.locator('#reset').click()
+        f.locator('#confirm [value=ok]').click()
+        f.locator('[data-meta=who]').wait_for(state='visible')
+        assert 'MB_PRIVATE_NOTE' not in f.locator('#report').text_content()
+        f.locator('#upload').set_input_files(dict(name='record.json', mimeType='application/json',buffer=record.encode()))
+        f.locator('#settings:not([open])').wait_for(state='attached')
+        f.locator('#choose').select_option('8')
+        assert f.locator('[data-k=note]').input_value() == 'MB_PRIVATE_NOTE'
         print('PASS individual learning: desktop, mobile, tasks, privacy, plan, report and JSON', flush=True)
     finally:
         ctx.close()
