@@ -1,5 +1,6 @@
 """Browser regression using local MathBoard and a fake room API; no Google account."""
 import json
+import subprocess
 import threading
 import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -825,7 +826,7 @@ try:
             assert styles['true']['bg']=='rgb(255, 226, 122)' and styles['true']['bg']!=styles['false']['bg'],styles
             assert all(style['duration']=='0s' for style in styles.values()),styles
         verify_mode('demo')
-        assert 'лише переглядають' in quick.locator('[data-mode-hint]').inner_text()
+        assert 'кому ви дозволили' in quick.locator('[data-mode-hint]').inner_text()
         quick.locator('[data-set-mode=demo]').click(timeout=5000)
         assert not access_state['modes']
         assert access_state['before_approval']==0 and access_state['role']=='pending'
@@ -896,6 +897,101 @@ try:
         assert g.url==copy_url
         copies.close()
         print('PASS authorized viewer and new permanent copy open without additional clicks',flush=True)
+        # Two browser sessions and the actual Worker. Only storage and transport are local.
+        with subprocess.Popen(['node',str(ROOT.parent/'tests'/'room-browser-api.mjs')],
+                              stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True,encoding='utf-8') as api:
+            def exchange(data):
+                api.stdin.write(json.dumps(data)+'\n')
+                api.stdin.flush()
+                return json.loads(api.stdout.readline())
+            def checked_call(**data):
+                result=exchange(data)
+                assert result['status'] in (200,201),(data['action'],result['status'])
+                return result['body']
+            room=checked_call(action='create',mode='demo')
+            auth=dict(room=room['room'],token=room['token'])
+            checked_call(action='board-write',**auth,raw=json.dumps(dict(pi=0,pages=[[],[]],imgs={})),base=0)
+            def actual_route(r):
+                url=r.request.url
+                if url.endswith('/rooms-config.js'):
+                    return r.fulfill(content_type='application/javascript',body='window.MB_ROOMS_CONFIG={endpoint:'+json.dumps(ORIGIN)+'};')
+                if url.split('?')[0]==base+'/board':
+                    return r.fulfill(content_type='text/html; charset=utf-8',path=str(ROOT/'board.html'))
+                if url.startswith(ORIGIN+'/api/rooms'):
+                    headers={'Access-Control-Allow-Origin':base,'Access-Control-Allow-Methods':'POST,OPTIONS','Access-Control-Allow-Headers':'content-type','Content-Type':'application/json'}
+                    if r.request.method=='OPTIONS':return r.fulfill(status=204,headers=headers,body='')
+                    result=exchange(r.request.post_data_json)
+                    return r.fulfill(status=result['status'],headers=headers,body=json.dumps(result['body']))
+                return r.continue_() if url.startswith(base) else r.abort()
+            def actual_context(width):
+                ctx=browser.new_context(viewport=dict(width=width,height=880),service_workers='block')
+                ctx.add_init_script('window.WebSocket=undefined;')
+                ctx.route('**/*',actual_route)
+                return ctx
+            host_ctx=actual_context(390)
+            host_ctx.add_init_script("sessionStorage.setItem('mb310-room-session',"+json.dumps(json.dumps(dict(**room,endpoint=ORIGIN)))+");")
+            pupil_ctx=actual_context(1366)
+            host=host_ctx.new_page()
+            student=pupil_ctx.new_page()
+            rid=room['room']
+            workspace='?mbWorkspace='+rid[:32]+'&mbOnlineRoom='+rid
+            host.goto(base+'/board.html'+workspace,wait_until='domcontentloaded')
+            host.wait_for_function("document.querySelector('#mb311-sync-badge')?.textContent.includes('Збережено')",timeout=12000)
+            host.locator('#mb-room-access').click(timeout=6000)
+            panel=host.locator('#mb310-rooms[data-quick-access]')
+            host.wait_for_function("document.querySelector('#mb310-rooms input[data-link]')?.value.includes('/#')",timeout=6000)
+            invitation=panel.locator('[data-link]').input_value()
+            assert 'одразу' in panel.locator('[data-room-entry-hint]').inner_text()
+            host.keyboard.press('Escape')
+            student.goto(invitation,wait_until='commit')
+            student.wait_for_url(base+'/board'+workspace,wait_until='domcontentloaded',timeout=12000)
+            student.wait_for_function("window.mb311RoomBoard && JSON.parse(mb311RoomBoard.read()).pages.length===2",timeout=10000)
+            assert not student.locator('#mb310-rooms[open]').count() and not host.locator('#mb-room-waiting').count()
+            def student_stroke(offset=0):
+                box=student.locator('#c').bounding_box()
+                x=box['x']+box['width']*.37
+                y=box['y']+box['height']*.45+offset
+                student.mouse.move(x,y)
+                student.mouse.down()
+                student.mouse.move(x+90,y+38,steps=9)
+                student.mouse.up()
+            items="JSON.parse(mb311RoomBoard.read()).pages.flat().length"
+            student_stroke()
+            assert student.evaluate(items)==0
+            student.locator('[data-ask-write]').click(timeout=5000)
+            form=student.locator('#mb310-rooms [data-self]')
+            form.locator('[data-alias]').fill('Сокіл')
+            form.locator('[data-request-write]').click(timeout=6000)
+            student.locator('#mb310-rooms').wait_for(state='hidden',timeout=5000)
+            waiting=host.locator('#mb-room-waiting')
+            waiting.wait_for(state='visible',timeout=8000)
+            assert 'редагування' in waiting.inner_text() and '(1)' in waiting.inner_text() and 'Сокіл' not in waiting.inner_text()
+            waiting.click(timeout=5000)
+            row=panel.locator('[data-members] [data-waiting]')
+            row.wait_for(state='visible',timeout=6000)
+            assert 'Сокіл' in row.inner_text() and 'Учасник 1' in row.inner_text()
+            row.locator('[data-grant=editor]').click(timeout=5000)
+            panel.locator('[data-waiting]').wait_for(state='detached',timeout=6000)
+            assert panel.locator('[data-set-mode=demo]').get_attribute('aria-pressed')=='true'
+            host.keyboard.press('Escape')
+            assert not waiting.count()
+            student.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.includes('Можна писати')",timeout=8000)
+            student.evaluate("mb19.selectTool('pen')")
+            student_stroke()
+            student.wait_for_function(items+'>0',timeout=5000)
+            host.wait_for_function(items+'>0',timeout=12000)
+            count=host.evaluate(items)
+            assert count==student.evaluate(items)
+            host.locator('#mb-room-access').click(timeout=5000)
+            panel.locator('[data-members] [data-grant=viewer]').click(timeout=6000)
+            student.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.includes('Перегляд')",timeout=8000)
+            student_stroke(90)
+            assert student.evaluate(items)==count
+            assert checked_call(action='status',**auth)['mode']=='demo'
+            host_ctx.close()
+            pupil_ctx.close()
+            api.stdin.close()
+            print('PASS actual Worker: automatic viewing, alias, request, teacher notice, student stroke synchronized during demo and permission revoked',flush=True)
         browser.close()
 finally:
     server.shutdown()

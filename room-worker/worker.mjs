@@ -79,10 +79,12 @@ async function roomInternal(env,id,action,data){return env.ROOMS.get(env.ROOMS.i
 async function codeRequest(d,env){
  if(d.action==='code-create'){
   if(!Array.isArray(d.rooms)||d.rooms.length<1||d.rooms.length>40||new Set(d.rooms.map(r=>r?.room)).size!==d.rooms.length||!d.rooms.every(r=>valid(r?.room)&&valid(r?.token)&&valid(r?.invite)))return err('Invalid room list');
+  // Access is chosen by the owner at creation, never by the joining browser.
+  const openView=d.openView===true&&d.rooms.length===1;
   const entries=[];for(const r of d.rooms){const check=await roomInternal(env,r.room,'code-check',{token:r.token,invite:r.invite});if(!check.ok)return err('Room access not confirmed',403);const data=await check.json();entries.push({room:r.room,invite:r.invite,expires:data.expires});}
   for(let i=0;i<4;i++){const code=newLessonCode(),revoke=random(),expires=Math.min(Date.now()+CODE_TTL,...entries.map(r=>r.expires));if(expires<=Date.now())return err('Room unavailable',410);
-   const response=await codeStub(env,code).fetch('https://room.internal/code-store',{method:'POST',body:JSON.stringify({entries,expires,revoke:await hash(revoke)})});
-   if(response.status===409)continue;if(!response.ok)return err('Code unavailable',503);return json({code,revoke,expires,rooms:entries.length},201);
+   const response=await codeStub(env,code).fetch('https://room.internal/code-store',{method:'POST',body:JSON.stringify({entries,expires,openView,revoke:await hash(revoke)})});
+   if(response.status===409)continue;if(!response.ok)return err('Code unavailable',503);return json({code,revoke,expires,openView,rooms:entries.length},201);
   }return err('Code unavailable',503);
  }
  const code=normalizeLessonCode(d.code);if(!code)return err('Code invalid',403);
@@ -208,10 +210,20 @@ function presentationRect(v){
  if(![x,y,w,h].every(Number.isFinite)||Math.abs(x)>1e7||Math.abs(y)>1e7||w<1||h<1||w>1e6||h>1e6)return null;
  return {x,y,w,h};
 }
+// A per-student exception belongs only to this demonstration. Entering a new one pauses editing.
+function presentationScope(s){
+ return s.mode==='demo'?'room':s.video?.name||'';
+}
+function mayWrite(s,m){
+ return m.role==='owner'||(roleOf(m)==='editor'&&(!boardDemonstration(s)||
+  (!!m.writeDuring&&m.writeDuring===presentationScope(s))));
+}
+function personalLabel(m){return {myLabel:m.label,myAlias:m.alias||'',requested:!!m.requested}}
+function wantsEdit(s,m){return m.role!=='pending'&&!!m.requested&&!mayWrite(s,m)}
 function policy(s,m){
  const demo=boardDemonstration(s);
- return {role:roleOf(m),mode:demo?'demo':'edit',canEdit:m.role==='owner'||(roleOf(m)==='editor'&&!demo),locks:s.locks||[],
-  ...(m.role==='owner'?{pendingCount:s.members.filter(x=>x.role==='pending').length,meetingActive:!!s.video&&!s.video.stopping}:{}),
+ return {role:roleOf(m),mode:demo?'demo':'edit',canEdit:mayWrite(s,m),locks:s.locks||[],
+  ...(m.role==='owner'?{pendingCount:s.members.filter(x=>x.role==='pending'||wantsEdit(s,x)).length,editRequestCount:s.members.filter(x=>wantsEdit(s,x)).length,meetingActive:!!s.video&&!s.video.stopping}:personalLabel(m)),
   presenterPage:Number.isInteger(s.presenterPage)?s.presenterPage:0,...(demo?{presenterView:s.presenterView||null}:{})};
 }
 function objectMap(raw){const map=new Map();if(raw)JSON.parse(raw).pages.forEach((page,i)=>page.forEach(o=>map.set(o._id,{page:i,o})));return map}
@@ -295,8 +307,8 @@ export default {async fetch(req,env){
     if(denied)res=denied;
     else if(d.action==='create-task'&&(!['group','individual'].includes(d.kind)||typeof d.raw!=='string'||size(d.raw)>MAX_BOARD))res=err('Invalid task',400);
     else {const id=random();res=await env.ROOMS.get(env.ROOMS.idFromName(id)).fetch('https://room.internal/create',{method:'POST',body:JSON.stringify({id,...(d.action==='create-task'?{kind:d.kind,raw:d.raw}:d.mode==='demo'?{mode:'demo'}:{})})})}
-   }else if(!valid(d.room)||!['join','status','leave','close','rotate','board-read','board-write','socket-ticket','role-set','pending-reject','mode-set','lock-set','history-list','history-restore','page-set','task-submit','task-return','feedback-list','feedback-add','feedback-reply','feedback-resolve','feedback-delete','video-state','video-start','video-stop','video-admit','video-token',...REALTIME_ACTIONS].includes(d.action))res=err('Invalid room request');
-   else res=await env.ROOMS.get(env.ROOMS.idFromName(d.room)).fetch('https://room.internal/'+d.action,{method:'POST',body:JSON.stringify({token:d.token,...(d.action==='board-read'?{known:d.known}:d.action==='board-write'?{base:d.base,raw:d.raw,merge:d.merge===true,presenterPage:d.presenterPage,view:d.view}:d.action==='role-set'?{id:d.id,role:d.role}:d.action==='pending-reject'?{id:d.id}:d.action==='mode-set'?{mode:d.mode}:d.action==='lock-set'?{id:d.id,locked:d.locked,base:d.base}:d.action==='history-restore'?{base:d.base,revision:d.revision}:d.action==='page-set'?{base:d.base,page:d.page,view:d.view}:['task-submit','task-return'].includes(d.action)?{base:d.base}:d.action==='feedback-add'?{base:d.base,id:d.id,text:d.text}:d.action==='feedback-reply'?{thread:d.thread,text:d.text}:d.action==='feedback-resolve'?{thread:d.thread,resolved:d.resolved}:d.action==='feedback-delete'?{thread:d.thread}:d.action==='video-admit'?{id:d.id,allowed:d.allowed,generation:d.generation}:['video-stop','video-token'].includes(d.action)?{generation:d.generation}:REALTIME_ACTIONS.includes(d.action)?realtimeFields(d.action,d):{})})});
+   }else if(!valid(d.room)||!['join','status','alias-set','edit-request','leave','close','rotate','board-read','board-write','socket-ticket','role-set','pending-reject','mode-set','lock-set','history-list','history-restore','page-set','task-submit','task-return','feedback-list','feedback-add','feedback-reply','feedback-resolve','feedback-delete','video-state','video-start','video-stop','video-admit','video-token',...REALTIME_ACTIONS].includes(d.action))res=err('Invalid room request');
+   else res=await env.ROOMS.get(env.ROOMS.idFromName(d.room)).fetch('https://room.internal/'+d.action,{method:'POST',body:JSON.stringify({token:d.token,...(d.action==='board-read'?{known:d.known}:d.action==='board-write'?{base:d.base,raw:d.raw,merge:d.merge===true,presenterPage:d.presenterPage,view:d.view}:d.action==='alias-set'||d.action==='edit-request'?{alias:d.alias,requested:d.requested}:d.action==='role-set'?{id:d.id,role:d.role,writeNow:d.writeNow===true}:d.action==='pending-reject'?{id:d.id}:d.action==='mode-set'?{mode:d.mode}:d.action==='lock-set'?{id:d.id,locked:d.locked,base:d.base}:d.action==='history-restore'?{base:d.base,revision:d.revision}:d.action==='page-set'?{base:d.base,page:d.page,view:d.view}:['task-submit','task-return'].includes(d.action)?{base:d.base}:d.action==='feedback-add'?{base:d.base,id:d.id,text:d.text}:d.action==='feedback-reply'?{thread:d.thread,text:d.text}:d.action==='feedback-resolve'?{thread:d.thread,resolved:d.resolved}:d.action==='feedback-delete'?{thread:d.thread}:d.action==='video-admit'?{id:d.id,allowed:d.allowed,generation:d.generation}:['video-stop','video-token'].includes(d.action)?{generation:d.generation}:REALTIME_ACTIONS.includes(d.action)?realtimeFields(d.action,d):{})})});
   }
  }catch{res=err('Request failed',400)}
  const headers=new Headers(res.headers);for(const [k,v] of Object.entries(cors))headers.set(k,v);return new Response(res.body,{status:res.status,headers});
@@ -359,7 +371,7 @@ export class Room {
    if(action==='code-store'){
     if(stored)return err('Code collision',409);
     if(!Array.isArray(d.entries)||!d.entries.length||d.entries.length>40||!valid(d.revoke)||!Number.isFinite(d.expires)||d.expires<=now||d.expires>now+CODE_TTL)return err('Invalid code');
-    await this.storage.setAlarm(d.expires);await this.storage.put('lesson-code',{entries:d.entries,expires:d.expires,revoke:d.revoke,next:0});return json({created:true},201);
+    await this.storage.setAlarm(d.expires);await this.storage.put('lesson-code',{entries:d.entries,expires:d.expires,revoke:d.revoke,openView:d.openView===true&&d.entries.length===1,next:0});return json({created:true},201);
    }
    if(!stored||now>=stored.expires)return err('Code invalid or expired',403);
    if(action==='code-remove'){
@@ -372,7 +384,7 @@ export class Room {
    for(let i=0;i<stored.entries.length;i++){
     const index=(stored.next+i)%stored.entries.length,r=stored.entries[index];
     if(now>=r.expires)continue;
-    const response=await roomInternal(this.env,r.room,'join-code',{token:r.invite});
+    const response=await roomInternal(this.env,r.room,stored.openView?'join':'join-code',{token:r.invite});
     if(response.ok){stored.next=(index+1)%stored.entries.length;await this.storage.put('lesson-code',stored);return response}
     if(![403,409,410].includes(response.status))return err('Join unavailable',503);
    }
@@ -398,19 +410,40 @@ export class Room {
   if(action==='join'||action==='join-code'){
    if(h!==s.invite)return err('Invitation invalid',403);
    if(s.members.length>=(s.kind==='individual'?2:LIMIT))return err('Room full',409);
-   const token=random(),role=action==='join-code'?'pending':'viewer';s.members.push({id:random(),auth:await hash(token),label:'Учасник '+s.seq++,role,seen:now});await this.storage.put('room',s);this.broadcast({type:'policy'});return json({room:s.id,token,role,kind:s.kind||'standard',expires:s.expires});
+   const token=random(),role=action==='join-code'?'pending':'viewer',label='Учасник '+s.seq++;s.members.push({id:random(),auth:await hash(token),label,role,seen:now});await this.storage.put('room',s);this.broadcast({type:'policy'});return json({room:s.id,token,role,myLabel:label,kind:s.kind||'standard',expires:s.expires});
   }
   const member=s.members.find(m=>m.auth===h);if(!member)return err('Access denied',403);
   if(!['leave','close'].includes(action)&&!this.allowMember(member.id,now,s.members))return json({error:'Too many requests'},429);
+  if(action==='alias-set'||action==='edit-request'){
+   // Only change the authenticated participant's own display alias. Never replace the stable number.
+   if(member.role==='owner')return err('Participants only',403);
+   if(typeof d.alias!=='string'||d.alias.length>64)return err('Invalid alias',400);
+   const alias=d.alias.normalize('NFC').trim().replace(/ +/gu,' ');
+   if(alias.length>24||alias&&!/^[\p{L}\p{N}][\p{L}\p{M}\p{N} .’ʼ'–-]*$/u.test(alias))return err('Invalid alias',400);
+   if(action==='edit-request'){
+    if(member.role==='pending'||typeof d.requested!=='boolean')return err('Join first',403);
+    if(d.requested&&mayWrite(s,member))return err('Already editing',409);
+    member.requested=d.requested;
+   }
+   member.alias=alias;member.seen=now;
+   await this.storage.put('room',s);this.broadcast({type:'policy'});
+   return json(personalLabel(member));
+  }
   if(member.role==='pending'&&!['status','leave'].includes(action))return err('Approval required',423);
-  if(member.role==='pending'&&action==='status'){member.seen=now;await this.storage.put('room',s);return json({room:s.id,kind:s.kind,expires:s.expires,role:'pending',canEdit:false,members:[]});}
+  if(member.role==='pending'&&action==='status'){member.seen=now;await this.storage.put('room',s);return json({room:s.id,kind:s.kind,expires:s.expires,role:'pending',canEdit:false,...personalLabel(member),members:[]});}
   if(REALTIME_ACTIONS.includes(action)){member.seen=now;await this.storage.put('room',s);return realtimeRoomAction(this.storage,s,member,action,d,this.env);}
   if(['video-state','video-start','video-stop','video-admit','video-token'].includes(action)){
    if(action==='video-start'&&s.realtime)return err('Realtime room exists',409);
    const before=boardDemonstration(s);
    member.seen=now;await this.storage.put('room',s);
    const response=await videoAction(this.storage,s,member,action,d,this.env,now);
-   if(response.ok&&before!==boardDemonstration(s))this.broadcast({type:'policy'});
+   if(response.ok&&before!==boardDemonstration(s)){
+    if(!boardDemonstration(s)){
+     for(const participant of s.members){delete participant.writeDuring;if(mayWrite(s,participant))delete participant.requested;}
+     await this.storage.put('room',s);
+    }
+    this.broadcast({type:'policy'});
+   }
    return response;
   }
   if(action==='code-check'){if(member.role!=='owner'||!valid(d.invite)||await hash(d.invite)!==s.invite)return err('Access denied',403);return json({expires:s.expires});}
@@ -471,9 +504,13 @@ export class Room {
   if(['role-set','mode-set','lock-set'].includes(action)){
    if(member.role!=='owner')return err('Owner only',403);
    if(action==='role-set'){
-    const target=s.members.find(m=>m.id===d.id&&m.role!=='owner');if(!target||!['editor','viewer'].includes(d.role))return err('Invalid role');target.role=d.role;
+    const target=s.members.find(m=>m.id===d.id&&m.role!=='owner');if(!target||!['editor','viewer'].includes(d.role))return err('Invalid role');target.role=d.role;delete target.requested;
+    if(d.role==='editor'&&d.writeNow===true&&boardDemonstration(s))target.writeDuring=presentationScope(s);
+    else delete target.writeDuring;
    }else if(action==='mode-set'){
-    if(!['edit','demo'].includes(d.mode))return err('Invalid mode');s.mode=d.mode;s.modeSelected=true;delete s.presenterView;if(d.mode==='demo')s.presenterPage=0;
+    if(!['edit','demo'].includes(d.mode))return err('Invalid mode');s.mode=d.mode;s.modeSelected=true;delete s.presenterView;
+    for(const participant of s.members){delete participant.writeDuring;if(mayWrite(s,participant))delete participant.requested;}
+    if(d.mode==='demo')s.presenterPage=0;
    }else{
     const board=await this.storage.get('board');if(!board||d.base!==board.revision)return err('Revision conflict',409);
     if(!Number.isSafeInteger(d.id)||typeof d.locked!=='boolean'||!objectMap(board.raw).has(d.id))return err('Invalid object');
@@ -528,6 +565,8 @@ export class Room {
   }
   if(action!=='status')return err('Unknown action');
   member.seen=now;await this.storage.put('room',s);
-  return json({room:s.id,kind:s.kind||'standard',expires:s.expires,...policy(s,member),progress:taskProgress(s,await this.storage.get('board')),members:s.members.map(m=>({id:m.id,label:m.label,role:roleOf(m),online:now-m.seen<LIVE,me:m===member}))});
+  return json({room:s.id,kind:s.kind||'standard',expires:s.expires,...policy(s,member),progress:taskProgress(s,await this.storage.get('board')),
+   members:s.members.map(m=>({id:m.id,label:m.label,role:roleOf(m),online:now-m.seen<LIVE,me:m===member,
+    ...(member.role==='owner'?{alias:m.alias||'',canEdit:mayWrite(s,m),requested:wantsEdit(s,m)}:{})}))});
  })}
 }
