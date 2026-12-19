@@ -690,7 +690,7 @@ try:
                     access_state['role']='viewer'
                 resp=dict(room=ROOM,token=guest_token,role=access_state['role'],expires=253402300799000,kind='standard')
             elif action=='code-create':
-                resp=dict(code=join_code,revoke='d'*64,expires=253402300799000,rooms=1)
+                resp=dict(code=join_code,revoke='d'*64,expires=int(time.time()*1000)+3600000,rooms=1)
             elif action=='share-read':
                 assert data['id']=='7'*64
                 resp=dict(name='Дошка для перегляду',raw=lesson_raw)
@@ -764,7 +764,9 @@ try:
         assert quick.locator('[data-grant=editor]').is_visible() and quick.locator('[data-grant=reject]').is_visible()
         assert not quick.locator('[data-sync-tools]').is_visible()
         assert not quick.locator('[data-video-grant]').is_visible()
-        h.wait_for_function("document.querySelector('[data-link]').value===location.origin+'/#23456789ABCD'",timeout=6000)
+        h.wait_for_function("document.querySelector('#mb310-rooms[data-quick-access] input[data-link]').value===location.origin+'/#23456789ABCD'",timeout=6000)
+        assert quick.locator('input[data-link]').input_value()==base+'/#'+join_code
+        print('PASS new link in access panel and no repeat request on reload or old URL',flush=True)
         def verify_mode(mode):
             active=quick.locator('[data-set-mode="'+mode+'"][aria-pressed=true]')
             active.wait_for(state='visible',timeout=6000)
@@ -796,6 +798,7 @@ try:
         quick.locator('[data-set-mode=demo]').click(timeout=6000)
         verify_mode('demo')
         assert access_state['modes']==['edit','demo']
+        print('PASS current mode, on-board indication, viewer still read-only in editing mode',flush=True)
         assert not access_state['allowed'] and set(access_state['media'])=={'video-state'}
         quick.locator('[data-video-grant=true]').click(timeout=6000)
         quick.locator('[data-video-grant=false]').wait_for(timeout=6000)
@@ -814,7 +817,11 @@ try:
         lesson_raw=json.dumps(lesson)
         access_state['revision']=2
         g.goto(room_url,wait_until='domcontentloaded')
-        g.wait_for_function("window.mb311RoomBoard && JSON.parse(window.mb311RoomBoard.read()).pages.length===4",timeout=12000)
+        try:
+            g.wait_for_function("window.mb311RoomBoard && JSON.parse(window.mb311RoomBoard.read()).pages.length===4",timeout=12000)
+        except Exception:
+            print('Return to room',g.locator('#mb311-sync-badge').inner_text(),g.evaluate("JSON.parse(window.mb311RoomBoard.read()).pages.length"),flush=True)
+            raise
         assert access_state['joins']==1 and 'Конфлікт' not in g.locator('#mb311-sync-badge').inner_text()
         pupil.close()
         lesson['pages'].pop()
