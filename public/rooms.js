@@ -52,7 +52,10 @@ function resetAutoRoomInvite(){
  clearTimeout(autoInviteTimer);autoInviteTimer=null;autoInviteKey='';autoInviteError='';inviteRenewed=false;roomQRVisible=false;
  if(dialog){
   clearInviteQR(q('[data-room-qr]'));
-  q('[data-room-show-qr]').setAttribute('aria-expanded','false');
+  const toggle=q('[data-room-show-qr]');
+  toggle.setAttribute('aria-expanded','false');
+  if(toggle.textContent!=='QR-код')toggle.textContent='QR-код';
+  q('[data-room-invite]').removeAttribute('data-expanded');
  }
 }
 function inviteTimeLeft(ms){
@@ -1236,8 +1239,10 @@ function initRoomMenu(){
  '#mb310-rooms[data-room-screen="active"][open]{box-sizing:border-box!important;width:min(480px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)))!important;max-width:min(480px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)))!important;min-width:0!important}'+
  '#mb310-rooms [data-mode]{margin:5px 0;min-width:0}'+
  '#mb310-rooms [data-mode-choices]:not([hidden]){display:grid;grid-template-columns:1fr 1.12fr;gap:6px}'+
- '#mb310-rooms [data-mode-choices] button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;width:100%;min-height:62px;line-height:1.2;margin:0;padding:7px 3px;font-size:13px;font-weight:600;overflow-wrap:normal;white-space:normal;border-radius:10px;cursor:pointer}'+
+ // Keep the mode colour and its check mark in sync, even on the first frame after switching.
+ '#mb310-rooms [data-mode-choices] button{transition:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;width:100%;min-height:62px;line-height:1.2;margin:0;padding:7px 3px;font-size:13px;font-weight:600;overflow-wrap:normal;white-space:normal;border-radius:10px;cursor:pointer}'+
  '#mb310-rooms [data-mode-choices] button[aria-pressed="true"]{background:#ffe27a!important;color:#201d11!important;border:2px solid #efc336!important;cursor:default;box-shadow:none}'+
+ '#mb310-rooms [data-mode-choices] button[aria-pressed="false"]{background:var(--panel,#fff);color:var(--ink,#151525)}'+
  '#mb310-rooms [data-mode-choices] button[aria-pressed="false"]:hover{border-color:#d8b545}'+
  '#mb310-rooms [data-mode-choices] small{font-size:12px;font-weight:750;line-height:1.2;color:inherit}'+
  '#mb310-rooms [data-mode] [data-mode-hint]{margin:7px 0 0;font-size:13px;line-height:1.4}'+

@@ -817,7 +817,13 @@ try:
             assert not quick.locator('[data-set-mode][aria-pressed=false] small').is_visible()
             assert quick.locator('[data-mode-choices]').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
             assert quick.locator('[data-mode-hint]').is_visible()
-            assert active.evaluate("el=>getComputedStyle(el).backgroundColor")!=quick.locator('[data-set-mode][aria-pressed=false]').evaluate("el=>getComputedStyle(el).backgroundColor")
+            # Compare both buttons in a single frame, including the moment the check mark changes.
+            styles=quick.locator('[data-set-mode]').evaluate_all('''buttons=>Object.fromEntries(buttons.map(b=>{
+                const css=getComputedStyle(b);
+                return [b.getAttribute("aria-pressed"),{bg:css.backgroundColor, duration:css.transitionDuration}];
+            }))''')
+            assert styles['true']['bg']=='rgb(255, 226, 122)' and styles['true']['bg']!=styles['false']['bg'],styles
+            assert all(style['duration']=='0s' for style in styles.values()),styles
         verify_mode('demo')
         assert 'лише переглядають' in quick.locator('[data-mode-hint]').inner_text()
         quick.locator('[data-set-mode=demo]').click(timeout=5000)
@@ -848,6 +854,11 @@ try:
         h.keyboard.press('Escape')
         quick.wait_for(state='hidden',timeout=5000)
         assert not access.locator('b').is_visible()
+        access.click(timeout=5000)
+        qr_button.wait_for(state='visible',timeout=5000)
+        assert qr_button.get_attribute('aria-expanded')=='false' and not qr.is_visible()
+        assert quick.locator('[data-link]').input_value()==base+'/#K7M4X9P2R6T8' and access_state['invites']==2
+        verify_mode('demo')
         teacher.close()
         g.wait_for_function("sessionStorage.getItem('mb311-opened:'+'a'.repeat(64))?.startsWith('1-')",timeout=6000)
         pupil.set_offline(True)
