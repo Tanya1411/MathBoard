@@ -1,6 +1,8 @@
 """Exercise private assessment controls on real board pages, with synthetic data only."""
 import json
 
+from playwright.sync_api import expect
+
 
 def open_learning(page):
     page.wait_for_function("document.documentElement.dataset.mbStartup==='ready'", timeout=8000)
@@ -75,7 +77,9 @@ def test_individual_learning(browser, base):
         f.locator('#settings summary').click()
         f.locator('#reset').click()
         f.locator('#confirm [value=ok]').click()
-        f.locator('[data-meta=who]').wait_for(state='visible')
+        # The profile is already visible before the native close event runs.
+        expect(f.locator('[data-meta=who]')).to_have_value('')
+        expect(f.locator('#report')).to_be_empty()
         assert 'MB_PRIVATE_NOTE' not in f.locator('#report').text_content()
         f.locator('#upload').set_input_files(dict(name='record.json', mimeType='application/json',buffer=record.encode()))
         f.locator('#settings:not([open])').wait_for(state='attached')
@@ -87,7 +91,7 @@ def test_individual_learning(browser, base):
 
 
 def test_shared_learning(host, student):
-    assert student.locator('#mb-individual-open').is_hidden()
+    expect(student.locator('#mb-individual-open')).to_have_js_property('hidden', True)
     assert not student.locator('#mb-individual-panel').count()
     f = open_learning(host)
     f.locator('[data-k=note]').fill('MB_PRIVATE_NOTE')
