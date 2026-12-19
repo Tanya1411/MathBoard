@@ -296,7 +296,9 @@ try:
             assert gate.get_attribute('data-room-screen')=='create'
             assert gate.locator('[data-room-heading]').inner_text()=='Підготувати відеозустріч'
             assert not gate.locator('[data-create-kind]').is_visible()
-            assert gate.locator('[data-create-kind]').input_value()=='standard'
+            assert gate.locator('[data-create-kind]').input_value()=='demo'
+            assert gate.locator('[data-video-demo-note]').is_visible()
+            assert 'Демонстрація дошки ввімкнена' in gate.locator('[data-video-demo-note]').inner_text()
             gate.locator('[data-room-back]').click()
             assert gate.get_attribute('data-room-screen')=='video'
             gate.locator('[data-video-join]').click()
@@ -319,6 +321,8 @@ try:
         assert not gate.locator('[data-video-create]').is_visible()
         gate.locator('[data-room-nav="create"]').click()
         assert gate.locator('[data-create-kind]').is_visible()
+        assert gate.locator('[data-create-kind]').input_value()=='standard'
+        assert not gate.locator('[data-video-demo-note]').is_visible()
         gate.locator('[data-room-back]').click()
         assert gate.get_attribute('data-room-screen')=='home'
         gate.locator('[data-dismiss]').click()
@@ -404,6 +408,11 @@ try:
         print('PASS separate account/video menus without a room endpoint',flush=True)
         for role in ('owner','viewer','editor'):
             state={'role':role,'raw':initial,'rev':1,'writes':0,'video':[]}
+            if role in ('owner','viewer'):
+                opening=json.loads(initial)
+                opening['pages']=[[],[]]
+                opening['pi']=0
+                state.update(raw=json.dumps(opening),present=1)
             ctx=browser.new_context(viewport={'width':1440,'height':900},service_workers='block')
             session={'room':ROOM,'token':TOKEN,'role':role,'expires':253402300799000,'endpoint':ORIGIN,'permanent':True,'access':'view' if role=='viewer' else 'edit','label':'Browser fixture'}
             if role=='owner':session['invite']='c'*64
@@ -413,7 +422,7 @@ try:
                 teacher={'endpoint':ORIGIN,'teacherToken':'fixture-teacher-token','expires':253402300799000,'displayName':'Тестовий акаунт'}
                 ctx.add_init_script("sessionStorage.setItem('mb-teacher-session-v1',"+json.dumps(json.dumps(teacher))+");")
             def policy():
-                return dict(role=state['role'],mode='edit',permanent=True,access='view' if state['role']=='viewer' else 'edit',canEdit=state['role']!='viewer',locks=[],presenterPage=0,driveBacked=True,driveRevision=state['rev'],drivePending=False)
+                return dict(role=state['role'],mode='demo' if 'present' in state else 'edit',permanent=True,access='view' if state['role']=='viewer' else 'edit',canEdit=state['role']!='viewer',locks=[],presenterPage=state.get('present',0),driveBacked=True,driveRevision=state['rev'],drivePending=False)
             def route(r):
                 url=r.request.url
                 if url.endswith('/rooms-config.js'):
@@ -446,6 +455,14 @@ try:
             p.goto(base+'/board.html?mbWorkspace='+ROOM[:32]+'&mbOnlineRoom='+ROOM,wait_until='domcontentloaded')
             p.locator('#mb311-sync-badge').wait_for()
             p.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.includes('Збережено')",timeout=20000)
+            if 'present' in state:
+                p.wait_for_function("window.mb311RoomBoard.cursorView().page===1",timeout=10000)
+                if role=='viewer':
+                    state['present']=0
+                    p.wait_for_function("window.mb311RoomBoard.cursorView().page===0",timeout=10000)
+                assert state['writes']==0 and not state['video']
+                del state['present']
+                print('PASS automatic board presentation on '+role+' without capture or writes',flush=True)
             video=p.locator('#mb-livekit-open')
             video.wait_for(state='visible')
             assert p.locator('.bar > .top > #mb-livekit-open').count()==1

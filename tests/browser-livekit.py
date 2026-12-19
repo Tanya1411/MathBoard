@@ -162,7 +162,7 @@ with sync_playwright() as p:
     page.goto('https://mathboard-livekit-preview.pages.dev/')
     page.evaluate("""() => {
       const url='wss://fixture-123.livekit.cloud';
-      window.conf={active:true,owner:true,allowed:true,configured:true,canShareScreen:true,cloud:true,cloudUrl:url,generation:'session'};
+      window.conf={active:true,owner:true,allowed:true,configured:true,canShareScreen:true,boardDemo:true,cloud:true,cloudUrl:url,generation:'session'};
       window.mediaChanges=[];window.connects=[];window.fallback=0;
       window.mbGoogleMeet={available:()=>true,open:()=>fallback++};
       window.mbRoomVideo={available:()=>true,async request(action,d){
@@ -187,6 +187,7 @@ with sync_playwright() as p:
     }""")
     page.add_script_tag(path=str(ROOT / 'livekit-video.js'))
     page.evaluate('window.mbLivekitPanel.open()')
+    expect(panel.locator('[data-board-demo]')).to_be_visible()
     expect(panel.locator('[data-privacy]')).to_be_visible()
     expect(panel.locator('[data-privacy] a')).to_have_attribute('href','/privacy#video')
     expect(panel.locator('[data-usage]')).to_be_visible()
@@ -202,6 +203,7 @@ with sync_playwright() as p:
     page.evaluate('window.badUrl=null')
     panel.locator('[data-join]').click()
     expect(panel.locator('[data-privacy]')).to_be_hidden()
+    expect(panel.locator('[data-board-demo]')).to_be_visible()
     expect(panel.locator('[data-share]')).to_have_attribute('aria-pressed','false')
     assert page.evaluate('mediaChanges.length')==0
     for width,height in [(360,640),(768,1024),(1366,900)]:

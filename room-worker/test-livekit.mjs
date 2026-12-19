@@ -64,5 +64,33 @@ try{
  await call({action:'video-start',...a});
  await call({action:'close',...a});assert.equal(operations.at(-1).method,'DeleteRoom');
  await call({action:'video-token',...a},410);
+ // New video rooms are already presenting, including before an AV connection.
+ const teacherToken=(await signTeacherSession('demo-fixture',secret)).teacherToken;
+ const raw=JSON.stringify({pi:0,pages:[[],[],[]],imgs:{}});
+ const created=await call({action:'create',mode:'demo',teacherToken},201);
+ assert.equal(created.mode,'demo');
+ const host={room:created.room,token:created.token};
+ const guest=await call({action:'join',room:created.room,token:created.invite});
+ const view={room:guest.room,token:guest.token};
+ assert.equal((await call({action:'board-read',...view})).mode,'demo');
+ await call({action:'board-write',...host,base:0,raw,presenterPage:2});
+ const open=await call({action:'board-read',...view});
+ assert.equal(open.presenterPage,2);assert.equal(open.canEdit,false);
+ assert.equal((await call({action:'video-start',...host})).boardDemo,true);
+ await call({action:'page-set',...view,base:1,page:1},403);
+ await call({action:'page-set',...host,base:1,page:1});
+ assert.equal((await call({action:'board-read',...view,known:1})).presenterPage,1);
+ await call({action:'mode-set',...host,mode:'edit'});
+ assert.equal((await call({action:'video-state',...view})).boardDemo,false);
+ assert.equal((await call({action:'board-read',...view})).canEdit,false);
+ await call({action:'close',...host});
+ for(const kind of ['group','individual']){
+  const task=await call({action:'create-task',teacherToken,kind,raw},201);
+  const taskHost={room:task.room,token:task.token};
+  assert.equal((await call({action:'video-start',...taskHost})).boardDemo,false);
+  assert.equal((await call({action:'board-read',...taskHost})).mode,'edit');
+  await call({action:'close',...taskHost});
+ }
+ console.log('PASS default private board demonstration, initial page, navigation, teacher override and assignment isolation');
  console.log('PASS LiveKit: disabled config, private admission, token signature and scopes, whole-generation closure, failed closure and fresh admission');
 }finally{globalThis.fetch=originalFetch;}
