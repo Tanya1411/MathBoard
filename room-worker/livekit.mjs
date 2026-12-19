@@ -39,7 +39,9 @@ const id=()=>crypto.randomUUID();
 const allowed=(video,member)=>!!video?.members?.[member.id]?.allowed&&!video.stopping;
 async function service(config,method,grant,body,signal=AbortSignal.timeout(10000)){
  const token=await signLivekit(config,'mathboard-service',grant);
- const res=await fetch(config.url.replace(/^ws/,'http')+'/twirp/livekit.RoomService/'+method,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',signal});
+ // Workers with the current compatibility date reject redirect mode "error".
+ // Manual mode never follows a redirect. Reject all 3xx before reading any body.
+ const res=await fetch(config.url.replace(/^ws/,'http')+'/twirp/livekit.RoomService/'+method,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'manual',signal});
  if(!res.ok){
   // A missing room is already closed; accept only an explicit provider
   // not-found response, not an arbitrary error or failed network request.
