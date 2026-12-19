@@ -1,5 +1,5 @@
 import {driveConfigured,driveAccount,unifiedGoogleGrant} from './drive.mjs';
-import {videoAction,closeVideo,leaveVideo,cloudVideoOrigin,livekitConfig} from './livekit.mjs';
+import {videoAction,closeVideo,leaveVideo,cloudVideoOrigin,videoAvailability} from './livekit.mjs';
 import {REALTIME_ACTIONS,realtimeFields,realtimeRoomAction,cleanupRealtimeRoom} from './realtime-routes.mjs';
 // MathBoard room service. Google ID tokens accepted only at teacher-login; Drive tokens never accepted.
 const MAX_BOARD=512*1024, MAX_REQUEST=MAX_BOARD*6+4096;
@@ -254,9 +254,9 @@ export default {async fetch(req,env){
    if(env.LIVEKIT_MODE==='cloud'&&String(d.action).startsWith('video-')&&origin!==cloudVideoOrigin(env))
     return new Response(JSON.stringify({error:'Video origin not allowed'}),{status:403,headers:{...cors,'Content-Type':'application/json'}});
    if(!['board-write','create-task','share-create','share-update'].includes(d.action)&&JSON.stringify(d).length>(d.action==='code-create'?14000:['teacher-login','google-login'].includes(d.action)?9000:['realtime-publish','realtime-answer'].includes(d.action)?300000:2048))throw Error('Body too large');
-   // Preflight is deliberately independent of accounts, rooms and RoomService.
-   // Only return an on/off indication, never a project URL or credential details.
-   if(d.action==='video-availability')res=json({configured:!!livekitConfig(env)});
+   // Ordinary checks are local. An explicit production probe takes no user data.
+   if(d.action==='video-availability')res=json(await videoAvailability(env,
+    origin==='https://mathboard.pp.ua'&&d.verify===true&&Object.keys(d).length===2));
    else if(['share-create','share-list','share-read','share-update','share-state','share-delete'].includes(d.action))res=await publicationRequest(d,env);
    else if(d.action==='google-login'){
     if(req.headers.get('X-Requested-With')!=='MathBoard')res=err('Invalid authorization request',403);
