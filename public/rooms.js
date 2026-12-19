@@ -29,7 +29,7 @@ function joinURL(code){return new URL('/#'+code,location.origin).href}
 
 const roomCodeKey='mb-room-short-invites-v1';
 const roomCodeRequests=new Map();
-let autoInviteKey='',autoInviteError='',autoInviteTimer=null;
+let autoInviteKey='',autoInviteError='',autoInviteTimer=null,roomQRVisible=false,inviteRenewed=false;
 function inviteRequestKey(d){return d?.role==='owner'&&valid(d.room)&&valid(d.token)&&valid(d.invite)&&d.expires>Date.now()&&endpoint()?endpoint()+'|'+d.room+'|'+d.invite:''}
 let roomCodes=[];try{const a=JSON.parse(sessionStorage.getItem(roomCodeKey)||'[]');if(Array.isArray(a))roomCodes=a}catch{}
 function currentRoomCode(d){return d?.role==='owner'&&valid(d.invite)?roomCodes.find(r=>r.endpoint===endpoint()&&r.room===d.room&&r.invite===d.invite&&normalizeCode(r.code)&&valid(r.revoke)&&r.expires>Date.now()):null}
@@ -48,26 +48,75 @@ async function ensureRoomCode(d){
  roomCodeRequests.set(requestKey,pending);
  try{return await pending}finally{if(roomCodeRequests.get(requestKey)===pending)roomCodeRequests.delete(requestKey)}
 }
-function resetAutoRoomInvite(){clearTimeout(autoInviteTimer);autoInviteTimer=null;autoInviteKey='';autoInviteError=''}
+function resetAutoRoomInvite(){
+ clearTimeout(autoInviteTimer);autoInviteTimer=null;autoInviteKey='';autoInviteError='';inviteRenewed=false;roomQRVisible=false;
+ if(dialog){
+  clearInviteQR(q('[data-room-qr]'));
+  q('[data-room-show-qr]').setAttribute('aria-expanded','false');
+ }
+}
+function inviteTimeLeft(ms){
+ const total=Math.max(0,Math.ceil(ms/1000)),minutes=Math.floor(total/60),seconds=total%60;
+ return minutes?minutes+' хв '+String(seconds).padStart(2,'0')+' с':seconds+' с';
+}
+function displayInviteTime(r){
+ const timer=q('[data-room-invite-status]'),ms=r.expires-Date.now();
+ if(timer.dataset.until!==String(r.expires)){
+  timer.dataset.until=String(r.expires);
+  timer.dataset.time=new Date(r.expires).toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit'});
+ }
+ const value='Діє до '+timer.dataset.time+' · ще '+inviteTimeLeft(ms);
+ if(timer.textContent!==value)timer.textContent=value;
+ timer.toggleAttribute('data-ending',ms<=60000);
+}
 function scheduleInviteExpiry(r,requestKey){
- clearTimeout(autoInviteTimer);autoInviteTimer=setTimeout(()=>{if(autoInviteKey!==requestKey)return;resetAutoRoomInvite();if(dialog?.open&&roomScreen==='active')render()},Math.max(0,r.expires-Date.now()+100));
+ clearTimeout(autoInviteTimer);autoInviteTimer=null;
+ if(!dialog?.open||roomScreen!=='active'||document.hidden||!requestKey||autoInviteKey!==requestKey)return;
+ const remaining=r.expires-Date.now();
+ if(remaining<=0){
+  // Invalidate the displayed code immediately. Only renew for a visible, active owner.
+  autoInviteKey='';autoInviteError='';inviteRenewed=true;
+  renderRoomInvite();autoRoomInvite();return;
+ }
+ displayInviteTime(r);
+ autoInviteTimer=setTimeout(()=>scheduleInviteExpiry(r,requestKey),Math.min(remaining,1000));
 }
 function autoRoomInvite(){
  const requestKey=dialog?.open&&roomScreen==='active'?inviteRequestKey(session):'';
  if(!requestKey){resetAutoRoomInvite();return}
- if(busy||autoInviteKey===requestKey)return;
- resetAutoRoomInvite();autoInviteKey=requestKey;
+ if(document.hidden||busy||autoInviteKey===requestKey)return;
+ if(autoInviteKey)resetAutoRoomInvite();
+ autoInviteKey=requestKey;
  const cached=currentRoomCode(session);if(cached){scheduleInviteExpiry(cached,requestKey);return}
  const pending=ensureRoomCode(session);renderRoomInvite();
  pending.then(r=>{if(autoInviteKey===requestKey){autoInviteError='';scheduleInviteExpiry(r,requestKey)}},e=>{if(autoInviteKey===requestKey)autoInviteError=e.message||'Не вдалося створити запрошення.'}).finally(()=>{if(dialog?.open&&roomScreen==='active'&&inviteRequestKey(session)===requestKey)renderRoomInvite()});
 }
+// Recheck the real expiry after background tabs have throttled their timers.
+function resumeRoomInvite(){
+ clearTimeout(autoInviteTimer);autoInviteTimer=null;
+ if(document.hidden||!dialog?.open||roomScreen!=='active'||session?.role!=='owner')return;
+ const r=currentRoomCode(session),requestKey=inviteRequestKey(session);
+ if(!r&&autoInviteKey&&autoInviteKey===requestKey&&!roomCodeRequests.has(requestKey)){
+  if(!autoInviteError)inviteRenewed=true;
+  autoInviteKey='';autoInviteError='';
+ }
+ renderRoomInvite();
+ if(r&&autoInviteKey===requestKey)scheduleInviteExpiry(r,requestKey);
+ else autoRoomInvite();
+}
+document.addEventListener('visibilitychange',resumeRoomInvite);
+window.addEventListener('pageshow',e=>{if(e.persisted)resumeRoomInvite()});
+window.addEventListener('online',()=>{if(autoInviteError)resumeRoomInvite()});
 async function copyRoomInvite(d,input,onlyCode=false){
  const r=await ensureRoomCode(d),value=onlyCode?displayCode(r.code):joinURL(r.code);
  if(dialog?.open&&roomScreen==='active'&&inviteRequestKey(session)===inviteRequestKey(d)){autoInviteKey=inviteRequestKey(d);autoInviteError='';scheduleInviteExpiry(r,autoInviteKey);renderRoomInvite()}
  try{await navigator.clipboard.writeText(value);note(onlyCode?'Код скопійовано.':'Коротке посилання скопійовано.')}
  catch{input.hidden=false;input.value=value;input.focus();input.select();note('Скопіюйте виділене значення.')}
 }
-function clearInviteQR(panel){if(!panel)return;panel.hidden=true;panel.replaceChildren();delete panel.dataset.code}
+function clearInviteQR(panel){
+ if(!panel||panel.hidden&&!panel.dataset.code)return;
+ clearTimeout(panel.qrExpiry);panel.hidden=true;panel.replaceChildren();delete panel.dataset.code;
+}
 function syncInviteQR(panel,r){if(panel&&panel.dataset.code&&(!r||panel.dataset.code!==r.code))clearInviteQR(panel)}
 function qrInviteMatrix(value){
  const bytes=Array.from(value,c=>c.charCodeAt(0)),size=41;if(bytes.length>134||bytes.some(b=>b>127))throw Error('Посилання надто довге для QR-коду.');
@@ -93,14 +142,37 @@ function showInviteQR(panel,r){
  const bg=document.createElementNS(ns,'rect');bg.setAttribute('width','49');bg.setAttribute('height','49');bg.setAttribute('fill','#fff');svg.append(bg);
  const path=document.createElementNS(ns,'path');path.setAttribute('fill','#000');path.setAttribute('d',grid.flatMap((row,y)=>row.flatMap((b,x)=>b?['M'+(x+4)+' '+(y+4)+'h1v1h-1z']:[])).join(''));svg.append(path);
  const label=document.createElement('strong');label.textContent=displayCode(r.code);panel.replaceChildren(svg,label);panel.dataset.code=r.code;panel.hidden=false;
- setTimeout(()=>{if(panel.dataset.code===r.code)clearInviteQR(panel)},Math.max(0,r.expires-Date.now()+100));
+ clearTimeout(panel.qrExpiry);
+ if(!panel.hasAttribute('data-room-qr'))panel.qrExpiry=setTimeout(()=>{if(panel.dataset.code===r.code)clearInviteQR(panel)},Math.max(0,r.expires-Date.now()+100));
 }
 function renderRoomInvite(){
  const input=q('[data-link]'),r=currentRoomCode(session),requestKey=inviteRequestKey(session),loading=roomCodeRequests.has(requestKey),error=autoInviteKey===requestKey?autoInviteError:'';
  const value=r?joinURL(r.code):'';if(input.value!==value)input.value=value;input.placeholder=loading?'Створюємо коротке посилання…':error?'Не вдалося створити посилання':'Коротке посилання';
  const codeInput=q('[data-room-code-value]');codeInput.hidden=!r;codeInput.value=r?displayCode(r.code):'';
- q('[data-room-invite-status]').textContent=r?'Діє до '+new Date(r.expires).toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit'})+' · Нові учасники очікують дозволу.':loading?'Створюємо запрошення…':error?'Не вдалося створити запрошення: '+error+' Натисніть «Копіювати посилання», щоб повторити.':'Посилання й код діють 20 хвилин. Нові учасники очікують дозволу.';
- syncInviteQR(q('[data-room-qr]'),r);
+ const timer=q('[data-room-invite-status]'),notice=q('[data-room-invite-notice]');
+ timer.hidden=!r;
+ if(r)displayInviteTime(r);
+ const message=error?'Запрошення недоступне. Натисніть «Копіювати посилання», щоб повторити.':
+  loading?'Створюємо запрошення…':!requestKey?'Запрошення недоступне.':
+  r&&inviteRenewed?'Посилання оновлено. Надішліть нове тим, хто ще не приєднався.':'';
+ if(notice.textContent!==message)notice.textContent=message;
+ const panel=q('[data-room-qr]'),toggle=q('[data-room-show-qr]'),expanded=roomQRVisible&&!!r;
+ if(!expanded)clearInviteQR(panel);
+ else if(panel.dataset.code!==r.code)showInviteQR(panel,r);
+ q('[data-room-invite]').toggleAttribute('data-expanded',expanded);
+ toggle.setAttribute('aria-expanded',String(expanded));
+ const caption=expanded?'Сховати QR':'QR-код';
+ if(toggle.textContent!==caption)toggle.textContent=caption;
+}
+async function toggleRoomQR(){
+ if(roomQRVisible&&!q('[data-room-qr]').hidden){roomQRVisible=false;renderRoomInvite();return}
+ const owner=session,requestKey=inviteRequestKey(owner);
+ const r=await ensureRoomCode(owner);
+ if(!dialog?.open||roomScreen!=='active'||session!==owner||!requestKey||inviteRequestKey(session)!==requestKey)return;
+ autoInviteKey=requestKey;autoInviteError='';roomQRVisible=true;
+ scheduleInviteExpiry(r,requestKey);renderRoomInvite();
+ const panel=q('[data-room-qr]');
+ if(!panel.hidden)panel.scrollIntoView({block:'nearest'});
 }
 
 async function createLessonCode(){
@@ -967,7 +1039,7 @@ function installAccessButton(){
   html body #mb310-rooms[data-quick-access][data-room-screen="active"][open]{position:fixed!important;inset:var(--access-y,55px) auto auto var(--access-x,10px)!important;margin:0!important;transform:none!important;width:min(410px,calc(100vw - 20px))!important;max-width:calc(100vw - 20px)!important;max-height:calc(100dvh - var(--access-y,55px) - 12px)!important;overflow:auto!important;overscroll-behavior:contain;padding:14px!important}
   html body:has(>#mb-room-access) #mb310-rooms[data-quick-access][data-room-screen="active"][open]{inset:auto 10px 117px auto!important;max-height:calc(100dvh - 127px)!important}
   #mb310-rooms[data-quick-access] [data-active]:not([hidden]){display:flex!important;flex-direction:column;gap:6px}
-  #mb310-rooms[data-quick-access] [data-active]>:not([data-owner],[data-members],[data-refresh],[data-board-enter],[data-mode],[data-room-title-label]),#mb310-rooms[data-quick-access] [data-owner]>:not([data-copy],[data-invite-label]),#mb310-rooms[data-quick-access] [data-room-back]{display:none!important}
+  #mb310-rooms[data-quick-access] [data-active]>:not([data-owner],[data-members],[data-refresh],[data-board-enter],[data-mode],[data-room-title-label]),#mb310-rooms[data-quick-access] [data-owner]>:not([data-room-invite]),#mb310-rooms[data-quick-access] [data-room-back]{display:none!important}
   #mb310-rooms[data-quick-access] [data-members]{order:-1;margin:2px 0!important}
   #mb310-rooms[data-quick-access] [data-room-title-label]{order:-3;margin:6px 0 0;font-size:14px}
   #mb310-rooms[data-quick-access] [data-mode]{order:-2}
@@ -980,7 +1052,8 @@ function installAccessButton(){
   #mb310-rooms [data-members] button[data-video-grant]{background:#654db5!important;color:white!important}
   #mb310-rooms[data-quick-access] [data-status]{margin:4px 0;line-height:1.35}
   #mb310-rooms[data-quick-access] [data-owner]{margin:2px 0!important}
-  #mb310-rooms[data-quick-access] [data-invite-label]{margin:4px 0;display:block}
+  #mb310-rooms[data-quick-access] [data-invite-label]{margin:0;display:block}
+  #mb310-rooms[data-quick-access] [data-room-invite]:not([data-expanded]) [data-room-manual]{display:none!important}
   #mb310-rooms[data-quick-access] [data-invite-label] input{display:block;width:100%;box-sizing:border-box}
   #mb310-rooms[data-quick-access] [data-board-enter]:not([hidden]){background:#ffdf70!important;color:#211b0e!important}
   `;
@@ -1172,6 +1245,18 @@ function initRoomMenu(){
  '#mb310-rooms[data-room-screen="active"] [data-active]{min-width:0;overflow-wrap:anywhere}#mb310-rooms[data-room-screen="active"] [data-active]>p{margin:5px 0}'+
  '#mb310-rooms[data-room-screen="active"] [data-owner] input{min-width:0;max-width:100%;text-overflow:ellipsis}#mb310-rooms[data-room-screen="active"] [data-owner]>button{margin:3px 3px 3px 0}'+
  '#mb310-rooms[data-room-screen="active"] [data-members]{list-style:none;padding:0;margin:10px 0;max-width:100%}#mb310-rooms[data-room-screen="active"] [data-members] li{padding:4px 0;margin:0;overflow-wrap:anywhere}'+
+ '#mb310-rooms [data-room-invite]{min-width:0;margin:5px 0 9px}'+
+ '#mb310-rooms [data-room-invite] [data-link]{margin-bottom:3px}'+
+ '#mb310-rooms [data-room-invite] [data-room-invite-status]{font-size:12px;font-variant-numeric:tabular-nums;margin:2px 0 7px}'+
+ '#mb310-rooms [data-room-invite-status][data-ending]{font-weight:700;text-decoration:underline;text-decoration-color:#dbb746;text-underline-offset:3px}'+
+ '#mb310-rooms [data-room-invite-notice]:empty{display:none}'+
+ '#mb310-rooms [data-invite-actions],#mb310-rooms [data-room-manual]{display:grid;grid-template-columns:minmax(0,1fr) minmax(92px,auto);align-items:stretch;gap:6px}'+
+ '#mb310-rooms [data-room-invite] button{margin:0;padding:6px 9px;line-height:1.2;font-weight:650}'+
+ '#mb310-rooms [data-room-invite] [data-room-show-qr][aria-expanded="true"]{border-color:#d8b545}'+
+ '#mb310-rooms [data-room-qr] strong{display:none}'+
+ '#mb310-rooms [data-room-manual]{margin-top:6px}#mb310-rooms [data-room-manual]:has(input[hidden]){display:none}'+
+ '#mb310-rooms [data-room-manual] input{margin:0;font:600 clamp(12px,3.5vw,15px) monospace;text-align:center;padding:5px;user-select:all}'+
+ '#mb310-rooms [data-room-invite] [data-room-qr]{scroll-margin:66px 0 54px;margin:8px 0;padding:8px}'+
  '#mb310-rooms .mb-invite-qr{display:grid;justify-items:center;gap:6px;padding:10px;margin:8px 0;border:1px solid var(--line,#dce5f0);border-radius:10px}#mb310-rooms .mb-invite-qr svg{width:min(100%,245px);height:auto;background:#fff}'+
  '#mb310-rooms .mb-room-head{display:flex;align-items:center;gap:8px;position:sticky;top:-16px;padding:8px 0;background:var(--panel,#fff);z-index:6;border-bottom:1px solid var(--line,#dce5f0)}'+
  '#mb310-rooms .mb-room-head h2{flex:1;min-width:0;margin:0;font-size:18px}'+
@@ -1239,13 +1324,20 @@ function open(requestedScreen){cancelTeacherAuthClose();const dropdown=requested
   <button type="button" data-set-mode="edit" aria-pressed="false" disabled><span>Спільне редагування</span><small hidden>✓ Увімкнено</small></button>
  </div>
  <p data-mode-hint role="status" aria-live="polite"></p>
-</section><button type="button" data-room-video hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg> Відеозустріч</button><details data-feedback hidden class="mb321-feedback"><summary>Коментарі до побудов</summary><p>Коментарі видимі учасникам цієї кімнати. Для нового зауваження власник відкриває спільне полотно. Не вказуйте персональні дані. Позначки на полотні відповідають поточній підтвердженій версії.</p><p data-feedback-count></p><button data-action data-feedback-refresh>Оновити коментарі</button><div data-feedback-create hidden><label>Об’єкт на спільному полотні<select data-feedback-object aria-label="Об’єкт коментаря"></select></label><label>Зауваження<textarea data-feedback-text maxlength="400" rows="3" placeholder="Наприклад: перевірте прямий кут"></textarea></label><button data-action data-feedback-add>Додати коментар</button></div><div data-feedback-list class="mb321-feedback-list"></div><label>Обрати коментар<select data-feedback-thread></select></label><button data-action data-feedback-jump>Перейти на сторінку</button><div data-feedback-reply-box><label>Відповідь<textarea data-feedback-reply-text maxlength="400" rows="2"></textarea></label><button data-action data-feedback-reply>Відповісти</button></div><button data-action data-feedback-resolve>Позначити вирішеним</button><button data-action data-feedback-delete>Видалити коментар</button><p data-feedback-status role="status"></p></details><section data-task-progress hidden><h3>Стан завдання</h3><p data-task-progress-text></p><p>Подання фіксує номер версії, а не окрему резервну копію. Після змін подайте роботу повторно. Для збереження результату використовуйте JSON або Drive.</p><button data-action data-submit>Подати роботу</button><button data-action data-return>Повернути на доопрацювання</button></section><div data-owner hidden><div data-lock-tools hidden><p>Захист об’єктів на сервері. Спочатку синхронізуйте рисунок, потім оберіть об’єкт із опублікованої версії.</p><label>Об’єкт <select data-lock-object></select></label><button data-action data-lock>Заблокувати / розблокувати</button><p data-lock-count></p></div><label data-invite-label>Коротке посилання<input data-link readonly placeholder="Коротке посилання"></label><p data-room-invite-status></p><input data-room-code-value readonly hidden aria-label="Код для ручного приєднання"><button data-action data-copy>Копіювати посилання</button><button data-action data-room-copy-code>Копіювати код</button><button data-action data-room-show-qr>Показати QR-код</button><div data-room-qr class="mb-invite-qr" hidden></div><button data-action data-rotate>Оновити запрошення</button><button data-action data-close>Закрити кімнату</button></div><button data-action data-leave hidden>Вийти з кімнати</button><button data-action data-board-enter>Відкрити спільне полотно</button><div data-sync-tools hidden><p data-board-status role="status"></p><div data-view-tools hidden><p>Лише перегляд. Зміни до спільного уроку заборонені.</p><button data-view-prev>Попередня сторінка</button><button data-view-next>Наступна сторінка</button></div><section data-follow-tools hidden><p data-presenter-page></p><label data-follow-label><input type="checkbox" data-follow checked> Слідувати за демонстрацією</label><small data-view-hint>Сторінка й видима частина дошки змінюються за вчителем. Зніміть позначку, щоб вибрати власний масштаб.</small></section><p data-live-status role="status"></p><label><input type="checkbox" data-cursor-share checked> Показувати мій курсор учасникам</label><p>Курсори видимі лише у спільному полотні; їхні координати не зберігаються в уроках.</p><button data-action data-board-export>Зберегти локальну копію JSON</button><button data-action data-board-reload>Прийняти серверну версію</button><section data-history-tools hidden><h3>Історія кімнати</h3><p>До 10 попередніх версій у межах 600 КіБ. Історія зникає після закриття кімнати.</p><button data-action data-history-list>Оновити історію</button><label>Версія <select data-history-version></select></label><button data-action data-history-restore>Відновити версію</button></section><button data-action data-personal>Повернутися до особистої дошки</button></div><ul data-members aria-label="Учасники"></ul><button data-action data-refresh>Оновити список</button></div></section><p data-status role="status" aria-live="polite"></p><footer data-room-local><button data-action data-legacy>Локальний обмін копіями</button></footer>`;document.body.append(dialog);initRoomMenu();
+</section><button type="button" data-room-video hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg> Відеозустріч</button><details data-feedback hidden class="mb321-feedback"><summary>Коментарі до побудов</summary><p>Коментарі видимі учасникам цієї кімнати. Для нового зауваження власник відкриває спільне полотно. Не вказуйте персональні дані. Позначки на полотні відповідають поточній підтвердженій версії.</p><p data-feedback-count></p><button data-action data-feedback-refresh>Оновити коментарі</button><div data-feedback-create hidden><label>Об’єкт на спільному полотні<select data-feedback-object aria-label="Об’єкт коментаря"></select></label><label>Зауваження<textarea data-feedback-text maxlength="400" rows="3" placeholder="Наприклад: перевірте прямий кут"></textarea></label><button data-action data-feedback-add>Додати коментар</button></div><div data-feedback-list class="mb321-feedback-list"></div><label>Обрати коментар<select data-feedback-thread></select></label><button data-action data-feedback-jump>Перейти на сторінку</button><div data-feedback-reply-box><label>Відповідь<textarea data-feedback-reply-text maxlength="400" rows="2"></textarea></label><button data-action data-feedback-reply>Відповісти</button></div><button data-action data-feedback-resolve>Позначити вирішеним</button><button data-action data-feedback-delete>Видалити коментар</button><p data-feedback-status role="status"></p></details><section data-task-progress hidden><h3>Стан завдання</h3><p data-task-progress-text></p><p>Подання фіксує номер версії, а не окрему резервну копію. Після змін подайте роботу повторно. Для збереження результату використовуйте JSON або Drive.</p><button data-action data-submit>Подати роботу</button><button data-action data-return>Повернути на доопрацювання</button></section><div data-owner hidden><div data-lock-tools hidden><p>Захист об’єктів на сервері. Спочатку синхронізуйте рисунок, потім оберіть об’єкт із опублікованої версії.</p><label>Об’єкт <select data-lock-object></select></label><button data-action data-lock>Заблокувати / розблокувати</button><p data-lock-count></p></div><div data-room-invite>
+ <label data-invite-label>Коротке посилання<input data-link readonly placeholder="Коротке посилання"></label>
+ <p data-room-invite-status role="timer" hidden></p>
+ <div data-invite-actions><button type="button" data-action data-copy>Копіювати посилання</button><button type="button" data-action data-room-show-qr aria-controls="mb-room-invite-qr" aria-expanded="false">QR-код</button></div>
+ <p data-room-invite-notice role="status"></p>
+ <div data-room-qr id="mb-room-invite-qr" class="mb-invite-qr" hidden></div>
+ <div data-room-manual><input data-room-code-value readonly hidden aria-label="Код для ручного приєднання"><button type="button" data-action data-room-copy-code>Копіювати код</button></div>
+</div><button data-action data-rotate>Оновити запрошення</button><button data-action data-close>Закрити кімнату</button></div><button data-action data-leave hidden>Вийти з кімнати</button><button data-action data-board-enter>Відкрити спільне полотно</button><div data-sync-tools hidden><p data-board-status role="status"></p><div data-view-tools hidden><p>Лише перегляд. Зміни до спільного уроку заборонені.</p><button data-view-prev>Попередня сторінка</button><button data-view-next>Наступна сторінка</button></div><section data-follow-tools hidden><p data-presenter-page></p><label data-follow-label><input type="checkbox" data-follow checked> Слідувати за демонстрацією</label><small data-view-hint>Сторінка й видима частина дошки змінюються за вчителем. Зніміть позначку, щоб вибрати власний масштаб.</small></section><p data-live-status role="status"></p><label><input type="checkbox" data-cursor-share checked> Показувати мій курсор учасникам</label><p>Курсори видимі лише у спільному полотні; їхні координати не зберігаються в уроках.</p><button data-action data-board-export>Зберегти локальну копію JSON</button><button data-action data-board-reload>Прийняти серверну версію</button><section data-history-tools hidden><h3>Історія кімнати</h3><p>До 10 попередніх версій у межах 600 КіБ. Історія зникає після закриття кімнати.</p><button data-action data-history-list>Оновити історію</button><label>Версія <select data-history-version></select></label><button data-action data-history-restore>Відновити версію</button></section><button data-action data-personal>Повернутися до особистої дошки</button></div><ul data-members aria-label="Учасники"></ul><button data-action data-refresh>Оновити список</button></div></section><p data-status role="status" aria-live="polite"></p><footer data-room-local><button data-action data-legacy>Локальний обмін копіями</button></footer>`;document.body.append(dialog);initRoomMenu();
  q('[data-feedback]').addEventListener('toggle',()=>{if(q('[data-feedback]').open&&session)loadFeedback().catch(e=>{q('[data-feedback-status]').textContent=e.message;});});q('[data-feedback-refresh]').onclick=run(async()=>{await loadFeedback();q('[data-feedback-status]').textContent='Коментарі оновлено.'});q('[data-feedback-add]').onclick=run(addFeedback);q('[data-feedback-thread]').onchange=renderFeedback;q('[data-feedback-reply]').onclick=run(()=>changeFeedback('feedback-reply'));q('[data-feedback-resolve]').onclick=run(()=>changeFeedback('feedback-resolve'));q('[data-feedback-delete]').onclick=run(()=>changeFeedback('feedback-delete'));q('[data-feedback-jump]').onclick=run(async()=>{const t=feedback.find(t=>t.id===q('[data-feedback-thread]').value);if(!t||t.revision!==revision||!inWorkspace()||!baseline||canonical(bridge().read())!==baseline)throw Error('Потрібна поточна підтверджена версія.');dialog.close();bridge().goPage(t.page);});q('[data-submit]').onclick=run(submitTask);q('[data-return]').onclick=run(returnTask);q('[data-preview-page]').oninput=renderTasks;q('[data-preview-refresh]').onclick=run(refreshPreviews);q('[data-room-search]').oninput=()=>{invalidateReview();renderTasks()};q('[data-room-filter]').onchange=()=>{invalidateReview();renderTasks()};q('[data-room-refresh]').onclick=run(refreshOverview);q('[data-task-archive]').onclick=run(()=>archiveTasks(false));q('[data-task-archive-all]').onclick=run(()=>archiveTasks(true));q('[data-follow]').onchange=e=>{followPresenter=e.target.checked;e.target.blur();requestSync();};q('[data-task-create]').onclick=run(createTasks);q('[data-task-open]').onclick=run(openTask);q('[data-task-copy]').onclick=run(copyTask);q('[data-task-close]').onclick=run(closeTask);q('[data-task-select]').onchange=()=>{q('[data-task-link]').value='';q('[data-task-link]').hidden=true;};
  q('[data-code-enter]').onclick=run(joinLessonCode);q('[data-lesson-code-create]').onclick=run(createLessonCode);q('[data-lesson-code-revoke]').onclick=run(revokeLessonCode);q('[data-lesson-code-copy]').onclick=run(()=>copyLessonCode(false));q('[data-lesson-code-link]').onclick=run(()=>copyLessonCode(true));q('[data-lesson-code-qr]').onclick=run(async()=>showInviteQR(q('[data-lesson-qr]'),activeCode()));q('[data-lesson-pending-refresh]').onclick=run(refreshOverview);q('[data-lesson-scope]').onchange=chooseLesson;q('[data-lesson-rename]').onclick=run(async()=>renameLesson());q('[data-lesson-demo]').onclick=run(()=>setLessonMode('demo'));q('[data-lesson-edit]').onclick=run(()=>setLessonMode('edit'));q('[data-review-page]').onchange=()=>{if(!busy)invalidateReview()};q('[data-review-load]').onclick=run(loadReview);q('[data-review-template]').onclick=run(async()=>readReviewTemplate());q('[data-review-use]').onclick=run(async()=>useReviewReference());q('[data-review-clear]').onclick=run(async()=>{reviewReference=null;q('[data-review-template-status]').textContent='Ручна перевірка.';renderReview()});q('[data-review-triangle]').onchange=renderReviewReference;q('[data-review-vertex]').onchange=renderReviewReference;q('[data-review-add]').onclick=run(async()=>addReviewCategory());q('[data-review-export]').onclick=run(async()=>exportReview());renderReview();
  q('[data-account-classroom]').onclick=()=>openAccountClassroom();q('[data-account-calendar]').onclick=()=>openAccountClassroom('calendar');q('[data-account-meet]').onclick=openAccountMeet;q('[data-account-publications]').onclick=()=>{if(!permanentAllowed())return;cancelTeacherAuthClose();dialog.close();setTimeout(openPermanentManager,0);};q('[data-teacher-logout]').onclick=teacherSignOut;q('[data-teacher-delete]').onclick=deleteTeacherData;q('[data-teacher-retry]').onclick=()=>{teacherGsiError='';teacherGsiHost=null;renderTeacherAuth()};q('[data-create]').onclick=run(async()=>{const teacher=teacherCredentials();const name=q('[data-task-lesson]').value.trim();if(!name||name.length>80)throw Error('Вкажіть назву заняття (до 80 символів).');if(taskList().length>=40)throw Error('До 40 кімнат у цій вкладці.');if(session?.role==='owner')rememberOwner(session);const demo=roomEntry==='video'||q('[data-create-kind]').value==='demo',lessonId=crypto.randomUUID();
  const d=await call('create',demo?{...teacher,mode:'demo'}:teacher);save({...d,endpoint:endpoint(),label:name,lessonId,lessonName:name});selectLesson(lessonId);invalidateReview();roomScreen='active';clearInvite();if(demo&&d.mode!=='demo')await call('mode-set',{room:d.room,token:d.token,mode:'demo'});await status()});
  q('[data-enter]').onclick=run(joinPrivateLink);
- q('[data-copy]').onclick=run(()=>copyRoomInvite(session,q('[data-link]')));q('[data-room-copy-code]').onclick=run(()=>copyRoomInvite(session,q('[data-room-code-value]'),true));q('[data-room-show-qr]').onclick=run(async()=>showInviteQR(q('[data-room-qr]'),await ensureRoomCode(session)));
+ q('[data-copy]').onclick=run(()=>copyRoomInvite(session,q('[data-link]')));q('[data-room-copy-code]').onclick=run(()=>copyRoomInvite(session,q('[data-room-code-value]'),true));q('[data-room-show-qr]').onclick=run(toggleRoomQR);
  q('[data-rotate]').onclick=run(async()=>{if(!await window.mbDialogs.confirm('Старе посилання більше не дозволятиме нові входи. Продовжити?'))return;const d=await call('rotate',auth());save({...session,invite:d.invite});note('Запрошення оновлено.')});
  q('[data-close]').onclick=run(async()=>{if(!await window.mbDialogs.confirm('Закрити кімнату для всіх?'))return;await call('close',auth());writeTasks(taskList().filter(x=>x.room!==session.room));save(null);note('Кімнату закрито.')});
  q('[data-leave]').onclick=run(async()=>{await call('leave',auth());save(null);note('Ви вийшли з кімнати.')});
