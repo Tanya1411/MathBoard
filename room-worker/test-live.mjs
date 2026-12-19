@@ -16,6 +16,26 @@ const raw=JSON.stringify({pi:0,pages:[[{_id:1,type:'line'}]]});await call({actio
 await room.webSocketMessage(wa,JSON.stringify({type:'cursor',x:11,y:22,page:0,revision:1,label:'spoof',id:wb.a.id}));assert.equal(wb.messages.at(-1).label,'Власник');assert.equal(wb.messages.at(-1).id,wa.a.id);assert.equal(wb.messages.at(-1).x,11);
 let n=wb.messages.length;await room.webSocketMessage(wa,JSON.stringify({type:'cursor',x:20,y:30,page:0,revision:1}));assert.equal(wb.messages.length,n);
 const old=Date.now;let clock=old();Date.now=()=>clock+500;try{await room.webSocketMessage(wa,JSON.stringify({type:'cursor',page:0,x:1e8,y:0,revision:1}));assert.equal(wb.messages.length,n);await room.webSocketMessage(wa,JSON.stringify({type:'cursor',hide:true}));assert.equal(wb.messages.at(-1).type,'cursor-hide');}finally{Date.now=old}
+// A participant controls their own alias only through the authenticated HTTP action.
+const peer=await call({action:'join',room:a.room,token:a.invite});
+const peerAuth={room:a.room,token:peer.token};
+await call({action:'alias-set',...peerAuth,alias:'Оріон'});
+const wc=await open(a.room,(await call({action:'socket-ticket',...peerAuth})).ticket);
+const point={type:'cursor',page:0,revision:1,x:12,y:23,alias:'Підміна',label:'Власник',owner:true};
+await room.webSocketMessage(wc,JSON.stringify(point));
+assert.equal(wa.messages.at(-1).alias,'Оріон');
+assert.equal(wb.messages.at(-1).alias,undefined);
+for(const alias of ['Сокіл','Мрія','']){
+ await call({action:alias==='Сокіл'?'edit-request':'alias-set',...guest,alias,requested:true});
+ clock+=500;Date.now=()=>clock;
+ try{await room.webSocketMessage(wb,JSON.stringify(point))}finally{Date.now=old}
+ const publicPoint={type:'cursor',id:wb.a.id,label:'Учасник 1',page:0,revision:1,x:12,y:23};
+ assert.deepEqual(wc.messages.at(-1),publicPoint);
+ assert.deepEqual(wa.messages.at(-1),alias?{...publicPoint,alias}:publicPoint);
+}
+assert.ok(wc.messages.every(m=>!Object.hasOwn(m,'alias')));
+await call({action:'leave',...peerAuth});
+console.log('PASS cursor aliases only reach owner on connect, request, rename and removal');
 await call({action:'role-set',...owner,id:wb.a.id,role:'editor'});assert.equal(wb.messages.at(-1).type,'policy');
 await call({action:'mode-set',...owner,mode:'demo'});assert.equal(wb.messages.at(-1).type,'policy');assert.equal((await call({action:'board-read',...guest})).canEdit,false);
 const view={x:-140.5,y:92,w:900,h:450},move={type:'presenter-view',page:0,revision:1,view};

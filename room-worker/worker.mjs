@@ -323,7 +323,12 @@ export class Room {
   this.requestBudget.set(id,{tokens:Math.max(0,tokens-(tokens>=1?1:0)),at:now});return tokens>=1;
  }
  sockets(){return this.ctx.getWebSockets?.()||[]}
- broadcast(data,exclude){const raw=JSON.stringify(data);for(const ws of this.sockets())if(ws!==exclude)try{ws.send(raw)}catch{}}
+ broadcast(data,exclude,ownerAlias=''){
+  const raw=JSON.stringify(data),privateCursor=ownerAlias&&JSON.stringify({...data,alias:ownerAlias});
+  for(const ws of this.sockets())if(ws!==exclude)try{
+   ws.send(privateCursor&&ws.deserializeAttachment()?.owner===true?privateCursor:raw);
+  }catch{}
+ }
  closeSockets(id){for(const ws of this.sockets()){const a=ws.deserializeAttachment();if(!id||a?.id===id){try{ws.close(1008,'Room disconnected')}catch{}}}}
  async socket(req){return this.ctx.blockConcurrencyWhile(async()=>{
   const protocols=(req.headers.get('Sec-WebSocket-Protocol')||'').split(',').map(x=>x.trim());
@@ -336,7 +341,7 @@ export class Room {
   this.closeSockets(m.id);
   if(this.sockets().filter(ws=>ws.readyState===1).length>=LIMIT)return err('Socket limit',409);
   const [client,server]=Object.values(new WebSocketPair());this.ctx.acceptWebSocket(server);
-  server.serializeAttachment({id:m.id,label:m.label,owner:m.role==='owner',expires:s.expires,last:0});
+  server.serializeAttachment({id:m.id,label:m.label,alias:m.alias||'',owner:m.role==='owner',expires:s.expires,last:0});
   const board=await this.storage.get('board');server.send(JSON.stringify({type:'ready',id:m.id,revision:board?.revision||0}));
   return new Response(null,{status:101,webSocket:client,headers:{'Sec-WebSocket-Protocol':'mb-room-v1'}});
  })}
@@ -359,7 +364,8 @@ export class Room {
   const validPage=Number.isInteger(d.page)&&d.page>=0&&d.page<100;
   if(d.hide!==true&&(!validPage||!Number.isSafeInteger(d.revision)||d.revision<0||!Number.isFinite(d.x)||!Number.isFinite(d.y)||Math.abs(d.x)>1e7||Math.abs(d.y)>1e7))return;
   a.last=now;ws.serializeAttachment(a);
-  this.broadcast(d.hide===true?{type:'cursor-hide',id:a.id}:{type:'cursor',id:a.id,label:a.label,page:d.page,revision:d.revision,x:d.x,y:d.y},ws);
+  if(d.hide===true)this.broadcast({type:'cursor-hide',id:a.id},ws);
+  else this.broadcast({type:'cursor',id:a.id,label:a.label,page:d.page,revision:d.revision,x:d.x,y:d.y},ws,a.alias);
  })}
  webSocketClose(ws){const a=ws.deserializeAttachment();if(a&&!this.sockets().some(other=>other!==ws&&other.readyState===1&&other.deserializeAttachment()?.id===a.id))this.broadcast({type:'cursor-hide',id:a.id},ws);try{ws.close()}catch{}}
  webSocketError(ws){this.webSocketClose(ws)}
@@ -425,8 +431,15 @@ export class Room {
     if(d.requested&&mayWrite(s,member))return err('Already editing',409);
     member.requested=d.requested;
    }
+   const changed=alias!==(member.alias||'');
    member.alias=alias;member.seen=now;
-   await this.storage.put('room',s);this.broadcast({type:'policy'});
+   await this.storage.put('room',s);
+   // Keep server-assigned cursor identities current without a storage read per movement.
+   if(changed)for(const ws of this.sockets()){
+    const attached=ws.deserializeAttachment();
+    if(attached?.id===member.id)ws.serializeAttachment({...attached,alias});
+   }
+   this.broadcast({type:'policy'});
    return json(personalLabel(member));
   }
   if(member.role==='pending'&&!['status','leave'].includes(action))return err('Approval required',423);
