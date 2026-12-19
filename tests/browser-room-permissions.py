@@ -601,7 +601,7 @@ try:
                 assert p.evaluate('JSON.parse(window.mb311RoomBoard.read()).pages.flat().length')==before
                 assert state['writes']==0
                 state['role']='editor'
-                p.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.startsWith('Спільна дошка')",timeout=10000)
+                p.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.startsWith('Спільне редагування')",timeout=10000)
                 draw()
             p.wait_for_function('(before)=>JSON.parse(window.mb311RoomBoard.read()).pages.flat().length>before',arg=before,timeout=10000)
             p.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.includes('Збережено')",timeout=10000)
@@ -661,12 +661,14 @@ try:
         guest_token='9'*64
         guest_id='8'*64
         join_code='23456789ABCD'
-        access_state={'role':None,'joins':0,'before_approval':0,'media':[],'allowed':False}
+        access_state={'role':None,'joins':0,'revision':1,'mode':'demo','modes':[],'before_approval':0,'media':[],'allowed':False}
         lesson=json.loads(initial)
         lesson.update(pi=0,pages=[[],[],[]])
         lesson_raw=json.dumps(lesson)
         def access_route(r):
             url=r.request.url
+            if url.split('?')[0]==base+'/board':
+                return r.fulfill(content_type='text/html; charset=utf-8',path=str(ROOT/'board.html'))
             if url.endswith('/rooms-config.js'):
                 return r.fulfill(content_type='application/javascript',body='window.MB_ROOMS_CONFIG={endpoint:'+json.dumps(ORIGIN)+'};')
             if not url.startswith(ORIGIN+'/api/rooms'):
@@ -676,7 +678,7 @@ try:
             data=r.request.post_data_json
             action=data['action']
             owner=data.get('token')==TOKEN
-            resp=dict(role='owner' if owner else access_state['role'],mode='edit',locks=[],canEdit=owner)
+            resp=dict(role='owner' if owner else access_state['role'],mode=access_state['mode'],locks=[],canEdit=owner)
             if owner:resp.update(pendingCount=int(access_state['role']=='pending'),meetingActive=True)
             if action in ('code-join','join'):
                 if action=='code-join':
@@ -688,7 +690,7 @@ try:
                     access_state['role']='viewer'
                 resp=dict(room=ROOM,token=guest_token,role=access_state['role'],expires=253402300799000,kind='standard')
             elif action=='code-create':
-                resp=dict(code=join_code,revoke='d'*64,expires=253402300799000,rooms=1)
+                resp=dict(code=join_code,revoke='d'*64,expires=int(time.time()*1000)+3600000,rooms=1)
             elif action=='share-read':
                 assert data['id']=='7'*64
                 resp=dict(name='Дошка для перегляду',raw=lesson_raw)
@@ -696,6 +698,10 @@ try:
                 assert data['token'] in (TOKEN,guest_token) and data['room']==ROOM
                 resp.update(room=ROOM,members=[dict(id='f'*64,me=True,label='Власник',role='owner',online=True),
                     dict(id=guest_id,me=False,label='Учасник 1',role=access_state['role'],online=True)] if owner else [])
+            elif action=='mode-set':
+                assert owner and data['mode'] in ('edit','demo')
+                access_state['mode']=resp['mode']=data['mode']
+                access_state['modes'].append(data['mode'])
             elif action=='role-set':
                 assert owner and data['id']==guest_id and data['role']=='viewer'
                 access_state['role']=data['role']
@@ -704,8 +710,8 @@ try:
                 if not owner and access_state['role']!='viewer':
                     access_state['before_approval']+=1
                     return r.fulfill(status=423,headers=headers,body='{}')
-                resp.update(revision=1)
-                if data.get('known')!=1:resp['raw']=lesson_raw
+                resp.update(revision=access_state['revision'])
+                if data.get('known')!=resp['revision']:resp['raw']=lesson_raw
             elif action.startswith('video-'):
                 access_state['media'].append(action)
                 assert owner and action in ('video-state','video-admit')
@@ -724,6 +730,13 @@ try:
             return ctx
         pupil=access_context(390)
         g=pupil.new_page()
+        g.goto(base+'/#'+join_code,wait_until='commit')
+        g.wait_for_url(base+'/board**',wait_until='domcontentloaded',timeout=10000)
+        g.locator('[data-pending-wait]').wait_for(state='visible',timeout=10000)
+        assert access_state['joins']==1
+        g.reload(wait_until='domcontentloaded')
+        g.locator('[data-pending-wait]').wait_for(state='visible',timeout=10000)
+        # Previously sent URLs in this same tab must not create a duplicate request.
         g.goto(base+'/board.html#mbcode='+join_code,wait_until='domcontentloaded')
         g.locator('[data-pending-wait]').wait_for(state='visible',timeout=10000)
         assert 'mbOnlineRoom' not in g.url and '#mbcode' not in g.url and access_state['joins']==1
@@ -751,6 +764,22 @@ try:
         assert quick.locator('[data-grant=editor]').is_visible() and quick.locator('[data-grant=reject]').is_visible()
         assert not quick.locator('[data-sync-tools]').is_visible()
         assert not quick.locator('[data-video-grant]').is_visible()
+        h.wait_for_function("document.querySelector('#mb310-rooms[data-quick-access] input[data-link]').value===location.origin+'/#23456789ABCD'",timeout=6000)
+        assert quick.locator('input[data-link]').input_value()==base+'/#'+join_code
+        print('PASS new link in access panel and no repeat request on reload or old URL',flush=True)
+        def verify_mode(mode):
+            active=quick.locator('[data-set-mode="'+mode+'"][aria-pressed=true]')
+            active.wait_for(state='visible',timeout=6000)
+            assert quick.locator('[data-set-mode][aria-pressed=true]').count()==1
+            assert active.locator('small').is_visible() and 'Увімкнено' in active.inner_text()
+            assert not quick.locator('[data-set-mode][aria-pressed=false] small').is_visible()
+            assert quick.locator('[data-mode-choices]').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+            assert quick.locator('[data-mode-hint]').is_visible()
+            assert active.evaluate("el=>getComputedStyle(el).backgroundColor")!=quick.locator('[data-set-mode][aria-pressed=false]').evaluate("el=>getComputedStyle(el).backgroundColor")
+        verify_mode('demo')
+        assert 'лише переглядають' in quick.locator('[data-mode-hint]').inner_text()
+        quick.locator('[data-set-mode=demo]').click(timeout=5000)
+        assert not access_state['modes']
         assert access_state['before_approval']==0 and access_state['role']=='pending'
         quick.locator('[data-grant=viewer]').click(timeout=6000)
         g.wait_for_url(room_url,wait_until='domcontentloaded',timeout=15000)
@@ -760,6 +789,16 @@ try:
             assert guest_token not in page.url and join_code not in page.url
         verify_canvas(g)
         assert access_state['before_approval']==0 and access_state['joins']==1
+        g.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.startsWith('Демонстрація')",timeout=7000)
+        quick.locator('[data-set-mode=edit]').click(timeout=6000)
+        verify_mode('edit')
+        assert 'дозволили редагування' in quick.locator('[data-mode-hint]').inner_text()
+        g.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.startsWith('Перегляд')",timeout=7000)
+        assert access_state['role']=='viewer'
+        quick.locator('[data-set-mode=demo]').click(timeout=6000)
+        verify_mode('demo')
+        assert access_state['modes']==['edit','demo']
+        print('PASS current mode, on-board indication, viewer still read-only in editing mode',flush=True)
         assert not access_state['allowed'] and set(access_state['media'])=={'video-state'}
         quick.locator('[data-video-grant=true]').click(timeout=6000)
         quick.locator('[data-video-grant=false]').wait_for(timeout=6000)
@@ -768,7 +807,27 @@ try:
         quick.wait_for(state='hidden',timeout=5000)
         assert not access.locator('b').is_visible()
         teacher.close()
+        g.wait_for_function("sessionStorage.getItem('mb311-opened:'+'a'.repeat(64))?.startsWith('1-')",timeout=6000)
+        pupil.set_offline(True)
+        g.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.includes('Офлайн')",timeout=5000)
+        pupil.set_offline(False)
+        g.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.includes('Збережено')",timeout=8000)
+        g.goto('about:blank')
+        lesson['pages'].append([])
+        lesson_raw=json.dumps(lesson)
+        access_state['revision']=2
+        g.goto(room_url,wait_until='domcontentloaded')
+        try:
+            g.wait_for_function("window.mb311RoomBoard && JSON.parse(window.mb311RoomBoard.read()).pages.length===4",timeout=12000)
+        except Exception:
+            print('Return to room',g.locator('#mb311-sync-badge').inner_text(),g.evaluate("JSON.parse(window.mb311RoomBoard.read()).pages.length"),flush=True)
+            raise
+        assert access_state['joins']==1 and 'Конфлікт' not in g.locator('#mb311-sync-badge').inner_text()
         pupil.close()
+        lesson['pages'].pop()
+        lesson_raw=json.dumps(lesson)
+        access_state['revision']=1
+        print('PASS short and legacy links, reload without duplicate, clear mode switch and safe reconnect',flush=True)
         print('PASS mobile owner grant, automatic code request and exact canvas after approval, separate video admission',flush=True)
         direct=access_context(900)
         g=direct.new_page()
