@@ -30,3 +30,26 @@ c.dialog.quick=true;delay=3000;c.startStatusTimer();assert.equal(active.size,1);
 c.dialog.quick=false;c.session={role:'pending',openOnApproval:true};
 delay=1500;c.startStatusTimer();assert.equal(active.size,1);c.stopStatusTimer();
 console.log('Room status timer is active only while the dialog is open and visible');
+
+// A tab may silently refresh clean content only. Any edited copy keeps conflict protection.
+const begin=source.indexOf('let recordedRevision='),end=source.indexOf('function roomIdle()',begin);
+assert.ok(begin>0&&end>begin);
+const rooms=new Map();
+const local=JSON.stringify({pages:[[{_id:1,text:'saved'}]],pi:0});
+const edited=JSON.stringify({pages:[[{_id:1,text:'not yet saved'}]],pi:0});
+const state=vm.createContext({crypto:globalThis.crypto,TextEncoder,
+ session:{room:'lesson'},inWorkspace:()=>true,revision:3,baseline:local,conflicted:false,
+ sessionStorage:{getItem:k=>rooms.get(k)||null,setItem:(k,v)=>rooms.set(k,v)}});
+vm.runInContext(source.slice(begin,end),state);
+assert.equal(await state.mayRestoreSnapshot('lesson',local,4),false);
+await state.rememberSyncedSnapshot();
+assert.equal(await state.mayRestoreSnapshot('lesson',local,4),true);
+assert.equal(await state.mayRestoreSnapshot('lesson',local,2),false);
+assert.equal(await state.mayRestoreSnapshot('other',local,4),false);
+assert.equal(await state.mayRestoreSnapshot('lesson',edited,4),false);
+assert.equal(await state.mayRestoreSnapshot('lesson',JSON.stringify({pages:[[]]}),4),false);
+assert.ok(!rooms.get('mb311-opened:lesson').includes('saved'));
+state.revision=4;state.baseline=edited;state.conflicted=true;
+await state.rememberSyncedSnapshot();
+assert.equal(await state.mayRestoreSnapshot('lesson',edited,5),false);
+console.log('PASS clean room recovery, dirty copy and older revision protection');
