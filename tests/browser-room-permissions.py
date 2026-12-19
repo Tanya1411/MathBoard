@@ -576,7 +576,10 @@ try:
             p.wait_for_function("(expected)=>JSON.parse(window.mb311RoomBoard.read()).pages.flat().some(item=>item.text===expected)",arg=expected,timeout=10000)
             wait_for_saved(lambda: state['writes']>writes_before_text and any(item.get('text')==expected for page in json.loads(state['raw'])['pages'] for item in page))
             print('PASS',role,'canvas editing/permission and Google button',flush=True)
-            if role=='editor':
+            if role in ('viewer','editor'):
+                if role=='viewer':
+                    state['role']='viewer'
+                    p.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.startsWith('Перегляд')",timeout=10000)
                 # Leave the canvas, keeping the same participant session for re-entry.
                 p.locator('#mb669-menu .mb670-service').click()
                 p.locator('#mb310-rooms [data-personal]').click(timeout=7000)
@@ -596,6 +599,7 @@ try:
                 assert room_dialog.get_attribute('data-room-screen')=='active'
                 assert not room_dialog.locator('[data-owner]').is_visible()
                 room_dialog.locator('[data-board-enter]').click()
+                p.locator('#mb-action-dialog .mb-action-primary').click(timeout=7000)
                 p.wait_for_url('**/*mbOnlineRoom='+ROOM,wait_until='domcontentloaded',timeout=15000)
                 video.wait_for(state='visible',timeout=7000)
                 assert not account.is_visible()
