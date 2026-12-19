@@ -2,15 +2,19 @@ name: Private LiveKit Build check
 on:
   push:
     branches: [test/livekit-build-probe]
-    paths:
-      - '.github/workflows/livekit-build-check.yml'
-      - 'tests/livekit-build-check.mjs'
 permissions:
   contents: read
 concurrency: mathboard-livekit-build-probe
 jobs:
   verify:
-    if: github.repository == 'Tanya1411/MathBoard' && github.actor == 'Tanya1411'
+    # Never allocate a meeting on routine branch updates. A future, explicitly
+    # authorised test requires this exact commit message on this branch.
+    if: >-
+      github.repository == 'Tanya1411/MathBoard' &&
+      github.actor == 'Tanya1411' &&
+      github.ref == 'refs/heads/test/livekit-build-probe' &&
+      github.event.head_commit.message == 'Run the isolated MathBoard LiveKit call' &&
+      github.run_attempt == 1
     environment: livekit-preview-check
     timeout-minutes: 4
     runs-on: ubuntu-24.04
