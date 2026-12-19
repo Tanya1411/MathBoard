@@ -126,7 +126,7 @@ export async function videoAction(storage,room,member,action,d,env,now){
     (!room.video||d.generation!==room.video.name))return err('Video meeting changed',409);
  const state=()=>json({configured:!!config,cloud,boardDemo:boardDemonstration(room),canShareScreen:owner&&!!config,
   ...(config?.cloud?{cloudUrl:config.url}:{}),active:!!room.video&&!room.video.stopping,stopping:!!room.video?.stopping,allowed:!!config&&allowed(room.video,member),owner,
-  ...(owner?{members:room.members.filter(m=>m.role!=='owner'&&m.role!=='pending').map(m=>({id:m.id,label:m.label,allowed:allowed(room.video,m)}))}:{}),
+  ...(owner?{members:room.members.filter(m=>m.role!=='owner'&&m.role!=='pending').map(m=>({id:m.id,label:m.alias?m.alias+' · '+m.label:m.label,allowed:allowed(room.video,m)}))}:{}),
   generation:room.video?.name||''});
  if(action==='video-state')return state();
  if(!config&&action!=='video-stop')return err('Video not configured',503);
