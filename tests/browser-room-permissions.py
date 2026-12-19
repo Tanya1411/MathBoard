@@ -215,6 +215,23 @@ try:
         ctx=browser.new_context(viewport={'width':1440,'height':900},service_workers='block')
         ctx.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base) else r.abort())
         p=ctx.new_page()
+        # Exercise preflight without a configured account, camera or external traffic.
+        checks=[];sdk_fetches=[]
+        def video_check(route):
+            if route.request.method=='OPTIONS':
+                return route.fulfill(status=204,headers={'Access-Control-Allow-Origin':base,'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'content-type'})
+            checks.append(route.request.post_data_json)
+            return route.fulfill(json=({'configured':False,'previewReady':True} if len(checks)==3 else {'configured':len(checks)>1}),headers={'Access-Control-Allow-Origin':base})
+        def client_fixture(route):
+            sdk_fetches.append(True)
+            if len(sdk_fetches)==1:
+                return route.abort()
+            return route.fulfill(content_type='application/javascript',body="window.LivekitClient={Room:class {constructor(){throw Error('unexpected connection')}},RoomEvent:{}}")
+        p.route('**/rooms-config.js',lambda r:r.fulfill(content_type='application/javascript',body="window.MB_ROOMS_CONFIG={endpoint:"+json.dumps(ORIGIN)+"};"))
+        p.route(ORIGIN+'/api/rooms',video_check)
+        p.route('**/vendor/livekit-client.umd.js',client_fixture)
+        p.add_init_script('''window.captureRequests=0;
+          for(const name of ['getUserMedia','getDisplayMedia'])Object.defineProperty(navigator.mediaDevices,name,{value:async()=>{window.captureRequests++;throw Error('unexpected capture')}});''')
         startup_errors=[]
         p.on('pageerror',lambda e:startup_errors.append({'message':str(e),'stack':e.stack}))
         p.goto(base+'/board.html',wait_until='domcontentloaded')
@@ -249,6 +266,31 @@ try:
             hint.wait_for(state='visible')
             assert 'приватній спільній кімнаті' in hint.inner_text()
             assert 'не вмикаються автоматично' in hint.inner_text()
+            assert not gate.locator('[data-video-results]').is_visible()
+            check=gate.locator('[data-video-check]')
+            if width==1440:
+                assert not checks and not sdk_fetches
+                check.click()
+                gate.locator('[data-video-client][data-result=issue]').wait_for(state='visible')
+                gate.locator('[data-video-server][data-result=issue]').wait_for(state='visible')
+                assert len(checks)==1
+            check.click()
+            for target in ('browser','client','server'):
+                gate.locator('[data-video-'+target+'][data-result=ok]').wait_for(state='visible',timeout=12000)
+            calls=gate.locator('[data-video-calls-row]')
+            if width==900:
+                calls.wait_for(state='visible')
+                assert 'Вимкнено' in calls.inner_text()
+                assert 'Тестовий сервер доступний' in gate.locator('[data-video-server]').inner_text()
+                check.click()
+                gate.locator('[data-video-server][data-result=ok]').wait_for(state='visible')
+            assert not calls.is_visible()
+            assert len(sdk_fetches)==2
+            assert all(body=={'action':'video-availability'} for body in checks)
+            assert p.evaluate('window.captureRequests')==0
+            assert gate.evaluate('(d)=>d.scrollWidth<=d.clientWidth+1')
+            assert p.locator('#mb-livekit-panel').count()==0
+            print('PASS video readiness, retry, no capture or room '+str(width)+'x'+str(height),flush=True)
             # Both video actions use the existing secure room flows, with Back to video.
             gate.locator('[data-video-create]').click()
             assert gate.get_attribute('data-room-screen')=='create'

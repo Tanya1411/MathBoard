@@ -1,5 +1,5 @@
 import {driveConfigured,driveAccount,unifiedGoogleGrant} from './drive.mjs';
-import {videoAction,closeVideo,leaveVideo} from './livekit.mjs';
+import {videoAction,closeVideo,leaveVideo,cloudVideoOrigin,livekitConfig} from './livekit.mjs';
 import {REALTIME_ACTIONS,realtimeFields,realtimeRoomAction,cleanupRealtimeRoom} from './realtime-routes.mjs';
 // MathBoard room service. Google ID tokens accepted only at teacher-login; Drive tokens never accepted.
 const MAX_BOARD=512*1024, MAX_REQUEST=MAX_BOARD*6+4096;
@@ -251,8 +251,13 @@ export default {async fetch(req,env){
   else if(new URL(req.url).pathname!=='/api/rooms')res=err('Not found',404);
   else {
    const d=await smallJSON(req);
+   if(env.LIVEKIT_MODE==='cloud'&&String(d.action).startsWith('video-')&&origin!==cloudVideoOrigin(env))
+    return new Response(JSON.stringify({error:'Video origin not allowed'}),{status:403,headers:{...cors,'Content-Type':'application/json'}});
    if(!['board-write','create-task','share-create','share-update'].includes(d.action)&&JSON.stringify(d).length>(d.action==='code-create'?14000:['teacher-login','google-login'].includes(d.action)?9000:['realtime-publish','realtime-answer'].includes(d.action)?300000:2048))throw Error('Body too large');
-   if(['share-create','share-list','share-read','share-update','share-state','share-delete'].includes(d.action))res=await publicationRequest(d,env);
+   // Preflight is deliberately independent of accounts, rooms and RoomService.
+   // Only return an on/off indication, never a project URL or credential details.
+   if(d.action==='video-availability')res=json({configured:!!livekitConfig(env)});
+   else if(['share-create','share-list','share-read','share-update','share-state','share-delete'].includes(d.action))res=await publicationRequest(d,env);
    else if(d.action==='google-login'){
     if(req.headers.get('X-Requested-With')!=='MathBoard')res=err('Invalid authorization request',403);
     else if(!sessionConfigured(env)||!driveConfigured(env))res=err('Google unified sign-in not configured',503);
@@ -279,7 +284,7 @@ export default {async fetch(req,env){
     else if(d.action==='create-task'&&(!['group','individual'].includes(d.kind)||typeof d.raw!=='string'||size(d.raw)>MAX_BOARD))res=err('Invalid task',400);
     else {const id=random();res=await env.ROOMS.get(env.ROOMS.idFromName(id)).fetch('https://room.internal/create',{method:'POST',body:JSON.stringify({id,...(d.action==='create-task'?{kind:d.kind,raw:d.raw}:{})})})}
    }else if(!valid(d.room)||!['join','status','leave','close','rotate','board-read','board-write','socket-ticket','role-set','pending-reject','mode-set','lock-set','history-list','history-restore','page-set','task-submit','task-return','feedback-list','feedback-add','feedback-reply','feedback-resolve','feedback-delete','video-state','video-start','video-stop','video-admit','video-token',...REALTIME_ACTIONS].includes(d.action))res=err('Invalid room request');
-   else res=await env.ROOMS.get(env.ROOMS.idFromName(d.room)).fetch('https://room.internal/'+d.action,{method:'POST',body:JSON.stringify({token:d.token,...(d.action==='board-read'?{known:d.known}:d.action==='board-write'?{base:d.base,raw:d.raw,merge:d.merge===true}:d.action==='role-set'?{id:d.id,role:d.role}:d.action==='pending-reject'?{id:d.id}:d.action==='mode-set'?{mode:d.mode}:d.action==='lock-set'?{id:d.id,locked:d.locked,base:d.base}:d.action==='history-restore'?{base:d.base,revision:d.revision}:d.action==='page-set'?{base:d.base,page:d.page}:['task-submit','task-return'].includes(d.action)?{base:d.base}:d.action==='feedback-add'?{base:d.base,id:d.id,text:d.text}:d.action==='feedback-reply'?{thread:d.thread,text:d.text}:d.action==='feedback-resolve'?{thread:d.thread,resolved:d.resolved}:d.action==='feedback-delete'?{thread:d.thread}:d.action==='video-admit'?{id:d.id,allowed:d.allowed}:REALTIME_ACTIONS.includes(d.action)?realtimeFields(d.action,d):{})})});
+   else res=await env.ROOMS.get(env.ROOMS.idFromName(d.room)).fetch('https://room.internal/'+d.action,{method:'POST',body:JSON.stringify({token:d.token,...(d.action==='board-read'?{known:d.known}:d.action==='board-write'?{base:d.base,raw:d.raw,merge:d.merge===true}:d.action==='role-set'?{id:d.id,role:d.role}:d.action==='pending-reject'?{id:d.id}:d.action==='mode-set'?{mode:d.mode}:d.action==='lock-set'?{id:d.id,locked:d.locked,base:d.base}:d.action==='history-restore'?{base:d.base,revision:d.revision}:d.action==='page-set'?{base:d.base,page:d.page}:['task-submit','task-return'].includes(d.action)?{base:d.base}:d.action==='feedback-add'?{base:d.base,id:d.id,text:d.text}:d.action==='feedback-reply'?{thread:d.thread,text:d.text}:d.action==='feedback-resolve'?{thread:d.thread,resolved:d.resolved}:d.action==='feedback-delete'?{thread:d.thread}:d.action==='video-admit'?{id:d.id,allowed:d.allowed,generation:d.generation}:['video-stop','video-token'].includes(d.action)?{generation:d.generation}:REALTIME_ACTIONS.includes(d.action)?realtimeFields(d.action,d):{})})});
   }
  }catch{res=err('Request failed',400)}
  const headers=new Headers(res.headers);for(const [k,v] of Object.entries(cors))headers.set(k,v);return new Response(res.body,{status:res.status,headers});

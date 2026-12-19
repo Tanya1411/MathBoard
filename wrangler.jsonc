@@ -4,5 +4,8 @@
   "assets": {
     "directory": "./public"
   },
-  "previews": {}
+  "previews": {},
+  "build": {
+    "command": "sh scripts/build-livekit.sh"
+  }
 }

@@ -1,20 +1,32 @@
-// Self-hosted LiveKit loopback test only. Never contact a Cloud project.
 const enc=new TextEncoder();
 const b64=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const part=value=>b64(enc.encode(JSON.stringify(value)));
 const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
 const err=(error,status)=>json({error},status);
+// Only the main site or a dedicated, isolated video preview may use a Cloud project.
+// In particular, the ordinary board preview shares the room API, not video access.
+export function cloudVideoOrigin(env){
+ const origins=String(env.ALLOWED_ORIGIN||'').split(',').map(x=>x.trim());
+ if(origins.includes('https://mathboard.pp.ua'))return 'https://mathboard.pp.ua';
+ if(origins.length===1&&/^https:\/\/(?:(?:[a-z0-9-]+\.)?mathboard-livekit-preview\.pages\.dev|mathboard-livekit-preview\.[a-z0-9-]+\.workers\.dev)$/.test(origins[0]))return origins[0];
+ return null;
+}
 export function livekitConfig(env,cleanup=false){
  try{
-  const {LIVEKIT_ENABLED,LIVEKIT_MODE,LIVEKIT_URL,LIVEKIT_API_KEY,LIVEKIT_API_SECRET,ALLOWED_ORIGIN}=env||{};
-  const url=new URL(LIVEKIT_URL), origin=new URL(ALLOWED_ORIGIN);
-  // Only an isolated loopback test instance can use this implementation.
-  // An ordinary hosted Worker or site cannot enable it by setting a URL.
-  if(LIVEKIT_MODE!=='local-test'||(!cleanup&&LIVEKIT_ENABLED!=='true')||
-     !['http:','https:'].includes(origin.protocol)||origin.hostname!=='127.0.0.1'||origin.origin!==ALLOWED_ORIGIN||
-     url.protocol!=='ws:'||url.hostname!=='127.0.0.1'||!url.port||url.origin!==LIVEKIT_URL||
-     typeof LIVEKIT_API_KEY!=='string'||!LIVEKIT_API_KEY||typeof LIVEKIT_API_SECRET!=='string'||LIVEKIT_API_SECRET.length<24)return null;
-  return {url:url.origin,key:LIVEKIT_API_KEY,secret:LIVEKIT_API_SECRET};
+  const {LIVEKIT_ENABLED,LIVEKIT_MODE,LIVEKIT_URL,LIVEKIT_API_KEY:key,LIVEKIT_API_SECRET:secret,ALLOWED_ORIGIN}=env||{};
+  if((!cleanup&&LIVEKIT_ENABLED!=='true')||typeof key!=='string'||!key||/\s/.test(key)||
+     typeof secret!=='string'||secret.length<24||/\s/.test(secret)||typeof LIVEKIT_URL!=='string')return null;
+  const url=new URL(LIVEKIT_URL);
+  if(LIVEKIT_MODE==='cloud'){
+   if(!cloudVideoOrigin(env)||!/^wss:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.livekit\.cloud$/.test(url.origin)||
+      (LIVEKIT_URL!==url.origin&&LIVEKIT_URL!==url.origin+'/'))return null;
+   return {url:url.origin,key,secret,cloud:true};
+  }
+  const origin=new URL(ALLOWED_ORIGIN);
+  if(LIVEKIT_MODE!=='local-test'||!['http:','https:'].includes(origin.protocol)||
+     origin.hostname!=='127.0.0.1'||origin.origin!==ALLOWED_ORIGIN||
+     url.protocol!=='ws:'||url.hostname!=='127.0.0.1'||!url.port||url.origin!==LIVEKIT_URL)return null;
+  return {url:url.origin,key,secret,cloud:false};
  }catch{return null}
 }
 export async function signLivekit(config,subject,grant,now=Date.now(),name){
@@ -25,35 +37,68 @@ export async function signLivekit(config,subject,grant,now=Date.now(),name){
 }
 const id=()=>crypto.randomUUID();
 const allowed=(video,member)=>!!video?.members?.[member.id]?.allowed&&!video.stopping;
-async function service(config,method,grant,body){
+async function service(config,method,grant,body,signal=AbortSignal.timeout(10000)){
  const token=await signLivekit(config,'mathboard-service',grant);
- const res=await fetch(config.url.replace(/^ws:/,'http:')+'/twirp/livekit.RoomService/'+method,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(10000)});
+ const res=await fetch(config.url.replace(/^ws/,'http')+'/twirp/livekit.RoomService/'+method,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',signal});
  if(!res.ok){
   // A missing room is already closed; accept only an explicit provider
   // not-found response, not an arbitrary error or failed network request.
   if(method==='DeleteRoom'&&res.status===404&&(await res.json().catch(()=>null))?.code==='not_found')return {};
+  if(res.status===429)throw Object.assign(Error('LiveKit limit'),{limited:true});
   throw Error('LiveKit operation not confirmed');
  }
  return res.json();
 }
+// An existing meeting must never be signed or cleaned up against a different project.
+const matches=(video,config)=>!!config&&(!video||(video.cloudUrl||null)===(config.cloud?config.url:null));
+async function revoke(config,video,row,signal){
+ if(!row.issued)return;
+ // A cutoff just beyond the current second covers tokens refreshed immediately before removal.
+ await service(config,'RemoveParticipant',{roomAdmin:true,room:video.name},
+  {room:video.name,identity:row.identity,revoke_token_ts:Math.floor(Date.now()/1000)+5},signal);
+}
 export async function closeVideo(storage,room,env){
  const video=room.video;if(!video)return;
- const config=livekitConfig(env,true);if(!config)throw Error('LiveKit configuration unavailable');
- // Block new credentials before touching the provider. Retain state on failure to permit retries.
  video.stopping=true;await storage.put('room',room);
- // Open-source LiveKit does not revoke cached tokens on participant removal.
- // Shut down the entire generation instead; auto_create must be disabled
- // in the loopback server config so an old token cannot recreate this room.
- await service(config,'DeleteRoom',{roomCreate:true},{room:video.name});
+ const config=livekitConfig(env,true);
+ if(!matches(video,config))throw Error('LiveKit configuration unavailable');
+ // Bound all provider calls to a single deadline inside the Durable Object lock.
+ const signal=AbortSignal.timeout(12000);
+ if(config.cloud){
+  // DeleteRoom alone does not revoke cached Cloud tokens. Also revoke absent users.
+  const pending=Object.values(video.members).filter(row=>row.issued);
+  let failed=false;
+  while(pending.length){
+   const batch=await Promise.allSettled(pending.splice(0,5).map(row=>revoke(config,video,row,signal)));
+   if(batch.some(r=>r.status==='rejected'))failed=true;
+  }
+  if(failed)throw Error('LiveKit revocation not confirmed');
+ }
+ // The local test server runs with auto_create disabled.
+ await service(config,'DeleteRoom',{roomCreate:true},{room:video.name},signal);
  delete room.video;await storage.put('room',room);
 }
 export async function leaveVideo(storage,room,member,env){
  const video=room.video,row=video?.members?.[member.id];if(!row)return;
- await closeVideo(storage,room,env);
+ if(!video.cloudUrl||member.role==='owner'||video.stopping)return closeVideo(storage,room,env);
+ const config=livekitConfig(env,true);
+ row.allowed=false;await storage.put('room',room);
+ try{
+  if(!matches(video,config))throw Error('Wrong LiveKit project');
+  await revoke(config,video,row);
+ }catch(e){
+  video.stopping=true;await storage.put('room',room);throw e;
+ }
+ delete video.members[member.id];await storage.put('room',room);
 }
 export async function videoAction(storage,room,member,action,d,env,now){
- const config=livekitConfig(env),owner=member.role==='owner';
- const state=()=>json({configured:!!config,active:!!room.video&&!room.video.stopping,stopping:!!room.video?.stopping,allowed:!!config&&allowed(room.video,member),owner,
+ const candidate=livekitConfig(env),owner=member.role==='owner';
+ const config=matches(room.video,candidate)?candidate:null;
+ const cloud=!!(room.video?.cloudUrl||config?.cloud);
+ if(cloud&&['video-admit','video-token','video-stop'].includes(action)&&
+    (!room.video||d.generation!==room.video.name))return err('Video meeting changed',409);
+ const state=()=>json({configured:!!config,cloud,canShareScreen:owner&&!!config,
+  ...(config?.cloud?{cloudUrl:config.url}:{}),active:!!room.video&&!room.video.stopping,stopping:!!room.video?.stopping,allowed:!!config&&allowed(room.video,member),owner,
   ...(owner?{members:room.members.filter(m=>m.role!=='owner'&&m.role!=='pending').map(m=>({id:m.id,label:m.label,allowed:allowed(room.video,m)}))}:{}),
   generation:room.video?.name||''});
  if(action==='video-state')return state();
@@ -64,7 +109,7 @@ export async function videoAction(storage,room,member,action,d,env,now){
    if(room.video)return err('Video already started or stopping',409);
    const name='mb-video-'+id();
    await service(config,'CreateRoom',{roomCreate:true},{name,max_participants:32,empty_timeout:300,departure_timeout:20});
-   room.video={name,members:{[member.id]:{identity:id(),allowed:true}}};
+   room.video={name,...(config.cloud?{cloudUrl:config.url}:{}),members:{[member.id]:{identity:id(),allowed:true}}};
    await storage.put('room',room);return state();
   }
   if(action==='video-stop'){
@@ -79,16 +124,21 @@ export async function videoAction(storage,room,member,action,d,env,now){
    if(d.allowed){
     if(!previous||!previous.allowed)video.members[target.id]={identity:id(),allowed:true};
    }else if(previous?.allowed){
-    await closeVideo(storage,room,env);return state();
+    await leaveVideo(storage,room,target,env);return state();
    }
    await storage.put('room',room);return state();
   }
   if(action==='video-token'){
    if(!allowed(video,member))return err('Video admission required',403);
-   const {identity}=video.members[member.id];
-   const token=await signLivekit(config,identity,{roomJoin:true,room:video.name,canSubscribe:true,canPublish:true,canPublishSources:['camera','microphone'],canPublishData:false,canUpdateOwnMetadata:false},now,member.label);
+   const row=video.members[member.id],{identity}=row;
+   if(config.cloud&&!row.issued){row.issued=true;await storage.put('room',room);}
+   const sources=owner?['camera','microphone','screen_share']:['camera','microphone'];
+   const token=await signLivekit(config,identity,{roomJoin:true,room:video.name,canSubscribe:true,canPublish:true,canPublishSources:sources,canPublishData:false,canUpdateOwnMetadata:false},now,member.label);
    return json({url:config.url,token,generation:video.name});
   }
   return err('Unknown video action',400);
- }catch{return err('Video provider unavailable or action not confirmed',503)}
+ }catch(e){
+  if(e.limited)return err('LiveKit limit reached',429);
+  return err('Video provider unavailable or action not confirmed',503);
+ }
 }
