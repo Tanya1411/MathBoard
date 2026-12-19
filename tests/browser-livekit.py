@@ -49,7 +49,7 @@ with sync_playwright() as p:
     expect(panel.locator('[data-join]')).to_be_hidden()
     panel.locator('[data-start]').click()
     expect(panel.locator('[data-join]')).to_be_visible()
-    panel.locator('[data-admissions] summary').click()
+    assert panel.locator('[data-admissions]').evaluate('el=>el.open')
     panel.locator('[data-members] button').click()
     expect(panel.locator('[data-members] button')).to_have_text('Відкликати')
     panel.locator('[data-join]').click()

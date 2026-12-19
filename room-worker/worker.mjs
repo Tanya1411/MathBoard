@@ -211,6 +211,7 @@ function presentationRect(v){
 function policy(s,m){
  const demo=boardDemonstration(s);
  return {role:roleOf(m),mode:demo?'demo':'edit',canEdit:m.role==='owner'||(roleOf(m)==='editor'&&!demo),locks:s.locks||[],
+  ...(m.role==='owner'?{pendingCount:s.members.filter(x=>x.role==='pending').length,meetingActive:!!s.video&&!s.video.stopping}:{}),
   presenterPage:Number.isInteger(s.presenterPage)?s.presenterPage:0,...(demo?{presenterView:s.presenterView||null}:{})};
 }
 function objectMap(raw){const map=new Map();if(raw)JSON.parse(raw).pages.forEach((page,i)=>page.forEach(o=>map.set(o._id,{page:i,o})));return map}

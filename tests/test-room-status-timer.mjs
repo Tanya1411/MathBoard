@@ -6,14 +6,14 @@ const a=source.indexOf('let pollingStatus=false;'),b=source.indexOf("window.addE
 assert.ok(a>=0&&b>a);
 assert.ok(source.includes("dialog.addEventListener('close',()=>{if(dialog.open)return;stopStatusTimer();"));
 assert.ok(source.includes('autoRoomInvite();startStatusTimer();if(session)status();}'));
-const active=new Map();let next=0,ticks=0,visibility;
+const active=new Map();let next=0,ticks=0,visibility,delay=10000;
 const c=vm.createContext({dialog:null,timer:null,session:null,busy:false,
  document:{visibilityState:'visible',addEventListener(type,fn){assert.equal(type,'visibilitychange');visibility=fn;}},
- setInterval(fn,ms){assert.equal(ms,10000);active.set(++next,fn);return next;},
+ setInterval(fn,ms){assert.equal(ms,delay);active.set(++next,fn);return next;},
  clearInterval(id){active.delete(id);},status:async()=>{ticks++;}});
 vm.runInContext(source.slice(a,b),c);
 c.startStatusTimer();assert.equal(active.size,0);
-c.dialog={open:true};c.startStatusTimer();c.startStatusTimer();assert.equal(active.size,1);
+c.dialog={open:true,hasAttribute:key=>key==='data-quick-access'&&!!c.dialog.quick};c.startStatusTimer();c.startStatusTimer();assert.equal(active.size,1);
 const tick=()=>[...active.values()][0]();
 await tick();assert.equal(ticks,0);
 c.session={};await tick();assert.equal(ticks,1);
@@ -26,4 +26,7 @@ c.dialog.open=false;c.stopStatusTimer();assert.equal(active.size,0);
 visibility();assert.equal(active.size,0);
 c.dialog.open=true;c.startStatusTimer();assert.equal(active.size,1);
 c.stopStatusTimer();assert.equal(active.size,0);
+c.dialog.quick=true;delay=3000;c.startStatusTimer();assert.equal(active.size,1);c.stopStatusTimer();
+c.dialog.quick=false;c.session={role:'pending',openOnApproval:true};
+delay=1500;c.startStatusTimer();assert.equal(active.size,1);c.stopStatusTimer();
 console.log('Room status timer is active only while the dialog is open and visible');
