@@ -18,6 +18,37 @@ let n=wb.messages.length;await room.webSocketMessage(wa,JSON.stringify({type:'cu
 const old=Date.now;let clock=old();Date.now=()=>clock+500;try{await room.webSocketMessage(wa,JSON.stringify({type:'cursor',page:0,x:1e8,y:0,revision:1}));assert.equal(wb.messages.length,n);await room.webSocketMessage(wa,JSON.stringify({type:'cursor',hide:true}));assert.equal(wb.messages.at(-1).type,'cursor-hide');}finally{Date.now=old}
 await call({action:'role-set',...owner,id:wb.a.id,role:'editor'});assert.equal(wb.messages.at(-1).type,'policy');
 await call({action:'mode-set',...owner,mode:'demo'});assert.equal(wb.messages.at(-1).type,'policy');assert.equal((await call({action:'board-read',...guest})).canEdit,false);
+const view={x:-140.5,y:92,w:900,h:450},move={type:'presenter-view',page:0,revision:1,view};
+const countA=wa.messages.length,countB=wb.messages.length;
+await room.webSocketMessage(wb,JSON.stringify({...move,owner:true}));
+assert.equal(wa.messages.length,countA);
+await room.webSocketMessage(wa,JSON.stringify({...move,view:{...view,w:0}}));
+assert.equal(wb.messages.length,countB);
+await room.webSocketMessage(wa,JSON.stringify({...move,view:{...view,extra:'omit'}}));
+assert.deepEqual(wb.messages.at(-1),move);
+await room.webSocketMessage(wa,JSON.stringify(move));
+assert.equal(wb.messages.length,countB+1);
+assert.equal((await call({action:'board-read',...guest,known:1})).presenterView,null);
+const page={action:'page-set',base:1,page:0,view};
+await call({...page,...guest},403);
+for(const bad of [null,[],{...view,x:1e8},{...view,w:-4},{...view,h:1e9},{...view,y:'3'}])await call({...page,...owner,view:bad},400);
+await call({...page,...owner,base:0},409);
+await call({...page,...owner});
+assert.equal(wb.messages.at(-1).type,'policy');
+const saved=await call({action:'board-read',...guest,known:1});
+assert.deepEqual(saved.presenterView,view);
+assert.equal(saved.revision,1);assert.equal(saved.raw,undefined);
+const settledCount=wb.messages.length;
+await call({...page,...owner});
+assert.equal(wb.messages.length,settledCount);
+await call({action:'mode-set',...owner,mode:'edit'});
+assert.equal((await call({action:'board-read',...guest})).presenterView,undefined);
+const editCount=wb.messages.length;
+Date.now=()=>old()+1000;
+try{await room.webSocketMessage(wa,JSON.stringify(move));}finally{Date.now=old}
+assert.equal(wb.messages.length,editCount);
+await call({...page,...owner},409);
+console.log('PASS teacher navigation, live throttling, validated final viewport, no extra revisions, role and mode guards');
 await room.webSocketMessage(wa,'{"type":"ping"}');assert.equal(wa.messages.at(-1).type,'pong');
 const expired=(await call({action:'socket-ticket',...guest})).ticket;Date.now=()=>old()+31000;try{await open(a.room,expired,403)}finally{Date.now=old}
 await call({action:'leave',...guest});assert.equal(wb.readyState,3);await call({action:'close',...owner});assert.equal(wa.readyState,3);assert.equal(data.size,0);

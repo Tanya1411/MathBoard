@@ -412,7 +412,7 @@ try:
                 opening=json.loads(initial)
                 opening['pages']=[[],[]]
                 opening['pi']=0
-                state.update(raw=json.dumps(opening),present=1)
+                state.update(raw=json.dumps(opening),present=1,view=dict(x=-100,y=270,w=800,h=480),views=[])
             ctx=browser.new_context(viewport={'width':1440,'height':900},service_workers='block')
             session={'room':ROOM,'token':TOKEN,'role':role,'expires':253402300799000,'endpoint':ORIGIN,'permanent':True,'access':'view' if role=='viewer' else 'edit','label':'Browser fixture'}
             if role=='owner':session['invite']='c'*64
@@ -422,7 +422,7 @@ try:
                 teacher={'endpoint':ORIGIN,'teacherToken':'fixture-teacher-token','expires':253402300799000,'displayName':'Тестовий акаунт'}
                 ctx.add_init_script("sessionStorage.setItem('mb-teacher-session-v1',"+json.dumps(json.dumps(teacher))+");")
             def policy():
-                return dict(role=state['role'],mode='demo' if 'present' in state else 'edit',permanent=True,access='view' if state['role']=='viewer' else 'edit',canEdit=state['role']!='viewer',locks=[],presenterPage=state.get('present',0),driveBacked=True,driveRevision=state['rev'],drivePending=False)
+                return dict(role=state['role'],mode='demo' if 'present' in state else 'edit',permanent=True,access='view' if state['role']=='viewer' else 'edit',canEdit=state['role']!='viewer',locks=[],presenterPage=state.get('present',0),presenterView=state.get('view'),driveBacked=True,driveRevision=state['rev'],drivePending=False)
             def route(r):
                 url=r.request.url
                 if url.endswith('/rooms-config.js'):
@@ -436,6 +436,11 @@ try:
                     elif a=='board-read':
                         response.update(revision=state['rev'],progress=None)
                         if d.get('known')!=state['rev']:response['raw']=state['raw']
+                    elif a=='page-set':
+                        assert role=='owner' and d['base']==state['rev']
+                        state.update(view=d['view'],present=d['page'])
+                        state['views'].append(d['view'])
+                        response=policy()
                     elif a=='board-write':
                         if state['role']=='viewer':return r.fulfill(status=423,headers=h,body=json.dumps({'error':'Read only'}))
                         state['raw']=d['raw'];state['rev']+=1;state['writes']+=1;response={'revision':state['rev']}
@@ -457,9 +462,39 @@ try:
             p.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.includes('Збережено')",timeout=20000)
             if 'present' in state:
                 p.wait_for_function("window.mb311RoomBoard.cursorView().page===1",timeout=10000)
+                read_view='window.mb311RoomBoard.presentationView()'
+                p.wait_for_function("Math.abs(window.mb311RoomBoard.presentationView().x+100)<0.1",timeout=10000)
+                first_view=p.evaluate(read_view)
+                assert first_view['w']>=799.9 and first_view['h']>=479.9,first_view
                 if role=='viewer':
-                    state['present']=0
-                    p.wait_for_function("window.mb311RoomBoard.cursorView().page===0",timeout=10000)
+                    p.set_viewport_size({'width':390,'height':844})
+                    p.wait_for_function("()=>{const v=window.mb311RoomBoard.presentationView();return Math.abs(v.x+100)<.1&&Math.abs(v.y-270)<.1&&v.w>=799.9&&v.h>=479.9&&v.h>v.w}",timeout=10000)
+                    p.set_viewport_size({'width':1440,'height':900})
+                    p.wait_for_function("()=>{const v=window.mb311RoomBoard.presentationView();return Math.abs(v.x+100)<.1&&v.w>v.h}",timeout=10000)
+                    menu=p.locator('#mb310-rooms')
+                    p.locator('#mb669-menu .mb670-service').click()
+                    menu.locator('[data-follow]').uncheck()
+                    menu.locator('[data-dismiss]').click()
+                    p.locator('#view-controls [data-view-zoom]').click()
+                    own_view=p.evaluate(read_view)
+                    assert own_view['x']>0,own_view
+                    state.update(present=0,view=dict(x=351,y=-128,w=1050,h=650))
+                    with p.expect_response(lambda r:r.request.method=='POST' and r.url.endswith('/api/rooms') and r.request.post_data_json.get('action')=='board-read',timeout=10000):
+                        p.evaluate("window.dispatchEvent(new Event('resize'))")
+                    assert p.evaluate(read_view)==own_view
+                    assert p.evaluate('window.mb311RoomBoard.cursorView().page')==1
+                    p.locator('#mb669-menu .mb670-service').click()
+                    menu.locator('[data-follow]').check()
+                    menu.locator('[data-dismiss]').click()
+                    p.wait_for_function("window.mb311RoomBoard.cursorView().page===0&&Math.abs(window.mb311RoomBoard.presentationView().x-351)<.1",timeout=10000)
+                    assert not state['views']
+                else:
+                    box=p.locator('#c').bounding_box()
+                    p.mouse.move(box['x']+box['width']*.4,box['y']+box['height']*.4)
+                    with p.expect_response(lambda r:r.request.method=='POST' and r.url.endswith('/api/rooms') and r.request.post_data_json.get('action')=='page-set' and r.request.post_data_json['view']['w']<first_view['w']-.1,timeout=12000):
+                        p.mouse.wheel(0,-210)
+                    assert state['views'][-1]==p.evaluate(read_view)
+                print('PASS presentation viewport, '+role+' on resized canvas with independent zoom and no lesson writes',flush=True)
                 assert state['writes']==0 and not state['video']
                 del state['present']
                 print('PASS automatic board presentation on '+role+' without capture or writes',flush=True)
