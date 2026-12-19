@@ -883,6 +883,121 @@ function personalToolbar(){
  return !sharedCopyMode()&&!invitation()&&!codeLink()&&!params.has('mbOnlineRoom')&&
   (!session||session.role==='owner'||(session.role!=='pending'&&!params.has('mbWorkspace')));
 }
+// The teacher panel lives outside the lesson model. Neither assessments nor
+// answer keys pass through the room, lesson history, presenter or Drive APIs.
+function individualTeacher(){
+ if(sharedCopyMode()||sharedInvitation()||invitation()||codeLink()||location.hash.startsWith('#mbLesson='))return false;
+ if(window.mb128?.getMode?.()==='student'||document.body.matches('.mb128-student-mode,.mb939-classroom,.lesson-presenting'))return false;
+ if(inWorkspace())return session.role==='owner';
+ return personalToolbar()&&!new URLSearchParams(location.search).has('mbWorkspace');
+}
+function individualPage(prompt,number,repeat){
+ if(!individualTeacher())throw Error('Додавати завдання може лише вчитель.');
+ if(!bridge()?.idle()||!window.mb54Board?.add)throw Error('Завершіть дію на дошці та спробуйте ще раз.');
+ if(inWorkspace()){
+  if(!canEdit||stopped||baseline===null||conflicted||pendingMerged)throw Error('Дочекайтеся синхронізації кімнати й перевірте доступ до редагування.');
+  const raw=bridge().read();
+  if(JSON.parse(raw).pages.length>=100||size(raw)>maxBoard-8192)throw Error('У кімнаті бракує місця для наступної сторінки.');
+ }
+ if(typeof prompt!=='string'||!prompt.trim()||prompt.length>1200||prompt.includes('[[MB:')||!Number.isInteger(number)||number<1||number>24)throw Error('Невідома умова завдання.');
+ const title=(repeat?'Повторне завдання № ':'Завдання № ')+number;
+ const added=window.mb54Board.add([{title,kind:'Задача',body:prompt,workspace:'below',notes:''}],'Індивідуальне навчання');
+ if(inWorkspace())requestSync();
+ return added.start+1;
+}
+function installIndividualLearning(){
+ const grid=document.querySelector('#mb18-lesson-pop .mb18-pop-grid');
+ const lesson=document.getElementById('mb18-lesson-btn');
+ if(!lesson||!grid||document.getElementById('mb-individual-open'))return;
+ const button=document.createElement('button');
+ button.type='button';button.id='mb-individual-open';button.textContent='Індивідуальне навчання';
+ button.setAttribute('aria-expanded','false');
+ button.title='Діагностика з математики · 8 клас, план і звіт';
+ grid.prepend(button);
+ let panel,frame,resume,ready=false,timeout;
+ function hide(){
+  if(panel)panel.hidden=true;
+  button.setAttribute('aria-expanded','false');
+ }
+ function syncAccess(){
+  const allowed=individualTeacher();
+  button.hidden=!allowed;
+  if(!allowed){hide();if(resume)resume.hidden=true;}
+ }
+ function open(){
+  if(!individualTeacher())return syncAccess();
+  if(!panel)mount();
+  panel.hidden=false;resume.hidden=true;
+  button.setAttribute('aria-expanded','true');
+  frame.focus({preventScroll:true});
+ }
+ function mount(){
+  const styles=document.createElement('style');
+  styles.textContent=`
+  #mb-individual-panel,#mb-individual-resume{position:fixed;z-index:2147481000;right:12px;top:66px;border:1px solid var(--line);background:var(--panel);color:var(--ink);box-shadow:0 10px 35px #14223930}
+  #mb-individual-panel{display:flex;flex-direction:column;overflow:hidden;width:min(430px,calc(100vw - 24px));height:min(850px,calc(100dvh - 84px));border-radius:15px}
+  #mb-individual-panel[data-wide]{width:min(940px,calc(100vw - 24px))}
+  #mb-individual-panel>div{display:flex;align-items:center;gap:5px;padding:7px 9px 7px 14px;border-bottom:1px solid var(--line);font:650 15px/1.25 system-ui}
+  #mb-individual-panel strong{flex:1}
+  #mb-individual-panel button{padding:0;width:36px;min-width:36px;height:36px;border-radius:9px;font:500 22px/1 system-ui;cursor:pointer;color:inherit;background:transparent;border:1px solid var(--line)}
+  #mb-individual-panel button:hover{background:#ffe27a;color:#131720}
+  #mb-individual-panel iframe{display:block;width:100%;border:0;flex:1;min-height:0}
+  #mb-individual-resume{top:clamp(80px,24dvh,200px);padding:9px 13px;background:#ffe27a;color:#21202a;border:1px solid #dabe52;min-height:40px;cursor:pointer;font:650 13px system-ui;border-radius:12px}
+  html body :is(#mb-individual-panel,#mb-individual-resume,#mb-individual-open)[hidden]{display:none!important}
+  @media(max-width:650px),(max-height:520px){#mb-individual-panel,#mb-individual-panel[data-wide]{top:5px;right:5px;width:calc(100vw - 10px);height:calc(100dvh - 10px)}}
+  @media print{#mb-individual-panel,#mb-individual-resume{display:none!important}}`;
+  document.head.append(styles);
+  panel=document.createElement('aside');panel.id='mb-individual-panel';
+  panel.setAttribute('aria-label','Індивідуальне навчання');
+  panel.innerHTML='<div><strong>Індивідуальне навчання</strong><button type="button" aria-label="Згорнути до кнопки" title="Згорнути">−</button><button type="button" aria-label="Закрити панель" title="Закрити">×</button></div><p role="status" style="margin:14px">Відкриваємо діагностику…</p>';
+  button.setAttribute('aria-controls',panel.id);
+  resume=document.createElement('button');resume.type='button';resume.id='mb-individual-resume';
+  resume.textContent='Діагностика';resume.hidden=true;resume.onclick=open;
+  const [minimize,close]=panel.querySelectorAll('button');
+  const collapse=()=>{hide();resume.hidden=!individualTeacher()};
+  minimize.onclick=collapse;
+  close.onclick=()=>{hide();resume.hidden=true;lesson.focus({preventScroll:true})};
+  const status=panel.querySelector('p');
+  frame=document.createElement('iframe');frame.title='Діагностика з математики · 8 клас';
+  frame.referrerPolicy='no-referrer';
+  const fail=()=>{
+   if(ready)return;
+   status.replaceChildren('Модуль не завантажився. ');
+   const retry=document.createElement('button');retry.type='button';retry.textContent='↻';retry.setAttribute('aria-label','Спробувати ще раз');retry.onclick=load;status.append(retry);
+  };
+  function load(){
+   clearTimeout(timeout);status.textContent='Відкриваємо діагностику…';
+   timeout=setTimeout(fail,15000);frame.src='./individual-learning.html';
+  }
+  frame.onload=()=>{
+   if(ready)return;
+   try{
+    frame.contentWindow.connectLearning(Object.freeze({
+     publish(prompt,n,repeat){
+      if(panel.hidden)throw Error('Спочатку відкрийте панель.');
+      const page=individualPage(prompt,n,repeat);
+      resume.textContent='№ '+n+' · Оцінити';collapse();return page;
+     },
+     wide(value){panel.toggleAttribute('data-wide',value===true)},
+     minimize:collapse
+    }));
+    ready=true;clearTimeout(timeout);status.hidden=true;
+   }catch{fail()}
+  };
+  frame.onerror=fail;load();panel.append(frame);document.body.append(panel,resume);
+ }
+ button.onclick=()=>{
+  if(!document.getElementById('mb18-lesson-pop').hidden)lesson.click();
+  if(document.body.classList.contains('mb1708-open'))document.querySelector('#mb1708-toolbar [data-menu]')?.click();
+  open();
+ };
+ lesson.addEventListener('click',syncAccess,true);
+ window.addEventListener('hashchange',syncAccess);
+ window.addEventListener('pageshow',syncAccess);
+ new MutationObserver(syncAccess).observe(document.body,{attributeFilter:['class']});
+ syncAccess();
+}
+
 function installRoomVideo(){
  const id='mb-livekit-open',existing=document.getElementById(id);
  const available=window.mbRoomVideo.available(),personal=personalToolbar();
@@ -1731,6 +1846,8 @@ function installTeacherMenuButton(){
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&dialog?.open&&dialog.classList.contains('mb-teacher-dropdown')){e.preventDefault();e.stopPropagation();dialog.close();b.focus({preventScroll:true});}},true);
  window.addEventListener('resize',positionTeacherMenu);window.addEventListener('scroll',positionTeacherMenu,true);
 }
+if(window.mb18v11Boot?.add)window.mb18v11Boot.add(installIndividualLearning);
+else if(document.getElementById('mb18-lesson-btn'))installIndividualLearning();
 restore();restoreReviewCache();bootSync();installTeacherMenuButton();installRoomVideo();installAccessButton();
 function restoreUnifiedDrive(){if(!sharedCopyMode()&&teacherActive()&&!window.mbUnifiedDrive?.ready?.()&&window.mbUnifiedDrive){renewUnifiedDrive().then(()=>{unifiedReauthSession=null;teacherGsiHost=null;renderTeacherAuth()}).catch(()=>{});}}
 setTimeout(restoreUnifiedDrive,300);window.addEventListener('pageshow',restoreUnifiedDrive);window.addEventListener('online',restoreUnifiedDrive);

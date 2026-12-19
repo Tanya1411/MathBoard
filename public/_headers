@@ -60,3 +60,14 @@
 
 /realtime-peer.js
   Cache-Control: no-cache
+
+/individual-learning
+  Cache-Control: no-cache
+/individual-learning.html
+  Cache-Control: no-cache
+/individual-learning.css
+  Cache-Control: no-cache
+/individual-learning.js
+  Cache-Control: no-cache
+/individual-grade8.js
+  Cache-Control: no-cache
