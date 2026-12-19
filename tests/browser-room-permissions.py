@@ -657,6 +657,133 @@ try:
                 assert not account.is_visible()
                 print('PASS return to both personal controls and re-enter the same room without owner rights',flush=True)
             ctx.close()
+        # Two independent sessions. Access is granted by the owner, never by an invitation alone.
+        guest_token='9'*64
+        guest_id='8'*64
+        join_code='23456789ABCD'
+        access_state={'role':None,'joins':0,'before_approval':0,'media':[],'allowed':False}
+        lesson=json.loads(initial)
+        lesson.update(pi=0,pages=[[],[],[]])
+        lesson_raw=json.dumps(lesson)
+        def access_route(r):
+            url=r.request.url
+            if url.endswith('/rooms-config.js'):
+                return r.fulfill(content_type='application/javascript',body='window.MB_ROOMS_CONFIG={endpoint:'+json.dumps(ORIGIN)+'};')
+            if not url.startswith(ORIGIN+'/api/rooms'):
+                return r.continue_() if url.startswith(base) else r.abort()
+            headers={'Access-Control-Allow-Origin':base,'Access-Control-Allow-Methods':'POST,OPTIONS','Access-Control-Allow-Headers':'content-type','Content-Type':'application/json'}
+            if r.request.method=='OPTIONS':return r.fulfill(status=204,headers=headers,body='')
+            data=r.request.post_data_json
+            action=data['action']
+            owner=data.get('token')==TOKEN
+            resp=dict(role='owner' if owner else access_state['role'],mode='edit',locks=[],canEdit=owner)
+            if owner:resp.update(pendingCount=int(access_state['role']=='pending'),meetingActive=True)
+            if action in ('code-join','join'):
+                if action=='code-join':
+                    assert data['code']==join_code
+                    access_state['joins']+=1
+                    access_state['role']='pending'
+                else:
+                    assert data['room']==ROOM and data['token']=='c'*64
+                    access_state['role']='viewer'
+                resp=dict(room=ROOM,token=guest_token,role=access_state['role'],expires=253402300799000,kind='standard')
+            elif action=='code-create':
+                resp=dict(code=join_code,revoke='d'*64,expires=253402300799000,rooms=1)
+            elif action=='share-read':
+                assert data['id']=='7'*64
+                resp=dict(name='Дошка для перегляду',raw=lesson_raw)
+            elif action=='status':
+                assert data['token'] in (TOKEN,guest_token) and data['room']==ROOM
+                resp.update(room=ROOM,members=[dict(id='f'*64,me=True,label='Власник',role='owner',online=True),
+                    dict(id=guest_id,me=False,label='Учасник 1',role=access_state['role'],online=True)] if owner else [])
+            elif action=='role-set':
+                assert owner and data['id']==guest_id and data['role']=='viewer'
+                access_state['role']=data['role']
+            elif action=='board-read':
+                assert data['room']==ROOM and data['token'] in (TOKEN,guest_token)
+                if not owner and access_state['role']!='viewer':
+                    access_state['before_approval']+=1
+                    return r.fulfill(status=423,headers=headers,body='{}')
+                resp.update(revision=1)
+                if data.get('known')!=1:resp['raw']=lesson_raw
+            elif action.startswith('video-'):
+                access_state['media'].append(action)
+                assert owner and action in ('video-state','video-admit')
+                if action=='video-admit':
+                    assert data['id']==guest_id and data['generation']=='1'*64
+                    access_state['allowed']=data['allowed']
+                resp=dict(active=True,owner=True,configured=True,generation='1'*64,
+                    members=[dict(id=guest_id,allowed=access_state['allowed'])] if access_state['role']=='viewer' else [])
+            elif action=='feedback-list':resp=dict(revision=1,threads=[])
+            else:resp={}
+            return r.fulfill(status=200,headers=headers,body=json.dumps(resp))
+        def access_context(width):
+            ctx=browser.new_context(viewport=dict(width=width,height=844),service_workers='block')
+            ctx.add_init_script('window.WebSocket=undefined;')
+            ctx.route('**/*',access_route)
+            return ctx
+        pupil=access_context(390)
+        g=pupil.new_page()
+        g.goto(base+'/board.html#mbcode='+join_code,wait_until='domcontentloaded')
+        g.locator('[data-pending-wait]').wait_for(state='visible',timeout=10000)
+        assert 'mbOnlineRoom' not in g.url and '#mbcode' not in g.url and access_state['joins']==1
+        assert not g.locator('[data-board-enter]').is_visible()
+        teacher=access_context(1440)
+        owner_session=dict(room=ROOM,token=TOKEN,role='owner',expires=253402300799000,invite='c'*64,endpoint=ORIGIN)
+        teacher.add_init_script("sessionStorage.setItem('mb310-room-session',"+json.dumps(json.dumps(owner_session))+");")
+        h=teacher.new_page()
+        room_url=base+'/board.html?mbWorkspace='+ROOM[:32]+'&mbOnlineRoom='+ROOM
+        h.goto(room_url,wait_until='domcontentloaded')
+        access=h.locator('#mb-room-access')
+        access.locator('b').wait_for(state='visible',timeout=10000)
+        assert access.locator('b').inner_text()=='1'
+        assert access.locator('span').is_visible()
+        h.set_viewport_size(dict(width=390,height=844))
+        h.wait_for_timeout(350)
+        assert not access.locator('span').is_visible()
+        assert not h.evaluate("document.body.classList.contains('mb1708-open')")
+        for selector in ['#mb-room-access','#mb311-sync-badge']:
+            box=h.locator(selector).bounding_box()
+            assert box and box['x']>=0 and box['x']+box['width']<=391,(selector,box)
+        access.click(timeout=5000)
+        quick=h.locator('#mb310-rooms[data-quick-access]')
+        quick.locator('[data-waiting]').wait_for(state='visible',timeout=7000)
+        assert quick.locator('[data-grant=editor]').is_visible() and quick.locator('[data-grant=reject]').is_visible()
+        assert not quick.locator('[data-sync-tools]').is_visible()
+        assert not quick.locator('[data-video-grant]').is_visible()
+        assert access_state['before_approval']==0 and access_state['role']=='pending'
+        quick.locator('[data-grant=viewer]').click(timeout=6000)
+        g.wait_for_url(room_url,wait_until='domcontentloaded',timeout=15000)
+        def verify_canvas(page):
+            page.wait_for_function("window.mb311RoomBoard && JSON.parse(window.mb311RoomBoard.read()).pages.length===3",timeout=15000)
+            assert not page.locator('#mb310-rooms[open],#mb-action-dialog[open],#mb-room-access').count()
+            assert guest_token not in page.url and join_code not in page.url
+        verify_canvas(g)
+        assert access_state['before_approval']==0 and access_state['joins']==1
+        assert not access_state['allowed'] and set(access_state['media'])=={'video-state'}
+        quick.locator('[data-video-grant=true]').click(timeout=6000)
+        quick.locator('[data-video-grant=false]').wait_for(timeout=6000)
+        assert access_state['allowed'] and access_state['media'].count('video-admit')==1
+        h.keyboard.press('Escape')
+        quick.wait_for(state='hidden',timeout=5000)
+        assert not access.locator('b').is_visible()
+        teacher.close()
+        pupil.close()
+        print('PASS mobile owner grant, automatic code request and exact canvas after approval, separate video admission',flush=True)
+        direct=access_context(900)
+        g=direct.new_page()
+        g.goto(base+'/board.html#mbroom='+ROOM+'.'+'c'*64,wait_until='domcontentloaded')
+        g.wait_for_url(room_url,wait_until='domcontentloaded',timeout=15000)
+        verify_canvas(g)
+        direct.close()
+        copies=access_context(900)
+        g=copies.new_page()
+        copy_url=base+'/board.html?mbWorkspace='+'7'*32+'&mbSharedCopy=1'
+        g.goto(copy_url+'#mbshare='+'7'*64+'.'+'6'*184,wait_until='domcontentloaded')
+        verify_canvas(g)
+        assert g.url==copy_url
+        copies.close()
+        print('PASS authorized viewer and new permanent copy open without additional clicks',flush=True)
         browser.close()
 finally:
     server.shutdown()

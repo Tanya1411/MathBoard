@@ -95,7 +95,7 @@ try:
         expect(panels[1].locator('[data-status]')).to_contain_text('дозволу')
         expect(panels[1].locator('[data-join]')).to_be_hidden()
         assert backend('guest','video-token')[0]==403
-        panels[0].locator('[data-admissions] summary').click()
+        assert panels[0].locator('[data-admissions]').evaluate('el=>el.open')
         panels[0].locator('[data-members] button').click()
         expect(panels[0].locator('[data-members] button')).to_have_text('Відкликати')
         panels[1].locator('[data-refresh]').click()
