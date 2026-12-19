@@ -41,7 +41,7 @@ async function checkJWT(jwt){
 globalThis.fetch=async(url,opts)=>{
  const api=new URL(url);
  assert.equal(api.origin,'https://fixture-region.livekit.cloud');
- assert.equal(opts.redirect,'error');assert.equal(opts.method,'POST');
+ assert.equal(opts.redirect,'manual');assert.equal(opts.method,'POST');
  const method=api.pathname.split('/').at(-1),body=JSON.parse(opts.body);
  assert.equal(api.pathname,'/twirp/livekit.RoomService/'+method);
  const c=await checkJWT(opts.headers.Authorization.slice(7));
@@ -58,6 +58,7 @@ globalThis.fetch=async(url,opts)=>{
   assert.ok(['CreateRoom','DeleteRoom'].includes(method));assert.deepEqual(c.video,{roomCreate:true});
  }
  calls.push({method,body});
+ if(method===failMethod&&failCode===307)return Response.redirect('https://redirect.invalid/blocked',307);
  if(method===failMethod)return Response.json({code:'unavailable'},{status:failCode});
  return Response.json(method==='CreateRoom'?{name:body.name}:{});
 };
@@ -108,9 +109,17 @@ try{
  assert.deepEqual(await videoAvailability(outage,true),{configured:true,verified:false});
  assert.deepEqual(await videoAvailability(outage,true),{configured:true,verified:false});
  assert.deepEqual(calls.map(c=>c.method),['ListRooms','ListRooms']);
+ failCode=307;
+ assert.deepEqual(await videoAvailability({...env},true),{configured:true,verified:false});
+ assert.equal(calls.length,3);
  assert.equal(db.size,roomsBefore);
  console.log('PASS production readiness checks are filtered, cached and disclose only status');
- failMethod='CreateRoom';failCode=429;
+ failMethod='CreateRoom';
+ await call({...a,action:'video-start'},503);
+ assert.equal(calls.length,4);
+ assert.equal((await call({...a,action:'video-state'})).active,false);
+ console.log('PASS Worker-compatible LiveKit requests never follow redirects or accept a redirected meeting');
+ failCode=429;
  assert.equal((await call({...a,action:'video-start'},429)).error,'LiveKit limit reached');
  failMethod='';failCode=503;
  const first=await call({...a,action:'video-start'});
