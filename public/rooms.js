@@ -421,7 +421,7 @@ async function openTask(){const d=selectedTask();if(session)rememberOwner(sessio
 async function copyTask(){await copyRoomInvite(selectedTask(),q('[data-task-link]'))}
 async function closeTask(){const d=selectedTask();if(!await window.mbDialogs.confirm('Закрити '+d.label+'? Серверну копію та історію буде видалено. Спочатку збережіть потрібний JSON.'))return;try{await call('close',{room:d.room,token:d.token})}catch(e){if(e.code!==410)throw e}writeTasks(taskList().filter(x=>x.room!==d.room));if(session?.room===d.room)save(null);roomOverview.delete(d.room);roomPreviews.delete(d.room);invalidateReview();persistReviewCache();note('Кімнату закрито.');}
 
-function restore(){try{const d=JSON.parse(sessionStorage.getItem(key));if(d?.endpoint===endpoint()&&valid(d.room)&&valid(d.token)&&['owner','guest','editor','viewer','pending'].includes(d.role)&&d.expires>Date.now())session=d;else sessionStorage.removeItem(key)}catch{}}
+function restore(){if(!endpoint())return;try{const d=JSON.parse(sessionStorage.getItem(key));if(d?.endpoint===endpoint()&&valid(d.room)&&valid(d.token)&&['owner','guest','editor','viewer','pending'].includes(d.role)&&d.expires>Date.now())session=d;else sessionStorage.removeItem(key)}catch{}}
 function save(d){if(session?.room!==d?.room){window.mbLivekitPanel?.close?.();document.getElementById('mb-livekit-open')?.remove();pendingMerged=null;resetFeedback();presenterPage=0;followPresenter=true;taskProgressState=null;}if(!d){window.mb314RoomLocks=new Set();lockedIds=[];drawLockMarkers();stopLive();stopped=true;clearTimeout(syncTimer);syncDue=0;paintSync('Кімната від’єднана. Локальна копія залишилася.');}session=d;try{if(d){sessionStorage.setItem(key,JSON.stringify(d));if(d.role==='owner')rememberOwner(d)}else sessionStorage.removeItem(key)}catch{}}
 function invitation(){const m=location.hash.match(/^#mbroom=([a-f0-9]{64})\.([a-f0-9]{64})$/);return m?{room:m[1],token:m[2]}:null}
 function clearInvite(){if(invitation()||codeLink())history.replaceState(null,'',location.pathname+location.search)}
@@ -668,6 +668,11 @@ function renderTeacherAuth(){
  for(const b of [q('[data-create]'),q('[data-task-create]')])if(b)b.disabled=busy||!active;
  if(active&&driveReady)return;
  if(teacherSigningIn||teacherDeleting||teacherGsiHost===host||teacherGsiError)return;
+ if(!endpoint()||!window.MMCO_GOOGLE_CONFIG?.clientId){
+  host.hidden=true;
+  status.textContent='Вхід через Google недоступний на цій сторінці. Відкрийте mathboard.pp.ua/board або повторіть спробу пізніше.';
+  return;
+ }
  teacherGsiHost=host;
  loadTeacherGsi().then(()=>{
   if(teacherGsiHost!==host||(teacherActive()&&window.mbUnifiedDrive?.ready?.()))return;
@@ -726,6 +731,7 @@ async function checkVideoSetup(){
   }catch{show(client,'Не завантажено',false)}
  };
  const remote=async()=>{
+  if(!endpoint()){show(server,'Немає підключення до кімнат',false);return;}
   // Never send diagnostics from a branch preview to the main room service.
   if(endpoint()==='https://mathboard-rooms.tanyushka-solod.workers.dev'&&location.origin!=='https://mathboard.pp.ua'){
    show(server,'Потрібен тестовий сервер',false);return;
@@ -746,12 +752,16 @@ async function checkVideoSetup(){
  await Promise.all([local(),remote()]);
  if(id===videoCheckId){button.disabled=false;button.textContent='Перевірити ще раз';}
 }
-function personalVideoEntry(){
- return !!endpoint()&&!sharedCopyMode()&&!invitation()&&!codeLink()&&!new URLSearchParams(location.search).has('mbOnlineRoom')&&(!session||session.role==='owner');
+// Returning to a personal board keeps the room in this tab for re-entry.
+// A saved participant role belongs to that room, not the personal toolbar.
+function personalToolbar(){
+ const params=new URLSearchParams(location.search);
+ return !sharedCopyMode()&&!invitation()&&!codeLink()&&!params.has('mbOnlineRoom')&&
+  (!session||session.role==='owner'||(session.role!=='pending'&&!params.has('mbWorkspace')));
 }
 function installRoomVideo(){
  const id='mb-livekit-open',existing=document.getElementById(id);
- const available=window.mbRoomVideo.available(),personal=personalVideoEntry();
+ const available=window.mbRoomVideo.available(),personal=personalToolbar();
  if(!available&&!personal){
   if(existing){window.mbLivekitPanel?.close?.();existing.remove();}
   return;
@@ -782,7 +792,7 @@ function installRoomVideo(){
  b.onclick=async()=>{
   if(b.disabled)return;
   if(!window.mbRoomVideo.available()){
-   if(!personalVideoEntry())return;
+   if(!personalToolbar())return;
    // Personal video has a dedicated entry screen; no media or room is started here.
    document.body.classList.remove('mb1708-open');
    open('video');
@@ -823,9 +833,12 @@ function renderSubmission(){if(!dialog)return;const task=!!session&&session.role
 async function submitTask(){if(!inWorkspace()||!canEdit||session.role==='owner'||!baseline||conflicted||syncBusy||!bridge()?.idle()||canonical(bridge().read())!==baseline)throw Error('Спочатку дочекайтеся підтвердження всіх локальних змін.');if(!await window.mbDialogs.confirm('Подати підтверджену версію '+revision+'? Якщо після цього полотно зміниться, потрібно подати його повторно.'))return;const old=session,base=revision;const d=await call('task-submit',{...auth(),base});if(old!==session)return;taskProgressState=d.progress;renderSubmission();note('Подання версії '+base+' підтверджено сервером.');requestSync();}
 async function returnTask(){if(session?.role!=='owner'||!taskProgressState?.submission)throw Error('Немає поданої роботи.');if(!await window.mbDialogs.confirm('Повернути роботу на доопрацювання? Полотно не зміниться.'))return;const old=session;const d=await call('task-return',{...auth(),base:taskProgressState.revision});if(old!==session)return;taskProgressState=d.progress;await status();note('Роботу повернено на доопрацювання.');}
 function render(){paintTeacherMenuButton();installRoomVideo();if(!dialog)return;const invite=invitation(),configured=!!endpoint(),pending=session?.role==='pending';q('[data-unconfigured]').hidden=configured;q('[data-idle]').hidden=!configured||!!session||new URLSearchParams(location.search).has('mbOnlineRoom');q('[data-join]').hidden=!configured||!!session||!invite||new URLSearchParams(location.search).has('mbOnlineRoom');const ws=new URLSearchParams(location.search).has('mbOnlineRoom');q('[data-active]').hidden=!session&&!ws;q('[data-board-enter]').hidden=!session||ws||pending;q('[data-pending-wait]').hidden=!pending;q('[data-code-join]').hidden=!configured||!!session||!!invite||ws;q('[data-sync-tools]').hidden=!ws;q('[data-board-reload]').disabled=!session;q('[data-history-tools]').hidden=!ws||session?.role!=='owner';q('[data-owner]').hidden=session?.role!=='owner';q('[data-refresh]').hidden=!session;q('[data-leave]').hidden=!session||session.role==='owner';q('[data-role]').textContent=roleLabel(session?.role)+(session?.label?' · '+session.label:session?.kind==='individual'?' · Індивідуальне завдання':session?.kind==='group'?' · Групова кімната':'');q('[data-mode]').textContent=pending?'Очікування дозволу вчителя':roomMode==='demo'?'Режим демонстрації':'Спільне редагування';q('[data-mode-toggle]').textContent=roomMode==='demo'?'Дозволити спільне редагування':'Увімкнути демонстрацію';q('[data-lock-tools]').hidden=!inWorkspace();q('[data-view-tools]').hidden=!inWorkspace()||canEdit;q('[data-follow-tools]').hidden=!inWorkspace()||roomMode!=='demo';q('[data-follow-label]').hidden=session?.role==='owner';q('[data-presenter-page]').textContent='Сторінка демонстратора: '+(presenterPage+1);q('[data-follow]').checked=followPresenter;q('[data-expiry]').textContent=session?'Діє до '+new Date(session.expires).toLocaleString('uk-UA'):'';renderRoomInvite();if(!session)q('[data-members]').replaceChildren();for(const b of dialog.querySelectorAll('button[data-action]'))b.disabled=busy||(!session&&b.matches('[data-board-reload]'));renderTasks();renderSubmission();renderFeedback();renderRoomMenu();renderTeacherAuth();autoRoomInvite(); }
-async function status(){if(!session)return;const old=session;try{const d=await call('status',auth());if(old!==session||!dialog)return;taskProgressState=d.progress||null;updatePolicy(d);if(session.role==='owner'){rememberOverview(session,d);renderTasks();}const ul=q('[data-members]');ul.replaceChildren();for(const m of d.members){const li=document.createElement('li');li.textContent=(m.online?'● ':'○ ')+m.label+(m.me?' (ви)':'')+(m.online?'':' · неактивний')+' · '+roleLabel(m.role);if(session.role==='owner'&&m.role==='pending'){for(const [txt,role] of [['Дозволити роботу','editor'],['Лише перегляд','viewer'],['Відхилити','reject']]){const b=document.createElement('button');b.type='button';b.textContent=txt;b.onclick=run(async()=>{if(role==='reject'&&!await window.mbDialogs.confirm('Відхилити запит на вхід?'))return;await call(role==='reject'?'pending-reject':'role-set',{...auth(),id:m.id,...(role==='reject'?{}:{role})});await status()});li.append(' ',b)}}else if(session.role==='owner'&&m.role!=='owner'){const b=document.createElement('button');b.type='button';b.textContent=m.role==='viewer'?'Дозволити редагування':'Лише перегляд';b.onclick=run(async()=>{await call('role-set',{...auth(),id:m.id,role:m.role==='viewer'?'editor':'viewer'});await status()});li.append(' ',b)}ul.append(li)}if(session.role!=='pending'&&q('[data-feedback]').open&&feedbackRoom!==session.room)loadFeedback().catch(e=>{if(old===session)q('[data-feedback-status]').textContent=e.message;});note(session.role==='pending'?'Очікуйте підтвердження входу вчителем.': 'Кімната підключена. '+(inWorkspace()?syncMessage:'Відкрийте спільне полотно.'))}catch(e){if(old!==session)return;if(e.code===410||e.code===403){save(null);render()}note(e.message||'Не вдалося перевірити з’єднання.')}}
+async function status(){
+ if(!session||(dialog?.open&&personalToolbar()&&(roomScreen==='auth'||roomScreen==='video')))return;
+ const old=session;try{const d=await call('status',auth());if(old!==session||!dialog)return;taskProgressState=d.progress||null;updatePolicy(d);if(session.role==='owner'){rememberOverview(session,d);renderTasks();}const ul=q('[data-members]');ul.replaceChildren();for(const m of d.members){const li=document.createElement('li');li.textContent=(m.online?'● ':'○ ')+m.label+(m.me?' (ви)':'')+(m.online?'':' · неактивний')+' · '+roleLabel(m.role);if(session.role==='owner'&&m.role==='pending'){for(const [txt,role] of [['Дозволити роботу','editor'],['Лише перегляд','viewer'],['Відхилити','reject']]){const b=document.createElement('button');b.type='button';b.textContent=txt;b.onclick=run(async()=>{if(role==='reject'&&!await window.mbDialogs.confirm('Відхилити запит на вхід?'))return;await call(role==='reject'?'pending-reject':'role-set',{...auth(),id:m.id,...(role==='reject'?{}:{role})});await status()});li.append(' ',b)}}else if(session.role==='owner'&&m.role!=='owner'){const b=document.createElement('button');b.type='button';b.textContent=m.role==='viewer'?'Дозволити редагування':'Лише перегляд';b.onclick=run(async()=>{await call('role-set',{...auth(),id:m.id,role:m.role==='viewer'?'editor':'viewer'});await status()});li.append(' ',b)}ul.append(li)}if(session.role!=='pending'&&q('[data-feedback]').open&&feedbackRoom!==session.room)loadFeedback().catch(e=>{if(old===session)q('[data-feedback-status]').textContent=e.message;});note(session.role==='pending'?'Очікуйте підтвердження входу вчителем.': 'Кімната підключена. '+(inWorkspace()?syncMessage:'Відкрийте спільне полотно.'))}catch(e){if(old!==session)return;if(e.code===410||e.code===403){save(null);render()}note(e.message||'Не вдалося перевірити з’єднання.')}}
 function run(fn){return async()=>{if(busy)return;busy=true;render();try{await fn()}catch(e){note(e.message||'Помилка з’єднання.')}finally{busy=false;render()}}}
-function roomMenuRoute(request,{workspace=false,role='',invited=false,code=false,configured=true}={}){
+function roomMenuRoute(request,{workspace=false,role='',invited=false,code=false,configured=true,personal=false}={}){
+ if(personal&&!workspace&&!invited&&!code&&role!=='pending'&&(request==='video'||request==='auth'))return request;
  if(workspace&&role==='owner'&&request==='auth'&&configured&&!invited&&!code)return 'auth';
  if(workspace||role&&role!=='owner')return 'active';
  if(invited||code)return role?'active':'join';
@@ -837,14 +850,16 @@ let roomScreen='home',roomEntry='home',taskScreen='rooms',teacherReturnScreen='h
 const roomIconPaths={create:'<path d="M12 5v14M5 12h14"/><circle cx="12" cy="12" r="10"/>',join:'<path d="M10 17l5-5-5-5M15 12H3M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>',tasks:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>'};
 function roomMenuCard(screen,title,description){return '<button type="button" data-room-nav="'+screen+'"><span class="mb-room-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+roomIconPaths[screen]+'</svg></span><span><strong>'+title+'</strong><small>'+description+'</small></span><span class="mb-room-chevron" aria-hidden="true">›</span></button>'}
 function showRoomScreen(screen){if(busy)return;cancelTeacherAuthClose();roomScreen=screen;taskScreen='rooms';q('[data-status]').textContent='';render();dialog.scrollTop=0;}
-function roomMenuState(){return {workspace:new URLSearchParams(location.search).has('mbOnlineRoom'),role:session?.role||'',invited:!!invitation(),code:!!codeLink(),configured:!!endpoint()}}
+function roomMenuState(){return {personal:personalToolbar(),workspace:new URLSearchParams(location.search).has('mbOnlineRoom'),role:session?.role||'',invited:!!invitation(),code:!!codeLink(),configured:!!endpoint()}}
 function renderRoomMenu(){
  if(!dialog||!q('[data-room-home]'))return;
  const st=roomMenuState();roomScreen=roomMenuRoute(roomScreen,st);
- q('[data-video-entry-hint]').hidden=roomScreen!=='video';
+ q('[data-video-entry-hint]').hidden=roomScreen!=='video'||!st.configured;
+ q('[data-video-unavailable]').hidden=st.configured;
  if(roomScreen!=='video'&&!q('[data-video-results]').hidden)resetVideoCheck();
- q('[data-video-create]').hidden=!st.configured;
- q('[data-video-existing]').hidden=session?.role!=='owner';
+ const participant=!!st.role&&st.role!=='owner';
+ q('[data-video-create]').hidden=!st.configured||participant;
+ q('[data-video-existing]').hidden=!st.configured||!st.role||st.role==='pending';
  q('[data-video-join]').hidden=!!st.role||!st.configured;
  for(const b of dialog.querySelectorAll('[data-video-create],[data-video-existing],[data-video-join]'))b.disabled=busy;
  q('[data-room-video]').hidden=!window.mbRoomVideo.available();
@@ -938,7 +953,7 @@ function initRoomMenu(){
  for(const b of dialog.querySelectorAll('[data-room-nav]'))b.onclick=()=>showRoomScreen(b.dataset.roomNav);
  q('[data-room-current]').onclick=()=>showRoomScreen('active');
  q('[data-video-create]').onclick=()=>{if(busy)return;q('[data-create-kind]').value='standard';showRoomScreen('create');};
- q('[data-video-existing]').onclick=()=>showRoomScreen('active');
+ q('[data-video-existing]').onclick=()=>{showRoomScreen('active');if(session&&!busy)status();};
  q('[data-video-join]').onclick=()=>showRoomScreen('join');
  q('[data-video-check]').onclick=checkVideoSetup;
  dialog.addEventListener('close',resetVideoCheck);
@@ -958,7 +973,7 @@ function positionTeacherMenu(){
  const rect=b.getBoundingClientRect(),vw=document.documentElement.clientWidth,vh=window.innerHeight,edge=8,top=Math.max(edge,rect.bottom+6),width=Math.max(0,Math.min(260,vw-2*edge));
  dialog.style.setProperty('--mb-teacher-menu-width',width+'px');dialog.style.setProperty('--mb-teacher-menu-left',Math.max(edge,Math.min(rect.right-width,vw-width-edge))+'px');dialog.style.setProperty('--mb-teacher-menu-top',top+'px');dialog.style.setProperty('--mb-teacher-menu-height',Math.max(0,vh-top-edge)+'px');
 }
-function open(requestedScreen){cancelTeacherAuthClose();const dropdown=requestedScreen==='auth';if(dialog?.open&&dialog.classList.contains('mb-teacher-dropdown')){dialog.close();if(dropdown)return;}if(!dialog){dialog=document.createElement('dialog');dialog.id='mb310-rooms';dialog.innerHTML=`<header class="mb-room-head"><button type="button" data-room-back aria-label="Назад" title="Назад" hidden>‹</button><h2 data-room-heading>Спільна робота</h2><button type="button" data-dismiss aria-label="Закрити" title="Закрити">×</button></header><section data-room-screen="home"><div data-room-home></div><p data-unconfigured hidden>Онлайн-сервер не налаштовано. Доступний локальний обмін копіями.</p></section><section data-room-screen="video" hidden><p data-video-entry-hint>Відеозв’язок доступний у приватній спільній кімнаті після налаштування відеосервера. Камера й мікрофон не вмикаються автоматично.</p><div class="mb-video-entry-actions"><button type="button" data-video-existing hidden>Відкрити поточну кімнату</button><button type="button" data-video-create>Створити приватну кімнату</button><button type="button" data-video-join>Приєднатися за кодом</button></div>
+function open(requestedScreen){cancelTeacherAuthClose();const dropdown=requestedScreen==='auth';if(dialog?.open&&dialog.classList.contains('mb-teacher-dropdown')){dialog.close();if(dropdown)return;}if(!dialog){dialog=document.createElement('dialog');dialog.id='mb310-rooms';dialog.innerHTML=`<header class="mb-room-head"><button type="button" data-room-back aria-label="Назад" title="Назад" hidden>‹</button><h2 data-room-heading>Спільна робота</h2><button type="button" data-dismiss aria-label="Закрити" title="Закрити">×</button></header><section data-room-screen="home"><div data-room-home></div><p data-unconfigured hidden>Онлайн-сервер не налаштовано. Доступний локальний обмін копіями.</p></section><section data-room-screen="video" hidden><p data-video-unavailable hidden>На цій сторінці немає підключення до сервера кімнат. Відкрийте mathboard.pp.ua/board або повторіть спробу пізніше.</p><p data-video-entry-hint>Відеозв’язок доступний у приватній спільній кімнаті після налаштування відеосервера. Камера й мікрофон не вмикаються автоматично.</p><div class="mb-video-entry-actions"><button type="button" data-video-existing hidden>Відкрити поточну кімнату</button><button type="button" data-video-create>Створити приватну кімнату</button><button type="button" data-video-join>Приєднатися за кодом</button></div>
 <button type="button" data-video-check aria-expanded="false" aria-controls="mb-video-check-results">Перевірити готовність</button>
 <div data-video-results id="mb-video-check-results" role="status" aria-live="polite" hidden>
  <div>Браузер <strong data-video-browser></strong></div>
@@ -978,7 +993,7 @@ function open(requestedScreen){cancelTeacherAuthClose();const dropdown=requested
  q('[data-cursor-share]').checked=shareCursor;q('[data-cursor-share]').onchange=e=>{shareCursor=e.target.checked;if(!shareCursor)hideCursor()};q('[data-board-enter]').onclick=run(enterBoard);q('[data-board-export]').onclick=run(async()=>downloadLocal());q('[data-board-reload]').onclick=run(reloadServer);q('[data-history-list]').onclick=run(loadHistory);q('[data-history-restore]').onclick=run(restoreHistory);q('[data-personal]').onclick=run(async()=>{if(!await window.mbDialogs.confirm('Вийти зі спільного полотна? Незбережені сервером зміни залишаться в окремій локальній копії.'))return;stopped=true;const u=new URL(location.href);u.searchParams.delete('mbWorkspace');u.searchParams.delete('mbOnlineRoom');u.hash='';location.assign(u.href)});
  q('[data-mode-toggle]').onclick=run(async()=>{updatePolicy(await call('mode-set',{...auth(),mode:roomMode==='demo'?'edit':'demo'}));await status()});q('[data-lock]').onclick=run(async()=>{if(!baseline||conflicted||syncBusy||canonical(bridge().read())!==baseline)throw Error('Спочатку синхронізуйте зміни.');const id=Number(q('[data-lock-object]').value);if(!Number.isSafeInteger(id)||id<1)throw Error('Оберіть об’єкт.');updatePolicy(await call('lock-set',{...auth(),id,locked:!lockedIds.includes(id),base:revision}));await status()});q('[data-view-prev]').onclick=()=>{followPresenter=false;render();bridge()?.viewPage(-1)};q('[data-view-next]').onclick=()=>{followPresenter=false;render();bridge()?.viewPage(1)};q('[data-refresh]').onclick=run(status);q('[data-dismiss]').onclick=()=>dialog.close();q('[data-legacy]').onclick=()=>{dialog.close();legacy()};dialog.addEventListener('close',()=>{if(dialog.open)return;stopStatusTimer();dialog.classList.remove('mb-teacher-dropdown');document.getElementById('mb-teacher-menu-login')?.setAttribute('aria-expanded','false');resetAutoRoomInvite();cancelTeacherAuthClose();q('[data-task-link]').value='';q('[data-task-link]').hidden=true;});
  }
- if(!dialog.open){roomEntry=requestedScreen==='video'?'video':'home';roomScreen=session&& (session.role!=='owner'||new URLSearchParams(location.search).has('mbOnlineRoom'))?'active':invitation()||codeLink()?'join':roomEntry;taskScreen='rooms';}if(requestedScreen==='video'&&personalVideoEntry()){roomEntry='video';roomScreen='video';}if(requestedScreen==='auth'){roomEntry='home';teacherReturnScreen='home';roomScreen='auth';}if(codeLink()&&!session)q('[data-join-code]').value=displayCode(codeLink());render();renderLocks();if(session&&session.role!=='pending'&&q('[data-feedback]').open)loadFeedback().catch(e=>{q('[data-feedback-status]').textContent=e.message;});paintSync(syncMessage);paintLive();if(!dialog.open){const anchored=dropdown&&roomScreen==='auth';dialog.classList.toggle('mb-teacher-dropdown',anchored);if(anchored){dialog.show();positionTeacherMenu();document.getElementById('mb-teacher-menu-login')?.setAttribute('aria-expanded','true');}else{document.getElementById('mb-teacher-menu-login')?.setAttribute('aria-expanded','false');dialog.showModal();}}autoRoomInvite();startStatusTimer();if(session)status();}
+ if(!dialog.open){roomEntry=requestedScreen==='video'?'video':'home';roomScreen=session&& (session.role!=='owner'||new URLSearchParams(location.search).has('mbOnlineRoom'))?'active':invitation()||codeLink()?'join':roomEntry;taskScreen='rooms';}if(requestedScreen==='video'&&personalToolbar()){roomEntry='video';roomScreen='video';}if(requestedScreen==='auth'){roomEntry='home';teacherReturnScreen='home';roomScreen='auth';}if(codeLink()&&!session)q('[data-join-code]').value=displayCode(codeLink());render();renderLocks();if(session&&session.role!=='pending'&&q('[data-feedback]').open)loadFeedback().catch(e=>{q('[data-feedback-status]').textContent=e.message;});paintSync(syncMessage);paintLive();if(!dialog.open){const anchored=dropdown&&roomScreen==='auth';dialog.classList.toggle('mb-teacher-dropdown',anchored);if(anchored){dialog.show();positionTeacherMenu();document.getElementById('mb-teacher-menu-login')?.setAttribute('aria-expanded','true');}else{document.getElementById('mb-teacher-menu-login')?.setAttribute('aria-expanded','false');dialog.showModal();}}autoRoomInvite();startStatusTimer();if(session)status();}
 // v311: compare-and-swap snapshot synchronisation, no automatic conflict overwrite.
 const maxBoard=512*1024, delay=2500;
 function syncDelay(live,urgent,retry,blocked=false){return retry>0?retry:urgent?60:blocked?180:live?2500:1000}
@@ -1095,7 +1110,8 @@ function paintTeacherMenuButton(){
  b.dataset.signedIn=String(active);b.querySelector('span').textContent=active?(name||'Акаунт'):'Увійти';
  b.title=active?(name?name+' · ':'')+'Google-вхід підтверджено · керувати входом':'Увійти через Google для створення занять';
  b.setAttribute('aria-label',b.title);
- b.hidden=sharedCopyMode()||!endpoint()||!!invitation()||!!codeLink()||!!(session&&session.role!=='owner')||(new URLSearchParams(location.search).has('mbOnlineRoom')&&session?.role!=='owner');
+ const roomOwner=inWorkspace()&&session.role==='owner'&&!sharedCopyMode()&&!invitation()&&!codeLink();
+ b.hidden=!personalToolbar()&&!roomOwner;
 }
 function installTeacherMenuButton(){
  if(document.getElementById('mb-teacher-menu-login'))return;
@@ -1118,7 +1134,7 @@ function installTeacherMenuButton(){
 restore();restoreReviewCache();bootSync();installTeacherMenuButton();installRoomVideo();
 function restoreUnifiedDrive(){if(!sharedCopyMode()&&teacherActive()&&!window.mbUnifiedDrive?.ready?.()&&window.mbUnifiedDrive){renewUnifiedDrive().then(()=>{unifiedReauthSession=null;teacherGsiHost=null;renderTeacherAuth()}).catch(()=>{});}}
 setTimeout(restoreUnifiedDrive,300);window.addEventListener('pageshow',restoreUnifiedDrive);window.addEventListener('online',restoreUnifiedDrive);
-document.addEventListener('DOMContentLoaded',()=>{installTeacherMenuButton();installRoomVideo()},{once:true});window.addEventListener('pageshow',installRoomVideo);window.addEventListener('pageshow',paintTeacherMenuButton);window.addEventListener('focus',paintTeacherMenuButton);window.addEventListener('hashchange',paintTeacherMenuButton);document.addEventListener('click',e=>{if(e.target.closest?.('#mb138-room-button')){e.preventDefault();e.stopImmediatePropagation();open()}},true);
+document.addEventListener('DOMContentLoaded',()=>{installTeacherMenuButton();installRoomVideo()},{once:true});window.addEventListener('pageshow',installRoomVideo);window.addEventListener('pageshow',paintTeacherMenuButton);window.addEventListener('focus',paintTeacherMenuButton);window.addEventListener('hashchange',()=>{paintTeacherMenuButton();installRoomVideo()});document.addEventListener('click',e=>{if(e.target.closest?.('#mb138-room-button')){e.preventDefault();e.stopImmediatePropagation();open()}},true);
 window.addEventListener('hashchange',()=>{if(invitation()||codeLink())open()});if(sharedInvitation())setTimeout(openPermanentInvitation,300);else if(!sharedCopyMode()&&(invitation()||codeLink()||session?.role==='pending'))setTimeout(open,300);
 let pollingStatus=false;
 function startStatusTimer(){if(timer!==null||!dialog?.open||document.visibilityState!=='visible')return;timer=setInterval(async()=>{if(pollingStatus||!session||!dialog?.open||busy||document.visibilityState!=='visible')return;pollingStatus=true;try{await status()}finally{pollingStatus=false}},10000);}

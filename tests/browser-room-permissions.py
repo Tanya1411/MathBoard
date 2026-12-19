@@ -381,6 +381,27 @@ try:
         print('PASS shared laboratory mounts and control restoration',flush=True)
         initial=p.evaluate('window.mb311RoomBoard.read()')
         ctx.close()
+        # Isolated deployment URLs and missing configuration must not hide both controls.
+        isolated=browser.new_context(viewport={'width':1280,'height':720},service_workers='block')
+        outside=[]
+        def isolated_route(r):
+            if r.request.url.endswith('/rooms-config.js'):
+                return r.fulfill(content_type='application/javascript',body='window.MB_ROOMS_CONFIG={endpoint:""};')
+            if r.request.url.startswith(base):return r.continue_()
+            outside.append(r.request.url.split('?')[0])
+            return r.abort()
+        isolated.route('**/*',isolated_route)
+        offline=isolated.new_page()
+        offline.goto(base+'/board.html',wait_until='domcontentloaded')
+        offline.locator('#mb-livekit-open').click(timeout=6000)
+        assert offline.locator('#mb310-rooms [data-video-unavailable]').is_visible()
+        assert not offline.locator('#mb310-rooms [data-video-create]').is_visible()
+        offline.locator('#mb310-rooms [data-dismiss]').click()
+        offline.locator('#mb-teacher-menu-login').click()
+        assert 'недоступний' in offline.locator('#mb310-rooms [data-teacher-status]').inner_text()
+        assert not any('accounts.google.com' in url or '/api/rooms' in url for url in outside)
+        isolated.close()
+        print('PASS separate account/video menus without a room endpoint',flush=True)
         for role in ('owner','viewer','editor'):
             state={'role':role,'raw':initial,'rev':1,'writes':0,'video':[]}
             ctx=browser.new_context(viewport={'width':1440,'height':900},service_workers='block')
@@ -555,6 +576,30 @@ try:
             p.wait_for_function("(expected)=>JSON.parse(window.mb311RoomBoard.read()).pages.flat().some(item=>item.text===expected)",arg=expected,timeout=10000)
             wait_for_saved(lambda: state['writes']>writes_before_text and any(item.get('text')==expected for page in json.loads(state['raw'])['pages'] for item in page))
             print('PASS',role,'canvas editing/permission and Google button',flush=True)
+            if role=='editor':
+                # Leave the canvas, keeping the same participant session for re-entry.
+                p.locator('#mb669-menu .mb670-service').click()
+                p.locator('#mb310-rooms [data-personal]').click(timeout=7000)
+                p.locator('#mb-action-dialog .mb-action-primary').click()
+                p.wait_for_url(base+'/board.html',wait_until='domcontentloaded',timeout=15000)
+                account=p.locator('#mb-teacher-menu-login')
+                room_dialog=p.locator('#mb310-rooms')
+                account.click(timeout=7000)
+                assert room_dialog.get_attribute('data-room-screen')=='auth'
+                assert not room_dialog.locator('[data-owner]').is_visible()
+                p.keyboard.press('Escape')
+                room_dialog.wait_for(state='hidden')
+                video.click(timeout=7000)
+                assert room_dialog.get_attribute('data-room-screen')=='video'
+                assert not room_dialog.locator('[data-video-create]').is_visible()
+                room_dialog.locator('[data-video-existing]').click()
+                assert room_dialog.get_attribute('data-room-screen')=='active'
+                assert not room_dialog.locator('[data-owner]').is_visible()
+                room_dialog.locator('[data-board-enter]').click()
+                p.wait_for_url('**/*mbOnlineRoom='+ROOM,wait_until='domcontentloaded',timeout=15000)
+                video.wait_for(state='visible',timeout=7000)
+                assert not account.is_visible()
+                print('PASS return to both personal controls and re-enter the same room without owner rights',flush=True)
             ctx.close()
         browser.close()
 finally:
