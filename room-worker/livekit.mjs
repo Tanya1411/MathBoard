@@ -49,6 +49,24 @@ async function service(config,method,grant,body,signal=AbortSignal.timeout(10000
  }
  return res.json();
 }
+// Only the explicit production check reaches RoomService. Filter by a fresh
+// non-meeting name. Cache only status, never a response, JWT or shared I/O.
+const readiness=new WeakMap();
+export async function videoAvailability(env,verify=false){
+ const config=livekitConfig(env);
+ if(!verify||!config?.cloud||cloudVideoOrigin(env)!=='https://mathboard.pp.ua')return {configured:!!config};
+ const cached=readiness.get(env);
+ if(cached?.until>Date.now())return {configured:true,verified:cached.verified};
+ const entry={until:Date.now()+6000,verified:null};
+ readiness.set(env,entry);
+ try{
+  const result=await service(config,'ListRooms',{roomList:true},{names:['mb-check-'+id()]},AbortSignal.timeout(5000));
+  entry.verified=!!result&&typeof result==='object'&&!Array.isArray(result)&&
+   (result.rooms===undefined||Array.isArray(result.rooms))&&!result.error;
+ }catch{entry.verified=false}
+ entry.until=Date.now()+(entry.verified?60000:10000);
+ return {configured:true,verified:entry.verified};
+}
 // An existing meeting must never be signed or cleaned up against a different project.
 const matches=(video,config)=>!!config&&(!video||(video.cloudUrl||null)===(config.cloud?config.url:null));
 async function revoke(config,video,row,signal){

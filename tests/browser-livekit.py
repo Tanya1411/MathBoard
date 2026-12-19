@@ -187,6 +187,8 @@ with sync_playwright() as p:
     }""")
     page.add_script_tag(path=str(ROOT / 'livekit-video.js'))
     page.evaluate('window.mbLivekitPanel.open()')
+    expect(panel.locator('[data-privacy]')).to_be_visible()
+    expect(panel.locator('[data-privacy] a')).to_have_attribute('href','/privacy#video')
     expect(panel.locator('[data-usage]')).to_be_visible()
     expect(panel.locator('[data-backup]')).to_be_visible()
     assert page.evaluate('fallback')==0
@@ -199,6 +201,7 @@ with sync_playwright() as p:
         assert page.evaluate('connects.length')==0
     page.evaluate('window.badUrl=null')
     panel.locator('[data-join]').click()
+    expect(panel.locator('[data-privacy]')).to_be_hidden()
     expect(panel.locator('[data-share]')).to_have_attribute('aria-pressed','false')
     assert page.evaluate('mediaChanges.length')==0
     for width,height in [(360,640),(768,1024),(1366,900)]:

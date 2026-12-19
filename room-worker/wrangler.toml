@@ -7,8 +7,9 @@ compatibility_date = "2026-01-01"
 keep_vars = true
 
 [vars]
-# Do not enable production calling before authorization and Cloud preview acceptance.
-LIVEKIT_ENABLED = "false"
+# Production uses the existing Cloudflare bindings for the project URL and both secrets.
+LIVEKIT_MODE = "cloud"
+LIVEKIT_ENABLED = "true"
 # Exact allowlist: production and existing preview; no wildcard origins.
 # TEACHER_SESSION_SECRET (or existing ROOM_CREATE_KEY) stays in Cloudflare only.
 GOOGLE_CLIENT_ID = "877919715862-cmoduj1c6jc1jlq43c41i99l5pna20eu.apps.googleusercontent.com"

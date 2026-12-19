@@ -2,7 +2,7 @@
 // Never read runtime secrets or make network requests.
 import assert from 'node:assert/strict';
 import worker,{Room,signTeacherSession} from './worker.mjs';
-import {livekitConfig} from './livekit.mjs';
+import {livekitConfig,videoAvailability} from './livekit.mjs';
 
 const origin='https://mathboard.pp.ua',other='https://preview.example',endpoint='wss://fixture-region.livekit.cloud';
 const db=new Map(),env={
@@ -46,7 +46,12 @@ globalThis.fetch=async(url,opts)=>{
  assert.equal(api.pathname,'/twirp/livekit.RoomService/'+method);
  const c=await checkJWT(opts.headers.Authorization.slice(7));
  assert.equal(c.sub,'mathboard-service');
- if(method==='RemoveParticipant'){
+ if(method==='ListRooms'){
+  assert.deepEqual(c.video,{roomList:true});
+  assert.deepEqual(Object.keys(body),['names']);
+  assert.equal(body.names.length,1);
+  assert.match(body.names[0],/^mb-check-[a-f0-9-]{36}$/);
+ }else if(method==='RemoveParticipant'){
   assert.deepEqual(c.video,{roomAdmin:true,room:body.room});
   assert.ok(body.revoke_token_ts>Math.floor(Date.now()/1000)&&body.revoke_token_ts<=Math.floor(Date.now()/1000)+60);
  }else{
@@ -88,6 +93,23 @@ try{
  await call({...a,action:'video-start'},503);
  assert.equal(calls.length,0);
  env.LIVEKIT_ENABLED='true';
+ const check={...probe,verify:true};
+ await call(check,403,other);
+ assert.deepEqual(await call({...check,room:'untrusted'}),{configured:true});
+ assert.deepEqual(await videoAvailability({...env,LIVEKIT_ENABLED:'false'},true),{configured:false});
+ assert.deepEqual(await videoAvailability({...env,ALLOWED_ORIGIN:'https://mathboard-livekit-preview.pages.dev'},true),{configured:true});
+ assert.equal(calls.length,0);
+ const roomsBefore=db.size;
+ assert.deepEqual(await call(check),{configured:true,verified:true});
+ assert.deepEqual(await call(check),{configured:true,verified:true});
+ assert.equal(calls.length,1);
+ failMethod='ListRooms';
+ const outage={...env};
+ assert.deepEqual(await videoAvailability(outage,true),{configured:true,verified:false});
+ assert.deepEqual(await videoAvailability(outage,true),{configured:true,verified:false});
+ assert.deepEqual(calls.map(c=>c.method),['ListRooms','ListRooms']);
+ assert.equal(db.size,roomsBefore);
+ console.log('PASS production readiness checks are filtered, cached and disclose only status');
  failMethod='CreateRoom';failCode=429;
  assert.equal((await call({...a,action:'video-start'},429)).error,'LiveKit limit reached');
  failMethod='';failCode=503;
