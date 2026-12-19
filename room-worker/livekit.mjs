@@ -111,13 +111,18 @@ export async function leaveVideo(storage,room,member,env){
  }
  delete video.members[member.id];await storage.put('room',room);
 }
+// A regular meeting presents the board until it ends. A teacher's explicit
+// mode choice takes precedence, and assignment rooms keep their own policy.
+export function boardDemonstration(room){
+ return room.mode==='demo'||!!(room.video&&!room.modeSelected&&(room.kind||'standard')==='standard');
+}
 export async function videoAction(storage,room,member,action,d,env,now){
  const candidate=livekitConfig(env),owner=member.role==='owner';
  const config=matches(room.video,candidate)?candidate:null;
  const cloud=!!(room.video?.cloudUrl||config?.cloud);
  if(cloud&&['video-admit','video-token','video-stop'].includes(action)&&
     (!room.video||d.generation!==room.video.name))return err('Video meeting changed',409);
- const state=()=>json({configured:!!config,cloud,canShareScreen:owner&&!!config,
+ const state=()=>json({configured:!!config,cloud,boardDemo:boardDemonstration(room),canShareScreen:owner&&!!config,
   ...(config?.cloud?{cloudUrl:config.url}:{}),active:!!room.video&&!room.video.stopping,stopping:!!room.video?.stopping,allowed:!!config&&allowed(room.video,member),owner,
   ...(owner?{members:room.members.filter(m=>m.role!=='owner'&&m.role!=='pending').map(m=>({id:m.id,label:m.label,allowed:allowed(room.video,m)}))}:{}),
   generation:room.video?.name||''});
