@@ -96,7 +96,9 @@ export async function closeVideo(storage,room,env){
  }
  // The local test server runs with auto_create disabled.
  await service(config,'DeleteRoom',{roomCreate:true},{room:video.name},signal);
- delete room.video;await storage.put('room',room);
+ delete room.video;
+ if(!boardDemonstration(room))delete room.presenterView;
+ await storage.put('room',room);
 }
 export async function leaveVideo(storage,room,member,env){
  const video=room.video,row=video?.members?.[member.id];if(!row)return;

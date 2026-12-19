@@ -201,7 +201,18 @@ function validateBoard(raw){
 
 // Legacy guest sessions retain edit access; new invitations start read-only.
 const roleOf=m=>m.role==='guest'?'editor':m.role;
-const policy=(s,m)=>({role:roleOf(m),mode:boardDemonstration(s)?'demo':'edit',canEdit:m.role==='owner'||(roleOf(m)==='editor'&&!boardDemonstration(s)),locks:s.locks||[],presenterPage:Number.isInteger(s.presenterPage)?s.presenterPage:0});
+// A view belongs to the private room, never to a board revision or its history.
+function presentationRect(v){
+ if(!v||typeof v!=='object'||Array.isArray(v))return null;
+ const {x,y,w,h}=v;
+ if(![x,y,w,h].every(Number.isFinite)||Math.abs(x)>1e7||Math.abs(y)>1e7||w<1||h<1||w>1e6||h>1e6)return null;
+ return {x,y,w,h};
+}
+function policy(s,m){
+ const demo=boardDemonstration(s);
+ return {role:roleOf(m),mode:demo?'demo':'edit',canEdit:m.role==='owner'||(roleOf(m)==='editor'&&!demo),locks:s.locks||[],
+  presenterPage:Number.isInteger(s.presenterPage)?s.presenterPage:0,...(demo?{presenterView:s.presenterView||null}:{})};
+}
 function objectMap(raw){const map=new Map();if(raw)JSON.parse(raw).pages.forEach((page,i)=>page.forEach(o=>map.set(o._id,{page:i,o})));return map}
 function stable(v){if(Array.isArray(v))return '['+v.map(stable).join(',')+']';if(v&&typeof v==='object')return '{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}';return JSON.stringify(v)}
 function protectedIds(raw,locks){const objects=objectMap(raw),ids=new Set(locks),pending=[...ids];while(pending.length){const id=pending.pop(),o=objects.get(id)?.o;if(!o)continue;const stack=[o];while(stack.length){const v=stack.pop();if(!v||typeof v!=='object')continue;for(const [k,val] of Object.entries(v)){if(['$id','graphId','mb86PlaneId'].includes(k)&&Number.isSafeInteger(val)&&objects.has(val)&&!ids.has(val)){ids.add(val);pending.push(val)}if(val&&typeof val==='object')stack.push(val)}}}return ids}
@@ -284,7 +295,7 @@ export default {async fetch(req,env){
     else if(d.action==='create-task'&&(!['group','individual'].includes(d.kind)||typeof d.raw!=='string'||size(d.raw)>MAX_BOARD))res=err('Invalid task',400);
     else {const id=random();res=await env.ROOMS.get(env.ROOMS.idFromName(id)).fetch('https://room.internal/create',{method:'POST',body:JSON.stringify({id,...(d.action==='create-task'?{kind:d.kind,raw:d.raw}:d.mode==='demo'?{mode:'demo'}:{})})})}
    }else if(!valid(d.room)||!['join','status','leave','close','rotate','board-read','board-write','socket-ticket','role-set','pending-reject','mode-set','lock-set','history-list','history-restore','page-set','task-submit','task-return','feedback-list','feedback-add','feedback-reply','feedback-resolve','feedback-delete','video-state','video-start','video-stop','video-admit','video-token',...REALTIME_ACTIONS].includes(d.action))res=err('Invalid room request');
-   else res=await env.ROOMS.get(env.ROOMS.idFromName(d.room)).fetch('https://room.internal/'+d.action,{method:'POST',body:JSON.stringify({token:d.token,...(d.action==='board-read'?{known:d.known}:d.action==='board-write'?{base:d.base,raw:d.raw,merge:d.merge===true,presenterPage:d.presenterPage}:d.action==='role-set'?{id:d.id,role:d.role}:d.action==='pending-reject'?{id:d.id}:d.action==='mode-set'?{mode:d.mode}:d.action==='lock-set'?{id:d.id,locked:d.locked,base:d.base}:d.action==='history-restore'?{base:d.base,revision:d.revision}:d.action==='page-set'?{base:d.base,page:d.page}:['task-submit','task-return'].includes(d.action)?{base:d.base}:d.action==='feedback-add'?{base:d.base,id:d.id,text:d.text}:d.action==='feedback-reply'?{thread:d.thread,text:d.text}:d.action==='feedback-resolve'?{thread:d.thread,resolved:d.resolved}:d.action==='feedback-delete'?{thread:d.thread}:d.action==='video-admit'?{id:d.id,allowed:d.allowed,generation:d.generation}:['video-stop','video-token'].includes(d.action)?{generation:d.generation}:REALTIME_ACTIONS.includes(d.action)?realtimeFields(d.action,d):{})})});
+   else res=await env.ROOMS.get(env.ROOMS.idFromName(d.room)).fetch('https://room.internal/'+d.action,{method:'POST',body:JSON.stringify({token:d.token,...(d.action==='board-read'?{known:d.known}:d.action==='board-write'?{base:d.base,raw:d.raw,merge:d.merge===true,presenterPage:d.presenterPage,view:d.view}:d.action==='role-set'?{id:d.id,role:d.role}:d.action==='pending-reject'?{id:d.id}:d.action==='mode-set'?{mode:d.mode}:d.action==='lock-set'?{id:d.id,locked:d.locked,base:d.base}:d.action==='history-restore'?{base:d.base,revision:d.revision}:d.action==='page-set'?{base:d.base,page:d.page,view:d.view}:['task-submit','task-return'].includes(d.action)?{base:d.base}:d.action==='feedback-add'?{base:d.base,id:d.id,text:d.text}:d.action==='feedback-reply'?{thread:d.thread,text:d.text}:d.action==='feedback-resolve'?{thread:d.thread,resolved:d.resolved}:d.action==='feedback-delete'?{thread:d.thread}:d.action==='video-admit'?{id:d.id,allowed:d.allowed,generation:d.generation}:['video-stop','video-token'].includes(d.action)?{generation:d.generation}:REALTIME_ACTIONS.includes(d.action)?realtimeFields(d.action,d):{})})});
   }
  }catch{res=err('Request failed',400)}
  const headers=new Headers(res.headers);for(const [k,v] of Object.entries(cors))headers.set(k,v);return new Response(res.body,{status:res.status,headers});
@@ -312,7 +323,7 @@ export class Room {
   this.closeSockets(m.id);
   if(this.sockets().filter(ws=>ws.readyState===1).length>=LIMIT)return err('Socket limit',409);
   const [client,server]=Object.values(new WebSocketPair());this.ctx.acceptWebSocket(server);
-  server.serializeAttachment({id:m.id,label:m.label,expires:s.expires,last:0});
+  server.serializeAttachment({id:m.id,label:m.label,owner:m.role==='owner',expires:s.expires,last:0});
   const board=await this.storage.get('board');server.send(JSON.stringify({type:'ready',id:m.id,revision:board?.revision||0}));
   return new Response(null,{status:101,webSocket:client,headers:{'Sec-WebSocket-Protocol':'mb-room-v1'}});
  })}
@@ -321,6 +332,16 @@ export class Room {
   if(typeof message!=='string'||message.length>256){ws.close(1008,'Invalid message');return}
   let d;try{d=JSON.parse(message)}catch{return}if(!d||typeof d!=='object')return;
   if(d.type==='ping'){if(now-(a.ping||0)<5000)return;a.ping=now;ws.serializeAttachment(a);ws.send('{"type":"pong"}');return}
+  // Live motion is transient. Only the settled view is saved by page-set.
+  if(d.type==='presenter-view'){
+   if(!a.owner||now-(a.viewAt||0)<125||!Number.isSafeInteger(d.revision)||d.revision<1||!Number.isInteger(d.page))return;
+   const view=presentationRect(d.view);if(!view)return;
+   a.viewAt=now;ws.serializeAttachment(a);
+   const s=await this.storage.get('room');
+   if(!s||!boardDemonstration(s)||(s.presenterPage||0)!==d.page||!s.members.some(m=>m.id===a.id&&m.role==='owner'))return;
+   this.broadcast({type:'presenter-view',page:d.page,revision:d.revision,view},ws);
+   return;
+  }
   if(d.type!=='cursor'||now-a.last<100)return;
   const validPage=Number.isInteger(d.page)&&d.page>=0&&d.page<100;
   if(d.hide!==true&&(!validPage||!Number.isSafeInteger(d.revision)||d.revision<0||!Number.isFinite(d.x)||!Number.isFinite(d.y)||Math.abs(d.x)>1e7||Math.abs(d.y)>1e7))return;
@@ -438,7 +459,12 @@ export class Room {
    if(!boardDemonstration(s))return err('Not in demonstration mode',409);
    const board=await this.storage.get('board');if(!board||d.base!==board.revision)return err('Revision conflict',409);
    if(!Number.isInteger(d.page)||d.page<0||d.page>=JSON.parse(board.raw).pages.length)return err('Invalid page');
-   if(s.presenterPage!==d.page){s.presenterPage=d.page;member.seen=now;await this.storage.put('room',s);this.broadcast({type:'policy'});}
+   const view=presentationRect(d.view);
+   if(d.view!==undefined&&!view)return err('Invalid presentation view');
+   if(s.presenterPage!==d.page||view&&JSON.stringify(view)!==JSON.stringify(s.presenterView)){
+    s.presenterPage=d.page;s.presenterView=view;member.seen=now;
+    await this.storage.put('room',s);this.broadcast({type:'policy'});
+   }
    return json(policy(s,member));
   }
   if(['role-set','mode-set','lock-set'].includes(action)){
@@ -446,7 +472,7 @@ export class Room {
    if(action==='role-set'){
     const target=s.members.find(m=>m.id===d.id&&m.role!=='owner');if(!target||!['editor','viewer'].includes(d.role))return err('Invalid role');target.role=d.role;
    }else if(action==='mode-set'){
-    if(!['edit','demo'].includes(d.mode))return err('Invalid mode');s.mode=d.mode;s.modeSelected=true;if(d.mode==='demo')s.presenterPage=0;
+    if(!['edit','demo'].includes(d.mode))return err('Invalid mode');s.mode=d.mode;s.modeSelected=true;delete s.presenterView;if(d.mode==='demo')s.presenterPage=0;
    }else{
     const board=await this.storage.get('board');if(!board||d.base!==board.revision)return err('Revision conflict',409);
     if(!Number.isSafeInteger(d.id)||typeof d.locked!=='boolean'||!objectMap(board.raw).has(d.id))return err('Invalid object');
@@ -460,7 +486,7 @@ export class Room {
    if(action==='history-list')return json({revision:board.revision,entries:[...board.history||[],board].map(({revision,at,by,kind})=>({revision,at:at||null,by:by||'Попередня версія',kind:kind||'edit'})).reverse()});
    if(d.base!==board.revision)return err('Revision conflict',409);
    const prior=(board.history||[]).find(x=>x.revision===d.revision);if(!prior)return err('Version unavailable',409);
-   const next=nextBoard(board,prior.raw,member,now,'restore');if((s.locks||[]).length){const map=objectMap(next.raw);s.locks=s.locks.filter(id=>map.has(id));}s.presenterPage=Math.min(s.presenterPage||0,JSON.parse(next.raw).pages.length-1);member.seen=now;await this.storage.put({board:next,room:s});this.broadcast({type:'revision',revision:next.revision});return json({revision:next.revision,raw:next.raw,...policy(s,member)});
+   const next=nextBoard(board,prior.raw,member,now,'restore');if((s.locks||[]).length){const map=objectMap(next.raw);s.locks=s.locks.filter(id=>map.has(id));}delete s.presenterView;s.presenterPage=Math.min(s.presenterPage||0,JSON.parse(next.raw).pages.length-1);member.seen=now;await this.storage.put({board:next,room:s});this.broadcast({type:'revision',revision:next.revision});return json({revision:next.revision,raw:next.raw,...policy(s,member)});
   }
   if(action==='board-read'||action==='board-write'){
    const board=await this.storage.get('board')||{revision:0,raw:null};
@@ -482,7 +508,10 @@ export class Room {
    if(raw===board.raw)return json({revision:board.revision,...(merged?{raw,merged}: {})});
    const next=nextBoard(board,raw,member,now,merged?'merge':'edit'),pageCount=JSON.parse(raw).pages.length;
    // Keep the teacher's opening page outside the shared lesson snapshot.
-   if(!board.revision&&member.role==='owner'&&boardDemonstration(s)&&Number.isInteger(d.presenterPage)&&d.presenterPage>=0&&d.presenterPage<pageCount)s.presenterPage=d.presenterPage;
+   if(!board.revision&&member.role==='owner'&&boardDemonstration(s)&&Number.isInteger(d.presenterPage)&&d.presenterPage>=0&&d.presenterPage<pageCount){
+    s.presenterPage=d.presenterPage;s.presenterView=presentationRect(d.view);
+   }
+   if(s.presenterPage>=pageCount)delete s.presenterView;
    s.presenterPage=Math.min(s.presenterPage||0,pageCount-1);
    await this.storage.put({board:next,room:s});
    this.broadcast({type:'revision',revision:next.revision});return json({revision:next.revision,...(merged?{raw,merged}:{})});

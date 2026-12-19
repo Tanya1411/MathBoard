@@ -12365,6 +12365,19 @@ function mbRoomHistoryAppend(list,pos,before,after,plan){
 }
 // v311: isolated room snapshot bridge. Never use the personal lesson storage for remote writes.
 window.mb311RoomBoard={
+ // Share the visible rectangle in board units, independent of pixels and DPR.
+ presentationView(){
+  if(!W||!H||!Number.isFinite(viewZoom)||viewZoom<=0||NOUI)return null;
+  const c=screenToWorld({x:W/2,y:H/2}),round=n=>Math.round(n*100)/100;
+  return {x:round(c.x),y:round(c.y),w:round(W/viewZoom),h:round(H/viewZoom)};
+ },
+ followView(page,v){
+  if(!mb138WorkspaceSuffix||page!==pi||!W||!H||NOUI||!v||!this.idle()||mb619PointerBusy())return false;
+  if(![v.x,v.y,v.w,v.h].every(Number.isFinite)||Math.abs(v.x)>1e7||Math.abs(v.y)>1e7||v.w<1||v.h<1||v.w>1e6||v.h>1e6)return false;
+  const z=Math.max(.2,Math.min(5,W/v.w,H/v.h)),x=W/2-v.x*z,y=H/2-v.y*z;
+  if(Math.abs(viewZoom-z)<1e-7&&Math.abs(viewPanX-x)<.01&&Math.abs(viewPanY-y)<.01)return false;
+  return mb619ApplyView({z,x,y},true);
+ },
  goPage(n){if(Number.isInteger(n)&&n>=0&&n<pages.length&&this.idle()&&n!==pi)showPage(n)},
  viewPage(delta){const n=pi+delta;if(n>=0&&n<pages.length&&this.idle())showPage(n)},
  // v312: cursors in world coordinates; CSS pixels only at render time.
