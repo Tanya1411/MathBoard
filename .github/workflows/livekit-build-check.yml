@@ -1,0 +1,35 @@
+name: Private LiveKit Build check
+on:
+  push:
+    branches: [test/livekit-build-probe]
+    paths:
+      - '.github/workflows/livekit-build-check.yml'
+      - 'tests/livekit-build-check.mjs'
+permissions:
+  contents: read
+concurrency: mathboard-livekit-build-probe
+jobs:
+  verify:
+    if: github.repository == 'Tanya1411/MathBoard' && github.actor == 'Tanya1411'
+    environment: livekit-preview-check
+    timeout-minutes: 4
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare isolated browsers and local SDK
+        run: |
+          npm install --no-save --ignore-scripts --no-fund --no-audit playwright@1.57.0
+          sh scripts/build-livekit.sh
+          node --check tests/livekit-build-check.mjs
+      - name: Verify two synthetic participants
+        timeout-minutes: 2
+        env:
+          LIVEKIT_URL: ${{ secrets.LIVEKIT_URL }}
+          LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
+          LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
+        run: node tests/livekit-build-check.mjs
