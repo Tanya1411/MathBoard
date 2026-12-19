@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Математика 8 клас • Індивідуальний звіт</title>
+<link rel="stylesheet" href="./individual-learning.css">
+</head><body><main>
+<header class="screen">
+<div class="row">
+ <b class="intro">Діагностика · 8 клас</b>
+ <div class="actions">
+  <button id="load" title="Відкрити записи учня з файла JSON">Відкрити</button>
+  <button id="save" title="Завантажити записи учня як JSON">Зберегти</button>
+  <input hidden id="upload" type="file" accept=".json,application/json">
+ </div>
+</div>
+<details id="settings">
+ <summary id="profile">Учень, дати й ключі</summary>
+ <div class="grid two">
+  <label>Ім’я або код учня<input data-meta="who" maxlength="80" placeholder="Наприклад, У-08"></label>
+  <label>Період<input data-meta="when" maxlength="80" placeholder="Дати зустрічей"></label>
+ </div>
+ <label class="sp">Повторна перевірка<input data-meta="again" maxlength="80" placeholder="Наприклад, через 3–7 днів"></label>
+ <div class="sp actions"><button id="keys">Додати ключі</button><button id="forget" hidden>Прибрати ключі</button><button id="reset">Новий учень</button></div>
+ <p class="muted" id="keyStatus">Необов’язково. Ключі з окремого файла JSON доступні лише до перезавантаження.</p>
+ <input hidden type="file" id="keyInput" accept=".json,application/json">
+ <p>Для продовження збережіть записи у файл JSON. Кнопка закриття ховає панель. При перезавантаженні незбережені записи буде втрачено.</p>
+ <p>Передайте учневі посилання на кімнату. Під час трансляції всього екрана видно і ваші записи.</p>
+</details>
+<nav class="tabs" aria-label="Індивідуальне навчання">
+ <button data-tab="0">Завдання</button><button data-tab="3">План</button><button data-tab="4">Звіт</button>
+</nav>
+<div class="bar"><span id="fill"></span></div>
+<div class="row sub"><small id="count" aria-live="polite"></small><small id="dirty"></small></div>
+</header>
+<section class="screen" id="tasks">
+ <div class="picker">
+  <button id="prev" aria-label="Попереднє завдання">‹</button>
+  <select id="choose" aria-label="Вибір завдання"></select>
+  <button id="next" aria-label="Наступне завдання">›</button>
+ </div>
+ <div id="workspace"></div>
+ <details class="tips"><summary>Як провести діагностику</summary>
+ <p>Три зустрічі по 35–40 хв. № 1–8 перевіряють основу, № 9–16 присвячені алгебрі й задачам, № 17–24 — геометрії. Оберіть тільки вже вивчені теми.</p>
+ <p>На новій сторінці з’явиться лише умова й місце для розв’язання. У спільній кімнаті увімкніть демонстрацію дошки, щоб учень бачив поточну сторінку. За потреби дозвольте йому писати.</p>
+ <p>Зафіксуйте першу спробу до підказки. Якщо способу не видно, уточніть його або виберіть «Бракує даних». Після допомоги оцініть результат окремо. Не прирівнюйте невивчені теми до помилок.</p>
+ <p>За 3–7 днів запропонуйте 3–5 повторних завдань без допомоги. Виберіть до трьох пріоритетів, доповніть план і перевірте звіт перед друком.</p>
+ </details>
+</section>
+<section id="finish" class="screen" hidden>
+<div class="box"><h2>Пояснення до результатів</h2><p class="muted">Ці поля потраплять у звіт для родини. Занотуйте те, що справді вдалося спостерігати.</p>
+<label class="sp">Умови роботи та межі висновків<textarea rows="2" data-meta="context" placeholder="Формат роботи, використані інструменти, перерви, що вивчали між спробами"></textarea></label>
+<label class="sp">На що можна спиратися<textarea rows="2" data-meta="good" placeholder="Назвіть сильну дію з конкретним прикладом або номером завдання"></textarea></label>
+<label class="sp">Що потребує уточнення<textarea rows="3" data-meta="check" placeholder="Перший хибний крок, що змінилося після запитання, що ще потрібно перевірити"></textarea></label>
+<label class="sp">Як учень пояснює свій результат<textarea rows="2" data-meta="voice" placeholder="Що було легко, що хотілося б спробувати знову"></textarea></label>
+<label class="sp">План на два тижні й ознака успіху<textarea rows="3" data-meta="plan" placeholder="Що тренуємо, скільки разів, коли перевіримо, що учень має зробити без допомоги"></textarea></label>
+
+ <p class="notice sp" id="selected"></p><div id="goals"></div>
+ <div class="row sp"><button class="primary" id="see">Переглянути звіт</button></div>
+ </div></section>
+ <div class="screen" id="exports" hidden><button id="print" class="primary">Друк / PDF</button><small>До звіту входять ваші спостереження.</small></div>
+ <div id="report" hidden></div>
+ <p class="screen muted foot">Записи зберігаються окремо від дошки. Збережіть їх перед виходом.</p>
+</main>
+<div id="message" role="status" hidden></div>
+<dialog id="confirm"><p></p><form method="dialog" class="actions sp">
+ <button value="cancel" autofocus>Скасувати</button><button value="ok" class="primary">Підтвердити</button>
+</form></dialog>
+<script src="./individual-grade8.js"></script>
+<script src="./individual-learning.js"></script>
+</body></html>

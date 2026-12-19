@@ -7,6 +7,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from functools import partial
 from playwright.sync_api import sync_playwright
+from individual_learning import test_individual_learning, test_shared_learning
 
 ROOT=Path(__file__).resolve().parents[1]/'public'
 ROOM='a'*64
@@ -213,6 +214,7 @@ try:
             print('PASS Google dialogs fit '+str(width)+'x'+str(height),flush=True)
         assert not workspace_errors,workspace_errors
         workspace.close()
+        test_individual_learning(browser,base)
         ctx=browser.new_context(viewport={'width':1440,'height':900},service_workers='block')
         ctx.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base) else r.abort())
         p=ctx.new_page()
@@ -976,6 +978,7 @@ try:
             host.keyboard.press('Escape')
             assert not waiting.count()
             student.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.includes('Можна писати')",timeout=8000)
+            assert student.locator('#mb-individual-open').is_hidden()
             student.evaluate("mb19.selectTool('pen')")
             student_stroke()
             student.wait_for_function(items+'>0',timeout=5000)
@@ -988,6 +991,8 @@ try:
             student_stroke(90)
             assert student.evaluate(items)==count
             assert checked_call(action='status',**auth)['mode']=='demo'
+            host.keyboard.press('Escape')
+            test_shared_learning(host,student)
             host_ctx.close()
             pupil_ctx.close()
             api.stdin.close()
