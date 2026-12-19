@@ -947,6 +947,13 @@ try:
             student.wait_for_url(base+'/board'+workspace,wait_until='domcontentloaded',timeout=12000)
             student.wait_for_function("window.mb311RoomBoard && JSON.parse(mb311RoomBoard.read()).pages.length===2",timeout=10000)
             assert not student.locator('#mb310-rooms[open]').count() and not host.locator('#mb-room-waiting').count()
+            def feedback(text):
+                student.wait_for_function("text=>document.querySelector('#mb-room-write-feedback')?.textContent.includes(text)",arg=text,timeout=8000)
+                note=student.locator('#mb-room-write-feedback')
+                assert note.is_visible() and note.get_attribute('role')=='status'
+                assert note.evaluate("n=>getComputedStyle(n).pointerEvents==='none' && n.getBoundingClientRect().left>=0")
+            assert student.locator('#mb-room-write-feedback').text_content()==''
+            assert not student.locator('[data-cursor-options]').is_visible()
             def student_stroke(offset=0):
                 box=student.locator('#c').bounding_box()
                 x=box['x']+box['width']*.37
@@ -963,6 +970,7 @@ try:
             form.locator('[data-alias]').fill('Сокіл')
             form.locator('[data-request-write]').click(timeout=6000)
             student.locator('#mb310-rooms').wait_for(state='hidden',timeout=5000)
+            feedback('Запит надіслано вчителю')
             waiting=host.locator('#mb-room-waiting')
             waiting.wait_for(state='visible',timeout=8000)
             assert 'редагування' in waiting.inner_text() and '(1)' in waiting.inner_text() and 'Сокіл' not in waiting.inner_text()
@@ -976,6 +984,7 @@ try:
             host.keyboard.press('Escape')
             assert not waiting.count()
             student.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.includes('Можна писати')",timeout=8000)
+            feedback('Тепер ви можете писати')
             student.evaluate("mb19.selectTool('pen')")
             student_stroke()
             student.wait_for_function(items+'>0',timeout=5000)
@@ -985,9 +994,64 @@ try:
             host.locator('#mb-room-access').click(timeout=5000)
             panel.locator('[data-members] [data-grant=viewer]').click(timeout=6000)
             student.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.includes('Перегляд')",timeout=8000)
+            feedback('Редагування завершено')
             student_stroke(90)
             assert student.evaluate(items)==count
-            assert checked_call(action='status',**auth)['mode']=='demo'
+            host.keyboard.press('Escape')
+            def toggle_request():
+                student.locator('[data-ask-write]').click(timeout=5000)
+                form.locator('[data-request-write]').click(timeout=6000)
+                student.locator('#mb310-rooms').wait_for(state='hidden',timeout=5000)
+            toggle_request()
+            feedback('Запит надіслано вчителю')
+            waiting.click(timeout=9000)
+            row.locator('[data-grant=viewer]').click(timeout=6000)
+            panel.locator('[data-waiting]').wait_for(state='detached',timeout=6000)
+            feedback('Учитель залишив лише перегляд')
+            assert student.evaluate(items)==count
+            toggle_request()
+            feedback('Запит надіслано вчителю')
+            toggle_request()
+            feedback('Ви скасували запит')
+            current=checked_call(action='status',**auth)
+            assert current['mode']=='demo' and current['pendingCount']==0
+            print('PASS pupil feedback for grant, revocation, decline and cancellation',flush=True)
+
+            # Feed transient cursor events to the real renderer, without opening network sockets.
+            names=panel.locator('[data-cursor-names]')
+            assert names.is_visible() and names.is_checked()
+            host.evaluate("""() => {
+              window.WebSocket=class {
+                constructor(){window.fixtureSocket=this;this.readyState=1}
+                close(){this.readyState=3}
+                send(){}
+              };
+              dispatchEvent(new Event('online'));
+            }""")
+            host.wait_for_function("window.fixtureSocket?.onmessage!==undefined",timeout=6000)
+            revision=checked_call(action='board-read',**auth)['revision']
+            result=host.evaluate("""revision => {
+              const emit=msg=>fixtureSocket.onmessage({data:JSON.stringify(msg)});
+              emit({type:'ready'});
+              const cv=document.querySelector('#c'),r=cv.getBoundingClientRect();
+              const point=mb311RoomBoard.cursorAt({target:cv,clientX:r.x+r.width/4,clientY:r.y+r.height/3});
+              const move=alias=>emit({type:'cursor',id:'e'.repeat(64),...point,revision,label:'Учасник 1',alias});
+              move('Сокіл');
+              const alias=document.querySelector('#mb312-cursors [data-cursor-alias]');
+              const label=document.querySelector('#mb312-cursors [data-cursor-label]');
+              const show=()=>getComputedStyle(alias).display==='none'?'':alias.textContent;
+              const check=document.querySelector('[data-cursor-names]');
+              const states=[show(),label.textContent];
+              check.click();states.push(show());check.click();
+              const video=document.createElement('section');video.id='mb-livekit-panel';
+              video.setAttribute('data-starting-share','');document.body.append(video);states.push(show());
+              video.innerHTML='<button data-share aria-pressed="true"></button>';
+              video.removeAttribute('data-starting-share');states.push(show());
+              video.remove();states.push(show());move('Мрія');states.push(show());move('');states.push(show());
+              return states;
+            }""",revision)
+            assert result==['Сокіл','Учасник 1','','','','Сокіл','Мрія',''],result
+            print('PASS owner cursor labels, projector switch and screen share masking',flush=True)
             host_ctx.close()
             pupil_ctx.close()
             api.stdin.close()

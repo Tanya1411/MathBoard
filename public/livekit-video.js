@@ -220,6 +220,8 @@ async function toggleMedia(kind){
  if(!p||!connected())return;
  const [method,enabled]=kind==='share'?['setScreenShareEnabled',p.isScreenShareEnabled]:
   kind==='camera'?['setCameraEnabled',p.isCameraEnabled]:['setMicrophoneEnabled',p.isMicrophoneEnabled];
+ // Mask private cursor labels before the browser can capture its first frame.
+ if(kind==='share'&&!enabled)host.setAttribute('data-starting-share','');
  try{
   if(kind==='share')await p.setScreenShareEnabled(!enabled,{audio:false});
   else await p[method](!enabled);
@@ -230,6 +232,10 @@ async function toggleMedia(kind){
   // A permission prompt can outlive the panel or room. Never leave that old
   // participant's media enabled after the awaited operation completes.
   if(!enabled&&(room!==r||panel!==host))try{await p[method](false)}catch{}
+  if(kind==='share'&&!enabled){
+   if(host===panel)render();
+   host.removeAttribute('data-starting-share');
+  }
  }
 }
 function positionPanel(){
