@@ -661,7 +661,7 @@ try:
         guest_token='9'*64
         guest_id='8'*64
         join_code='23456789ABCD'
-        access_state={'role':None,'joins':0,'revision':1,'mode':'demo','modes':[],'before_approval':0,'media':[],'allowed':False}
+        access_state={'role':None,'joins':0,'invites':0,'revision':1,'mode':'demo','modes':[],'before_approval':0,'media':[],'allowed':False}
         lesson=json.loads(initial)
         lesson.update(pi=0,pages=[[],[],[]])
         lesson_raw=json.dumps(lesson)
@@ -690,7 +690,9 @@ try:
                     access_state['role']='viewer'
                 resp=dict(room=ROOM,token=guest_token,role=access_state['role'],expires=253402300799000,kind='standard')
             elif action=='code-create':
-                resp=dict(code=join_code,revoke='d'*64,expires=int(time.time()*1000)+3600000,rooms=1)
+                access_state['invites']+=1
+                code=join_code if access_state['invites']==1 else 'K7M4X9P2R6T8'
+                resp=dict(code=code,revoke='d'*64,expires=int(time.time()*1000)+1200000*access_state['invites'],rooms=1)
             elif action=='share-read':
                 assert data['id']=='7'*64
                 resp=dict(name='Дошка для перегляду',raw=lesson_raw)
@@ -767,6 +769,46 @@ try:
         h.wait_for_function("document.querySelector('#mb310-rooms[data-quick-access] input[data-link]').value===location.origin+'/#23456789ABCD'",timeout=6000)
         assert quick.locator('input[data-link]').input_value()==base+'/#'+join_code
         print('PASS new link in access panel and no repeat request on reload or old URL',flush=True)
+        # Follow the same open invitation past expiry without delaying CI by twenty minutes.
+        timer=quick.locator('[data-room-invite-status]')
+        qr_button=quick.locator('[data-room-show-qr]')
+        qr=quick.locator('[data-room-qr]')
+        assert timer.is_visible() and 'Діє до' in timer.inner_text() and 'ще' in timer.inner_text()
+        assert qr_button.is_visible() and qr_button.get_attribute('aria-expanded')=='false'
+        assert not qr.is_visible() and not quick.locator('[data-room-manual]').is_visible()
+        h.evaluate("""() => {
+            const now=Date.now;window.inviteTimeOffset=0;Date.now=()=>now()+window.inviteTimeOffset;
+            Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>{window.copiedInvite=value}}});
+        }""")
+        qr_button.click(timeout=5000)
+        qr.locator('svg[role=img]').wait_for(state='visible',timeout=5000)
+        assert qr_button.get_attribute('aria-expanded')=='true'
+        assert qr.get_attribute('data-code')==join_code and quick.locator('[data-room-code-value]').input_value()=='2345-6789-ABCD'
+        first_pattern=qr.locator('path').get_attribute('d')
+        assert first_pattern and access_state['invites']==1
+        for width in (320,390):
+            h.set_viewport_size({'width':width,'height':844})
+            assert quick.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+            size=qr.locator('svg').bounding_box()
+            assert size and size['width']>=170 and abs(size['width']-size['height'])<1 and 0<=size['x']<=width-size['width']+1,size
+        h.evaluate('window.inviteTimeOffset=1160000')
+        quick.locator('[data-room-invite-status][data-ending]').wait_for(timeout=4500)
+        assert access_state['invites']==1
+        h.evaluate('window.inviteTimeOffset=1205000')
+        quick.locator('[data-room-qr][data-code=K7M4X9P2R6T8] svg').wait_for(state='visible',timeout=6000)
+        assert qr.locator('path').get_attribute('d')!=first_pattern and qr_button.get_attribute('aria-expanded')=='true'
+        assert quick.locator('[data-link]').input_value()==base+'/#K7M4X9P2R6T8'
+        assert 'оновлено' in quick.locator('[data-room-invite-notice]').inner_text()
+        assert timer.get_attribute('data-ending') is None
+        quick.locator('[data-room-copy-code]').click(timeout=5000)
+        h.wait_for_function("window.copiedInvite==='K7M4-X9P2-R6T8'",timeout=4000)
+        quick.locator('[data-copy]').click(timeout=5000)
+        h.wait_for_function("window.copiedInvite===location.origin+'/#K7M4X9P2R6T8'",timeout=4000)
+        qr_button.click(timeout=5000)
+        qr.wait_for(state='hidden',timeout=5000)
+        assert qr_button.get_attribute('aria-expanded')=='false'
+        assert access_state['invites']==2 and access_state['joins']==1 and quick.locator('[data-waiting]').is_visible()
+        print('PASS mobile QR, countdown, renewal and clipboard without losing pending requests',flush=True)
         def verify_mode(mode):
             active=quick.locator('[data-set-mode="'+mode+'"][aria-pressed=true]')
             active.wait_for(state='visible',timeout=6000)
@@ -775,7 +817,13 @@ try:
             assert not quick.locator('[data-set-mode][aria-pressed=false] small').is_visible()
             assert quick.locator('[data-mode-choices]').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
             assert quick.locator('[data-mode-hint]').is_visible()
-            assert active.evaluate("el=>getComputedStyle(el).backgroundColor")!=quick.locator('[data-set-mode][aria-pressed=false]').evaluate("el=>getComputedStyle(el).backgroundColor")
+            # Compare both buttons in a single frame, including the moment the check mark changes.
+            styles=quick.locator('[data-set-mode]').evaluate_all('''buttons=>Object.fromEntries(buttons.map(b=>{
+                const css=getComputedStyle(b);
+                return [b.getAttribute("aria-pressed"),{bg:css.backgroundColor, duration:css.transitionDuration}];
+            }))''')
+            assert styles['true']['bg']=='rgb(255, 226, 122)' and styles['true']['bg']!=styles['false']['bg'],styles
+            assert all(style['duration']=='0s' for style in styles.values()),styles
         verify_mode('demo')
         assert 'лише переглядають' in quick.locator('[data-mode-hint]').inner_text()
         quick.locator('[data-set-mode=demo]').click(timeout=5000)
@@ -806,6 +854,11 @@ try:
         h.keyboard.press('Escape')
         quick.wait_for(state='hidden',timeout=5000)
         assert not access.locator('b').is_visible()
+        access.click(timeout=5000)
+        qr_button.wait_for(state='visible',timeout=5000)
+        assert qr_button.get_attribute('aria-expanded')=='false' and not qr.is_visible()
+        assert quick.locator('[data-link]').input_value()==base+'/#K7M4X9P2R6T8' and access_state['invites']==2
+        verify_mode('demo')
         teacher.close()
         g.wait_for_function("sessionStorage.getItem('mb311-opened:'+'a'.repeat(64))?.startsWith('1-')",timeout=6000)
         pupil.set_offline(True)
