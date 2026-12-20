@@ -118,7 +118,7 @@ export async function leaveVideo(storage,room,member,env){
 export function boardDemonstration(room){
  return room.mode==='demo'||!!(room.video&&!room.modeSelected&&(room.kind||'standard')==='standard');
 }
-export async function videoAction(storage,room,member,action,d,env,now){
+export async function videoAction(storage,room,member,action,d,env,now,boardAccess){
  const candidate=livekitConfig(env),owner=member.role==='owner';
  const config=matches(room.video,candidate)?candidate:null;
  const cloud=!!(room.video?.cloudUrl||config?.cloud);
@@ -126,7 +126,12 @@ export async function videoAction(storage,room,member,action,d,env,now){
     (!room.video||d.generation!==room.video.name))return err('Video meeting changed',409);
  const state=()=>json({configured:!!config,cloud,boardDemo:boardDemonstration(room),canShareScreen:owner&&!!config,
   ...(config?.cloud?{cloudUrl:config.url}:{}),active:!!room.video&&!room.video.stopping,stopping:!!room.video?.stopping,allowed:!!config&&allowed(room.video,member),owner,
-  ...(owner?{members:room.members.filter(m=>m.role!=='owner'&&m.role!=='pending').map(m=>({id:m.id,label:m.alias?m.alias+' · '+m.label:m.label,allowed:allowed(room.video,m)}))}:{}),
+  // Only the owner may link a video tile to the board member. Names are never used as keys.
+  ...(owner?{members:room.members.filter(m=>m.role!=='owner'&&m.role!=='pending').map(m=>{
+   const admitted=allowed(room.video,m);
+   return {id:m.id,label:m.alias?m.alias+' · '+m.label:m.label,number:m.label,alias:m.alias||'',
+    ...boardAccess(m),allowed:admitted,...(admitted?{videoIdentity:room.video.members[m.id].identity}:{})};
+  })}:{}),
   generation:room.video?.name||''});
  if(action==='video-state')return state();
  if(!config&&action!=='video-stop')return err('Video not configured',503);

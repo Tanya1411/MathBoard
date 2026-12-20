@@ -451,6 +451,14 @@ try:
                         response={'configured':False,'active':False,'allowed':False,'owner':role=='owner','members':[],'generation':''}
                         if state.get('dock'):
                             response.update(configured=True,active=True,allowed=True,generation='local-dock',canShareScreen=role=='owner',boardDemo=True)
+                            if role=='owner':
+                                response['members']=[
+                                    dict(id='d'*64,videoIdentity='other',number='Учасник 2',label='Сокіл · Учасник 2',alias='Сокіл',allowed=True,canEdit=False),
+                                    dict(id='f'*64,videoIdentity='pupil',number='Учасник 1',label='Сокіл · Учасник 1',alias='Сокіл',allowed=True,canEdit=state.get('writing',False))]
+                    elif a=='role-set' and state.get('dock'):
+                        assert role=='owner' and d['id']=='f'*64
+                        assert d['writeNow']==(d['role']=='editor')
+                        state['writing']=d['writeNow']
                     elif a=='video-token' and state.get('dock'):
                         response=dict(url='ws://127.0.0.1:7880',generation='local-dock',token='local-dock')
                     elif a=='code-create':response={'code':'23456789ABCD','revoke':'d'*64,'expires':253402300799000,'rooms':1}
@@ -584,6 +592,17 @@ try:
                 panel.locator('[data-camera]').wait_for(state='visible',timeout=5000)
                 p.evaluate("fixtureSpeaker([{identity:'pupil'}])")
                 assert panel.locator('.mb-lk-tile[data-speaking]').count()==1
+                if role=='owner':
+                    target=panel.locator('.mb-lk-tile[data-speaking]')
+                    target.locator('[data-board-write=editor]').click(timeout=4500)
+                    target.locator('[data-board-write=viewer]').wait_for(timeout=5500)
+                    assert state['writing'] and panel.locator('[data-board-row] [data-board-write=viewer]').count()==1
+                    target.locator('[data-board-write=viewer]').click(timeout=4500)
+                    target.locator('[data-board-write=editor]').wait_for(timeout=5500)
+                    assert not state['writing'] and 'video-admit' not in state['video']
+                    print('PASS video tile grants by identity despite identical aliases, no change to video admission',flush=True)
+                else:
+                    assert not panel.locator('[data-board-write]').count()
                 def verify_dock(mini):
                     p.evaluate('()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())))')
                     result=p.evaluate("""() => {
@@ -619,6 +638,9 @@ try:
                     panel.locator('[data-collapse]').click(timeout=4000)
                 p.set_viewport_size(dict(width=1440,height=900))
                 p.wait_for_timeout(350)
+                panel.locator('[data-close]').click()
+                p.locator('#mb-action-dialog[open]').get_by_text('Скасувати',exact=True).click(timeout=4500)
+                assert panel.locator('[data-camera]').is_visible()
                 panel.locator('[data-close]').click()
                 p.locator('#mb-action-dialog[open] .mb-action-primary').click(timeout=4500)
                 panel.wait_for(state='detached',timeout=4000)
@@ -1119,6 +1141,30 @@ try:
             }""",revision)
             assert result==['Сокіл','Учасник 1','','','','Сокіл','Мрія',''],result
             print('PASS owner cursor labels, projector switch and screen share masking',flush=True)
+            host.keyboard.press('Escape')
+            host.set_viewport_size(dict(width=1366,height=870))
+            host.wait_for_function("!document.body.classList.contains('mb1708-mobile')")
+            second=checked_call(action='join',room=rid,token=room['invite'])
+            host.locator('#mb-livekit-open').click(timeout=6000)
+            dock=host.locator('#mb-livekit-panel')
+            people=dock.locator('[data-board-row]')
+            host.wait_for_function("document.querySelectorAll('#mb-livekit-panel [data-board-row]').length===2",timeout=6500)
+            assert not dock.locator('[data-join]').is_visible()
+            toggle_request()
+            # This fixture has no WS server. Emulate only the policy invalidation.
+            host.evaluate("fixtureSocket.onmessage({data:JSON.stringify({type:'policy'})})")
+            dock.locator('[data-board-row][data-requested]').wait_for(timeout=7000)
+            assert 'Сокіл' in people.first.inner_text()
+            people.first.locator('[data-board-write=editor]').click(timeout=5000)
+            feedback('Тепер ви можете писати')
+            assert not checked_call(action='board-read',room=rid,token=second['token'])['canEdit']
+            student.evaluate("mb19.selectTool('pen')")
+            student_stroke(80)
+            host.wait_for_function(items+'>'+str(count),timeout=12000)
+            people.filter(has_text='Сокіл').locator('[data-board-write=viewer]').click(timeout=6500)
+            feedback('Редагування завершено')
+            assert not checked_call(action='status',**auth)['meetingActive']
+            print('PASS left dock and actual Worker: selected pupil edits while second viewer remains read-only, no call required',flush=True)
             host_ctx.close()
             pupil_ctx.close()
             api.stdin.close()
