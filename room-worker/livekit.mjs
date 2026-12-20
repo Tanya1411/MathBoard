@@ -130,7 +130,7 @@ export async function videoAction(storage,room,member,action,d,env,now,boardAcce
   ...(owner?{members:room.members.filter(m=>m.role!=='owner'&&m.role!=='pending').map(m=>{
    const admitted=allowed(room.video,m);
    return {id:m.id,label:m.alias?m.alias+' · '+m.label:m.label,number:m.label,alias:m.alias||'',
-    ...boardAccess(m),allowed:admitted,...(admitted?{videoIdentity:room.video.members[m.id].identity}:{})};
+    ...boardAccess?.(m),allowed:admitted,...(admitted?{videoIdentity:room.video.members[m.id].identity}:{})};
   })}:{}),
   generation:room.video?.name||''});
  if(action==='video-state')return state();
