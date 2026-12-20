@@ -29,3 +29,5 @@ for lang in ukr eng; do
   test -s "$ocr/$lang.traineddata"
 done
 test -s "$ocr/core.js"
+
+sh scripts/build-files.sh
