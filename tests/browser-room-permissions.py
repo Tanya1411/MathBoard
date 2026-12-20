@@ -449,6 +449,18 @@ try:
                     elif a=='video-state':
                         state['video'].append(a)
                         response={'configured':False,'active':False,'allowed':False,'owner':role=='owner','members':[],'generation':''}
+                        if state.get('dock'):
+                            response.update(configured=True,active=True,allowed=True,generation='local-dock',canShareScreen=role=='owner',boardDemo=True)
+                            if role=='owner':
+                                response['members']=[
+                                    dict(id='d'*64,videoIdentity='other',number='Учасник 2',label='Сокіл · Учасник 2',alias='Сокіл',allowed=True,canEdit=False),
+                                    dict(id='f'*64,videoIdentity='pupil',number='Учасник 1',label='Сокіл · Учасник 1',alias='Сокіл',allowed=True,canEdit=state.get('writing',False))]
+                    elif a=='role-set' and state.get('dock'):
+                        assert role=='owner' and d['id']=='f'*64
+                        assert d['writeNow']==(d['role']=='editor')
+                        state['writing']=d['writeNow']
+                    elif a=='video-token' and state.get('dock'):
+                        response=dict(url='ws://127.0.0.1:7880',generation='local-dock',token='local-dock')
                     elif a=='code-create':response={'code':'23456789ABCD','revoke':'d'*64,'expires':253402300799000,'rooms':1}
                     else:response={}
                     return r.fulfill(status=200,headers=h,body=json.dumps(response))
@@ -558,6 +570,83 @@ try:
                 p.set_viewport_size({'width':1440,'height':900})
                 p.wait_for_function("!document.body.classList.contains('mb1708-mobile')")
                 video.wait_for(state='visible')
+            # Use the actual board with synthetic participants. No media or external calls.
+            if role in ('owner','viewer'):
+                state['dock']=True
+                p.evaluate("""() => {
+                    window.LivekitClient={RoomEvent:{ActiveSpeakersChanged:'speaker'},Room:class{
+                        constructor(){
+                            this.remoteParticipants=new Map([['pupil',{identity:'pupil',name:'Учасник 1',trackPublications:new Map()}]]);
+                            this.localParticipant={identity:'local',isCameraEnabled:false,isMicrophoneEnabled:false,
+                              setCameraEnabled:async enabled=>{this.localParticipant.isCameraEnabled=enabled},
+                              setMicrophoneEnabled:async enabled=>{this.localParticipant.isMicrophoneEnabled=enabled},
+                              setScreenShareEnabled:async()=>{}};
+                        }
+                        on(name,f){if(name==='speaker')window.fixtureSpeaker=f}
+                        async connect(){this.state='connected'}
+                        async disconnect(){this.state='disconnected'}
+                    }};
+                }""")
+                p.locator('#mb-livekit-open').click(timeout=5000)
+                panel.locator('[data-join]').click(timeout=5000)
+                panel.locator('[data-camera]').wait_for(state='visible',timeout=5000)
+                p.evaluate("fixtureSpeaker([{identity:'pupil'}])")
+                assert panel.locator('.mb-lk-tile[data-speaking]').count()==1
+                if role=='owner':
+                    target=panel.locator('.mb-lk-tile[data-speaking]')
+                    target.locator('[data-board-write=editor]').click(timeout=4500)
+                    target.locator('[data-board-write=viewer]').wait_for(timeout=5500)
+                    assert state['writing'] and panel.locator('[data-board-row] [data-board-write=viewer]').count()==1
+                    target.locator('[data-board-write=viewer]').click(timeout=4500)
+                    target.locator('[data-board-write=editor]').wait_for(timeout=5500)
+                    assert not state['writing'] and 'video-admit' not in state['video']
+                    print('PASS video tile grants by identity despite identical aliases, no change to video admission',flush=True)
+                else:
+                    assert not panel.locator('[data-board-write]').count()
+                def verify_dock(mini):
+                    p.evaluate('()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())))')
+                    result=p.evaluate("""() => {
+                        const dock=document.querySelector('#mb-livekit-panel');
+                        const d=dock.getBoundingClientRect(),canvas=document.querySelector('#c').getBoundingClientRect();
+                        const elements=document.querySelectorAll('.bar button,#mb1708-toolbar button,#wrap button,#mb311-sync-badge,#mb-room-access,#mb-room-participant button,#mb-room-waiting');
+                        const clashes=Array.from(elements).filter(b=>{
+                            const r=b.getBoundingClientRect();
+                            if(!r.width||!r.height||getComputedStyle(b).visibility==='hidden')return false;
+                            const l=Math.max(d.left,r.left),t=Math.max(d.top,r.top);
+                            const x=Math.min(d.right,r.right),y=Math.min(d.bottom,r.bottom);
+                            if(x-l<1||y-t<1)return false;
+                            return document.elementsFromPoint((x+l)/2,(y+t)/2).some(n=>n===b||b.contains(n));
+                        }).map(b=>b.id||b.outerHTML.slice(0,64));
+                        const unusable=Array.from(dock.querySelectorAll('header button,.mb-lk-controls button')).filter(b=>{
+                            const r=b.getBoundingClientRect();
+                            return r.width>0&&r.height>0&&!b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+                        }).map(b=>b.getAttribute('aria-label'));
+                        return {viewport:[innerWidth,innerHeight],dock:[d.x,d.y,d.width,d.height],canvas:[canvas.x,canvas.y,canvas.width],clashes,unusable};
+                    }""")
+                    x,y,w,h=result['dock']
+                    assert 0<=x<10 and w>0 and h>0 and y+h<=p.viewport_size['height']+1,result
+                    assert x+w<=result['canvas'][0] and result['canvas'][2]>150,result
+                    assert (w<=52)==mini and not result['clashes'] and not result['unusable'],result
+                    return result['canvas'][2]
+                for width,height in [(1440,900),(900,768),(768,1024),(390,844),(320,640),(844,390)]:
+                    p.set_viewport_size(dict(width=width,height=height))
+                    p.wait_for_timeout(320)
+                    oldwidth=verify_dock(False)
+                    panel.locator('[data-collapse]').click(timeout=4000)
+                    assert verify_dock(True)>oldwidth
+                    assert not p.locator('#mb-action-dialog[open]').count()
+                    panel.locator('[data-collapse]').click(timeout=4000)
+                p.set_viewport_size(dict(width=1440,height=900))
+                p.wait_for_timeout(350)
+                panel.locator('[data-close]').click()
+                p.locator('#mb-action-dialog[open]').get_by_text('Скасувати',exact=True).click(timeout=4500)
+                assert panel.locator('[data-camera]').is_visible()
+                panel.locator('[data-close]').click()
+                p.locator('#mb-action-dialog[open] .mb-action-primary').click(timeout=4500)
+                panel.wait_for(state='detached',timeout=4000)
+                assert p.evaluate("!document.body.classList.contains('mb-lk-docked') && document.querySelector('#c').getBoundingClientRect().left<20")
+                del state['dock']
+                print('PASS left video dock: expanded and compact controls clear board buttons at 6 sizes, '+role,flush=True)
             if role=='owner':
                 p.locator('#mb-teacher-menu-login').wait_for(state='visible')
                 p.locator('#mb-teacher-menu-login').click()
@@ -1052,6 +1141,30 @@ try:
             }""",revision)
             assert result==['Сокіл','Учасник 1','','','','Сокіл','Мрія',''],result
             print('PASS owner cursor labels, projector switch and screen share masking',flush=True)
+            host.keyboard.press('Escape')
+            host.set_viewport_size(dict(width=1366,height=870))
+            host.wait_for_function("!document.body.classList.contains('mb1708-mobile')")
+            second=checked_call(action='join',room=rid,token=room['invite'])
+            host.locator('#mb-livekit-open').click(timeout=6000)
+            dock=host.locator('#mb-livekit-panel')
+            people=dock.locator('[data-board-row]')
+            host.wait_for_function("document.querySelectorAll('#mb-livekit-panel [data-board-row]').length===2",timeout=6500)
+            assert not dock.locator('[data-join]').is_visible()
+            toggle_request()
+            # This fixture has no WS server. Emulate only the policy invalidation.
+            host.evaluate("fixtureSocket.onmessage({data:JSON.stringify({type:'policy'})})")
+            dock.locator('[data-board-row][data-requested]').wait_for(timeout=7000)
+            assert 'Сокіл' in people.first.inner_text()
+            people.first.locator('[data-board-write=editor]').click(timeout=5000)
+            feedback('Тепер ви можете писати')
+            assert not checked_call(action='board-read',room=rid,token=second['token'])['canEdit']
+            student.evaluate("mb19.selectTool('pen')")
+            student_stroke(80)
+            host.wait_for_function(items+'>'+str(count),timeout=12000)
+            people.filter(has_text='Сокіл').locator('[data-board-write=viewer]').click(timeout=6500)
+            feedback('Редагування завершено')
+            assert not checked_call(action='status',**auth)['meetingActive']
+            print('PASS left dock and actual Worker: selected pupil edits while second viewer remains read-only, no call required',flush=True)
             host_ctx.close()
             pupil_ctx.close()
             api.stdin.close()

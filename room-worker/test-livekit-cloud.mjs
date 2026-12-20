@@ -140,6 +140,20 @@ try{
  await admit(true);
  const host=await checkJWT((await token(a)).token);
  const user=await checkJWT((await token(b)).token);
+ const videoMember=async()=> (await call({...a,action:'video-state'})).members.find(m=>m.id===id);
+ assert.equal((await videoMember()).videoIdentity,user.sub);
+ assert.equal((await call({...b,action:'video-state'})).members,undefined);
+ await call({...b,action:'edit-request',alias:'Сокіл',requested:true});
+ assert.equal((await videoMember()).requested,true);
+ await call({...a,action:'role-set',id,role:'editor',writeNow:true});
+ const writer=await videoMember();
+ assert.equal(writer.canEdit,true);assert.equal(writer.requested,false);
+ assert.equal(writer.videoIdentity,user.sub);assert.equal(writer.allowed,true);
+ assert.equal((await call({...b,action:'board-read'})).canEdit,true);
+ await call({...a,action:'role-set',id,role:'viewer'});
+ assert.equal((await videoMember()).canEdit,false);
+ assert.equal((await videoMember()).allowed,true);
+ console.log('PASS only host can associate a video tile with a board permission, separately from admission');
  assert.deepEqual(host.video.canPublishSources,['camera','microphone','screen_share']);
  assert.deepEqual(user.video.canPublishSources,['camera','microphone']);
  for(const c of [host,user]){
@@ -149,6 +163,7 @@ try{
  }
  const revoked=await admit(false);
  assert.equal(revoked.active,true);assert.equal(revoked.members[0].allowed,false);
+ assert.equal(revoked.members[0].videoIdentity,undefined);
  assert.equal(calls.at(-1).method,'RemoveParticipant');assert.equal(calls.at(-1).body.identity,user.sub);
  await token(b,403);
  assert.equal((await token(a)).generation,generation);
