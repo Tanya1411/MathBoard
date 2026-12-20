@@ -814,17 +814,18 @@ function classroomLockState(id){
  if(!inWorkspace()||stopped||session?.role!=='owner'||!Number.isSafeInteger(id)||id<1)return null;
  return lockedIds.includes(id);
 }
-async function changeObjectLock(id,locked){
+async function changeObjectLock(selection,locked,progress){
  if(changingObjectLock)throw Error('Попередня зміна захисту ще зберігається.');
- const current=session,initial=classroomLockState(id);
- if(initial===null||typeof locked!=='boolean')throw Error('Захист доступний лише власнику спільної дошки.');
- if(initial===locked)return;
+ const current=session,ids=[...new Set(Array.isArray(selection)?selection:[selection])];
+ if(!ids.length||ids.some(id=>classroomLockState(id)===null)||typeof locked!=='boolean')throw Error('Захист доступний лише власнику спільної дошки.');
+ if(ids.every(id=>lockedIds.includes(id)===locked))return;
+ let confirmed=0,total=0;
  changingObjectLock=true;
  try{
   // A newly drawn object may still be waiting for the next board write.
   const until=performance.now()+5000;
   const ensure=()=>{
-   if(session!==current||classroomLockState(id)===null||conflicted||navigator.onLine===false)throw Error('Перевірте з’єднання та стан спільної дошки.');
+   if(session!==current||classroomLockState(ids[0])===null||conflicted||navigator.onLine===false)throw Error('Перевірте з’єднання та стан спільної дошки.');
   };
   ensure();
   if(!baseline||canonical(bridge().read())!==baseline)requestSync();
@@ -832,16 +833,45 @@ async function changeObjectLock(id,locked){
    if(performance.now()>until)throw Error('Дочекайтеся напису «Збережено» та спробуйте ще раз.');
    await new Promise(resolve=>setTimeout(resolve,90));ensure();
   }
-  if(!JSON.parse(baseline).pages.some(page=>page.some(o=>o._id===id)))throw Error('Об’єкт уже недоступний. Виберіть його повторно.');
-  if(classroomLockState(id)===locked)return;
-  const result=await call('lock-set',{...auth(),id,locked,base:revision});
-  ensure();statusSeq++;modeVersion++;
-  if(!Array.isArray(result.locks)||result.locks.includes(id)!==locked)throw Error('Не вдалося підтвердити захист. Оновіть стан кімнати.');
-  updatePolicy(result);requestSync();
+  const pending=ids.filter(id=>lockedIds.includes(id)!==locked);
+  total=pending.length;
+  if(!total)return;
+  if(locked&&lockedIds.length+total>100)throw Error('На дошці можна заблокувати до 100 об’єктів. Вільних місць — '+(100-lockedIds.length)+'. Зменште виділення або зніміть захист з інших об’єктів.');
+  const present=new Set(JSON.parse(baseline).pages.flat().map(o=>o._id));
+  if(ids.some(id=>!present.has(id)))throw Error('Виділення змінилося. Виберіть об’єкти повторно.');
+  // Each reply contains the full lock list. Keep the same board revision throughout.
+  const base=revision;
+  const send=id=>{
+   ensure();
+   if(revision!==base)throw Error('Дошка змінилася. Перевірте виділення та повторіть дію.');
+   return call('lock-set',{...auth(),id,locked,base});
+  };
+  // Leave room for policy refreshes and board reads in the member's request budget.
+  let nextWrite=0;
+  for(const id of pending){
+   const wait=nextWrite-performance.now();
+   if(wait>0)await new Promise(resolve=>setTimeout(resolve,wait));
+   if(confirmed>=10)nextWrite=performance.now()+160;
+   let result;
+   try{result=await send(id)}
+   catch(e){
+    if(e.code!==429)throw e;
+    await new Promise(resolve=>setTimeout(resolve,800));
+    result=await send(id);
+   }
+   ensure();statusSeq++;modeVersion++;
+   if(!Array.isArray(result.locks)||result.locks.includes(id)!==locked)throw Error('Не вдалося підтвердити захист. Оновіть стан кімнати.');
+   updatePolicy(result);
+   confirmed++;
+   if(confirmed<total)progress?.(confirmed,total);
+  }
+  if(ids.some(id=>lockedIds.includes(id)!==locked))throw Error('Захист змінився під час збереження. Перевірте виділення.');
+  requestSync();
  }catch(e){
   if(current===session&&inWorkspace())requestSync();
-  if(e.code===409)throw Error('Дошка змінилася або досягнуто ліміту у 100 об’єктів. Перевірте захист і повторіть спробу.');
-  throw e;
+  const reason=e.code===409?'Дошка змінилася або досягнуто ліміту у 100 об’єктів. Перевірте захист і повторіть спробу.':
+   e instanceof TypeError||e instanceof DOMException?'Не вдалося отримати відповідь. Перевірте з’єднання та стан захисту.':e.message;
+  throw Error((confirmed&&confirmed<total?'Сервер підтвердив '+confirmed+' із '+total+' змін. ':'')+reason);
  }finally{changingObjectLock=false}
 }
 window.mbRoomObjectAccess=Object.freeze({state:classroomLockState,set:changeObjectLock});

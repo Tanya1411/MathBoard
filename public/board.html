@@ -6753,8 +6753,8 @@ html body:has(#mb19-canvas-menu:not([hidden])) :is(#mb311-sync-badge,#mb-room-pa
  function schedule(){
   clearTimeout(timer);const value=msg.textContent.trim();
   const deleted=/^Видалено об’єктів:\s*\d+$/.test(value);
-  const lock=/^(?:Заблоковано для учнів|Розблоковано для учнів|Відкріплено)$/.test(value);
-  msg.toggleAttribute('data-room-lock',lock);
+  const lock=/^(?:(?:Заблоковано|Розблоковано) для учнів(?: \(\d+\))?|Відкріплено)$/.test(value);
+  msg.toggleAttribute('data-room-lock',lock||value.startsWith('Оновлюємо захист…'));
   msg.toggleAttribute('data-mb663-success',deleted||lock);
   if(!value)return;
   timer=setTimeout(()=>{if(msg.textContent.trim()===value)msg.textContent='';},deleted||lock?2500:8000);
