@@ -1338,6 +1338,83 @@ try:
             student.keyboard.press('Escape')
             count=host.evaluate(items)
             print('PASS first context menu and lock for new ink before history flush',flush=True)
+            # Add the first stroke to the freshly selected one, without making a group.
+            host.keyboard.down('Control')
+            object_click('left')
+            host.keyboard.up('Control')
+            trigger=host.locator('#mb692-object-actions')
+            trigger.click(timeout=4000)
+            pair=[oid,fresh]
+            def expect_locks(ids):
+                student.wait_for_function("ids=>mb314RoomLocks.size===ids.length&&ids.every(id=>mb314RoomLocks.has(id))",arg=ids,timeout=10000)
+                assert set(checked_call(action='board-read',**auth)['locks'])==set(ids)
+            def pair_items():
+                return host.evaluate("ids=>JSON.parse(mb311RoomBoard.read()).pages[0].filter(o=>ids.includes(o._id))",pair)
+            menu.get_by_text('Заблокувати для учнів (2)',exact=True).click(timeout=4500)
+            expect_locks(pair)
+            assert len(pair_items())==2 and all('boardGroup' not in o and not o.get('groupLocked') for o in pair_items())
+            state=checked_call(action='board-read',**student_auth)
+            for target in pair:
+                changed=json.loads(state['raw'])
+                changed['pages'][0]=[o for o in changed['pages'][0] if o['_id']!=target]
+                denied=exchange(dict(action='board-write',base=state['revision'],raw=json.dumps(changed),**student_auth))
+                assert denied['status']==423 and denied['body']['error']=='Locked object'
+            object_click()
+            menu.get_by_text('Розблокувати для учнів (2)',exact=True).click(timeout=4500)
+            expect_locks([])
+            print('PASS Ctrl selection protected by one command, either deletion denied, no extra locks',flush=True)
+            # Make the Worker reject only the second write, as on a revision conflict.
+            def stale_second(route):
+                data=route.request.post_data_json
+                if data and data.get('action')=='lock-set' and data.get('id')==fresh:
+                    return route.fallback(post_data=json.dumps(dict(data,base=-1)))
+                return route.fallback()
+            host.route(ORIGIN+'/api/rooms',stale_second)
+            try:
+                error=host.evaluate("""async ids=>{
+                  try{await mbRoomObjectAccess.set(ids,true)}catch(e){return e.message}
+                }""",pair)
+                assert error and 'Сервер підтвердив 1 із 2 змін' in error,error
+            finally:
+                host.unroute(ORIGIN+'/api/rooms',stale_second)
+            expect_locks([oid])
+            object_click()
+            assert menu.get_by_text('Розблокувати для учнів (1)',exact=True).is_visible()
+            menu.get_by_text('Заблокувати для учнів (1)',exact=True).click(timeout=4500)
+            expect_locks(pair)
+            object_click()
+            menu.get_by_text('Об’єднати в групу',exact=True).click(timeout=4500)
+            assert pair_items()[0]['boardGroup']==pair_items()[1]['boardGroup']
+            object_click()
+            menu.get_by_text('Закріпити',exact=True).click(timeout=4500)
+            assert all(o.get('groupLocked') for o in pair_items())
+            host.keyboard.press('Escape')
+            object_click('left')
+            menu.get_by_text('Розблокувати для учнів (2)',exact=True).click(timeout=4500)
+            expect_locks([])
+            assert all(o.get('groupLocked') for o in pair_items())
+            object_click()
+            menu.get_by_text('Відкріпити',exact=True).click(timeout=4500)
+            assert all(not o.get('groupLocked') for o in pair_items())
+            # A touch rectangle around one member selects the whole group. Tap immediately.
+            host.keyboard.press('Escape')
+            touch=host_ctx.new_cdp_session(host)
+            try:
+                for step in range(7):
+                    touch.send('Input.dispatchTouchEvent',dict(type='touchMove' if step else 'touchStart',
+                               touchPoints=[dict(x=x-18+16*step,y=y-18+6*step)]))
+                touch.send('Input.dispatchTouchEvent',dict(type='touchEnd',touchPoints=[]))
+                trigger.tap(timeout=4000)
+                menu.get_by_text('Заблокувати для учнів (2)',exact=True).tap(timeout=4500)
+            finally:
+                touch.detach()
+            expect_locks(pair)
+            object_click()
+            menu.get_by_text('Розблокувати для учнів (2)',exact=True).click(timeout=4500)
+            expect_locks([])
+            host.keyboard.press('Escape')
+            assert host.evaluate(items)==count
+            print('PASS partial conflict, mixed selection retry, touch rectangle, grouped objects and independent pin',flush=True)
             host.locator('#mb669-menu .mb670-service').click()
             member.locator('[data-grant=viewer]').click(timeout=6000)
             feedback('Редагування завершено')
