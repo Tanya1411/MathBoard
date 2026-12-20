@@ -14,3 +14,4 @@ public/vendor/livekit-client.umd.js
 public/vendor/livekit-client.LICENSE
 
 public/vendor/pdfjs-*/
+public/vendor/ocr-*/
