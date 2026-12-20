@@ -1717,7 +1717,12 @@ function updatePolicy(d){if(!session||!d)return;if(session.role==='owner'){
   if(presenterPage!==d.presenterPage||d.presenterView&&!sameBoardView(d.presenterView,presenterView))liveView=null;
   presenterView=d.presenterView;
  }
- if(Number.isInteger(d.presenterPage)&&d.presenterPage>=0&&d.presenterPage<100)presenterPage=d.presenterPage;lockedIds=Array.isArray(d.locks)?d.locks.filter(Number.isSafeInteger):[];window.mb314RoomLocks=new Set(inWorkspace()&&session.role!=='owner'?lockedIds:[]);const changed=before!==JSON.stringify([session.role,roomMode,canEdit,presenterPage,lockedIds,taskProgressState,confirmedModeRoom]);if(changed){drawLockMarkers();try{sessionStorage.setItem(key,JSON.stringify(session))}catch{}render();renderLocks()}}
+ if(Number.isInteger(d.presenterPage)&&d.presenterPage>=0&&d.presenterPage<100)presenterPage=d.presenterPage;lockedIds=Array.isArray(d.locks)?d.locks.filter(Number.isSafeInteger):[];
+ const previousLocks=window.mb314RoomLocks;
+ const nextLocks=new Set(inWorkspace()&&session.role!=='owner'?lockedIds:[]);
+ window.mb314RoomLocks=nextLocks;
+ if(nextLocks.size!==(previousLocks?.size||0)||[...nextLocks].some(id=>!previousLocks.has(id)))bridge()?.locksChanged?.();
+ const changed=before!==JSON.stringify([session.role,roomMode,canEdit,presenterPage,lockedIds,taskProgressState,confirmedModeRoom]);if(changed){drawLockMarkers();try{sessionStorage.setItem(key,JSON.stringify(session))}catch{}render();renderLocks()}}
 function renderLocks(){if(!dialog||!baseline)return;const sig=revision+'|'+lockedIds.join(',')+'|'+session?.room;if(lockRenderKey===sig)return;lockRenderKey=sig;const select=q('[data-lock-object]');const old=select.value;select.replaceChildren();const data=JSON.parse(baseline);data.pages.forEach((page,i)=>page.forEach(o=>{const opt=document.createElement('option');opt.value=o._id;opt.textContent=(lockedIds.includes(o._id)?'🔒 ':'')+'Стор. '+(i+1)+' · '+(o.label||o.name||o.type)+' #'+o._id;select.append(opt)}));if([...select.options].some(o=>o.value===old))select.value=old;q('[data-lock-count]').textContent='Заблоковано об’єктів: '+lockedIds.length;}
 // Viewer guard is convenience only. The server authorizes every write.
 for(const type of ['pointerdown','mousedown','touchstart','click','dblclick','contextmenu','keydown','beforeinput','paste','drop'])window.addEventListener(type,e=>{if(!inWorkspace()||canEdit)return;

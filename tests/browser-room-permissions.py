@@ -1204,13 +1204,21 @@ try:
             obj=host.evaluate("JSON.parse(mb311RoomBoard.read()).pages[0][0]")
             oid=obj['_id']
             menu=host.locator('#mb19-canvas-menu')
-            def object_click(button='right'):
-                x,y=host.evaluate("""() => {
+            def stroke_center(page):
+                return page.evaluate("""() => {
                   const it=JSON.parse(mb311RoomBoard.read()).pages[0][0],p=it.pts[Math.floor(it.pts.length/2)];
                   const r=mb311RoomBoard.cursorView(),q=mb311RoomBoard.cursorProject({...p,page:0});
                   return [q.x+r.left,q.y+r.top];
                 }""")
-                host.mouse.click(x,y,button=button)
+            def object_click(button='right'):
+                host.mouse.click(*stroke_center(host),button=button)
+            # Leave the pupil's menu open when the teacher locks the selected stroke.
+            student.evaluate("mb19.selectTool('select')")
+            sx,sy=stroke_center(student)
+            student.mouse.click(sx,sy,button='right')
+            student_menu=student.locator('#mb19-canvas-menu')
+            assert student_menu.get_by_text('Видалити',exact=True).is_visible()
+            assert 'для учнів' not in student_menu.inner_text()
             host.evaluate("mb19.selectTool('select')")
             object_click()
             assert menu.get_by_text('Закріпити',exact=True).is_visible()
@@ -1218,6 +1226,23 @@ try:
             host.wait_for_function("id=>mbRoomObjectAccess.state(id)===true",arg=oid,timeout=8000)
             student.wait_for_function("id=>mb314RoomLocks.has(id)",arg=oid,timeout=8000)
             assert student.evaluate("id=>mbRoomObjectAccess.state(id)",oid) is None
+            student_menu.wait_for(state='hidden',timeout=4000)
+            student.locator('#mb314-lock-overlay span').first.wait_for(timeout=4000)
+            # Local shortcuts and eraser must leave this pupil's own, now protected ink intact.
+            saved=student.evaluate("mb311RoomBoard.read()")
+            student.locator('#c').focus()
+            student.keyboard.press('Control+z')
+            assert student.evaluate("mb311RoomBoard.read()")==saved
+            student.keyboard.press('Delete')
+            student.evaluate("mb19.selectTool('eraser')")
+            def erase_between(x,y,end):
+                student.mouse.move(x,y)
+                student.mouse.down()
+                student.mouse.move(x,end,steps=8)
+                student.mouse.up()
+            sx,sy=stroke_center(student)
+            erase_between(sx,sy-14,sy+14)
+            assert student.evaluate("mb311RoomBoard.read()")==saved
             student_auth=student.evaluate("()=>{const {room,token}=JSON.parse(sessionStorage.getItem('mb310-room-session'));return {room,token}}")
             state=checked_call(action='board-read',**student_auth)
             assert state['canEdit'] and state['locks']==[oid]
@@ -1228,6 +1253,27 @@ try:
                 if change=='delete':altered['pages'][0].pop(0)
                 response=exchange(dict(action='board-write',base=state['revision'],raw=json.dumps(altered),**student_auth))
                 assert response['status']==423 and response['body']['error']=='Locked object',response['status']
+            # A single eraser stroke can cross both locked and editable ink.
+            student.evaluate("mb19.selectTool('pen')")
+            sx,sy=stroke_center(student)
+            student.mouse.move(sx-36,sy+60)
+            student.mouse.down()
+            student.mouse.move(sx+36,sy+60,steps=6)
+            student.mouse.up()
+            student.evaluate("mb19.selectTool('eraser')")
+            def ink_sample(x,y):
+                return student.locator('#c').evaluate('''(cv,[x,y])=>{
+                    const r=cv.getBoundingClientRect();
+                    return Array.from(cv.getContext('2d').getImageData(
+                        Math.floor((x-r.left)*cv.width/r.width)-2,
+                        Math.floor((y-r.top)*cv.height/r.height)-2,5,5).data);
+                }''',[x,y])
+            protected=ink_sample(sx,sy)
+            free=ink_sample(sx,sy+60)
+            erase_between(sx,sy-14,sy+76)
+            assert ink_sample(sx,sy)==protected and ink_sample(sx,sy+60)!=free
+            host.wait_for_function("id=>JSON.parse(mb311RoomBoard.read()).pages[0].some(o=>o.type==='eraser'&&o.keepInkIds?.includes(id))",arg=oid,timeout=12000)
+            print('PASS protected selection, undo, delete, and eraser across both locked and editable writing',flush=True)
             object_click()
             menu.get_by_text('Закріпити',exact=True).click(timeout=4000)
             host.wait_for_function("JSON.parse(mb311RoomBoard.read()).pages[0][0].groupLocked===true")
@@ -1237,9 +1283,42 @@ try:
             host.wait_for_function("id=>mbRoomObjectAccess.state(id)===false",arg=oid,timeout=9000)
             student.wait_for_function("id=>!mb314RoomLocks.has(id)",arg=oid,timeout=8000)
             assert host.evaluate("JSON.parse(mb311RoomBoard.read()).pages[0][0].groupLocked")
+            student.wait_for_function("JSON.parse(mb311RoomBoard.read()).pages[0][0].groupLocked===true",timeout=8000)
+            assert ink_sample(sx,sy)==protected
             object_click()
             menu.get_by_text('Відкріпити',exact=True).click(timeout=4000)
             assert not host.evaluate("JSON.parse(mb311RoomBoard.read()).pages[0][0].groupLocked")
+            # Open the menu in the same event turn as pointerup, before history assigns IDs.
+            host.evaluate('''() => {
+              mb19.selectTool('pen');
+              window.addEventListener('pointerup',e=>{
+                mb19.selectTool('select');
+                document.querySelector('#c').dispatchEvent(new MouseEvent('contextmenu',{
+                  bubbles:true,cancelable:true,button:2,clientX:e.clientX-20,clientY:e.clientY
+                }));
+              },{once:true});
+            }''')
+            r=host.locator('#c').bounding_box()
+            x,y=r['x']+r['width']*.37,r['y']+r['height']*.25
+            host.mouse.move(x,y)
+            host.mouse.down()
+            host.mouse.move(x+60,y,steps=5)
+            host.mouse.up()
+            menu.get_by_text('Заблокувати для учнів',exact=True).click(timeout=4500)
+            fresh=host.evaluate("JSON.parse(mb311RoomBoard.read()).pages[0].at(-1)._id")
+            student.wait_for_function("id=>mb314RoomLocks.has(id)",arg=fresh,timeout=10000)
+            assert fresh!=oid and checked_call(action='board-read',**auth)['locks']==[fresh]
+            host.mouse.click(x+30,y,button='right')
+            menu.get_by_text('Розблокувати для учнів',exact=True).click(timeout=4500)
+            student.wait_for_function("!mb314RoomLocks.size",timeout=8000)
+            student.wait_for_function("id=>JSON.parse(mb311RoomBoard.read()).pages[0].some(o=>o._id===id)",arg=fresh,timeout=8000)
+            student.evaluate("mb19.selectTool('select')")
+            student.mouse.click(*stroke_center(student),button='right')
+            student_menu.get_by_text('Видалити',exact=True).wait_for(timeout=4000)
+            assert 'для учнів' not in student_menu.inner_text()
+            student.keyboard.press('Escape')
+            count=host.evaluate(items)
+            print('PASS first context menu and lock for new ink before history flush',flush=True)
             host.locator('#mb669-menu .mb670-service').click()
             member.locator('[data-grant=viewer]').click(timeout=6000)
             feedback('Редагування завершено')
