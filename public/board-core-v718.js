@@ -1056,7 +1056,7 @@ function mb693PublishedGuideHit(it,p){
  if(it.type==='pen'&&it.pts?.length===1)return Math.hypot(p.x-it.pts[0].x,p.y-it.pts[0].y)<=tol;
  const b=bbox(it);return !!b&&p.x>=b[0]-tol&&p.x<=b[2]+tol&&p.y>=b[1]-tol&&p.y<=b[3]+tol;
 }
-function hit(p){for(var i=items.length-1;i>=0;i--){var it=items[i],q=p;if(layerHidden(it)||(tool==='select'&&mb65Locked(it))||mb89FaceRenderMode(it)==='none')continue;
+function hit(p,includePins=false){for(var i=items.length-1;i>=0;i--){var it=items[i],q=p;if(layerHidden(it)||(tool==='select'&&mb65Locked(it)&&!(includePins&&it.groupLocked))||mb89FaceRenderMode(it)==='none')continue;
  if(it.mb693GuideOwner){const owner=it.mb693GuideOwner;if(tool==='select'&&items.includes(owner)&&!layerHidden(owner)&&!mb65Locked(owner)&&mb89FaceRenderMode(owner)!=='none'&&mb693PublishedGuideHit(it,p))return owner;continue;}
  if(it.face&&it.m0)q=toLocalF(it,p);
   if(it.type==='line'&&it.a&&it.b){if((it.infinite===true?mb18v28VisibleDistance(it.a,it.b,q):dseg(q,it.a,it.b))<9/Math.max(.05,viewZoom))return it;continue}if(it.type==='geo-construction'){if(geoConstructionHit(it,p))return tool==='select'?(mb18v13PointAt(it,p)||it):it;continue}
@@ -10028,10 +10028,10 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
 
   /* Allow clicking objects UNDERNEATH an opened answer-cover */
   var prevHit19 = hit;
-  hit = function(p){
+  hit = function(p,includePins=false){
     for (var i = items.length - 1; i >= 0; i--) {
       var it = items[i];
-      if (layerHidden(it) || (tool === 'select' && it.groupLocked)) continue;
+      if (layerHidden(it) || (tool === 'select' && it.groupLocked && !includePins)) continue;
       if (it.type === 'model' && it.kind === 'answer-cover' && it.revealed) {
         var pr = coverPillRect(it);
         var x0 = Math.min(it.a.x, it.b.x), y0 = Math.min(it.a.y, it.b.y), x1 = Math.max(it.a.x, it.b.x);
@@ -10829,7 +10829,14 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     const wr=wrap.getBoundingClientRect(),v=window.visualViewport;
     const x=Math.max(0,(v?.offsetLeft||0)-wr.left),y=Math.max(0,(v?.offsetTop||0)-wr.top);
     const right=Math.min(W,wr.width,(v?(v.offsetLeft+v.width):innerWidth)-wr.left),bottom=Math.min(H,wr.height,(v?(v.offsetTop+v.height):innerHeight)-wr.top);
-    return window.mb621Menus.bounds(Math.max(1,right-x),Math.max(1,bottom-y),x,y);
+    // Leave the floating room controls accessible below the object menu.
+    let limit=bottom;
+    for(const button of document.querySelectorAll('#mb311-sync-badge,#mb-room-participant,body>#mb-room-access')){
+      const box=button.getBoundingClientRect();
+      if(box.height&&box.top>wr.top+y)limit=Math.min(limit,box.top-wr.top);
+    }
+    if(limit-y<215)limit=bottom;
+    return window.mb621Menus.bounds(Math.max(1,right-x),Math.max(1,limit-y),x,y);
   }
   function rcNatural(){return {w:rcMenu.offsetWidth,h:Math.max(rcMenu.offsetHeight,rcMenu.scrollHeight+rcMenu.offsetHeight-rcMenu.clientHeight)}}
   function rcPlace(x,y,area){
@@ -10843,6 +10850,70 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     if((document.body.classList.contains('mb1708-mobile')||matchMedia('(pointer:coarse)').matches)&&rcNatural().h>ah&&aw>=252)rcMenu.classList.add('mb-context-grid');
     rcPlace(x,y,area);
   }
+  // Pinned objects stay outside ordinary hit testing, so they cannot begin a drag.
+  // A deliberate tap or context click can still offer the reversible action.
+  function localPin(it){
+    return !!it?.groupLocked&&!layerHidden(it)&&mbGroupMembers(it).every(o=>
+      !o.layerLocked&&!o.locked&&!o.mb328Given&&!o.mb329Ref&&!window.mb314RoomLocks?.has(o._id));
+  }
+  function classroomAction(it,append){
+    const access=window.mbRoomObjectAccess;
+    const locked=access?.state(it._id);
+    if(typeof locked!=='boolean'||it.boardGroup)return;
+    append(locked?'Розблокувати для учнів':'Заблокувати для учнів',async()=>{
+      const id=it._id;
+      if(!items.includes(it)||access.state(id)!==locked)return;
+      msg.textContent='Оновлюємо захист об’єкта…';
+      try{
+        await access.set(id,!locked);
+        msg.textContent=locked?'Розблоковано для учнів':'Заблоковано для учнів';
+      }catch(error){
+        msg.textContent=error.message;
+        if(!document.querySelector('dialog[open]'))window.mbDialogs?.alert(error.message);
+      }
+    });
+  }
+  function pinMenu(it,x,y){
+    if(!localPin(it)||!rcAllowed()||!mb618PageEditingAllowed())return false;
+    const owner=items,buttons=[];
+    rcObjects=null;rcOwner=null;
+    const option=(label,fn)=>{
+      const b=document.createElement('button');b.type='button';b.textContent=label;
+      b.onclick=e=>{
+        e.stopPropagation();closeRcMenu();
+        if(items!==owner||!items.includes(it)||!localPin(it)||!rcAllowed()||!mb618PageEditingAllowed())return;
+        fn();
+      };
+      buttons.push(b);
+    };
+    option('Відкріпити',()=>{
+      const result=window.mb142.operate('unlock',[it]);
+      if(result.error){msg.textContent=result.error;return}
+      setHandMode(false);setTool('select');sel=it;
+      if(it.boardGroup)v917Group?.selectGroup(it);
+      draw();msg.textContent='Відкріплено';
+    });
+    classroomAction(it,option);
+    rcRender(buttons);rcPosition(x+8,y+8);
+    return true;
+  }
+  let pinTap=null;
+  window.addEventListener('pointerdown',e=>{
+    pinTap=null;
+    if(e.target!==cv||!e.isPrimary||e.button!==0||tool!=='select'||handMode||spaceHeld||e.ctrlKey||e.shiftKey||!rcAllowed())return;
+    const it=hit(pos(e,false),true);
+    if(localPin(it))pinTap={it,page:items,id:e.pointerId,x:e.clientX,y:e.clientY,at:performance.now()};
+  },true);
+  window.addEventListener('pointermove',e=>{
+    if(pinTap?.id===e.pointerId&&Math.hypot(e.clientX-pinTap.x,e.clientY-pinTap.y)>8)pinTap=null;
+  },true);
+  window.addEventListener('pointercancel',()=>{pinTap=null},true);
+  window.addEventListener('pointerup',e=>{
+    const tap=pinTap;pinTap=null;
+    if(!tap||tap.id!==e.pointerId||tap.page!==items||performance.now()-tap.at>350||
+       Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>8||handMode||spaceHeld||tool!=='select')return;
+    if(hit(pos(e,false),true)===tap.it)pinMenu(tap.it,e.clientX,e.clientY);
+  },true);
   function rcObjectMenu(list,x,y){
     if(!list.length||!rcAllowed()||!mb618PageEditingAllowed())return;
     rcObjects=list.slice();rcOwner=items;
@@ -10864,6 +10935,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
         if(!it.boardGroup&&!it.mb944)add('Дублювати',()=>document.querySelector('#object-inspector [data-action="duplicate"]')?.click());
         add('Перейменувати',async()=>{const n=await window.mbDialogs.prompt('Назва об’єкта',it.layerName||'');if(n===null)return;commitHist();if(n.trim())it.layerName=n.trim().slice(0,100);else delete it.layerName;finish()});
         add('Закріпити',()=>{commitHist();it.groupLocked=true;if(editingStandardGraph===it)cancelStandardGraphEdit();sel=null;finish()});
+        classroomAction(it,add);
         add('Сховати',()=>{commitHist();if(it.type==='func')it.hidden=true;else it.layerHidden=true;sel=null;if(FACE?.s===it)FACE=null;if(AP&&layerHidden(AP))AP=null;finish()});
         if(!it.boardGroup){
           if(idx<items.length-1)add('На передній план',()=>{commitHist();items.splice(items.indexOf(it),1);items.push(it);finish()});
@@ -10907,7 +10979,8 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
   cv.addEventListener('contextmenu', function(e){
     e.preventDefault();
     if (e.pointerType === 'touch' || cur || drag || panDrag || !rcAllowed()) return;
-    var p=pos(e,false),h=hit(p);
+    var p=pos(e,false),h=hit(p,true);
+    if(pinMenu(h,e.clientX,e.clientY))return;
     if(h&&items.includes(h)&&!layerHidden(h)){
       if(!(v917Group?.active()&&v917Group.selection().includes(h))){
         if(v917Group?.active())v917Group.clear();

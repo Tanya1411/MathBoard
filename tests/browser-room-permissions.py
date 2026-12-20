@@ -8,6 +8,10 @@ from pathlib import Path
 from functools import partial
 from playwright.sync_api import sync_playwright
 
+def open_room_settings(page):
+    page.locator('#mb669-menu .mb670-service').click()
+    page.locator('#mb-room-panel [data-manage]').click(timeout=5000)
+
 ROOT=Path(__file__).resolve().parents[1]/'public'
 ROOM='a'*64
 TOKEN='b'*64
@@ -318,7 +322,7 @@ try:
             print('PASS personal video shortcut '+str(width)+'x'+str(height),flush=True)
         p.set_viewport_size({'width':1440,'height':900})
         p.wait_for_function("!document.body.classList.contains('mb1708-mobile')")
-        p.locator('#mb669-menu .mb670-service').click()
+        open_room_settings(p)
         gate.wait_for(state='visible')
         assert gate.get_attribute('data-room-screen')=='home'
         assert gate.locator('[data-room-heading]').inner_text()=='Спільна робота'
@@ -494,7 +498,7 @@ try:
                     p.set_viewport_size({'width':1440,'height':900})
                     p.wait_for_function("()=>{const v=window.mb311RoomBoard.presentationView();return Math.abs(v.x+100)<.1&&v.w>v.h}",timeout=10000)
                     menu=p.locator('#mb310-rooms')
-                    p.locator('#mb669-menu .mb670-service').click()
+                    open_room_settings(p)
                     menu.locator('[data-follow]').uncheck()
                     menu.locator('[data-dismiss]').click()
                     p.locator('#view-controls [data-view-zoom]').click()
@@ -505,7 +509,7 @@ try:
                         p.evaluate("window.dispatchEvent(new Event('resize'))")
                     assert p.evaluate(read_view)==own_view
                     assert p.evaluate('window.mb311RoomBoard.cursorView().page')==1
-                    p.locator('#mb669-menu .mb670-service').click()
+                    open_room_settings(p)
                     menu.locator('[data-follow]').check()
                     menu.locator('[data-dismiss]').click()
                     p.wait_for_function("window.mb311RoomBoard.cursorView().page===0&&Math.abs(window.mb311RoomBoard.presentationView().x-351)<.1",timeout=10000)
@@ -530,7 +534,7 @@ try:
             assert video.get_attribute('title') is None, 'native tooltip must not cover board menus'
             assert not state['video'], 'Video must not be requested until the user opens the panel'
             # The room menu opens the same video panel, even for viewers.
-            p.locator('#mb669-menu .mb670-service').click()
+            open_room_settings(p)
             meeting=p.locator('#mb310-rooms [data-room-video]')
             meeting.wait_for(state='visible')
             meeting.click()
@@ -732,7 +736,7 @@ try:
                     state['role']='viewer'
                     p.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.startsWith('Перегляд')",timeout=10000)
                 # Leave the canvas, keeping the same participant session for re-entry.
-                p.locator('#mb669-menu .mb670-service').click()
+                open_room_settings(p)
                 p.locator('#mb310-rooms [data-personal]').click(timeout=7000)
                 p.locator('#mb-action-dialog .mb-action-primary').click()
                 p.wait_for_url(base+'/board.html',wait_until='domcontentloaded',timeout=15000)
@@ -1154,6 +1158,93 @@ try:
             host.set_viewport_size(dict(width=1366,height=870))
             host.wait_for_function("!document.body.classList.contains('mb1708-mobile')")
             second=checked_call(action='join',room=rid,token=room['invite'])
+            # The roster works independently from video and targets only the chosen member.
+            host.locator('#mb669-menu .mb670-service').click()
+            roster=host.locator('#mb-room-panel')
+            member=roster.locator('[data-member]').filter(has_text='Сокіл')
+            member.wait_for(timeout=6500)
+            assert roster.locator('[data-member]').count()==2
+            assert not host.locator('#mb-livekit-panel').count()
+            def check_room_space():
+                host.wait_for_function("""() => {
+                  const p=document.querySelector('#mb-room-panel'),r=p.getBoundingClientRect();
+                  return r.right<=document.querySelector('#c').getBoundingClientRect().left+1 &&
+                    r.bottom<=innerHeight && p.scrollWidth<=p.clientWidth+1 &&
+                    document.querySelector('#mb311-sync-badge').getBoundingClientRect().left>=r.right &&
+                    [...document.querySelectorAll('#view-controls,#mb18-page-pill')].every(b=>b.scrollWidth<=b.clientWidth+1) &&
+                    ![...p.querySelectorAll('button')].some(b=>b.getBoundingClientRect().right>r.right+1);
+                }""",timeout=5000)
+            check_room_space()
+            roster.locator('[data-collapse]').click()
+            assert not member.is_visible() and roster.bounding_box()['width']<=52
+            roster.locator('[data-collapse]').click()
+            member.locator('[data-grant=editor]').click(timeout=5000)
+            feedback('Тепер ви можете писати')
+            assert not checked_call(action='board-read',room=rid,token=second['token'])['canEdit']
+            assert not checked_call(action='status',**auth)['meetingActive']
+            student.locator('#mb669-menu .mb670-service').click()
+            student.locator('#mb-room-panel [data-member]').first.wait_for(timeout=6500)
+            assert not student.locator('#mb-room-panel [data-grant]').count()
+            student.locator('#mb-room-panel [data-close]').click()
+            host.set_viewport_size(dict(width=390,height=844))
+            host.wait_for_function("document.body.classList.contains('mb1708-mobile')")
+            check_room_space()
+            roster.locator('[data-close]').click()
+            host.locator('#mb1708-toolbar [data-menu]').click()
+            host.locator('#mb669-menu .mb670-service').click()
+            member.wait_for(timeout=6500)
+            assert not host.evaluate("document.body.classList.contains('mb1708-open')")
+            check_room_space()
+            roster.locator('[data-close]').click()
+            host.set_viewport_size(dict(width=1366,height=870))
+            host.wait_for_function("!document.body.classList.contains('mb1708-mobile')")
+            print('PASS collaboration roster, responsive canvas, viewer permissions and individual grant without video',flush=True)
+
+            # Context menu locks are enforced by the actual Worker, even for an editor.
+            obj=host.evaluate("JSON.parse(mb311RoomBoard.read()).pages[0][0]")
+            oid=obj['_id']
+            menu=host.locator('#mb19-canvas-menu')
+            def object_click(button='right'):
+                x,y=host.evaluate("""() => {
+                  const it=JSON.parse(mb311RoomBoard.read()).pages[0][0],p=it.pts[Math.floor(it.pts.length/2)];
+                  const r=mb311RoomBoard.cursorView(),q=mb311RoomBoard.cursorProject({...p,page:0});
+                  return [q.x+r.left,q.y+r.top];
+                }""")
+                host.mouse.click(x,y,button=button)
+            host.evaluate("mb19.selectTool('select')")
+            object_click()
+            assert menu.get_by_text('Закріпити',exact=True).is_visible()
+            menu.get_by_text('Заблокувати для учнів',exact=True).click(timeout=4500)
+            host.wait_for_function("id=>mbRoomObjectAccess.state(id)===true",arg=oid,timeout=8000)
+            student.wait_for_function("id=>mb314RoomLocks.has(id)",arg=oid,timeout=8000)
+            assert student.evaluate("id=>mbRoomObjectAccess.state(id)",oid) is None
+            student_auth=student.evaluate("()=>{const {room,token}=JSON.parse(sessionStorage.getItem('mb310-room-session'));return {room,token}}")
+            state=checked_call(action='board-read',**student_auth)
+            assert state['canEdit'] and state['locks']==[oid]
+            assert exchange(dict(action='lock-set',id=oid,locked=False,base=state['revision'],**student_auth))['status']==403
+            altered=json.loads(state['raw'])
+            altered['pages'][0][0]['color']='#334455'
+            for change in ('edit','delete'):
+                if change=='delete':altered['pages'][0].pop(0)
+                response=exchange(dict(action='board-write',base=state['revision'],raw=json.dumps(altered),**student_auth))
+                assert response['status']==423 and response['body']['error']=='Locked object',response['status']
+            object_click()
+            menu.get_by_text('Закріпити',exact=True).click(timeout=4000)
+            host.wait_for_function("JSON.parse(mb311RoomBoard.read()).pages[0][0].groupLocked===true")
+            object_click('left')
+            assert menu.get_by_text('Відкріпити',exact=True).is_visible()
+            menu.get_by_text('Розблокувати для учнів',exact=True).click(timeout=4000)
+            host.wait_for_function("id=>mbRoomObjectAccess.state(id)===false",arg=oid,timeout=9000)
+            student.wait_for_function("id=>!mb314RoomLocks.has(id)",arg=oid,timeout=8000)
+            assert host.evaluate("JSON.parse(mb311RoomBoard.read()).pages[0][0].groupLocked")
+            object_click()
+            menu.get_by_text('Відкріпити',exact=True).click(timeout=4000)
+            assert not host.evaluate("JSON.parse(mb311RoomBoard.read()).pages[0][0].groupLocked")
+            host.locator('#mb669-menu .mb670-service').click()
+            member.locator('[data-grant=viewer]').click(timeout=6000)
+            feedback('Редагування завершено')
+            roster.locator('[data-close]').click()
+            print('PASS direct pin/unpin, independent classroom locks, editor changes and deletion denied, teacher unlock',flush=True)
             host.locator('#mb-livekit-open').click(timeout=6000)
             dock=host.locator('#mb-livekit-panel')
             people=dock.locator('[data-board-row]')
@@ -1173,6 +1264,12 @@ try:
             people.filter(has_text='Сокіл').locator('[data-board-write=viewer]').click(timeout=6500)
             feedback('Редагування завершено')
             assert not checked_call(action='status',**auth)['meetingActive']
+            host.locator('#mb669-menu .mb670-service').click()
+            member.wait_for(timeout=6500)
+            assert dock.locator('[data-collapse]').get_attribute('aria-expanded')=='false'
+            assert dock.bounding_box()['x']+dock.bounding_box()['width']<=roster.bounding_box()['x']
+            dock.locator('[data-collapse]').click()
+            assert not roster.count() and dock.locator('[data-collapse]').get_attribute('aria-expanded')=='true'
             print('PASS left dock and actual Worker: selected pupil edits while second viewer remains read-only, no call required',flush=True)
             host_ctx.close()
             pupil_ctx.close()

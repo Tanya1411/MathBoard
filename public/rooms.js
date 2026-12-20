@@ -500,7 +500,7 @@ async function copyTask(){await copyRoomInvite(selectedTask(),q('[data-task-link
 async function closeTask(){const d=selectedTask();if(!await window.mbDialogs.confirm('Закрити '+d.label+'? Серверну копію та історію буде видалено. Спочатку збережіть потрібний JSON.'))return;try{await call('close',{room:d.room,token:d.token})}catch(e){if(e.code!==410)throw e}writeTasks(taskList().filter(x=>x.room!==d.room));if(session?.room===d.room)save(null);roomOverview.delete(d.room);roomPreviews.delete(d.room);invalidateReview();persistReviewCache();note('Кімнату закрито.');}
 
 function restore(){if(!endpoint())return;try{const d=JSON.parse(sessionStorage.getItem(key));if(d?.endpoint===endpoint()&&valid(d.room)&&valid(d.token)&&['owner','guest','editor','viewer','pending'].includes(d.role)&&d.expires>Date.now())session=d;else sessionStorage.removeItem(key)}catch{}}
-function save(d){if(session?.room!==d?.room){waitingCount=0;editCount=0;accessFallback=false;confirmedModeRoom='';modeVersion++;statusSeq++;window.mbLivekitPanel?.close?.();document.getElementById('mb-livekit-open')?.remove();pendingMerged=null;resetFeedback();presenterPage=0;followPresenter=true;resetPresentation();taskProgressState=null;}if(!d){window.mb314RoomLocks=new Set();lockedIds=[];drawLockMarkers();stopLive();stopped=true;clearTimeout(syncTimer);syncDue=0;paintSync('Кімната від’єднана. Локальна копія залишилася.');}session=d;try{if(d){sessionStorage.setItem(key,JSON.stringify(d));if(d.role==='owner')rememberOwner(d)}else sessionStorage.removeItem(key)}catch{}}
+function save(d){if(session?.room!==d?.room){roomDock?.close();waitingCount=0;editCount=0;accessFallback=false;confirmedModeRoom='';modeVersion++;statusSeq++;window.mbLivekitPanel?.close?.();document.getElementById('mb-livekit-open')?.remove();pendingMerged=null;resetFeedback();presenterPage=0;followPresenter=true;resetPresentation();taskProgressState=null;}if(!d){window.mb314RoomLocks=new Set();lockedIds=[];drawLockMarkers();stopLive();stopped=true;clearTimeout(syncTimer);syncDue=0;paintSync('Кімната від’єднана. Локальна копія залишилася.');}session=d;try{if(d){sessionStorage.setItem(key,JSON.stringify(d));if(d.role==='owner')rememberOwner(d)}else sessionStorage.removeItem(key)}catch{}}
 function invitation(){const m=location.hash.match(/^#mbroom=([a-f0-9]{64})\.([a-f0-9]{64})$/);return m?{room:m[1],token:m[2]}:null}
 function clearInvite(){if(invitation()||codeLink())history.replaceState(null,'',location.pathname+location.search)}
 // Only the server can approve a request. The URL carries the room ID, never the participant credential.
@@ -808,6 +808,43 @@ async function confirmRoomExit(message){
  try{return await window.mbDialogs.confirm(message)}
  finally{confirmingReturn=false}
 }
+// Room locks are server policy, independent from ordinary, reversible local pins.
+let changingObjectLock=false;
+function classroomLockState(id){
+ if(!inWorkspace()||stopped||session?.role!=='owner'||!Number.isSafeInteger(id)||id<1)return null;
+ return lockedIds.includes(id);
+}
+async function changeObjectLock(id,locked){
+ if(changingObjectLock)throw Error('Попередня зміна захисту ще зберігається.');
+ const current=session,initial=classroomLockState(id);
+ if(initial===null||typeof locked!=='boolean')throw Error('Захист доступний лише власнику спільної дошки.');
+ if(initial===locked)return;
+ changingObjectLock=true;
+ try{
+  // A newly drawn object may still be waiting for the next board write.
+  const until=performance.now()+5000;
+  const ensure=()=>{
+   if(session!==current||classroomLockState(id)===null||conflicted||navigator.onLine===false)throw Error('Перевірте з’єднання та стан спільної дошки.');
+  };
+  ensure();
+  if(!baseline||canonical(bridge().read())!==baseline)requestSync();
+  while(syncBusy||!baseline||canonical(bridge().read())!==baseline){
+   if(performance.now()>until)throw Error('Дочекайтеся напису «Збережено» та спробуйте ще раз.');
+   await new Promise(resolve=>setTimeout(resolve,90));ensure();
+  }
+  if(!JSON.parse(baseline).pages.some(page=>page.some(o=>o._id===id)))throw Error('Об’єкт уже недоступний. Виберіть його повторно.');
+  if(classroomLockState(id)===locked)return;
+  const result=await call('lock-set',{...auth(),id,locked,base:revision});
+  ensure();statusSeq++;modeVersion++;
+  if(!Array.isArray(result.locks)||result.locks.includes(id)!==locked)throw Error('Не вдалося підтвердити захист. Оновіть стан кімнати.');
+  updatePolicy(result);requestSync();
+ }catch(e){
+  if(current===session&&inWorkspace())requestSync();
+  if(e.code===409)throw Error('Дошка змінилася або досягнуто ліміту у 100 об’єктів. Перевірте захист і повторіть спробу.');
+  throw e;
+ }finally{changingObjectLock=false}
+}
+window.mbRoomObjectAccess=Object.freeze({state:classroomLockState,set:changeObjectLock});
 async function changeWriting(id,write){
  const target=session;
  if(!inWorkspace()||stopped||target?.role!=='owner'||!valid(id)||typeof write!=='boolean')throw Error('Змінювати доступ може лише власник дошки.');
@@ -929,6 +966,7 @@ function installRoomVideo(){
  }
  b.onclick=async()=>{
   if(b.disabled)return;
+  roomDock?.close();
   if(!window.mbRoomVideo.available()){
    if(!personalToolbar())return;
    // Personal video has a dedicated entry screen; no media or room is started here.
@@ -1089,6 +1127,142 @@ async function saveParticipant(ask){
  else if(target.openOnApproval)await status();
 }
 function render(){paintTeacherMenuButton();installRoomVideo();installAccessButton();paintParticipant();if(!dialog)return;const invite=invitation(),configured=!!endpoint(),pending=session?.role==='pending';q('[data-unconfigured]').hidden=configured;q('[data-idle]').hidden=!configured||!!session||new URLSearchParams(location.search).has('mbOnlineRoom');q('[data-join]').hidden=!configured||!!session||!invite||new URLSearchParams(location.search).has('mbOnlineRoom');const ws=new URLSearchParams(location.search).has('mbOnlineRoom');q('[data-active]').hidden=!session&&!ws;q('[data-board-enter]').hidden=!session||ws||pending;q('[data-pending-wait]').hidden=!pending;q('[data-code-join]').hidden=!configured||!!session||!!invite||ws;q('[data-sync-tools]').hidden=!ws;q('[data-board-reload]').disabled=!session;q('[data-history-tools]').hidden=!ws||session?.role!=='owner';q('[data-owner]').hidden=session?.role!=='owner';q('[data-refresh]').hidden=!session;q('[data-leave]').hidden=!session||session.role==='owner';q('[data-role]').textContent=roleLabel(session?.role)+(session?.label?' · '+session.label:session?.kind==='individual'?' · Індивідуальне завдання':session?.kind==='group'?' · Групова кімната':'');renderRoomMode();q('[data-lock-tools]').hidden=!inWorkspace();q('[data-view-tools]').hidden=!inWorkspace()||canEdit;q('[data-follow-tools]').hidden=!inWorkspace()||roomMode!=='demo';q('[data-follow-label]').hidden=session?.role==='owner';q('[data-view-hint]').hidden=session?.role==='owner';q('[data-presenter-page]').textContent='Сторінка демонстратора: '+(presenterPage+1);q('[data-follow]').checked=followPresenter;q('[data-expiry]').textContent=session?'Діє до '+new Date(session.expires).toLocaleString('uk-UA'):'';renderRoomInvite();if(!session){q('[data-members]').replaceChildren();q('[data-members]').accessStamp=null;}for(const b of dialog.querySelectorAll('button[data-action]'))b.disabled=busy||(!session&&b.matches('[data-board-reload]'));renderTasks();renderSubmission();renderFeedback();renderRoomMenu();renderTeacherAuth();autoRoomInvite(); }
+// The collaboration dock follows the room roster, independent of video admission.
+let roomDock=null;
+function toggleRoomDock(){
+ document.body.classList.remove('mb1708-open');
+ if(roomDock){roomDock.close();return}
+ installParticipantStyle();
+ if(!endpoint()||invitation()||codeLink()||session?.role==='pending'||(session&&stopped)){open();return}
+ document.querySelector('#mb-livekit-panel:not(.mb-lk-collapsed) [data-collapse]')?.click();
+ const target=session,owner=target?.role==='owner',panel=document.createElement('aside');
+ const launcher=document.querySelector('#mb669-menu .mb670-service');
+ panel.id='mb-room-panel';panel.setAttribute('aria-label','Спільна робота');
+ panel.innerHTML=`
+  <header><strong>Спільна робота</strong>
+   <button type="button" data-collapse aria-expanded="true" aria-controls="mb-room-list" aria-label="Згорнути панель">‹</button>
+   <button type="button" data-close aria-label="Закрити панель">×</button>
+  </header>
+  <div id="mb-room-list">
+   <div data-tools></div>
+   <div data-count></div>
+   <div data-message role="status"></div>
+   <ul aria-label="Учасники"></ul>
+  </div>
+  <button type="button" data-manage>Налаштування</button>`;
+ const el=selector=>panel.querySelector(selector),list=el('ul'),message=el('[data-message]'),toggle=el('[data-collapse]');
+ let collapsed=false,loading=false,saving=false,stamp='',timer,observer,version=0;
+ const current=()=>panel.isConnected&&session===target;
+ function position(){
+  const bounds=document.getElementById('wrap')?.getBoundingClientRect();if(!bounds||!current())return;
+  const top=Math.max(0,Math.ceil(bounds.top)),bottom=Math.min(innerHeight,Math.floor(bounds.bottom));
+  panel.style.top=top+'px';panel.style.height=Math.max(0,bottom-top)+'px';
+  const body=document.body;
+  body.classList.toggle('mb-rm-tight',bounds.width<360);
+  body.classList.toggle('mb-rm-small',bounds.width<174);
+  const quickBar=document.querySelector('#wrap #mb19-quick-dock')?.getBoundingClientRect();
+  const raised=quickBar?.width&&quickBar.right>innerWidth-224&&quickBar.top>innerHeight-165&&quickBar.top<innerHeight-75;
+  body.style.setProperty('--rm-bottom',(bounds.width<360?110:raised?Math.ceil(innerHeight-quickBar.top+6):74)+'px');
+  if(badge)body.style.setProperty('--rm-sync',Math.ceil(badge.getBoundingClientRect().height)+'px');
+ }
+ function close(){
+  clearInterval(timer);observer?.disconnect();window.removeEventListener('resize',position);
+  document.body.classList.remove('mb-rm-docked','mb-rm-mini','mb-rm-tight','mb-rm-small');
+  document.body.style.removeProperty('--rm-sync');document.body.style.removeProperty('--rm-bottom');
+  launcher?.setAttribute('aria-expanded','false');panel.remove();roomDock=null;
+ }
+ function route(screen){
+  if(!current()||busy)return;
+  close();open(screen==='access'?'access':undefined);
+  if(screen&&screen!=='access')showRoomScreen(screen);
+ }
+ function button(container,label,fn){
+  const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;container.append(b);return b;
+ }
+ async function grant(m,role){
+  if(saving||!current()||!owner||session.role!=='owner'||!valid(m.id))return;
+  saving=true;version++;list.inert=true;
+  try{
+   if(role==='reject'&&!await window.mbDialogs.confirm('Відхилити запит на вхід?'))return;
+   if(!current()||stopped||session.role!=='owner')return;
+   message.textContent='Оновлюємо доступ…';
+   if(role!=='reject'&&inWorkspace())await changeWriting(m.id,role==='editor');
+   else await call(role==='reject'?'pending-reject':'role-set',{...auth(),id:m.id,...(role==='reject'?{}:{role,writeNow:role==='editor'})});
+   if(!current())return;
+   window.mbLivekitPanel?.refreshAccess?.();
+   message.textContent='';
+  }catch(e){message.textContent=e.message||'Не вдалося змінити доступ.'}
+  finally{saving=false;list.inert=false;refresh()}
+ }
+ function renderMembers(data){
+  const members=data.members.filter(m=>!m.me).sort((a,b)=>Number(needsAttention(b))-Number(needsAttention(a))||Number(b.online)-Number(a.online));
+  const key=JSON.stringify([members,data.mode,data.role]);
+  if(stamp===key)return;
+  stamp=key;list.replaceChildren();
+  el('[data-count]').textContent=members.length?'У мережі '+members.filter(m=>m.online).length+' з '+members.length:'Інших учасників поки немає';
+  for(const m of members){
+   const row=document.createElement('li'),name=document.createElement('strong'),permission=document.createElement('span');
+   row.dataset.member='';row.toggleAttribute('data-online',!!m.online);
+   row.toggleAttribute('data-waiting',needsAttention(m));
+   if(owner&&m.alias){
+    const alias=document.createElement('bdi');alias.dataset.privateName='';alias.textContent=m.alias;name.append(alias);
+   }
+   name.append(document.createTextNode(m.label));
+   // The server only discloses the current writing privilege to the owner.
+   const access=owner||m.role==='owner'?memberPermission(m,data.mode==='demo'):roleLabel(m.role);
+   permission.textContent=(m.online?'':'Поза мережею · ')+access;
+   row.append(name,permission);list.append(row);
+   if(!owner||data.role!=='owner'||m.role==='owner'||!valid(m.id))continue;
+   const action=(label,role)=>{button(row,label,()=>grant(m,role)).dataset.grant=role};
+   const writing=m.canEdit??(data.mode!=='demo'&&m.role==='editor');
+   if(!writing)action('Дозволити писати','editor');
+   if(writing||needsAttention(m)||m.role==='editor')action('Лише перегляд','viewer');
+   if(m.role==='pending')action('Відхилити','reject');
+  }
+ }
+ async function refresh(){
+  if(!target||!current()||collapsed||document.hidden||dialog?.open||busy||saving||loading)return;
+  const seq=version;loading=true;
+  try{
+   const data=await call('status',auth());
+   if(!current()||seq!==version)return;
+   if(!Array.isArray(data.members)||owner!==(data.role==='owner'))throw Error('Перевірте доступ до кімнати.');
+   if(message.dataset.retry){message.textContent='';delete message.dataset.retry}
+   renderMembers(data);
+  }catch(e){
+   if(!current()||seq!==version)return;
+   stamp='';list.replaceChildren();el('[data-count]').textContent='';
+   message.dataset.retry='';message.textContent=e.message||'Не вдалося оновити учасників.';
+  }finally{loading=false;if(current()&&seq!==version)refresh()}
+ }
+ toggle.onclick=()=>{
+  collapsed=!collapsed;document.body.classList.toggle('mb-rm-mini',collapsed);
+  toggle.setAttribute('aria-expanded',String(!collapsed));toggle.textContent=collapsed?'›':'‹';
+  toggle.setAttribute('aria-label',collapsed?'Розгорнути панель':'Згорнути панель');
+  position();if(!collapsed)refresh();
+ };
+ el('[data-close]').onclick=close;
+ el('[data-manage]').onclick=()=>route();
+ panel.addEventListener('keydown',e=>{if(e.key==='Escape'){close();launcher?.focus()}});
+ const tool=(label,screen)=>button(el('[data-tools]'),label,()=>route(screen));
+ if(!target){
+  tool('Створити заняття','create');tool('Приєднатися за кодом','join');tool('Мої заняття','tasks');
+  el('[data-manage]').textContent='Усі можливості';
+ }else{
+  if(owner)tool('Запросити','access');
+  if(!inWorkspace())tool('Поточна кімната','active');
+  el('[data-count]').textContent='Завантажуємо учасників…';
+ }
+ document.body.append(panel);document.body.classList.add('mb-rm-docked');
+ launcher?.setAttribute('aria-controls',panel.id);launcher?.setAttribute('aria-expanded','true');
+ roomDock={close,refresh};
+ position();window.addEventListener('resize',position);
+ if(typeof ResizeObserver!=='undefined'){
+  observer=new ResizeObserver(position);
+  for(const node of document.querySelectorAll('#wrap,.bar,#mb1708-toolbar,#page-strip,#mb311-sync-badge,#mb19-quick-dock'))observer.observe(node);
+ }
+ if(target){refresh();timer=setInterval(refresh,3000)}
+}
 function accessVisible(){return !!(dialog?.open&&dialog.hasAttribute('data-quick-access')&&session?.role==='owner')}
 function positionWaiting(){
  const el=document.getElementById('mb-room-waiting');
@@ -1128,6 +1302,7 @@ function updateWaiting(n,editing=0){
   if(counter.textContent!==String(n))counter.textContent=String(n);
  }
  if(changed&&accessVisible()&&!busy)refreshAccessSoon();
+ if(changed)roomDock?.refresh();
  if(changed)window.mbLivekitPanel?.refreshAccess?.();
 }
 let accessRefresh=0;
@@ -1509,7 +1684,7 @@ function open(requestedScreen){cancelTeacherAuthClose();const dropdown=requested
   if(!await confirmRoomExit('Вийти зі спільного полотна? Незбережені сервером зміни залишаться в окремій локальній копії.'))return;
   stopped=true;const u=new URL(location.href);u.searchParams.delete('mbWorkspace');u.searchParams.delete('mbOnlineRoom');u.hash='';location.assign(u.href)});
  for(const button of dialog.querySelectorAll('[data-set-mode]'))button.onclick=run(()=>chooseRoomMode(button.dataset.setMode));
- q('[data-lock]').onclick=run(async()=>{if(!baseline||conflicted||syncBusy||canonical(bridge().read())!==baseline)throw Error('Спочатку синхронізуйте зміни.');const id=Number(q('[data-lock-object]').value);if(!Number.isSafeInteger(id)||id<1)throw Error('Оберіть об’єкт.');updatePolicy(await call('lock-set',{...auth(),id,locked:!lockedIds.includes(id),base:revision}));await status()});q('[data-view-prev]').onclick=()=>{followPresenter=false;render();bridge()?.viewPage(-1)};q('[data-view-next]').onclick=()=>{followPresenter=false;render();bridge()?.viewPage(1)};q('[data-refresh]').onclick=run(status);q('[data-dismiss]').onclick=()=>dialog.close();q('[data-legacy]').onclick=()=>{dialog.close();legacy()};dialog.addEventListener('close',()=>{if(dialog.open)return;stopStatusTimer();dialog.classList.remove('mb-teacher-dropdown');document.getElementById('mb-teacher-menu-login')?.setAttribute('aria-expanded','false');resetAutoRoomInvite();cancelTeacherAuthClose();q('[data-task-link]').value='';q('[data-task-link]').hidden=true;});
+ q('[data-lock]').onclick=run(async()=>{if(!baseline||conflicted||syncBusy||canonical(bridge().read())!==baseline)throw Error('Спочатку синхронізуйте зміни.');const id=Number(q('[data-lock-object]').value);if(!Number.isSafeInteger(id)||id<1)throw Error('Оберіть об’єкт.');await changeObjectLock(id,!lockedIds.includes(id));await status()});q('[data-view-prev]').onclick=()=>{followPresenter=false;render();bridge()?.viewPage(-1)};q('[data-view-next]').onclick=()=>{followPresenter=false;render();bridge()?.viewPage(1)};q('[data-refresh]').onclick=run(status);q('[data-dismiss]').onclick=()=>dialog.close();q('[data-legacy]').onclick=()=>{dialog.close();legacy()};dialog.addEventListener('close',()=>{if(dialog.open)return;stopStatusTimer();dialog.classList.remove('mb-teacher-dropdown');document.getElementById('mb-teacher-menu-login')?.setAttribute('aria-expanded','false');resetAutoRoomInvite();cancelTeacherAuthClose();q('[data-task-link]').value='';q('[data-task-link]').hidden=true;});
  }
  const quick=requestedScreen==='access'&&session?.role==='owner';
  dialog.toggleAttribute('data-quick-access',!!quick);
@@ -1548,7 +1723,7 @@ function renderLocks(){if(!dialog||!baseline)return;const sig=revision+'|'+locke
 for(const type of ['pointerdown','mousedown','touchstart','click','dblclick','contextmenu','keydown','beforeinput','paste','drop'])window.addEventListener(type,e=>{if(!inWorkspace()||canEdit)return;
  if(confirmingReturn&&e.target?.closest?.('#mb-action-dialog'))return;
  if(roomMode==='demo'&&!followPresenter&&e.target?.closest?.('#view-controls > button'))return;
- if(e.target?.closest?.('#mb310-rooms,#mb311-sync-badge,#mb-room-participant,#mb-room-waiting,#mb-livekit-panel,#mb-livekit-open,#mb138-room-button,.mb670-service'))return;if(type==='keydown'&&['Tab','Escape'].includes(e.key))return;e.preventDefault();e.stopImmediatePropagation()},{capture:true,passive:false});
+ if(e.target?.closest?.('#mb310-rooms,#mb311-sync-badge,#mb-room-participant,#mb-room-waiting,#mb-room-panel,#mb-livekit-panel,#mb-livekit-open,#mb138-room-button,.mb670-service,#mb1708-toolbar [data-menu],#mb1708-shade'))return;if(type==='keydown'&&['Tab','Escape'].includes(e.key))return;e.preventDefault();e.stopImmediatePropagation()},{capture:true,passive:false});
 const bridge=()=>window.mb311RoomBoard;
 function inWorkspace(){const p=new URLSearchParams(location.search);return !!session&&p.get('mbOnlineRoom')===session.room&&p.get('mbWorkspace')===session.room.slice(0,32)}
 function canonical(raw){const d=JSON.parse(raw);d.pi=0;return JSON.stringify(d)}
@@ -1692,6 +1867,79 @@ function installParticipantStyle(){
  if(document.getElementById('mb-participant-style'))return;
  const css=document.createElement('style');css.id='mb-participant-style';
  css.textContent=`
+ body.mb-rm-docked{
+  --rm-width:clamp(220px,21vw,312px);--rm-gap:6px;--rm-left:calc(var(--lk-offset,0px) + var(--rm-width) + 2 * var(--rm-gap));
+  --rm-space:calc(100vw - var(--rm-left) - 22px)
+ }
+ @media(max-width:840px){body.mb-rm-docked{--rm-width:clamp(172px,25vw,210px);--rm-gap:4px}}
+ @media(max-width:580px){body.mb-rm-docked{--rm-width:clamp(126px,36vw,168px);--rm-gap:3px}}
+ body.mb-rm-docked.mb-rm-mini{--rm-width:50px}
+ html body.mb-rm-docked #wrap#wrap#wrap{margin-left:var(--rm-left)!important;width:auto!important;min-width:0!important;align-self:stretch!important}
+ html body.mb-rm-docked.mb-rm-docked #mb311-sync-badge,html body.mb-rm-docked.mb-rm-docked #mb-room-participant,html body.mb-rm-docked.mb-rm-docked #mb-room-write-feedback{
+  max-width:var(--rm-space)!important;min-width:0;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere
+ }
+ html body.mb-rm-docked #mb311-sync-badge,html body.mb-rm-docked>#mb-room-access{bottom:var(--rm-bottom)}
+ html body.mb-rm-docked.mb-rm-docked:has(>#mb-room-access) #mb311-sync-badge{max-width:calc(var(--rm-space) - 52px)!important}
+ html body.mb-rm-docked.mb-rm-small:has(>#mb-room-access) #mb311-sync-badge{max-width:var(--rm-space)!important;right:12px;bottom:calc(var(--rm-bottom) + 49px)}
+ html body.mb-rm-docked.mb-rm-docked #mb-room-participant{bottom:calc(var(--rm-bottom) + var(--rm-sync,40px) + 7px)}
+ html body.mb-rm-docked.mb-rm-tight #wrap#wrap :is(#mb18-page-pill,#view-controls){
+  width:calc(100% - 10px)!important;left:5px!important;right:auto!important;gap:2px!important;box-sizing:border-box!important
+ }
+ html body.mb-rm-docked.mb-rm-tight #wrap#wrap #view-controls{bottom:54px!important}
+ html body.mb-rm-docked.mb-rm-tight #wrap#wrap :is(#mb18-page-pill,#view-controls)>button{
+  flex:1 1 0!important;min-width:0!important;overflow:hidden
+ }
+ html body.mb-rm-docked.mb-rm-tight #wrap#wrap #view-controls [data-view-zoom]{flex:1.6 1 0!important}
+ html body.mb-rm-docked.mb-rm-tight #wrap#wrap #mb18-page-count{display:block!important;flex:1.4 1 0!important;overflow:hidden}
+ html body.mb-rm-docked.mb-rm-small #wrap#wrap #view-controls [data-view-zoom],
+ html body.mb-rm-docked.mb-rm-small #wrap#wrap #mb18-page-count{display:none!important}
+ html body.mb-rm-docked.mb-rm-small #mb-room-participant{flex-direction:column}
+ html body.mb-rm-docked.mb-rm-small #mb-room-participant button{max-width:100%!important}
+ html body.mb-rm-docked:not(.mb-rm-mini)>#mb-room-waiting{display:none}
+ html body.mb-rm-mini>#mb-room-waiting{left:calc((100vw + var(--rm-left))/2);max-width:var(--rm-space);white-space:normal;box-sizing:border-box}
+ #mb-room-panel{
+  position:fixed;left:calc(var(--lk-offset,0px) + var(--rm-gap));z-index:4;box-sizing:border-box;width:var(--rm-width);
+  display:flex;flex-direction:column;gap:8px;padding:8px;overflow:auto;scrollbar-width:thin;
+  font:500 14px/1.35 system-ui,sans-serif;background:#15181f;color:#f5f6fb;border:1px solid #343943;border-radius:12px;overflow-wrap:anywhere
+ }
+ #mb-room-panel header{display:flex;align-items:center;gap:4px;flex:none}
+ #mb-room-panel header strong{flex:1;font-size:15px}
+ #mb-room-panel button{
+  display:block;margin:0;padding:7px 6px;box-sizing:border-box;width:100%;height:auto;min-width:0;min-height:34px;
+  background:#292e38;color:#f5f6fb;border:1px solid #444c59;border-radius:8px;font:650 13px/1.25 system-ui;white-space:normal;cursor:pointer
+ }
+ #mb-room-panel header button{flex:0 0 32px;width:32px;padding:0;font-size:22px}
+ #mb-room-panel :is([data-grant="editor"],[data-tools]>button:first-child){color:#211c0e;background:#ffe27a;border-color:#ffe27a}
+ #mb-room-panel [data-grant="reject"]{color:#ffbcbf}
+ #mb-room-panel button:hover{filter:brightness(1.13)}
+ #mb-room-panel button:focus-visible{outline:2px solid #83d9ff;outline-offset:-2px}
+ #mb-room-panel #mb-room-list{flex:1 1 auto;min-height:64px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+ #mb-room-panel ul,#mb-room-panel [data-tools]{display:grid;gap:6px;padding:0;margin:0;list-style:none}
+ #mb-room-panel li{display:grid;gap:5px;padding:9px;background:#222731;border:1px solid #383f4b;border-radius:10px;min-width:0}
+ #mb-room-panel li strong:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#9099a7;margin-right:6px}
+ #mb-room-panel li[data-online] strong:before{background:#60e3ad}
+ #mb-room-panel li[data-waiting]{border-color:#ffe27a}
+ #mb-room-panel li span,#mb-room-panel [data-count]{font-size:13px;color:#cbd1dc}
+ #mb-room-panel [data-waiting] span,#mb-room-panel [data-message]{color:#ffe27a}
+ #mb-room-panel :is([data-count],[data-message]):not(:empty){margin:8px 0}
+ #mb-room-panel bdi:after{content:" · "}
+ body:has(#mb310-rooms [data-cursor-names]:not(:checked),#mb-livekit-panel[data-starting-share],#mb-livekit-panel [data-share][aria-pressed="true"]) #mb-room-panel [data-private-name]{display:none}
+ body.mb-rm-mini #mb-room-panel header{flex-direction:column}
+ body.mb-rm-mini #mb-room-panel :is(header strong,#mb-room-list,[data-manage]){display:none}
+ @media(max-width:840px){
+  #mb-room-panel{padding:5px;gap:5px;font-size:13px}
+  #mb-room-panel header{flex-wrap:wrap;justify-content:space-between}
+  #mb-room-panel header strong{font-size:13px}
+  #mb-room-panel li{padding:6px}
+  #mb-room-panel button,#mb-room-panel li span,#mb-room-panel [data-count]{font-size:12px}
+ }
+ @media(max-width:580px){
+  #mb-room-panel header strong{flex-basis:100%;text-align:center}
+  html body.mb-rm-docked #mb311-sync-badge,html body.mb-rm-docked #mb-room-participant button,html body.mb-rm-mini>#mb-room-waiting{font-size:12px;line-height:1.25;padding:6px}
+  html body.mb-rm-docked #mb-room-participant [data-ask-write]{max-width:60%;white-space:normal}
+  html body.mb-rm-docked #wrap :is(#mb18-page-pill,#view-controls){overflow-x:auto;overflow-y:hidden;scrollbar-width:none;justify-content:flex-start}
+  html body.mb-rm-docked #wrap #view-controls [data-view-fit]::after{content:"⛶";font:600 18px system-ui}
+ }
  #mb-room-participant{display:flex;gap:5px;position:fixed;right:12px;bottom:113px;max-width:calc(100vw - 24px);z-index:1001}
  #mb-room-participant button{margin:0;padding:7px 10px;min-height:40px;min-width:0;font:650 13px system-ui;background:var(--panel,#fff);color:var(--ink,#151525);border:1px solid var(--line,#8f98a4);border-radius:9px;box-shadow:0 2px 8px #070a1c26;cursor:pointer}
  #mb-room-participant [data-my-name]{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw}
@@ -1795,7 +2043,7 @@ function installTeacherMenuButton(){
 restore();restoreReviewCache();bootSync();installTeacherMenuButton();installRoomVideo();installAccessButton();
 function restoreUnifiedDrive(){if(!sharedCopyMode()&&teacherActive()&&!window.mbUnifiedDrive?.ready?.()&&window.mbUnifiedDrive){renewUnifiedDrive().then(()=>{unifiedReauthSession=null;teacherGsiHost=null;renderTeacherAuth()}).catch(()=>{});}}
 setTimeout(restoreUnifiedDrive,300);window.addEventListener('pageshow',restoreUnifiedDrive);window.addEventListener('online',restoreUnifiedDrive);
-document.addEventListener('DOMContentLoaded',()=>{installTeacherMenuButton();installRoomVideo();installAccessButton()},{once:true});window.addEventListener('pageshow',installRoomVideo);window.addEventListener('pageshow',paintTeacherMenuButton);window.addEventListener('focus',paintTeacherMenuButton);window.addEventListener('hashchange',()=>{paintTeacherMenuButton();installRoomVideo()});document.addEventListener('click',e=>{if(e.target.closest?.('#mb138-room-button')){e.preventDefault();e.stopImmediatePropagation();open()}},true);
+document.addEventListener('DOMContentLoaded',()=>{installTeacherMenuButton();installRoomVideo();installAccessButton()},{once:true});window.addEventListener('pageshow',installRoomVideo);window.addEventListener('pageshow',paintTeacherMenuButton);window.addEventListener('focus',paintTeacherMenuButton);window.addEventListener('hashchange',()=>{paintTeacherMenuButton();installRoomVideo()});document.addEventListener('click',e=>{if(e.target.closest?.('#mb-livekit-panel.mb-lk-collapsed [data-collapse]'))roomDock?.close();if(e.target.closest?.('#mb138-room-button,#mb669-menu .mb670-service')){e.preventDefault();e.stopImmediatePropagation();toggleRoomDock()}},true);
 window.addEventListener('hashchange',()=>{if(invitation()||codeLink())openRoomInvitation()});
 if(sharedInvitation())setTimeout(openPermanentInvitation,300);
 else if(!sharedCopyMode()&&(invitation()||codeLink()||session?.role==='pending'||session?.openOnApproval))setTimeout(openRoomInvitation,150);
