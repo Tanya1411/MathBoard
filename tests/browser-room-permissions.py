@@ -479,12 +479,12 @@ try:
                 p.wait_for_function("window.mb311RoomBoard.cursorView().page===1",timeout=10000)
                 read_view='window.mb311RoomBoard.presentationView()'
                 # The participant badge can change the canvas height after the first sync.
-                # Check the same frame that has both coordinates and the full shared rectangle.
-                first_view=p.wait_for_function("""()=>{
+                # The teacher's canvas can grow downwards. Only the follower recentres on sync.
+                first_view=p.wait_for_function("""follow=>{
                     const v=window.mb311RoomBoard.presentationView();
-                    return v && Math.abs(v.x+100)<0.1 && Math.abs(v.y-270)<0.1 &&
+                    return v && Math.abs(v.x+100)<0.1 && (!follow || Math.abs(v.y-270)<0.1) &&
                            v.w>=799.9 && v.h>=479.9 && v;
-                }""",timeout=10000).json_value()
+                }""",arg=role=='viewer',timeout=10000).json_value()
                 assert first_view['w']>=799.9 and first_view['h']>=479.9,first_view
                 if role=='viewer':
                     p.set_viewport_size({'width':390,'height':844})
