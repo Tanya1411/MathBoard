@@ -1026,7 +1026,7 @@ try:
                     return r.fulfill(status=result['status'],headers=headers,body=json.dumps(result['body']))
                 return r.continue_() if url.startswith(base) else r.abort()
             def actual_context(width):
-                ctx=browser.new_context(viewport=dict(width=width,height=880),service_workers='block')
+                ctx=browser.new_context(viewport=dict(width=width,height=880),has_touch=width<500,service_workers='block')
                 ctx.add_init_script('window.WebSocket=undefined;')
                 ctx.route('**/*',actual_route)
                 return ctx
@@ -1196,6 +1196,25 @@ try:
             assert not host.evaluate("document.body.classList.contains('mb1708-open')")
             check_room_space()
             roster.locator('[data-close]').click()
+            # A newly drawn stroke should remain under the finger after switching to Select.
+            for w,h in ((768,1024),(1024,768)):
+                host.set_viewport_size(dict(width=w,height=h))
+                host.wait_for_function("!document.body.classList.contains('mb1708-mobile')")
+                positions=[]
+                for label in ('Олівець','Вибір'):
+                    host.locator('#mb669-ribbon').get_by_role('button',name=label,exact=True).tap(timeout=5000)
+                    host.locator('#mb673-size input').wait_for(state='visible' if label=='Олівець' else 'hidden',timeout=4000)
+                    assert host.locator('#mb669-ribbon').evaluate('''r=>{
+                       const tools=Array.from(r.querySelectorAll('.mb669-tool'));
+                       const top=tools[0].getBoundingClientRect().top;
+                       return r.scrollWidth<=r.clientWidth+1&&tools.every(b=>{
+                          const box=b.getBoundingClientRect();
+                          return Math.abs(box.top-top)<1&&b.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
+                       });
+                    }'''),w
+                    positions.append(host.locator('#c').bounding_box()['y'])
+                assert abs(positions[0]-positions[1])<1,(w,positions)
+            print('PASS tablet toolbar stays on one row without shifting the canvas in either orientation',flush=True)
             host.set_viewport_size(dict(width=1366,height=870))
             host.wait_for_function("!document.body.classList.contains('mb1708-mobile')")
             print('PASS collaboration roster, responsive canvas, viewer permissions and individual grant without video',flush=True)

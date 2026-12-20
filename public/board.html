@@ -7218,6 +7218,29 @@ html body.mb669-active #mb673-size #mb18-color-dot{display:block!important;width
 @media(pointer:coarse){html body.mb669-active #mb673-size #mb682-color-slot,html body.mb669-active #mb673-size #mb18-style-btn{width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important}}
 </style>
 
+<style id="mb-tablet-stable-ribbon">
+/* Keep the canvas still when the brush slider appears or disappears. */
+@media (min-width:701px) and (max-width:1140px){
+ body.mb669-active:not(.mb1708-mobile) #mb669-ribbon{
+  flex-wrap:nowrap;align-items:center;gap:1px;min-height:61px
+ }
+ body.mb669-active:not(.mb1708-mobile) #mb669-ribbon .mb669-group{display:contents}
+ body.mb669-active:not(.mb1708-mobile) #mb669-ribbon .mb669-tool{
+  flex:1 1 0;min-width:0!important;max-width:44px;height:44px!important;min-height:44px!important;padding:0!important
+ }
+ body.mb669-active:not(.mb1708-mobile) #mb669-ribbon .mb671-category{flex-grow:1.2;max-width:50px;padding-right:7px!important}
+ body.mb669-active:not(.mb1708-mobile) #mb669-ribbon .mb671-category::after{right:3px;bottom:9px}
+ body.mb669-active:not(.mb1708-mobile) #mb669-ribbon .mb669-tool svg{width:clamp(19px,2.6vw,25px);height:clamp(19px,2.6vw,25px)}
+ body.mb669-active:not(.mb1708-mobile) #mb669-ribbon #mb673-size{flex:none;gap:3px;padding:2px}
+}
+@media (min-width:701px) and (max-width:899px){
+ body.mb669-active:not(.mb1708-mobile) #mb669-ribbon #mb673-size:has(input:not([hidden])){display:grid;grid-template-rows:15px 29px;gap:0 3px}
+ body.mb669-active:not(.mb1708-mobile) #mb669-ribbon #mb673-size #mb682-color-slot{grid-column:1;grid-row:1/3}
+ body.mb669-active:not(.mb1708-mobile) #mb669-ribbon #mb673-size :is(input,output){grid-column:2;width:60px;height:auto;text-align:center}
+ body.mb669-active:not(.mb1708-mobile) #mb669-ribbon #mb673-size input{grid-row:2;height:29px}
+ body.mb669-active:not(.mb1708-mobile) #mb669-ribbon #mb673-size output{grid-row:1}
+}
+</style>
 <style id="mb683-color-popover-anchor">
 html body #mb18-style-pop:not([hidden]){position:fixed!important;box-sizing:border-box!important;min-width:0!important;height:auto!important;min-height:0!important;overflow-y:auto!important;overflow-x:hidden!important;z-index:10050!important}
 html body #mb18-style-pop[hidden]{display:none!important}
