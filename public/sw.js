@@ -1,13 +1,15 @@
 // MathBoard v78 — Cloudflare canonical routes.
 const PREFIX='mmco-mathboard:'+self.registration.scope+':';
-const CACHE=PREFIX+'v740-shell-files-13';
+const CACHE=PREFIX+'v740-shell-files-14';
 const ASSETS=["./", "./board", "./board-core-v718.js", "./board-layout-v715.css", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./site.css", "./site.js", "./action-dialogs.js", "./assets/board.webp", "./assets/export.webp", "./assets/geometry.webp", "./assets/graphs.webp", "./assets/help.webp", "./assets/import.webp", "./assets/mobile.webp", "./assets/practice.webp", "./assets/presentation.webp", "./assets/writing.webp", "./assets/current.webp", "./assets/mmco-logo.svg", "./site.js?v=740", "./google-config.js", "./google-drive.js", "./google-workspace.js", "./privacy", "./terms", "./rooms.js", "./rooms-config.js", "./livekit-video.js", "./realtime-peer.js"];
 const url=p=>new URL(p,self.registration.scope).href;
 const allowed=new Set(ASSETS.map(url));
 // PDF.js is loaded only when a document is opened. Cache the engine, never a user's file.
 for(const asset of ['pdf.js','pdf.worker.js'])allowed.add(url('./vendor/pdfjs-4.10.38/'+asset));
 allowed.add(url('./pdf-ocr-v1.js'));
-for(const asset of ["heic.js","office.js"])allowed.add(url("./vendor/lesson-files-v1/"+asset));
+// Extra document engines are cached only after the corresponding format is opened.
+for(const asset of ['lesson-reader-v1.js','lesson-extended-v1.js'])allowed.add(url('./'+asset));
+for(const asset of ["heic.js","office.js","legacy.js","sheet.js","psd.js","tiff.js","djvu_rs.js","djvu_rs_bg.wasm"])allowed.add(url("./vendor/lesson-files-v1/"+asset));
 for(const asset of ['core.js','ukr.traineddata','eng.traineddata'])allowed.add(url('./vendor/ocr-6.0.0/'+asset));
 const aliases=new Map([['./index.html','./'],['./board.html','./board'],['./privacy.html','./privacy'],['./terms.html','./terms']].map(([a,b])=>[url(a),url(b)]));
 // The HTML shell and its unversioned core/layout URLs must be revalidated together.
