@@ -8,6 +8,10 @@ from pathlib import Path
 from functools import partial
 from playwright.sync_api import sync_playwright
 
+def open_room_settings(page):
+    page.locator('#mb669-menu .mb670-service').click()
+    page.locator('#mb-room-panel [data-manage]').click(timeout=5000)
+
 ROOT=Path(__file__).resolve().parents[1]/'public'
 ROOM='a'*64
 TOKEN='b'*64
@@ -318,7 +322,7 @@ try:
             print('PASS personal video shortcut '+str(width)+'x'+str(height),flush=True)
         p.set_viewport_size({'width':1440,'height':900})
         p.wait_for_function("!document.body.classList.contains('mb1708-mobile')")
-        p.locator('#mb669-menu .mb670-service').click()
+        open_room_settings(p)
         gate.wait_for(state='visible')
         assert gate.get_attribute('data-room-screen')=='home'
         assert gate.locator('[data-room-heading]').inner_text()=='Спільна робота'
@@ -494,7 +498,7 @@ try:
                     p.set_viewport_size({'width':1440,'height':900})
                     p.wait_for_function("()=>{const v=window.mb311RoomBoard.presentationView();return Math.abs(v.x+100)<.1&&v.w>v.h}",timeout=10000)
                     menu=p.locator('#mb310-rooms')
-                    p.locator('#mb669-menu .mb670-service').click()
+                    open_room_settings(p)
                     menu.locator('[data-follow]').uncheck()
                     menu.locator('[data-dismiss]').click()
                     p.locator('#view-controls [data-view-zoom]').click()
@@ -505,7 +509,7 @@ try:
                         p.evaluate("window.dispatchEvent(new Event('resize'))")
                     assert p.evaluate(read_view)==own_view
                     assert p.evaluate('window.mb311RoomBoard.cursorView().page')==1
-                    p.locator('#mb669-menu .mb670-service').click()
+                    open_room_settings(p)
                     menu.locator('[data-follow]').check()
                     menu.locator('[data-dismiss]').click()
                     p.wait_for_function("window.mb311RoomBoard.cursorView().page===0&&Math.abs(window.mb311RoomBoard.presentationView().x-351)<.1",timeout=10000)
@@ -530,7 +534,7 @@ try:
             assert video.get_attribute('title') is None, 'native tooltip must not cover board menus'
             assert not state['video'], 'Video must not be requested until the user opens the panel'
             # The room menu opens the same video panel, even for viewers.
-            p.locator('#mb669-menu .mb670-service').click()
+            open_room_settings(p)
             meeting=p.locator('#mb310-rooms [data-room-video]')
             meeting.wait_for(state='visible')
             meeting.click()
@@ -732,7 +736,7 @@ try:
                     state['role']='viewer'
                     p.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.startsWith('Перегляд')",timeout=10000)
                 # Leave the canvas, keeping the same participant session for re-entry.
-                p.locator('#mb669-menu .mb670-service').click()
+                open_room_settings(p)
                 p.locator('#mb310-rooms [data-personal]').click(timeout=7000)
                 p.locator('#mb-action-dialog .mb-action-primary').click()
                 p.wait_for_url(base+'/board.html',wait_until='domcontentloaded',timeout=15000)
@@ -1022,7 +1026,7 @@ try:
                     return r.fulfill(status=result['status'],headers=headers,body=json.dumps(result['body']))
                 return r.continue_() if url.startswith(base) else r.abort()
             def actual_context(width):
-                ctx=browser.new_context(viewport=dict(width=width,height=880),service_workers='block')
+                ctx=browser.new_context(viewport=dict(width=width,height=880),has_touch=width<500,service_workers='block')
                 ctx.add_init_script('window.WebSocket=undefined;')
                 ctx.route('**/*',actual_route)
                 return ctx
@@ -1154,6 +1158,191 @@ try:
             host.set_viewport_size(dict(width=1366,height=870))
             host.wait_for_function("!document.body.classList.contains('mb1708-mobile')")
             second=checked_call(action='join',room=rid,token=room['invite'])
+            # The roster works independently from video and targets only the chosen member.
+            host.locator('#mb669-menu .mb670-service').click()
+            roster=host.locator('#mb-room-panel')
+            member=roster.locator('[data-member]').filter(has_text='Сокіл')
+            member.wait_for(timeout=6500)
+            assert roster.locator('[data-member]').count()==2
+            assert not host.locator('#mb-livekit-panel').count()
+            def check_room_space():
+                host.wait_for_function("""() => {
+                  const p=document.querySelector('#mb-room-panel'),r=p.getBoundingClientRect();
+                  return r.right<=document.querySelector('#c').getBoundingClientRect().left+1 &&
+                    r.bottom<=innerHeight && p.scrollWidth<=p.clientWidth+1 &&
+                    document.querySelector('#mb311-sync-badge').getBoundingClientRect().left>=r.right &&
+                    [...document.querySelectorAll('#view-controls,#mb18-page-pill')].every(b=>b.scrollWidth<=b.clientWidth+1) &&
+                    ![...p.querySelectorAll('button')].some(b=>b.getBoundingClientRect().right>r.right+1);
+                }""",timeout=5000)
+            check_room_space()
+            roster.locator('[data-collapse]').click()
+            assert not member.is_visible() and roster.bounding_box()['width']<=52
+            roster.locator('[data-collapse]').click()
+            member.locator('[data-grant=editor]').click(timeout=5000)
+            feedback('Тепер ви можете писати')
+            assert not checked_call(action='board-read',room=rid,token=second['token'])['canEdit']
+            assert not checked_call(action='status',**auth)['meetingActive']
+            student.locator('#mb669-menu .mb670-service').click()
+            student.locator('#mb-room-panel [data-member]').first.wait_for(timeout=6500)
+            assert not student.locator('#mb-room-panel [data-grant]').count()
+            student.locator('#mb-room-panel [data-close]').click()
+            host.set_viewport_size(dict(width=390,height=844))
+            host.wait_for_function("document.body.classList.contains('mb1708-mobile')")
+            check_room_space()
+            roster.locator('[data-close]').click()
+            host.locator('#mb1708-toolbar [data-menu]').click()
+            host.locator('#mb669-menu .mb670-service').click()
+            member.wait_for(timeout=6500)
+            assert not host.evaluate("document.body.classList.contains('mb1708-open')")
+            check_room_space()
+            roster.locator('[data-close]').click()
+            # A newly drawn stroke should remain under the finger after switching to Select.
+            for w,h in ((768,1024),(1024,768)):
+                host.set_viewport_size(dict(width=w,height=h))
+                host.wait_for_function("!document.body.classList.contains('mb1708-mobile')")
+                positions=[]
+                for label in ('Олівець','Вибір'):
+                    host.locator('#mb669-ribbon').get_by_role('button',name=label,exact=True).tap(timeout=5000)
+                    host.locator('#mb673-size input').wait_for(state='visible' if label=='Олівець' else 'hidden',timeout=4000)
+                    assert host.locator('#mb669-ribbon').evaluate('''r=>{
+                       const tools=Array.from(r.querySelectorAll('.mb669-tool'));
+                       const top=tools[0].getBoundingClientRect().top;
+                       return r.scrollWidth<=r.clientWidth+1&&tools.every(b=>{
+                          const box=b.getBoundingClientRect();
+                          return Math.abs(box.top-top)<1&&b.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
+                       });
+                    }'''),w
+                    positions.append(host.locator('#c').bounding_box()['y'])
+                assert abs(positions[0]-positions[1])<1,(w,positions)
+            print('PASS tablet toolbar stays on one row without shifting the canvas in either orientation',flush=True)
+            host.set_viewport_size(dict(width=1366,height=870))
+            host.wait_for_function("!document.body.classList.contains('mb1708-mobile')")
+            print('PASS collaboration roster, responsive canvas, viewer permissions and individual grant without video',flush=True)
+
+            # Context menu locks are enforced by the actual Worker, even for an editor.
+            obj=host.evaluate("JSON.parse(mb311RoomBoard.read()).pages[0][0]")
+            oid=obj['_id']
+            menu=host.locator('#mb19-canvas-menu')
+            def stroke_center(page):
+                return page.evaluate("""() => {
+                  const it=JSON.parse(mb311RoomBoard.read()).pages[0][0],p=it.pts[Math.floor(it.pts.length/2)];
+                  const r=mb311RoomBoard.cursorView(),q=mb311RoomBoard.cursorProject({...p,page:0});
+                  return [q.x+r.left,q.y+r.top];
+                }""")
+            def object_click(button='right'):
+                host.mouse.click(*stroke_center(host),button=button)
+            # Leave the pupil's menu open when the teacher locks the selected stroke.
+            student.evaluate("mb19.selectTool('select')")
+            sx,sy=stroke_center(student)
+            student.mouse.click(sx,sy,button='right')
+            student_menu=student.locator('#mb19-canvas-menu')
+            assert student_menu.get_by_text('Видалити',exact=True).is_visible()
+            assert 'для учнів' not in student_menu.inner_text()
+            host.evaluate("mb19.selectTool('select')")
+            object_click()
+            assert menu.get_by_text('Закріпити',exact=True).is_visible()
+            menu.get_by_text('Заблокувати для учнів',exact=True).click(timeout=4500)
+            host.wait_for_function("id=>mbRoomObjectAccess.state(id)===true",arg=oid,timeout=8000)
+            student.wait_for_function("id=>mb314RoomLocks.has(id)",arg=oid,timeout=8000)
+            assert student.evaluate("id=>mbRoomObjectAccess.state(id)",oid) is None
+            student_menu.wait_for(state='hidden',timeout=4000)
+            student.locator('#mb314-lock-overlay span').first.wait_for(timeout=4000)
+            # Local shortcuts and eraser must leave this pupil's own, now protected ink intact.
+            saved=student.evaluate("mb311RoomBoard.read()")
+            student.locator('#c').focus()
+            student.keyboard.press('Control+z')
+            assert student.evaluate("mb311RoomBoard.read()")==saved
+            student.keyboard.press('Delete')
+            student.evaluate("mb19.selectTool('eraser')")
+            def erase_between(x,y,end):
+                student.mouse.move(x,y)
+                student.mouse.down()
+                student.mouse.move(x,end,steps=8)
+                student.mouse.up()
+            sx,sy=stroke_center(student)
+            erase_between(sx,sy-14,sy+14)
+            assert student.evaluate("mb311RoomBoard.read()")==saved
+            student_auth=student.evaluate("()=>{const {room,token}=JSON.parse(sessionStorage.getItem('mb310-room-session'));return {room,token}}")
+            state=checked_call(action='board-read',**student_auth)
+            assert state['canEdit'] and state['locks']==[oid]
+            assert exchange(dict(action='lock-set',id=oid,locked=False,base=state['revision'],**student_auth))['status']==403
+            altered=json.loads(state['raw'])
+            altered['pages'][0][0]['color']='#334455'
+            for change in ('edit','delete'):
+                if change=='delete':altered['pages'][0].pop(0)
+                response=exchange(dict(action='board-write',base=state['revision'],raw=json.dumps(altered),**student_auth))
+                assert response['status']==423 and response['body']['error']=='Locked object',response['status']
+            # A single eraser stroke can cross both locked and editable ink.
+            student.evaluate("mb19.selectTool('pen')")
+            sx,sy=stroke_center(student)
+            student.mouse.move(sx-36,sy+60)
+            student.mouse.down()
+            student.mouse.move(sx+36,sy+60,steps=6)
+            student.mouse.up()
+            student.evaluate("mb19.selectTool('eraser')")
+            def ink_sample(x,y):
+                return student.locator('#c').evaluate('''(cv,[x,y])=>{
+                    const r=cv.getBoundingClientRect();
+                    return Array.from(cv.getContext('2d').getImageData(
+                        Math.floor((x-r.left)*cv.width/r.width)-2,
+                        Math.floor((y-r.top)*cv.height/r.height)-2,5,5).data);
+                }''',[x,y])
+            protected=ink_sample(sx,sy)
+            free=ink_sample(sx,sy+60)
+            erase_between(sx,sy-14,sy+76)
+            assert ink_sample(sx,sy)==protected and ink_sample(sx,sy+60)!=free
+            host.wait_for_function("id=>JSON.parse(mb311RoomBoard.read()).pages[0].some(o=>o.type==='eraser'&&o.keepInkIds?.includes(id))",arg=oid,timeout=12000)
+            print('PASS protected selection, undo, delete, and eraser across both locked and editable writing',flush=True)
+            object_click()
+            menu.get_by_text('Закріпити',exact=True).click(timeout=4000)
+            host.wait_for_function("JSON.parse(mb311RoomBoard.read()).pages[0][0].groupLocked===true")
+            object_click('left')
+            assert menu.get_by_text('Відкріпити',exact=True).is_visible()
+            menu.get_by_text('Розблокувати для учнів',exact=True).click(timeout=4000)
+            host.wait_for_function("id=>mbRoomObjectAccess.state(id)===false",arg=oid,timeout=9000)
+            student.wait_for_function("id=>!mb314RoomLocks.has(id)",arg=oid,timeout=8000)
+            assert host.evaluate("JSON.parse(mb311RoomBoard.read()).pages[0][0].groupLocked")
+            student.wait_for_function("JSON.parse(mb311RoomBoard.read()).pages[0][0].groupLocked===true",timeout=8000)
+            assert ink_sample(sx,sy)==protected
+            object_click()
+            menu.get_by_text('Відкріпити',exact=True).click(timeout=4000)
+            assert not host.evaluate("JSON.parse(mb311RoomBoard.read()).pages[0][0].groupLocked")
+            # Open the menu in the same event turn as pointerup, before history assigns IDs.
+            host.evaluate('''() => {
+              mb19.selectTool('pen');
+              window.addEventListener('pointerup',e=>{
+                mb19.selectTool('select');
+                document.querySelector('#c').dispatchEvent(new MouseEvent('contextmenu',{
+                  bubbles:true,cancelable:true,button:2,clientX:e.clientX-20,clientY:e.clientY
+                }));
+              },{once:true});
+            }''')
+            r=host.locator('#c').bounding_box()
+            x,y=r['x']+r['width']*.37,r['y']+r['height']*.25
+            host.mouse.move(x,y)
+            host.mouse.down()
+            host.mouse.move(x+60,y,steps=5)
+            host.mouse.up()
+            menu.get_by_text('Заблокувати для учнів',exact=True).click(timeout=4500)
+            fresh=host.evaluate("JSON.parse(mb311RoomBoard.read()).pages[0].at(-1)._id")
+            student.wait_for_function("id=>mb314RoomLocks.has(id)",arg=fresh,timeout=10000)
+            assert fresh!=oid and checked_call(action='board-read',**auth)['locks']==[fresh]
+            host.mouse.click(x+30,y,button='right')
+            menu.get_by_text('Розблокувати для учнів',exact=True).click(timeout=4500)
+            student.wait_for_function("!mb314RoomLocks.size",timeout=8000)
+            student.wait_for_function("id=>JSON.parse(mb311RoomBoard.read()).pages[0].some(o=>o._id===id)",arg=fresh,timeout=8000)
+            student.evaluate("mb19.selectTool('select')")
+            student.mouse.click(*stroke_center(student),button='right')
+            student_menu.get_by_text('Видалити',exact=True).wait_for(timeout=4000)
+            assert 'для учнів' not in student_menu.inner_text()
+            student.keyboard.press('Escape')
+            count=host.evaluate(items)
+            print('PASS first context menu and lock for new ink before history flush',flush=True)
+            host.locator('#mb669-menu .mb670-service').click()
+            member.locator('[data-grant=viewer]').click(timeout=6000)
+            feedback('Редагування завершено')
+            roster.locator('[data-close]').click()
+            print('PASS direct pin/unpin, independent classroom locks, editor changes and deletion denied, teacher unlock',flush=True)
             host.locator('#mb-livekit-open').click(timeout=6000)
             dock=host.locator('#mb-livekit-panel')
             people=dock.locator('[data-board-row]')
@@ -1173,6 +1362,12 @@ try:
             people.filter(has_text='Сокіл').locator('[data-board-write=viewer]').click(timeout=6500)
             feedback('Редагування завершено')
             assert not checked_call(action='status',**auth)['meetingActive']
+            host.locator('#mb669-menu .mb670-service').click()
+            member.wait_for(timeout=6500)
+            assert dock.locator('[data-collapse]').get_attribute('aria-expanded')=='false'
+            assert dock.bounding_box()['x']+dock.bounding_box()['width']<=roster.bounding_box()['x']
+            dock.locator('[data-collapse]').click()
+            assert not roster.count() and dock.locator('[data-collapse]').get_attribute('aria-expanded')=='true'
             print('PASS left dock and actual Worker: selected pupil edits while second viewer remains read-only, no call required',flush=True)
             host_ctx.close()
             pupil_ctx.close()

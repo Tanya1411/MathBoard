@@ -354,7 +354,8 @@ function reveal(){if(finished)return;finished=true;clearTimeout(watchdog);root.c
 watchdog=setTimeout(reveal,5000);
 function signature(){return ['.bar','.bar .top','#wrap','#page-strip','#c','#mb18-page-pill'].map(s=>{let e=document.querySelector(s);if(!e)return '-';let r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(v=>Math.round(v*10)/10).join(',')}).join('|')}
 function settle(){let start=performance.now(),last=signature(),since=start,frames=0;function frame(now){if(finished)return;let next=signature();if(next!==last){last=next;since=now;frames=0}else frames++;if((frames>=3&&now-since>=200)||now-start>=1500){reveal();return}requestAnimationFrame(frame)}requestAnimationFrame(frame)}
-function run(){if(finished)return;for(const init of queue){try{init()}catch(error){console.error('MathBoard startup:',error)}}queue.length=0;settle()}
+// The watchdog may reveal a slow page before DOMContentLoaded. Always initialize its controls.
+function run(){for(const init of queue){try{init()}catch(error){console.error('MathBoard startup:',error)}}queue.length=0;settle()}
 window.mb18v11Boot={add:init=>queue.push(init),start:()=>{const ready=()=>setTimeout(run,620);if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ready,{once:true});else ready()}};
 })();
 </script>
@@ -6714,6 +6715,8 @@ window.mb626Accessibility={nameDialog};
 <style id="mb663-tablet-flow">
 /* Tablet ribbon: fit individual drawing controls rather than wrapping an entire group. */
 #wrap>#msg{pointer-events:none}
+html body #wrap#wrap>#msg[data-room-lock]{top:10px!important;right:54px!important;bottom:auto!important;max-width:calc(100% - 62px)!important}
+html body:has(#mb19-canvas-menu:not([hidden])) :is(#mb311-sync-badge,#mb-room-participant,#mb-room-access,#mb-room-waiting){z-index:3!important}
 #wrap>#msg[data-mb663-success]{color:#166534;background:#f0fdf4;border-color:#bbf7d0}
 @media (min-width:701px) and (max-width:1100px), (min-width:701px) and (max-width:1366px) and (any-pointer:coarse){
  html body:not(.mb1708-mobile) .bar.mb996-compact>.top{
@@ -6750,9 +6753,11 @@ window.mb626Accessibility={nameDialog};
  function schedule(){
   clearTimeout(timer);const value=msg.textContent.trim();
   const deleted=/^Видалено об’єктів:\s*\d+$/.test(value);
-  msg.toggleAttribute('data-mb663-success',deleted);
+  const lock=/^(?:Заблоковано для учнів|Розблоковано для учнів|Відкріплено)$/.test(value);
+  msg.toggleAttribute('data-room-lock',lock);
+  msg.toggleAttribute('data-mb663-success',deleted||lock);
   if(!value)return;
-  timer=setTimeout(()=>{if(msg.textContent.trim()===value)msg.textContent='';},deleted?2500:8000);
+  timer=setTimeout(()=>{if(msg.textContent.trim()===value)msg.textContent='';},deleted||lock?2500:8000);
  }
  new MutationObserver(schedule).observe(msg,{childList:true,characterData:true,subtree:true});schedule();
 })();
@@ -6915,6 +6920,11 @@ function init(){
  const helpMark=document.createComment('mb674-help-position');nav.append(helpMark);
  menu('Математика',[['Практика побудов',()=>document.querySelector('[data-mb278]')?.click()],['LaTeX / розв’язання',()=>click('mb133-button')],['Покрокова алгебра',()=>click('mb156-button')],['Майстерня формул',()=>click('mb164-button')],['Математичні інструменти',()=>click('mbRelease112-tools')],['Пошук інструментів',()=>click('mb18-search-btn')]]);
  const helpMenu=nav.lastElementChild;
+ const serviceButton=document.createElement('button');
+ serviceButton.type='button';serviceButton.className='mb670-service';serviceButton.textContent='Спільна робота';
+ serviceButton.setAttribute('aria-label','Спільна робота');serviceButton.setAttribute('aria-expanded','false');
+ serviceButton.onclick=()=>document.getElementById('mb138-room-button')?.click();
+ nav.append(serviceButton);
  const paths={"select":"M4 3l15 11-7 1-3 7-5-19z","hand":"M8 13V5a2 2 0 0 1 4 0v6-7a2 2 0 0 1 4 0v7-4a2 2 0 0 1 4 0v9a6 6 0 0 1-6 6h-2a6 6 0 0 1-5-3l-4-6a2 2 0 0 1 3-2l2 2z","pen":"M3 21l2-7L17 2l5 5L10 19zM14 5l5 5M5 14l5 5","marker":"M7 3h10v11H7zM7 6h10M9 14v5l6-2v-3M4 22h16","eraser":"M3 13l10-10a2 2 0 0 1 3 0l6 6a2 2 0 0 1 0 3L13 21H9l-6-6zM8 8l10 10M13 21h9","text":"M4 4h16M12 4v16M8 20h8M4 4v4M20 4v4","formula":"M19 4H6l7 8-7 8h13M19 4v3M19 17v3","line":"M5 19L19 5M5 17a2 2 0 1 0 0 4 2 2 0 1 0 0-4M19 3a2 2 0 1 0 0 4 2 2 0 1 0 0-4","straight":"M2 22L22 2","shapes":"M2 21l6-12 6 12zM14 3h8v8h-8zM7 2a3 3 0 1 0 0 6 3 3 0 1 0 0-6","build":"M3 21L21 3M3 21h18V3zM14 21v-5h7","func":"M4 2v18h18M2 5l2-3 2 3M19 18l3 2-3 2M6 16q5 3 8-5t7-6","model":"M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10","draw":"M4 18l9-9 4 4-9 9H4zM14 3h8M18 1v6","undo":"M9 4L3 10l6 6M3 10h11a7 7 0 0 1 7 7","redo":"M15 4l6 6-6 6M21 10H10a7 7 0 0 0-7 7"};
  const toolStatePoint=()=>!!window.mbPointTool?.active();
  const refs=[];const group=()=>{const g=document.createElement('div');g.className='mb669-group';ribbon.append(g);return g};
@@ -6937,7 +6947,8 @@ function init(){
  const observer=new MutationObserver(records=>{if(records.some(r=>!ribbon.contains(r.target)&&!nav.contains(r.target)))schedule()});observer.observe(bar,{childList:true,subtree:true,attributes:true,attributeFilter:['class','disabled','aria-pressed']});observer.observe(body,{attributes:true,attributeFilter:['class','data-mb141-layout']});
  const models=document.getElementById('model-library');if(models)new MutationObserver(schedule).observe(models,{attributes:true,attributeFilter:['class']});window.addEventListener('resize',schedule);sync();window.dispatchEvent(new Event('resize'));return true
 }
-if(!init()){let tries=0;const timer=setInterval(()=>{if(init()||++tries>40)clearInterval(timer)},100)}
+// The header is built by initMB1800 in this same queue.
+window.mb18v11Boot.add(init);
 })();
 </script>
 <style id="mb670-icon-only">
@@ -6946,7 +6957,6 @@ if(!init()){let tries=0;const timer=setInterval(()=>{if(init()||++tries>40)clear
 #mb669-menu .mb670-service{white-space:nowrap;padding:6px 9px}
 html body.mb669-active .bar>.top>#mb661-google-btn:not([hidden]){display:inline-flex!important}
 </style>
-<script>(()=>{function init(){const n=document.getElementById('mb669-menu');if(!n)return false; if(n.querySelector('.mb670-service'))return true; for(const [label,id] of [['Спільна робота','mb138-room-button']]){const b=document.createElement('button');b.type='button';b.className='mb670-service';b.textContent=label;b.setAttribute('aria-label',label);b.onclick=()=>document.getElementById(id)?.click();n.append(b)}return true}if(!init()){let i=0;const t=setInterval(()=>{if(init()||++i>50)clearInterval(t)},100)}})();</script>
 <style id="mb671-desktop">
 #mb669-ribbon .mb669-tool{position:relative;width:42px;min-width:42px;height:42px;min-height:42px;padding:4px}
 #mb669-ribbon .mb669-tool svg{width:25px;height:25px;stroke-width:1.8}
@@ -7208,6 +7218,29 @@ html body.mb669-active #mb673-size #mb18-color-dot{display:block!important;width
 @media(pointer:coarse){html body.mb669-active #mb673-size #mb682-color-slot,html body.mb669-active #mb673-size #mb18-style-btn{width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important}}
 </style>
 
+<style id="mb-tablet-stable-ribbon">
+/* Keep the canvas still when the brush slider appears or disappears. */
+@media (min-width:701px) and (max-width:1140px){
+ body.mb669-active:not(.mb1708-mobile) #mb669-ribbon{
+  flex-wrap:nowrap;align-items:center;gap:1px;min-height:61px
+ }
+ body.mb669-active:not(.mb1708-mobile) #mb669-ribbon .mb669-group{display:contents}
+ body.mb669-active:not(.mb1708-mobile) #mb669-ribbon .mb669-tool{
+  flex:1 1 0;min-width:0!important;max-width:44px;height:44px!important;min-height:44px!important;padding:0!important
+ }
+ body.mb669-active:not(.mb1708-mobile) #mb669-ribbon .mb671-category{flex-grow:1.2;max-width:50px;padding-right:7px!important}
+ body.mb669-active:not(.mb1708-mobile) #mb669-ribbon .mb671-category::after{right:3px;bottom:9px}
+ body.mb669-active:not(.mb1708-mobile) #mb669-ribbon .mb669-tool svg{width:clamp(19px,2.6vw,25px);height:clamp(19px,2.6vw,25px)}
+ body.mb669-active:not(.mb1708-mobile) #mb669-ribbon #mb673-size{flex:none;gap:3px;padding:2px}
+}
+@media (min-width:701px) and (max-width:899px){
+ body.mb669-active:not(.mb1708-mobile) #mb669-ribbon #mb673-size:has(input:not([hidden])){display:grid;grid-template-rows:15px 29px;gap:0 3px}
+ body.mb669-active:not(.mb1708-mobile) #mb669-ribbon #mb673-size #mb682-color-slot{grid-column:1;grid-row:1/3}
+ body.mb669-active:not(.mb1708-mobile) #mb669-ribbon #mb673-size :is(input,output){grid-column:2;width:60px;height:auto;text-align:center}
+ body.mb669-active:not(.mb1708-mobile) #mb669-ribbon #mb673-size input{grid-row:2;height:29px}
+ body.mb669-active:not(.mb1708-mobile) #mb669-ribbon #mb673-size output{grid-row:1}
+}
+</style>
 <style id="mb683-color-popover-anchor">
 html body #mb18-style-pop:not([hidden]){position:fixed!important;box-sizing:border-box!important;min-width:0!important;height:auto!important;min-height:0!important;overflow-y:auto!important;overflow-x:hidden!important;z-index:10050!important}
 html body #mb18-style-pop[hidden]{display:none!important}
