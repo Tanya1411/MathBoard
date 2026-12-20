@@ -46,13 +46,17 @@ function render(){
  ]){
   const el=$('[data-'+key+']');el.hidden=!show;el.disabled=!enabled;
  }
- for(const [k,enabled] of [['mic',room?.localParticipant?.isMicrophoneEnabled],['camera',room?.localParticipant?.isCameraEnabled]]){
-  const el=$('[data-'+k+']');el.setAttribute('aria-pressed',String(!!enabled));el.textContent=k==='mic'?(enabled?'Мікрофон увімк.':'Мікрофон вимк.'):(enabled?'Камера увімк.':'Камера вимк.');
- }
+ panel.toggleAttribute('data-online',online);
+ const mic=room?.localParticipant?.isMicrophoneEnabled,camera=room?.localParticipant?.isCameraEnabled;
+ markControl('mic',mic,mic?'Вимкнути мікрофон':'Увімкнути мікрофон');
+ markControl('camera',camera,camera?'Вимкнути камеру':'Увімкнути камеру');
  const sharing=!!room?.localParticipant?.isScreenShareEnabled;
- const share=$('[data-share]');
- share.setAttribute('aria-pressed',String(sharing));
- share.textContent=sharing?'Зупинити показ':'Показати екран';
+ markControl('share',sharing,sharing?'Зупинити показ екрана':'Показати екран');
+ $('[data-share] span').textContent=sharing?'Стоп':'Екран';
+ const close=$('[data-close]');
+ close.title=room?'Закрити відеопанель і вийти із зустрічі':'Закрити відеопанель';
+ close.setAttribute('aria-label',close.title);
+ updateParticipants();
  $('[data-stop-share]').hidden=!sharing||!collapsed;
  $('[data-usage]').hidden=!(state?.owner&&state?.cloud);
  $('[data-backup]').hidden=!!room||!state?.owner||!window.mbGoogleMeet?.available?.();
@@ -73,12 +77,18 @@ function render(){
  }
 }
 function clearMedia(){
- for(const [track,el] of media){try{track.detach(el)}catch{}el.remove()}media.clear();tiles.clear();$('[data-tiles]')?.replaceChildren();$('[data-audio]')?.replaceChildren();
+ for(const track of media.keys())detach(track);
+ tiles.clear();$('[data-tiles]')?.replaceChildren();$('[data-audio]')?.replaceChildren();
 }
 function tile(p,local=false){
  if(!panel||!p)return null;
  let el=tiles.get(p.identity);if(el)return el;
- el=document.createElement('div');el.className='mb-lk-tile';const label=document.createElement('span');label.textContent=local?'Ви':p.name||'Учасник';el.append(label);tiles.set(p.identity,el);$('[data-tiles]').append(el);return el;
+ el=document.createElement('div');el.className='mb-lk-tile';el.participant=p;el.toggleAttribute('data-local',local);
+ el.innerHTML='<span data-avatar aria-hidden="true"></span><span class="mb-lk-name"><span data-muted-mark aria-label="Мікрофон вимкнено">'+icon('mic')+'</span><bdi></bdi></span>';
+ const name=local?'Ви':p.name||'Учасник';
+ el.querySelector('bdi').textContent=name;
+ el.querySelector('[data-avatar]').textContent=name.match(/\d+$/)?.[0]||name.charAt(0).toUpperCase();
+ tiles.set(p.identity,el);$('[data-tiles]').append(el);updateParticipants();return el;
 }
 function attach(track,p,local=false){
  if(!panel||!track||media.has(track)||local&&track.kind==='audio')return;
@@ -96,15 +106,17 @@ function attach(track,p,local=false){
  media.set(track,el);
 }
 function detach(track){
- const el=media.get(track);if(!el)return;try{track.detach(el)}catch{}el.remove();media.delete(track);
+ const el=media.get(track);if(!el)return;
+ if(el.dataset.screen&&document.fullscreenElement===el.parentElement)document.exitFullscreen().catch(()=>{});
+ try{track.detach(el)}catch{}el.remove();media.delete(track);
 }
 function removeParticipant(p){
  for(const pub of p.trackPublications?.values?.()||[])if(pub.track)detach(pub.track);
  for(const [track,el] of media)if(el.dataset.screen===p.identity||el.parentElement===tiles.get(p.identity))detach(track);
- tiles.get(p.identity)?.remove();tiles.delete(p.identity);
+ tiles.get(p.identity)?.remove();tiles.delete(p.identity);updateParticipants();
 }
 function disconnect(){const old=room;room=null;epoch++;clearMedia();if(old)Promise.resolve(old.disconnect()).catch(()=>{});render();}
-function shutdown(){clearTimeout(poll);provider='undecided';poll=null;disconnect();panel?.remove();panel=null;state=null;busy=false;collapsed=false;document.querySelector('#mb-livekit-open')?.setAttribute('aria-expanded','false');}
+function shutdown(){releaseDock();clearTimeout(poll);provider='undecided';poll=null;disconnect();panel?.remove();panel=null;state=null;busy=false;collapsed=false;document.querySelector('#mb-livekit-open')?.setAttribute('aria-expanded','false');}
 function description(){
  if(state?.stopping)return 'Завершення відеозустрічі не підтверджено. Власник може повторити дію.';
  if(!state?.configured)return 'Відеозв’язок ще не налаштовано на сервері.';
@@ -189,6 +201,12 @@ async function join(){
  r.on(E.TrackSubscribed,(t,pub,p)=>{if(room===r)attach(t,p)});
  r.on(E.TrackUnsubscribed,t=>{if(room===r)detach(t)});
  r.on(E.ParticipantConnected,p=>{if(room===r)tile(p)});
+ if(E.ActiveSpeakersChanged)r.on(E.ActiveSpeakersChanged,speakers=>{
+  if(room!==r)return;
+  const active=new Set(speakers.map(p=>p.identity));
+  for(const [id,el] of tiles)el.toggleAttribute('data-speaking',active.has(id));
+ });
+ for(const event of [E.TrackMuted,E.TrackUnmuted])if(event)r.on(event,()=>{if(room===r)updateParticipants()});
  r.on(E.ParticipantDisconnected,p=>{if(room===r)removeParticipant(p)});
  r.on(E.LocalTrackPublished,pub=>{
   if(room!==r)return;
@@ -238,21 +256,143 @@ async function toggleMedia(kind){
   }
  }
 }
+// The video column and the drawing surface share a row under the current toolbar.
+// Keep #wrap in place so drawing tools and docked inspectors retain their references.
+let dockObserver=null,leavingPanel=null;
 function positionPanel(){
  if(!panel)return;
- const nav=document.body.classList.contains('mb1708-mobile')?document.getElementById('mb1708-toolbar'):document.querySelector('.bar > .top');
- const visible=nav?.getClientRects().length;
- const top=visible?Math.max(8,Math.min(nav.getBoundingClientRect().bottom+8,innerHeight-180)):Math.min(105,Math.max(8,innerHeight-180));
- panel.style.setProperty('--mb-lk-top',Math.round(top)+'px');
- panel.style.left='';panel.style.right='12px';panel.style.top='';
+ const bounds=document.getElementById('wrap')?.getBoundingClientRect();
+ if(!bounds)return;
+ const top=Math.max(0,Math.ceil(bounds.top)),bottom=Math.min(innerHeight,Math.floor(bounds.bottom));
+ panel.style.top=top+'px';panel.style.height=Math.max(0,bottom-top)+'px';
+ const badge=document.getElementById('mb311-sync-badge');
+ if(badge)document.body.style.setProperty('--mb-lk-sync',Math.ceil(badge.getBoundingClientRect().height)+'px');
+}
+function mountDock(){
+ document.body.classList.add('mb-lk-docked');
+ positionPanel();
+ if(typeof ResizeObserver!=='undefined'){
+  dockObserver=new ResizeObserver(positionPanel);
+  for(const node of document.querySelectorAll('#wrap,.bar,#mb1708-toolbar,#page-strip,#mb311-sync-badge'))dockObserver.observe(node);
+ }
+}
+function releaseDock(){
+ dockObserver?.disconnect();dockObserver=null;
+ document.body.classList.remove('mb-lk-docked','mb-lk-mini');
+ document.body.style.removeProperty('--mb-lk-sync');
+}
+function collapse(value){
+ collapsed=value;
+ panel.classList.toggle('mb-lk-collapsed',value);
+ document.body.classList.toggle('mb-lk-mini',value);
+ const button=$('[data-collapse]');
+ button.setAttribute('aria-expanded',String(!value));
+ button.title=value?'Розгорнути відеопанель':'Згорнути відеопанель';
+ button.setAttribute('aria-label',button.title);
+ render();positionPanel();
+}
+async function confirmExit(closePanel){
+ const host=panel,meeting=room,generation=state?.generation;
+ if(!host||leavingPanel===host)return;
+ if(meeting){
+  if(!window.mbDialogs?.confirm){say('Не вдалося відкрити підтвердження виходу.');return}
+  leavingPanel=host;
+  try{
+   if(!await window.mbDialogs.confirm('Вийти з відеозустрічі? Камера, мікрофон і показ екрана вимкнуться. Дошка залишиться відкритою.'))return;
+  }finally{if(leavingPanel===host)leavingPanel=null}
+  if(panel!==host||room!==meeting||state?.generation!==generation)return;
+ }
+ if(closePanel)shutdown();
+ else{disconnect();say(description());}
+}
+const glyphs={
+ camera:'<rect x="2.5" y="5.5" width="13" height="13" rx="2.5"/><path d="m15.5 10 6-3.5v11l-6-3.5Z"/>',
+ mic:'<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/>',
+ share:'<rect x="2" y="3" width="20" height="15" rx="3"/><path d="M8 21h8M12 14V7m-4 4 4-4 4 4"/>',
+ leave:'<path fill="currentColor" stroke="none" d="M1 13Q12 3 23 13q1 1-.3 2.6l-2.1 2q-1 1-2.2.2l-3-2q-.9-.6-.6-1.6l.3-1.6a14 14 0 0 0-6.2 0l.3 1.6q.3 1-.6 1.6l-3 2q-1.1.8-2.2-.2l-2.1-2Q0 14 1 13Z"/>',
+ collapse:'<path d="m14 6-6 6 6 6M4 4v16"/>',
+ close:'<path d="m6 6 12 12M6 18 18 6"/>',
+ stop:'<rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/>',
+ sound:'<path d="M3 9h4l5-4v14l-5-4H3zM15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
+ refresh:'<path d="M21 11a9 9 0 1 0-2.6 7M21 5v6h-6"/>',
+ people:'<circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 5a3.5 3.5 0 0 1 0 7M18 14q4 1 4 6"/>',
+ full:'<path d="M9 4H4v5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>'
+};
+function icon(name){
+ return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+glyphs[name]+
+ (name==='mic'||name==='camera'?'<path class="mb-lk-strike" d="M2 2l20 20" stroke-width="2.7"/>':'')+'</svg>';
+}
+function setupControls(){
+ for(const b of panel.querySelectorAll('[data-icon]')){
+  const text=b.textContent;b.title=b.getAttribute('aria-label')||text;
+  b.setAttribute('aria-label',b.title);
+  b.innerHTML=icon(b.dataset.icon)+'<span></span>';b.lastElementChild.textContent=text;
+ }
+ const full=$('[data-full]');
+ full.hidden=!document.fullscreenEnabled;
+ full.onclick=async()=>{
+  const stage=$('[data-screen]');
+  try{
+   if(document.fullscreenElement===stage)await document.exitFullscreen();
+   else if(stage.querySelector('video'))await stage.requestFullscreen();
+  }catch{say('Повноекранний режим недоступний.')}
+ };
+}
+function markControl(key,enabled,title){
+ const b=$('[data-'+key+']');
+ b.setAttribute('aria-pressed',String(!!enabled));b.title=title;b.setAttribute('aria-label',title);
+}
+function updateParticipants(){
+ if(!panel)return;
+ $('[data-count]').textContent=String(tiles.size);
+ $('[data-tiles]').classList.toggle('mb-lk-grid',tiles.size>2);
+ for(const el of tiles.values()){
+  const person=el.participant;
+  const mic=el.hasAttribute('data-local')?room?.localParticipant?.isMicrophoneEnabled:person.isMicrophoneEnabled;
+  el.toggleAttribute('data-muted',mic===false);
+  el.querySelector('[data-muted-mark]').hidden=mic!==false;
+ }
 }
 function open(){
- if(!api()?.available())return;if(panel){collapsed=false;panel.classList.remove('mb-lk-collapsed');render();$('[data-collapse]').textContent='−';$('[data-collapse]').setAttribute('aria-expanded','true');$('[data-collapse]').setAttribute('aria-label','Згорнути відеопанель');return}
- panel=document.createElement('section');panel.id='mb-livekit-panel';panel.setAttribute('aria-label','Відеозв’язок MathBoard');
- panel.innerHTML='<header><strong>Відеозустріч</strong><button type="button" data-stop-share hidden>Зупинити показ</button><button type="button" data-collapse aria-label="Згорнути відеопанель" aria-expanded="true" aria-controls="mb-lk-body">−</button><button type="button" data-close aria-label="Закрити відеопанель і вийти із зустрічі">×</button></header><div class="mb-lk-body" id="mb-lk-body"><p data-status role="status" aria-live="polite">Перевірка доступу…</p><p data-board-demo hidden>Демонстрація дошки ввімкнена</p><p data-privacy hidden>Відеозв’язок забезпечує LiveKit Cloud. Камера й мікрофон спочатку вимкнені. <a href="/privacy#video" target="_blank" rel="noopener noreferrer">Як передаються дані</a></p><details data-admissions open hidden><summary>Допуск до відео</summary><div data-members></div></details><div data-screen></div><div data-tiles></div><div data-audio hidden></div><div class="mb-lk-controls"><div class="mb-lk-group"><button type="button" data-start hidden>Почати зустріч</button><button type="button" data-join hidden>Приєднатися</button></div><div class="mb-lk-group mb-lk-media"><button type="button" data-mic hidden>Мікрофон вимк.</button><button type="button" data-camera hidden>Камера вимк.</button><button type="button" data-share hidden>Показати екран</button><button type="button" data-sound hidden>Увімкнути звук</button></div><div class="mb-lk-group"><button type="button" data-leave hidden>Вийти із зустрічі</button><button type="button" data-end hidden>Завершити для всіх</button></div><div class="mb-lk-group"><button type="button" data-backup hidden>Google Meet</button><button type="button" data-refresh>Оновити стан</button></div><small data-usage hidden>Перевірити квоту у <a href="https://cloud.livekit.io/" target="_blank" rel="noopener noreferrer">LiveKit Cloud → Usage</a></small></div></div>';
- document.body.append(panel);positionPanel();document.querySelector('#mb-livekit-open')?.setAttribute('aria-expanded','true');
- $('[data-close]').onclick=shutdown;
- $('[data-collapse]').onclick=()=>{collapsed=!collapsed;panel.classList.toggle('mb-lk-collapsed',collapsed);render();$('[data-collapse]').textContent=collapsed?'+':'−';$('[data-collapse]').setAttribute('aria-expanded',String(!collapsed));$('[data-collapse]').setAttribute('aria-label',collapsed?'Розгорнути відеопанель':'Згорнути відеопанель');};
+ if(!api()?.available())return;
+ if(panel){collapse(false);return}
+ panel=document.createElement('aside');panel.id='mb-livekit-panel';panel.setAttribute('aria-label','Відеозв’язок MathBoard');
+ panel.innerHTML=`
+  <header>
+   <strong>Відеозустріч</strong><span data-head-count>${icon('people')}<span data-count>0</span></span>
+   <button type="button" data-stop-share data-icon="stop" hidden>Зупинити показ</button>
+   <button type="button" data-collapse data-icon="collapse" aria-expanded="true" aria-controls="mb-lk-body">Згорнути відеопанель</button>
+   <button type="button" data-close data-icon="close">Закрити відеопанель</button>
+  </header>
+  <div class="mb-lk-body" id="mb-lk-body">
+   <div data-lobby>${icon('camera')}</div>
+   <div data-screen><button type="button" data-full data-icon="full">На весь екран</button></div>
+   <div data-tiles></div><div data-audio hidden></div>
+   <p data-status role="status" aria-live="polite">Перевірка доступу…</p>
+   <p data-board-demo hidden>Демонстрація дошки ввімкнена</p>
+   <p data-privacy hidden>Відеозв’язок забезпечує LiveKit Cloud. Камера й мікрофон спочатку вимкнені. <a href="/privacy#video" target="_blank" rel="noopener noreferrer">Як передаються дані</a></p>
+   <button type="button" data-start hidden>Почати зустріч</button>
+   <button type="button" data-join hidden>Приєднатися</button>
+   <details data-admissions open hidden><summary>Допуск до відео</summary><div data-members></div></details>
+   <div class="mb-lk-tools">
+    <button type="button" data-sound data-icon="sound" hidden>Увімкнути звук</button>
+    <button type="button" data-backup hidden>Google Meet</button>
+    <button type="button" data-refresh data-icon="refresh">Оновити стан</button>
+   </div>
+   <button type="button" data-end hidden>Завершити для всіх</button>
+   <small data-usage hidden>Перевірити квоту у <a href="https://cloud.livekit.io/" target="_blank" rel="noopener noreferrer">LiveKit Cloud → Usage</a></small>
+  </div>
+  <div class="mb-lk-controls" role="group" aria-label="Керування відеозустріччю">
+   <button type="button" data-mic data-icon="mic" hidden>Звук</button>
+   <button type="button" data-camera data-icon="camera" hidden>Відео</button>
+   <button type="button" data-share data-icon="share" hidden>Екран</button>
+   <button type="button" data-leave data-icon="leave" hidden>Вийти</button>
+  </div>`;
+ setupControls();
+ document.body.append(panel);mountDock();
+ document.querySelector('#mb-livekit-open')?.setAttribute('aria-expanded','true');
+ $('[data-close]').onclick=()=>confirmExit(true);
+ $('[data-collapse]').onclick=()=>collapse(!collapsed);
  $('[data-share]').onclick=$('[data-stop-share]').onclick=()=>run(()=>toggleMedia('share'));
  $('[data-backup]').onclick=()=>{if(!room&&state?.owner&&window.mbGoogleMeet?.available?.())window.mbGoogleMeet.open();};
  $('[data-refresh]').onclick=()=>run(refresh);
@@ -262,21 +402,164 @@ function open(){
   if(state?.cloud)await sdk();
   if(panel===host&&await changeState('video-start'))say(description());
  });
- $('[data-end]').onclick=()=>run(async()=>{const host=panel,generation=state?.generation;if(window.mbDialogs?.confirm&&!await window.mbDialogs.confirm('Завершити відеозустріч для всіх? Дошка залишиться відкритою.'))return;if(host!==panel||generation!==state?.generation||!await changeState('video-stop'))return;disconnect();say('Зустріч завершено.');});
+ $('[data-end]').onclick=()=>run(async()=>{const host=panel,generation=state?.generation;if(!await window.mbDialogs?.confirm?.('Завершити відеозустріч для всіх? Дошка залишиться відкритою.'))return;if(host!==panel||generation!==state?.generation||!await changeState('video-stop'))return;disconnect();say('Зустріч завершено.');});
  $('[data-join]').onclick=()=>run(join);
- $('[data-leave]').onclick=()=>{disconnect();say(description());};
+ $('[data-leave]').onclick=()=>confirmExit(false);
  $('[data-camera]').onclick=()=>run(()=>toggleMedia('camera'));
  $('[data-mic]').onclick=()=>run(()=>toggleMedia('mic'));
  $('[data-sound]').onclick=()=>run(async()=>{await room?.startAudio();});
  panel.addEventListener('keydown',e=>e.stopPropagation());
- const header=$('header');let drag=null;
- header.addEventListener('pointerdown',e=>{if(e.target.closest('button')||e.button!==0)return;const r=panel.getBoundingClientRect();drag={x:e.clientX-r.left,y:e.clientY-r.top};header.setPointerCapture(e.pointerId);});
- header.addEventListener('pointermove',e=>{if(!drag||!panel)return;const r=panel.getBoundingClientRect();panel.style.right='auto';panel.style.left=Math.max(4,Math.min(innerWidth-r.width-4,e.clientX-drag.x))+'px';panel.style.top=Math.max(4,Math.min(innerHeight-r.height-4,e.clientY-drag.y))+'px';});
- header.addEventListener('pointerup',()=>{drag=null});header.addEventListener('lostpointercapture',()=>{drag=null});
  run(refresh);schedule();
 }
-const css=document.createElement('style');css.textContent='#mb-livekit-panel{position:fixed;top:var(--mb-lk-top,105px);right:12px;z-index:1100;width:min(360px,calc(100vw - 16px));min-width:min(230px,calc(100vw - 16px));max-width:calc(100vw - 16px);max-height:calc(100dvh - var(--mb-lk-top,105px) - 8px);resize:both;overflow:auto;box-sizing:border-box;background:var(--panel,#182136);color:var(--ink,#fff);border:1px solid var(--line,#546579);border-radius:12px;box-shadow:0 10px 32px #0005;font:13px system-ui}#mb-livekit-panel *{box-sizing:border-box}#mb-livekit-panel [data-board-demo]{margin:0;padding:6px 9px;border-left:3px solid #20b287;font-weight:600}#mb-livekit-panel [data-admissions] summary{cursor:pointer;font-weight:700}#mb-livekit-panel [data-members]{max-height:145px;overflow:auto}#mb-livekit-panel [data-privacy]{margin:0;font-size:12px;line-height:1.45}#mb-livekit-panel [data-privacy] a{color:inherit;text-decoration:underline}#mb-livekit-panel [hidden]{display:none!important}#mb-livekit-panel header{display:flex;align-items:center;gap:6px;padding:8px;background:var(--panel,#182136);border-bottom:1px solid var(--line,#546579);touch-action:none;cursor:move;position:sticky;top:0;z-index:1}#mb-livekit-panel header strong{flex:1}#mb-livekit-panel button{background:var(--panel,#182136);color:inherit;border:1px solid var(--line,#546579);border-radius:8px;padding:6px;min-height:36px;cursor:pointer;font:inherit}#mb-livekit-panel button:disabled{opacity:.5}#mb-livekit-panel [data-start],#mb-livekit-panel [data-join]{background:#087f69;color:white}#mb-livekit-panel [data-end]{color:#e25d5d}#mb-livekit-panel .mb-lk-body{padding:10px;display:grid;gap:8px}#mb-livekit-panel p{margin:0;overflow-wrap:anywhere}#mb-livekit-panel [data-tiles]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-height:40dvh;overflow:auto}#mb-livekit-panel .mb-lk-tile{background:#233047;color:#fff;aspect-ratio:4/3;overflow:hidden;border-radius:8px;position:relative;display:grid;place-items:center}#mb-livekit-panel .mb-lk-tile video{width:100%;height:100%;object-fit:contain;position:absolute}#mb-livekit-panel .mb-lk-tile span{position:absolute;bottom:4px;left:6px;padding:2px 5px;background:#101828b3;border-radius:4px}#mb-livekit-panel .mb-lk-controls{display:grid;gap:8px}#mb-livekit-panel .mb-lk-group{display:flex;flex-wrap:wrap;gap:6px}#mb-livekit-panel .mb-lk-group:not(:has(button:not([hidden]))){display:none}#mb-livekit-panel .mb-lk-group button{flex:1 1 auto}#mb-livekit-panel .mb-lk-media button[aria-pressed="true"]{background:#087f69;color:#fff}#mb-livekit-panel .mb-lk-media button[aria-pressed="false"]{border-style:dashed}#mb-livekit-panel [data-refresh]{justify-self:end;color:var(--muted,var(--ink))}#mb-livekit-panel [data-tiles]:empty{display:none}#mb-livekit-panel [data-leave]{color:#e25d5d}#mb-livekit-panel header button{min-width:36px}#mb-livekit-panel [data-members]>div{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 0}#mb-livekit-panel.mb-lk-collapsed{resize:none;height:auto!important}#mb-livekit-panel.mb-lk-collapsed .mb-lk-body{display:none}@media(max-width:600px),(pointer:coarse){#mb-livekit-panel{resize:none}#mb-livekit-panel button{min-height:44px}}';
-css.textContent+='#mb-livekit-panel [data-screen]:empty{display:none}#mb-livekit-panel [data-screen] video{display:block;width:100%;max-height:40dvh;object-fit:contain;background:#111827;border-radius:8px}#mb-livekit-panel [data-usage] a{color:inherit;text-decoration:underline}#mb-livekit-panel [data-stop-share]{background:#a32838;color:#fff}#mb-livekit-panel [data-screen]:not(:empty)+[data-tiles]{max-height:16dvh}#mb-livekit-panel header strong{min-width:0;overflow-wrap:anywhere}';
+const css=document.createElement('style');
+css.textContent=`
+body.mb-lk-docked{
+ --lk-gap:6px;--lk-width:clamp(216px,21vw,312px);--lk-offset:calc(var(--lk-width) + 2 * var(--lk-gap));
+ --lk-space:calc(100vw - var(--lk-offset) - 22px);
+}
+@media(max-width:840px){body.mb-lk-docked{--lk-width:clamp(156px,25vw,208px);--lk-gap:4px}}
+@media(max-width:580px){body.mb-lk-docked{--lk-width:clamp(112px,34vw,160px);--lk-gap:3px}}
+body.mb-lk-docked.mb-lk-mini{--lk-width:50px}
+/* Flex stretch accounts for existing right or bottom inspectors as well as the left dock. */
+html body.mb-lk-docked #wrap#wrap{margin-left:var(--lk-offset)!important;width:auto!important;min-width:0!important;align-self:stretch!important}
+html body.mb-lk-docked #mb311-sync-badge,html body.mb-lk-docked #mb-room-participant,html body.mb-lk-docked #mb-room-write-feedback{
+ max-width:var(--lk-space)!important;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere
+}
+html body.mb-lk-docked:has(>#mb-room-access) #mb311-sync-badge{max-width:calc(var(--lk-space) - 52px)!important}
+html body.mb-lk-docked #mb-room-participant{bottom:calc(73px + var(--mb-lk-sync,40px))}
+html body.mb-lk-docked>#mb-room-waiting{left:calc((100vw + var(--lk-offset))/2);max-width:var(--lk-space);white-space:normal;box-sizing:border-box}
+@media(max-width:560px){
+ html body.mb-lk-docked #mb311-sync-badge,html body.mb-lk-docked #mb-room-participant button,html body.mb-lk-docked>#mb-room-waiting{font-size:12px;line-height:1.25;padding:6px}
+ html body.mb-lk-docked #mb-room-participant [data-ask-write]{max-width:60%;white-space:normal}
+ html body.mb-lk-docked #mb-room-write-feedback{font-size:12px}
+ html body.mb-lk-docked #wrap :is(#mb18-page-pill,#view-controls){overflow-x:auto;overflow-y:hidden;scrollbar-width:none;justify-content:flex-start}
+ html body.mb-lk-docked #wrap :is(#mb18-page-pill,#view-controls)>button{min-width:31px!important}
+}
+#mb-livekit-panel{
+ color-scheme:dark;position:fixed;top:var(--lk-gap);left:var(--lk-gap);width:var(--lk-width);
+ height:calc(100dvh - 2 * var(--lk-gap));max-width:calc(100vw - 2 * var(--lk-gap));z-index:4;
+ display:flex;flex-direction:column;container:lk / inline-size;isolation:isolate;overflow:hidden;
+ font:500 13px/1.4 Inter,"Segoe UI",system-ui,sans-serif;color:#f4f6fb;background:#15181f;
+ box-sizing:border-box;border:1px solid #333945;border-radius:12px;text-align:left;
+ --lk-edge:#343943;--lk-muted:#bdc6d6;--lk-green:#49d69b
+}
+#mb-livekit-panel *{box-sizing:border-box;min-width:0}
+#mb-livekit-panel [hidden]{display:none!important}
+#mb-livekit-panel a{color:#a9caff;text-decoration:underline}
+#mb-livekit-panel p,#mb-livekit-panel small{margin:0;overflow-wrap:anywhere}
+#mb-livekit-panel svg{width:20px;height:20px;flex:none;display:block;color:inherit;pointer-events:none}
+#mb-livekit-panel button{
+ display:inline-flex;justify-content:center;align-items:center;gap:5px;min-height:36px;margin:0;padding:7px;
+ border:1px solid transparent;border-radius:9px;background:#292e39;color:#f6f8fe;
+ line-height:1.24;font-family:inherit;font-size:12px;font-weight:600;
+ cursor:pointer;white-space:normal;overflow-wrap:anywhere;box-shadow:none;text-align:center;
+ touch-action:manipulation
+}
+#mb-livekit-panel button:hover:not(:disabled){background:#373e4c}
+#mb-livekit-panel button:active:not(:disabled){filter:brightness(.89)}
+#mb-livekit-panel button:focus-visible,#mb-livekit-panel summary:focus-visible{outline:2px solid #ffe27a;outline-offset:-2px}
+#mb-livekit-panel button:disabled{opacity:.55;cursor:default}
+#mb-livekit-panel header{position:static;display:flex;flex:0 0 auto;align-items:center;padding:5px 6px 5px 11px;gap:3px;border-bottom:1px solid var(--lk-edge);color:#fff;background:#1e222b}
+#mb-livekit-panel header strong{font-size:13px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+#mb-livekit-panel header button,#mb-livekit-panel [data-full]{min-width:32px;width:32px;min-height:34px;padding:4px;background:transparent}
+#mb-livekit-panel header button span,#mb-livekit-panel [data-full] span{display:none}
+#mb-livekit-panel [data-close]:hover{background:#a83041}
+#mb-livekit-panel [data-head-count]{display:none;color:var(--lk-muted);font-size:12px;align-items:center;gap:3px;margin:0 3px}
+#mb-livekit-panel [data-head-count] svg{width:16px;height:16px}
+#mb-livekit-panel[data-online] [data-head-count]{display:flex}
+#mb-livekit-panel [data-stop-share]{background:#b82840}
+#mb-livekit-panel .mb-lk-body{
+ display:flex;flex:1 1 auto;flex-direction:column;gap:9px;padding:9px;min-height:0;
+ overscroll-behavior:contain;overflow:auto;scrollbar-width:thin;scrollbar-color:#565f72 transparent
+}
+#mb-livekit-panel .mb-lk-body>*{flex:none}
+#mb-livekit-panel [data-lobby]{display:grid;place-items:center;min-height:80px;aspect-ratio:16/9;width:100%;border-radius:10px;background:radial-gradient(ellipse at 50% 100%,#273b56,#202634 75%)}
+#mb-livekit-panel [data-lobby] svg{width:52px;height:52px;border-radius:50%;padding:13px;background:#3e5473;color:#dbeafe}
+#mb-livekit-panel[data-online] [data-lobby],#mb-livekit-panel:has(.mb-lk-tile) [data-lobby]{display:none}
+#mb-livekit-panel [data-status]{font-size:13px;color:#e5eaf4}
+#mb-livekit-panel[data-online] [data-status]{font-size:12px;color:var(--lk-muted)}
+#mb-livekit-panel[data-online] [data-status]::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;background:var(--lk-green)}
+#mb-livekit-panel [data-board-demo]{padding:6px 8px;border-radius:7px;background:#123931;color:#9cf5ce;font-size:12px;font-weight:600}
+#mb-livekit-panel :is([data-privacy],[data-usage]){font-size:11.5px;color:var(--lk-muted);line-height:1.45}
+#mb-livekit-panel :is([data-start],[data-join]){font-size:14px;background:#2366e5;color:white;min-height:42px;border-radius:9px}
+#mb-livekit-panel :is([data-start],[data-join]):hover:not(:disabled){background:#3075fa}
+#mb-livekit-panel [data-end]{color:#ff9aa4;border:1px solid #6d3643;background:transparent}
+#mb-livekit-panel [data-admissions]{border-block:1px solid var(--lk-edge);padding:6px 0}
+#mb-livekit-panel summary{cursor:pointer;font-weight:650;min-height:28px;padding:5px 0}
+#mb-livekit-panel [data-members]{max-height:150px;overflow-y:auto;scrollbar-width:thin;font-size:12px;color:var(--lk-muted);overflow-wrap:anywhere}
+#mb-livekit-panel [data-members]>div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px;padding:4px 0}
+#mb-livekit-panel [data-members] button{color:#bcd7ff;background:#253654}
+#mb-livekit-panel .mb-lk-tools{display:flex;flex-wrap:wrap;gap:5px}
+#mb-livekit-panel .mb-lk-tools button{flex:1 1 auto;font-size:11.5px;padding:5px 4px}
+#mb-livekit-panel .mb-lk-tools svg{width:16px;height:16px}
+#mb-livekit-panel [data-tiles]{display:grid;gap:6px;grid-template-columns:minmax(0,1fr)}
+#mb-livekit-panel [data-tiles]:empty,#mb-livekit-panel [data-screen]:not(:has(video)){display:none}
+#mb-livekit-panel [data-screen]{position:relative;background:#06080c;border-radius:8px;overflow:hidden}
+#mb-livekit-panel [data-screen] video{display:block;width:100%;max-height:40dvh;object-fit:contain}
+#mb-livekit-panel [data-screen]:fullscreen video{height:100%;max-height:none}
+#mb-livekit-panel [data-full]{position:absolute;right:4px;bottom:4px;z-index:1;background:#0009}
+#mb-livekit-panel .mb-lk-tile{
+ position:relative;isolation:isolate;display:grid;place-items:center;aspect-ratio:16/10;
+ overflow:hidden;border-radius:9px;background:#272d39;color:#fff
+}
+#mb-livekit-panel .mb-lk-tile[data-speaking]::after{content:'';position:absolute;inset:0;box-shadow:inset 0 0 0 2px var(--lk-green);border-radius:inherit;pointer-events:none}
+#mb-livekit-panel .mb-lk-tile video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#12151a}
+#mb-livekit-panel .mb-lk-tile[data-local] video{transform:scaleX(-1)}
+#mb-livekit-panel .mb-lk-tile [data-avatar]{display:grid;place-items:center;font:600 clamp(14px,9cqi,25px) system-ui;border-radius:50%;width:27%;aspect-ratio:1;margin-bottom:6%;background:#526aa9}
+#mb-livekit-panel .mb-lk-tile:nth-child(even) [data-avatar]{background:#476e74}
+#mb-livekit-panel .mb-lk-tile:has(video) [data-avatar]{visibility:hidden}
+#mb-livekit-panel .mb-lk-name{display:flex;align-items:center;gap:3px;position:absolute;bottom:5px;left:5px;max-width:calc(100% - 10px);font-size:12px;line-height:1.3;border-radius:5px;background:#090b10cf;padding:3px 6px;color:white}
+#mb-livekit-panel .mb-lk-name bdi{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mb-livekit-panel .mb-lk-name svg{width:14px;height:14px}
+#mb-livekit-panel .mb-lk-controls{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);flex:none;padding:7px 5px;gap:3px;background:#1f232b;border-top:1px solid var(--lk-edge)}
+#mb-livekit-panel .mb-lk-controls:not(:has(button:not([hidden]))){display:none}
+#mb-livekit-panel .mb-lk-controls button{flex-direction:column;gap:4px;font-size:11px;font-weight:550;min-height:50px;padding:4px 0;background:transparent}
+#mb-livekit-panel .mb-lk-controls svg{height:22px;width:22px}
+#mb-livekit-panel .mb-lk-strike{display:none;stroke:#ff6978}
+#mb-livekit-panel [data-muted-mark] .mb-lk-strike,#mb-livekit-panel [aria-pressed="false"] .mb-lk-strike{display:block}
+#mb-livekit-panel [data-share]{color:var(--lk-green)}
+#mb-livekit-panel .mb-lk-controls :is([data-leave],[data-share][aria-pressed="true"]){color:white;background:#ba3045}
+#mb-livekit-panel .mb-lk-controls :is([data-leave],[data-share][aria-pressed="true"]):hover{background:#d23c4f}
+@container lk (min-width:221px){
+ #mb-livekit-panel [data-tiles].mb-lk-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #mb-livekit-panel .mb-lk-grid .mb-lk-name{font-size:10px;bottom:3px;left:3px;padding:2px 4px}
+}
+@container lk (max-width:210px){
+ #mb-livekit-panel header{padding:4px;justify-content:space-between}
+ #mb-livekit-panel header strong{font-size:12px}
+ #mb-livekit-panel .mb-lk-controls button span{display:none}
+ #mb-livekit-panel .mb-lk-controls button{min-height:42px}
+ #mb-livekit-panel .mb-lk-body{padding:6px;gap:7px}
+ #mb-livekit-panel [data-head-count]{margin-right:auto}
+ #mb-livekit-panel[data-online] header strong{display:none}
+}
+@container lk (max-width:178px){
+ #mb-livekit-panel .mb-lk-controls{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row;padding:4px}
+ #mb-livekit-panel .mb-lk-controls:not(:has([data-share]:not([hidden]))) [data-leave]{grid-column:1/-1}
+ #mb-livekit-panel header strong{display:none}
+ #mb-livekit-panel header{justify-content:space-evenly;padding:3px;gap:2px}
+ #mb-livekit-panel header button{width:36px;min-height:38px}
+ #mb-livekit-panel .mb-lk-body{padding:5px;gap:6px;font-size:12px}
+ #mb-livekit-panel [data-members]>div{flex-direction:column;align-items:stretch}
+ #mb-livekit-panel :is([data-status],[data-start],[data-join],[data-board-demo],[data-privacy]){font-size:12px;padding-inline:2px}
+ #mb-livekit-panel .mb-lk-tile{aspect-ratio:4/3}
+ #mb-livekit-panel .mb-lk-name{font-size:10px;bottom:3px;left:3px;padding:2px 4px}
+ #mb-livekit-panel [data-head-count]{display:none!important}
+ #mb-livekit-panel .mb-lk-tools button{flex:1 1 100%}
+}
+#mb-livekit-panel.mb-lk-collapsed{overflow-y:auto;scrollbar-width:none}
+#mb-livekit-panel.mb-lk-collapsed header{padding:4px 3px;flex-direction:column;gap:4px;border:0}
+#mb-livekit-panel.mb-lk-collapsed header strong,#mb-livekit-panel.mb-lk-collapsed [data-head-count],#mb-livekit-panel.mb-lk-collapsed .mb-lk-body,#mb-livekit-panel.mb-lk-collapsed [data-share]{display:none}
+#mb-livekit-panel.mb-lk-collapsed [data-collapse]{order:-1}
+#mb-livekit-panel.mb-lk-collapsed [data-collapse] svg{transform:rotate(180deg)}
+#mb-livekit-panel.mb-lk-collapsed .mb-lk-controls{grid-template-columns:1fr;grid-auto-flow:row;margin-top:auto;padding:4px 3px}
+#mb-livekit-panel.mb-lk-collapsed button{min-height:40px;width:100%}
+@media(max-height:460px){
+ #mb-livekit-panel:not(.mb-lk-collapsed){overflow-y:auto}
+ #mb-livekit-panel:not(.mb-lk-collapsed) .mb-lk-body{min-height:60px}
+ #mb-livekit-panel:not(.mb-lk-collapsed) .mb-lk-controls{position:sticky;bottom:0}
+}
+`;
 document.head.append(css);
 window.addEventListener('resize',positionPanel);
 window.addEventListener('pagehide',shutdown);
