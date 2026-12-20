@@ -2088,6 +2088,50 @@ cv.addEventListener('dblclick',function(e){if(tool==='formula')return;var h=hit(
   dds.push({main:main,tools:tools,labels:labels})});
  var _st2=setTool;setTool=function(t){_st2(t);dds.forEach(function(d){var i=d.tools.indexOf(t);if(i>=0){d.main.dataset.tool=t;d.main.textContent=d.labels[i]}d.main.classList.toggle('on',i>=0)})};
 })();
+ let mb617LessonRead=0;
+ async function mbOpenFiles(files){
+  if(!files.length)return;
+  if(!mb18v20CanEdit()){msg.textContent='Відкриття уроку доступне в режимі редагування.';return}
+  const ticket=++mb617LessonRead,reader=window.mb54Import;
+  if(!reader){mbFileError('Дошка ще завантажується. Відкрийте файл повторно.');return}
+  // A phone or Drive can deliver a file without an extension or MIME type.
+  if(files.some(f=>reader.needsDetection(f))){
+   try{
+    const guard=window.mb54Board.importGuard();
+    const detected=[];
+    for(const f of files){
+     detected.push(await reader.detectFile(f));
+     if(ticket!==mb617LessonRead)return;
+    }
+    guard();
+    if(!mb18v20CanEdit())return;
+    files=detected;
+   }catch(e){if(ticket===mb617LessonRead)mbFileError(e.message||'Не вдалося визначити формат файла.');return}
+  }
+  const file=files[0];
+  if(files.every(reader.isPhoto)){await mbInsertPhotos(files);return}
+  if(files.length>1){mbFileError('Документи відкривайте по одному. Кілька фото можна додати разом.');return}
+  const kind=reader.fileKind(file);
+  if(!kind){
+   mbFileError('Невідомий формат. Виберіть документ, підручник, презентацію, таблицю, фото або урок MathBoard.');
+   return;
+  }
+  if(['zip','mp3','mp4'].includes(kind)){
+   try{await reader.viewFile(file,kind,mbOpenFiles)}catch(e){mbFileError(e.message||'Не вдалося відкрити файл.')}
+   return;
+  }
+  if(kind!=='json'){reader.open(file);return}
+  commitText();const initial=snap();
+  try{
+   const raw=await file.text();
+   if(ticket!==mb617LessonRead)return;
+   if(!mb18v20CanEdit())throw Error('Режим редагування недоступний.');
+   commitText();
+   if(initial!==snap())throw Error('Дошка змінилася під час читання файлу. Відкрийте його повторно.');
+   if(JSON.parse(raw)?.format==='mathboard-lesson-import-v1'){reader.open(file);return}
+   if(mbLoadLesson(raw,true))msg.textContent='Урок відкрито';
+  }catch(e){if(ticket===mb617LessonRead)mbFileError(e instanceof SyntaxError?'Файл JSON пошкоджений або має інший формат.':'Не вдалося відкрити файл. '+e.message)}
+ }
 (function(){
  var $=function(i){return document.getElementById(i)},wr=wrap;
  // автозбереження та історія
@@ -2104,33 +2148,6 @@ cv.addEventListener('dblclick',function(e){if(tool==='formula')return;var h=hit(
  $('save').onclick=exportPng;
  mkb('Зберегти урок (.json)',mb629ExportJson,flI);
  const lf=document.createElement('input');lf.type='file';lf.multiple=true;lf.hidden=true;document.body.appendChild(lf);
- let mb617LessonRead=0;
- async function mbOpenFiles(files){
-  if(!files.length)return;
-  const file=files[0];
-  if(!mb18v20CanEdit()){msg.textContent='Відкриття уроку доступне в режимі редагування.';return}
-  const ticket=++mb617LessonRead,reader=window.mb54Import;
-  if(!reader){mbFileError('Дошка ще завантажується. Відкрийте файл повторно.');return}
-  if(files.every(reader.isPhoto)){await mbInsertPhotos(files);return}
-  if(files.length>1){mbFileError('Документи відкривайте по одному. Кілька фото можна додати разом.');return}
-  const kind=reader.fileKind(file);
-  if(!kind){
-   const legacy={doc:'DOCX',ppt:'PPTX',pps:'PPTX',xls:'XLSX'}[file.name.split('.').pop().toLowerCase()];
-   mbFileError(legacy?'Збережіть файл у форматі '+legacy+' або PDF і відкрийте його ще раз.':'Невідомий формат. Виберіть документ, презентацію, таблицю, PDF, фото або урок MathBoard.');
-   return;
-  }
-  if(kind!=='json'){reader.open(file);return}
-  commitText();const initial=snap();
-  try{
-   const raw=await file.text();
-   if(ticket!==mb617LessonRead)return;
-   if(!mb18v20CanEdit())throw Error('Режим редагування недоступний.');
-   commitText();
-   if(initial!==snap())throw Error('Дошка змінилася під час читання файлу. Відкрийте його повторно.');
-   if(JSON.parse(raw)?.format==='mathboard-lesson-import-v1'){reader.open(file);return}
-   if(mbLoadLesson(raw,true))msg.textContent='Урок відкрито';
-  }catch(e){if(ticket===mb617LessonRead)mbFileError(e instanceof SyntaxError?'Файл JSON пошкоджений або має інший формат.':'Не вдалося відкрити файл. '+e.message)}
- }
  lf.onchange=()=>{const files=Array.from(lf.files);lf.value='';mbOpenFiles(files)};
  mkb('Відкрити',function(){
   if(!mb18v20CanEdit()){msg.textContent='Відкриття уроку доступне в режимі редагування.';return}
@@ -4955,6 +4972,7 @@ function mb630ImportGuard(){
 }
 // v54: import teacher-authored material, as native editable objects and private page notes.
 window.mb54Board={
+ openFiles:mbOpenFiles,
  importGuard:mb630ImportGuard,
  remainingPages:()=>Math.max(0,150-pages.length),
  validateParts:mb630ValidateParts,

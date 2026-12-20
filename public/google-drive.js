@@ -593,7 +593,62 @@ async function loadCabinet(){const account=token,host=dialog,ensure=()=>cabinetG
 function studentIndices(input,count){if(typeof input!=='string'||input.length>1000||!Number.isSafeInteger(count)||count<1)throw Error('Некоректний вибір сторінок.');const selected=new Set();for(const part of input.split(',')){const m=/^\s*(\d+)\s*(?:-\s*(\d+)\s*)?$/.exec(part);if(!m)throw Error('Вкажіть номери або діапазони через кому.');const a=Number(m[1]),b=Number(m[2]||m[1]);if(!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||a<1||b<a||b>count)throw Error('Сторінка поза межами уроку.');for(let i=a;i<=b;i++){selected.add(i-1);if(selected.size>150)throw Error('Максимум 150 сторінок.');}}return [...selected].sort((a,b)=>a-b);}
 function studentPacket(raw,input,validate){validate(raw);const src=JSON.parse(raw),indices=studentIndices(input,src.pages.length),pages=indices.map(i=>src.pages[i]);const ids=new Set(pages.flat().map(o=>o._id));for(const i of indices){const m=src.lessonV4?.pages?.[i];if(m&&Object.keys(m).some(k=>!['title','notes','mb376Stage'].includes(k)&&m[k]!=null))throw Error('Спеціальні навчальні сторінки експортуйте через пакети завдань.');}const imgs=Object.create(null);for(const o of pages.flat()){for(const id of [o.graphId,o.mb86PlaneId,o.mb168Marks?.otherId])if(id!=null&&id!==''&&!ids.has(Number(id)))throw Error('Потрібна пов’язана сторінка.');if(o.type==='img')imgs[o.iid]=src.imgs[o.iid];}const result=JSON.stringify({pi:0,pages,imgs});validate(result);return {raw:result,count:pages.length,objects:pages.reduce((n,p)=>n+p.length,0)};}
 async function exportStudent(){const api=window.mb78CloudBoard,raw=api.snapshot(),count=JSON.parse(raw).pages.length;const input=await window.mbDialogs.prompt('Номери сторінок для окремої учнівської копії (наприклад 1,3-5). Усі об’єкти вибраних сторінок залишаються у файлі.','1');if(input===null)return;const packet=studentPacket(raw,input,r=>api.validate(r));if(!await window.mbDialogs.confirm('Копія: '+packet.count+' стор., '+packet.objects+' об’єктів. План і нотатки сторінок не включаються, але текст, відповіді та приховані об’єкти на полотні можуть залишатися. Завантажити JSON для окремої перевірки?'))return;const url=URL.createObjectURL(new Blob([packet.raw],{type:'application/json'}));try{const a=document.createElement('a');a.href=url;a.download='MathBoard-учнівська-копія.json';a.click();}finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}status('Копію підготовлено локально. Відкрийте її окремо та перевірте перед поширенням.');}
-async function openFile(id){const account=token,local=window.mb78CloudBoard.snapshot();let start=await metaFor(id),meta=start.data;guardLocal(local,account);if(meta.id!==id||meta.trashed!==false)throw Error('Файл недоступний або переміщений у кошик.');if(meta.capabilities?.canDownload===false)throw Error('Власник заборонив завантаження.');if(Number(meta.size)>max)throw Error('Файл перевищує 25 МБ.');let ext=native[meta.mimeType],name=meta.name,url=base+'/'+encodeURIComponent(id);if(meta.mimeType==='application/pdf'&&!/\.pdf$/i.test(name))name+='.pdf';if(ext){url+='/export?'+new URLSearchParams({mimeType:ext[0]});name+=ext[1]}else{if(meta.mimeType?.startsWith('application/vnd.google-apps.'))throw Error('Цей тип Google-файлу не підтримується.');if(!/\.(json|docx|xlsx|pptx|odt|odp|txt|md|csv|tsv|html?|png|jpe?g|webp|gif|pdf)$/i.test(name))throw Error('Формат не підтримується.');url+='?alt=media'}let blob=await bounded(await request(url));guardLocal(local,account);if(/\.json$/i.test(name)){let raw=await blob.text();window.mb78CloudBoard.validate(raw);if(!await window.mbDialogs.confirm('Відкрити копію з Google Drive замість поточного уроку? Перед цим рекомендовано зберегти свій JSON.'))return;guardLocal(local,account);let end=await metaFor(id);if(!sameRemote(start,end,id)||end.data.capabilities?.canDownload===false)throw Error('Файл змінився під час завантаження. Відкрийте його повторно.');guardLocal(local,account);if(window.mb78CloudBoard.load(raw)){bind(end,window.mb78CloudBoard.snapshot());dialog.close();}else status('Відкриття скасовано.');return}const end=await metaFor(id);if(!sameRemote(start,end,id)||end.data.capabilities?.canDownload===false)throw Error('Файл змінився під час завантаження. Відкрийте його повторно.');guardLocal(local,account);let f=new File([blob],name,{type:ext?.[0]||meta.mimeType||''});dialog.close();window.mb54Import.open(f);}
+async function openFile(id){
+ const account=token,host=dialog,local=window.mb78CloudBoard.snapshot();
+ const ensure=()=>{
+  if(dialog!==host)throw Error('Діалог Google Drive змінився. Виберіть файл повторно.');
+  guardLocal(local,account);
+ };
+ const start=await metaFor(id),meta=start.data;
+ ensure();
+ if(meta.id!==id||meta.trashed!==false)throw Error('Файл недоступний або переміщений у кошик.');
+ if(meta.capabilities?.canDownload===false)throw Error('Власник заборонив завантаження.');
+ if(Number(meta.size)>max)throw Error('Файл перевищує 25 МБ.');
+ const reader=window.mb54Import,board=window.mb54Board;
+ if(!reader?.detectFile||!board?.openFiles)throw Error('Оновіть дошку й повторіть спробу відкриття.');
+ const ext=native[meta.mimeType];
+ let name=meta.name||'Матеріал',url=base+'/'+encodeURIComponent(id);
+ if(meta.mimeType==='application/pdf'&&!/\.pdf$/i.test(name))name+='.pdf';
+ if(ext){
+  url+='/export?'+new URLSearchParams({mimeType:ext[0]});
+  name+=ext[1];
+ }else{
+  if(meta.mimeType?.startsWith('application/vnd.google-apps.'))throw Error('Цей тип Google-файлу не підтримується.');
+  url+='?alt=media';
+ }
+ const blob=await bounded(await request(url));
+ ensure();
+ const file=await reader.detectFile(new File([blob],name,{type:ext?.[0]||meta.mimeType||''}));
+ ensure();
+ const kind=reader.fileKind(file);
+ if(!kind)throw Error('Невідомий формат. Спробуйте відкрити копію у форматі PDF або зображення.');
+ // Only a native board may bind future saves to this Drive file.
+ // A conversion bundle is imported as new pages just like a local document.
+ let boardRaw;
+ if(kind==='json'){
+  const raw=await file.text();
+  ensure();
+  let bundle;
+  try{bundle=JSON.parse(raw)?.format==='mathboard-lesson-import-v1'}
+  catch{throw Error('Файл JSON пошкоджений або має інший формат.')}
+  if(!bundle){
+   window.mb78CloudBoard.validate(raw);
+   if(!await window.mbDialogs.confirm('Відкрити копію з Google Drive замість поточного уроку? Перед цим рекомендовано зберегти свій JSON.'))return;
+   ensure();
+   boardRaw=raw;
+  }
+ }
+ const end=await metaFor(id);
+ ensure();
+ if(!sameRemote(start,end,id)||end.data.capabilities?.canDownload===false)throw Error('Файл змінився під час завантаження. Відкрийте його повторно.');
+ if(boardRaw!==undefined){
+  if(window.mb78CloudBoard.load(boardRaw)){bind(end,window.mb78CloudBoard.snapshot());host.close()}
+  else status('Відкриття скасовано.');
+  return;
+ }
+ host.close();
+ await board.openFiles([file]);
+}
 async function pick(){const account=token,host=dialog;if(!pickerConfig())throw Error('Потрібні API key і номер проєкту.');if(!window.gapi?.load)await loadScript('https://apis.google.com/js/api.js',()=>typeof window.gapi?.load==='function');await new Promise((resolve,reject)=>gapi.load('picker',{callback:resolve,onerror:()=>reject(Error('Не вдалося завантажити Google Picker.')),timeout:15000,ontimeout:()=>reject(Error('Google Picker не відповідає.'))}));requireAuth();if(token!==account||dialog!==host||!host?.open)throw Error('Сеанс або діалог змінився.');let view=new google.picker.DocsView(google.picker.ViewId.DOCS);view.setMode(google.picker.DocsViewMode.GRID);view.setIncludeFolders(true);view.setSelectFolderEnabled(false);let picker=new google.picker.PickerBuilder().addView(view).setOAuthToken(token).setDeveloperKey(cfg.apiKey).setAppId(String(cfg.projectNumber)).setOrigin(location.origin).setLocale('uk').setCallback(data=>{if(![google.picker.Action.PICKED,google.picker.Action.CANCEL].includes(data.action))return;if(dialog!==host||!suspended)return;suspended=false;if(!host.open)host.showModal();refresh();if(token!==account||!authOK()){status('Сеанс Google змінився. Повторіть вибір файла.');return;}if(data.action===google.picker.Action.PICKED&&data.docs?.[0]?.id)run(()=>openFile(data.docs[0].id));else status('Вибір скасовано.')}).build();suspended=true;await new Promise(resolve=>{dialog.addEventListener('close',resolve,{once:true});dialog.close()});try{picker.setVisible(true)}catch(e){suspended=false;dialog.showModal();throw e}}
 async function run(fn){if(busy||syncing||archiving||allBusy)return;busy=true;refresh();try{await fn()}catch(e){status((e.message||'Не вдалося виконати дію.')+(fn===pick?' Спробуйте відкрити урок зі списку нижче.':''))}finally{busy=false;refresh()}}
 function simplifyDrive(d,mode){

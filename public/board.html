@@ -5136,21 +5136,25 @@ prune();new MutationObserver(schedule).observe(document.body,{childList:true,sub
 })();
 </script>
 <style id="mb54-import-style">
-#mb54-pdf{width:min(765px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:92dvh;max-height:calc(100dvh - 24px);box-sizing:border-box;overflow:auto;padding:18px;background:var(--panel,#101528);color:var(--ink,#fff);border:1px solid var(--line,#59637e);border-radius:16px;font:14px/1.45 system-ui;overscroll-behavior:contain}
-#mb54-pdf::backdrop{background:#020617a6}
-#mb54-pdf *{box-sizing:border-box;min-width:0}
-#mb54-pdf [hidden]{display:none!important}
-#mb54-pdf header,#mb54-pdf footer,#mb54-pdf nav,#mb54-pdf [data-choose]{display:flex;align-items:center;gap:8px;justify-content:space-between}
-#mb54-pdf header{align-items:flex-start;border-bottom:1px solid var(--line,#59637e);padding-bottom:10px;margin-bottom:12px}
-#mb54-pdf h2{font-size:20px;margin:0 0 3px}
-#mb54-pdf [data-name]{overflow-wrap:anywhere;font-size:13px;opacity:.86}
+:is(#mb54-pdf,#mb54-view){width:min(765px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:92dvh;max-height:calc(100dvh - 24px);box-sizing:border-box;overflow:auto;padding:18px;background:var(--panel,#101528);color:var(--ink,#fff);border:1px solid var(--line,#59637e);border-radius:16px;font:14px/1.45 system-ui;overscroll-behavior:contain}
+:is(#mb54-pdf,#mb54-view)::backdrop{background:#020617a6}
+:is(#mb54-pdf,#mb54-view) *{box-sizing:border-box;min-width:0}
+:is(#mb54-pdf,#mb54-view) [hidden]{display:none!important}
+:is(#mb54-pdf,#mb54-view) header,:is(#mb54-pdf,#mb54-view) footer,:is(#mb54-pdf,#mb54-view) nav,:is(#mb54-pdf,#mb54-view) [data-choose]{display:flex;align-items:center;gap:8px;justify-content:space-between}
+:is(#mb54-pdf,#mb54-view) header{align-items:flex-start;border-bottom:1px solid var(--line,#59637e);padding-bottom:10px;margin-bottom:12px}
+:is(#mb54-pdf,#mb54-view) h2{font-size:20px;margin:0 0 3px}
+:is(#mb54-pdf,#mb54-view) [data-name]{overflow-wrap:anywhere;font-size:13px;opacity:.86}
+#mb54-view video,#mb54-view audio{display:block;width:100%;max-height:54dvh;margin:8px auto 12px}
+#mb54-view [data-search]{width:100%;border-radius:9px;padding:9px 11px;margin:0 0 6px;background:var(--bg,#101528);color:inherit;border:1px solid var(--line,#687187);font:inherit;font-size:16px}
+#mb54-view[data-archive] section{max-height:55dvh;overflow-y:auto;overscroll-behavior:contain}
+#mb54-view [data-entry]{display:block;width:100%;margin:6px 0;overflow-wrap:anywhere;text-align:left}
 #mb54-pdf [data-pdf-layout]{display:grid;grid-template-columns:1.24fr 1fr;gap:18px}
 #mb54-pdf [data-preview]{border:1px solid var(--line,#59637e);border-radius:10px;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:8px;background:#64748b1a;padding:10px}
 #mb54-pdf canvas{position:static;display:block;object-fit:contain;height:min(41dvh,350px);width:100%;margin:0 auto;max-width:100%;pointer-events:none}
 #mb54-pdf nav{justify-content:center;font-weight:650;gap:16px}
 #mb54-pdf nav button{font-size:23px;padding:2px}
-#mb54-pdf button,#mb54-pdf [data-pages]{font:600 14px/1.3 system-ui;white-space:normal;min-height:40px;min-width:40px;padding:8px 12px;border:1px solid var(--line,#687187);border-radius:9px;background:var(--panel,#101528);color:inherit;cursor:pointer}
-#mb54-pdf [data-close]{font-size:22px;padding:2px}
+:is(#mb54-pdf,#mb54-view) button,#mb54-pdf [data-pages]{font:600 14px/1.3 system-ui;white-space:normal;min-height:40px;min-width:40px;padding:8px 12px;border:1px solid var(--line,#687187);border-radius:9px;background:var(--panel,#101528);color:inherit;cursor:pointer}
+:is(#mb54-pdf,#mb54-view) [data-close]{font-size:22px;padding:2px}
 #mb54-pdf [data-pages]{display:block;width:100%;margin:7px 0;cursor:text;font-size:16px}
 #mb54-pdf [data-choose] button{flex:1 1 auto;font-size:13px}
 #mb54-pdf [data-as-text]{display:flex;align-items:center;gap:8px;margin:16px 0 8px}
@@ -5161,12 +5165,12 @@ prune();new MutationObserver(schedule).observe(document.body,{childList:true,sub
 #mb54-pdf [data-result]{font:16px/1.4 system-ui;color:inherit;background:var(--bg,#101528);border:1px solid var(--line,#687187);border-radius:9px;padding:10px;display:block;width:100%;height:min(30dvh,260px);min-height:100px;resize:vertical;margin-top:8px;user-select:text;-webkit-user-select:text}
 #mb54-pdf [data-stop]{border-color:#dc9947}
 #mb54-pdf [data-hint]{font-size:13px;opacity:.88}
-#mb54-pdf [data-status]{margin:12px 0;overflow-wrap:anywhere;font-size:13px}
-#mb54-pdf button:disabled{opacity:.5;cursor:default}
-#mb54-pdf [data-commit]{background:#ffe27a;color:#211b0e;border-color:#dec150;font-weight:750}
-#mb54-pdf button:hover:not(:disabled){border-color:#d4a121}
+:is(#mb54-pdf,#mb54-view) [data-status]{margin:12px 0;overflow-wrap:anywhere;font-size:13px}
+:is(#mb54-pdf,#mb54-view) button:disabled{opacity:.5;cursor:default}
+:is(#mb54-pdf,#mb54-view) [data-commit]{background:#ffe27a;color:#211b0e;border-color:#dec150;font-weight:750}
+:is(#mb54-pdf,#mb54-view) button:hover:not(:disabled){border-color:#d4a121}
 @media(max-width:620px){
- #mb54-pdf{padding:12px}
+ #mb54-pdf,#mb54-view{padding:12px}
  #mb54-pdf [data-pdf-layout]{grid-template-columns:minmax(0,1fr);gap:10px}
  #mb54-pdf canvas{height:min(26dvh,210px)}
  #mb54-pdf:has([data-review]:not([hidden])) canvas{height:min(20dvh,160px)}
@@ -5178,6 +5182,27 @@ prune();new MutationObserver(schedule).observe(document.body,{childList:true,sub
 }
 
 #mb54-import,#mb54-notes{box-sizing:border-box;width:min(900px,94vw);max-width:94vw;max-height:90dvh;overflow:auto;padding:18px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;font:14px/1.45 system-ui,sans-serif}#mb54-notes{width:min(600px,94vw)}#mb54-import::backdrop,#mb54-notes::backdrop{background:#020617aa}#mb54-import header,#mb54-notes header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}#mb54-import h2,#mb54-notes h2{margin:0;font-size:21px}#mb54-import p{margin:6px 0 12px}#mb54-import label,#mb54-notes label{display:grid;gap:5px;margin:8px 0}#mb54-import :is(input,select,textarea,button),#mb54-notes :is(textarea,button){font:inherit;box-sizing:border-box;max-width:100%;min-width:0;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px}#mb54-import :is(input,select,textarea),#mb54-notes textarea{width:100%}#mb54-import textarea,#mb54-notes textarea{resize:vertical}#mb54-import article{border:1px solid var(--line);border-radius:11px;margin:12px 0;padding:12px}#mb54-import .mb54-row,#mb54-import footer{display:flex;flex-wrap:wrap;gap:6px;align-items:center}#mb54-import .mb54-row strong{flex:1}#mb54-import footer{position:sticky;bottom:-18px;background:var(--panel);padding:10px 0;border-top:1px solid var(--line)}#mb54-import [data-commit],#mb54-notes [data-save]{background:var(--mm-fill,#2563eb);color:white;border-color:var(--mm-fill,#2563eb);font-weight:650}#mb54-import button:disabled{opacity:.45}#mb54-import small,#mb54-import [data-status]{color:var(--muted)}#mb54-import details{margin:10px 0}#mb54-import summary{cursor:pointer}#mb54-import-btn{border-color:var(--accent)!important}#mb54-import button:hover,#mb54-notes button:hover{border-color:var(--accent)}
+#mb54-import [hidden]{display:none!important}
+#mb54-import[data-selected] header{position:sticky;top:-18px;z-index:2;padding:12px 0 8px;background:var(--panel);border-bottom:1px solid var(--line);margin-top:-12px}
+#mb54-import[data-selected] header div{min-width:0}
+#mb54-import[data-selected] header p{margin:2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+#mb54-import [data-status]{overflow-wrap:anywhere}
+#mb54-import [data-close]{width:40px;height:40px;font-size:22px;padding:0;flex-shrink:0}
+#mb54-import [data-commit]{background:#ffe27a;border-color:#dec150;color:#211b0e}
+#mb54-import label:has([data-ocr]){display:flex;align-items:center;gap:8px}
+#mb54-import [data-ocr]{width:18px;height:18px;flex:none}
+#mb54-import footer{z-index:2}
+@media(max-width:620px){
+ #mb54-import{padding:12px}
+ #mb54-import[data-selected] header{top:-12px}
+ #mb54-import footer{bottom:-12px}
+ #mb54-import footer button{min-height:40px}
+ #mb54-import footer [data-add]{font-size:13px}
+ #mb54-import footer [data-commit]{flex:1;min-width:0}
+ #mb54-import [data-list] article{padding:9px}
+ #mb54-import .mb54-row strong{white-space:nowrap}
+ #mb54-import .mb54-row button{padding:6px 7px;font-size:13px;min-height:36px;min-width:36px}
+}
 </style>
 <script id="mb54-import-script">
 (()=>{'use strict';
@@ -5258,16 +5283,31 @@ async function mb56Paragraph(n,z,rels,assets,warn){let parts=[],text='';const fl
 // Macros, embedded scripts and hyperlinks are never executed.
 const lessonKinds=[
  ['json','application/json'],['pdf','application/pdf'],
+ ['doc dot','application/msword'],['ppt pps pot','application/vnd.ms-powerpoint'],
+ ['xls xlt xlw','application/vnd.ms-excel'],['xlsb','application/vnd.ms-excel.sheet.binary.macroenabled.12'],
+ ['numbers','application/vnd.apple.numbers'],['dif','application/x-dif'],['slk sylk','text/spreadsheet'],
+ ['dbf','application/x-dbf'],['wk1 wk2 wk3 wk4 wks','application/vnd.lotus-1-2-3'],
+ ['djvu djv','image/vnd.djvu','image/x-djvu'],['tiff tif','image/tiff','image/x-tiff'],
+ ['psd psb','image/vnd.adobe.photoshop','image/x-photoshop'],
+ ['xml','application/xml','text/xml'],['mml mathml','application/mathml+xml'],
+ ['ggb','application/vnd.geogebra.file'],['pages key','application/vnd.apple.pages','application/vnd.apple.keynote'],
+ ['ipynb','application/x-ipynb+json'],['fb2','application/x-fictionbook+xml'],['fbz fb2.zip','application/x-zip-compressed-fb2'],
+ ['cbz','application/vnd.comicbook+zip'],['odf','application/vnd.oasis.opendocument.formula'],
+ ['odm','application/vnd.oasis.opendocument.text-master'],['fodt','application/vnd.oasis.opendocument.text-flat-xml'],
+ ['fods','application/vnd.oasis.opendocument.spreadsheet-flat-xml'],['fodp','application/vnd.oasis.opendocument.presentation-flat-xml'],
+ ['fodg','application/vnd.oasis.opendocument.graphics-flat-xml'],['sxw stw','application/vnd.sun.xml.writer'],
+ ['sxi sti','application/vnd.sun.xml.impress'],['sxd std','application/vnd.sun.xml.draw'],
+ ['source py pyw js mjs ts css java cpp c h hpp cs pas bas rb sql sh r go php jsonl yaml yml toml ini log typ rst adoc srt vtt','text/x-python','text/vtt'],
  ['docx docm dotx dotm','application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
  ['pptx pptm ppsx ppsm potx potm','application/vnd.openxmlformats-officedocument.presentationml.presentation'],
  ['xlsx xlsm xltx xltm','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
  ['odt ott','application/vnd.oasis.opendocument.text'],['odp otp','application/vnd.oasis.opendocument.presentation'],
  ['ods ots','application/vnd.oasis.opendocument.spreadsheet'],['odg otg','application/vnd.oasis.opendocument.graphics'],
- ['txt','text/plain'],['md markdown','text/markdown'],['csv','text/csv'],['tsv','text/tab-separated-values'],
+ ['txt text','text/plain'],['md markdown mdx mdown mkd','text/markdown'],['csv','text/csv'],['tsv','text/tab-separated-values'],
  ['html htm xhtml','text/html'],['rtf','application/rtf','text/rtf'],['epub','application/epub+zip'],
  ['tex latex ltx','application/x-tex','application/x-latex'],
- ['jpg jpeg jfif jpe','image/jpeg','image/jpg'],['png','image/png'],['webp','image/webp'],['gif','image/gif'],
- ['bmp','image/bmp'],['avif','image/avif'],['svg','image/svg+xml'],['ico','image/x-icon','image/vnd.microsoft.icon'],
+ ['jpg jpeg jfif jpe pjpeg pjp','image/jpeg','image/jpg'],['png apng','image/png','image/apng'],['webp','image/webp'],['gif','image/gif'],
+ ['bmp dib','image/bmp'],['avif','image/avif'],['svg','image/svg+xml'],['ico','image/x-icon','image/vnd.microsoft.icon'],
  ['heic heif','image/heic','image/heif','image/heic-sequence','image/heif-sequence']
 ];
 const byExtension=new Map(),byMime=new Map(),imageMime=new Map();
@@ -5275,21 +5315,71 @@ for(const [names,...mime] of lessonKinds){
  const aliases=names.split(' '),kind=aliases[0];
  for(const name of aliases)byExtension.set(name,kind);
  for(const type of mime)byMime.set(type,kind);
- if(mime[0].startsWith('image/'))imageMime.set(kind,mime[0]);
+ if(mime[0].startsWith('image/')&&!['djvu','tiff'].includes(kind))imageMime.set(kind,mime[0]);
 }
-const lessonAccept=['image/*',...Array.from(byExtension.keys(),s=>'.'+s),...byMime.keys()].join(',');
+const documentAccept=['image/*',...Array.from(byExtension.keys(),s=>'.'+s),...byMime.keys()].join(',');
+const mediaKinds=[
+ ['zip','application/zip','application/x-zip-compressed'],
+ ['mp4 webm mov m4v ogv mkv avi','video/mp4','video/webm','video/quicktime','video/ogg','video/x-matroska','video/x-msvideo'],
+ ['mp3 wav wave ogg oga m4a flac aac opus weba','audio/mpeg','audio/wav','audio/mp4','audio/ogg','audio/flac','audio/aac','audio/webm']
+];
+const mediaAccept=[];
+for(const [names,...mimes] of mediaKinds){
+ const aliases=names.split(' ');
+ for(const name of aliases){byExtension.set(name,aliases[0]);mediaAccept.push('.'+name)}
+ for(const mime of mimes){byMime.set(mime,aliases[0]);mediaAccept.push(mime)}
+}
+const lessonAccept=[documentAccept,...mediaAccept].join(',');
+async function viewFile(file,kind,dispatch){
+ const guard=window.mb54Board.importGuard();
+ const {view}=await extended();
+ guard();if(allowed())await view(file,kind,{archive,fileKind,guard,dispatch});
+}
 function fileKind(file){
  const ext=file?.name?.match(/\.([^.]+)$/)?.[1].toLowerCase();
- if(['doc','ppt','xls','pps'].includes(ext))return '';
+ if(/\.fb2\.zip$/i.test(file?.name))return 'fbz';
  return byExtension.get(ext)||byMime.get(file?.type?.split(';')[0].toLowerCase())||'';
 }
+const needsDetection=file=>!fileKind(file)||(fileKind(file)==='zip'&&!/\.zip$/i.test(file.name));
+async function detectFile(file){
+ if(!needsDetection(file))return file;
+ const bytes=new Uint8Array(await file.slice(0,64).arrayBuffer());
+ const head=String.fromCharCode(...bytes);
+ let ext='';
+ if(head.startsWith('%PDF-'))ext='pdf';
+ else if(head.startsWith('AT&TFORM'))ext='djvu';
+ else if(/^(II\*\x00|MM\x00\*)/.test(head))ext='tiff';
+ else if(head.startsWith('8BPS'))ext='psd';
+ else if(head.startsWith('\xff\xd8\xff'))ext='jpg';
+ else if(head.startsWith('\x89PNG\r\n\x1a\n'))ext='png';
+ else if(/^GIF8[79]a/.test(head))ext='gif';
+ else if(head.startsWith('RIFF')&&head.slice(8,12)==='WEBP')ext='webp';
+ else if(head.startsWith('RIFF')&&head.slice(8,12)==='WAVE')ext='wav';
+ else if(head.slice(4,8)==='ftyp'){
+  const brand=head.slice(8,12);
+  if(/^(avif|avis)$/.test(brand))ext='avif';
+  else if(/^(hei[cfms]|mif1|msf1)$/.test(brand))ext='heic';
+  else if(/^(isom|mp4[12]|M4V |qt  )$/.test(brand))ext='mp4';
+  else if(brand==='M4A ')ext='m4a';
+ }else if(head.startsWith('{\\rtf'))ext='rtf';
+ else if(head.startsWith('PK\x03\x04')&&file.size<=MAX){
+  const z=await archive(file);
+  ext=[['word/document.xml','docx'],['ppt/presentation.xml','pptx'],['xl/workbook.xml','xlsx'],
+       ['xl/workbook.bin','xlsb'],['geogebra.xml','ggb'],['META-INF/container.xml','epub']].find(([name])=>z.has(name))?.[1];
+  if(!ext&&z.has('mimetype')&&z.has('content.xml'))ext=byMime.get((await z.read('mimetype')).trim());
+  if(!ext)ext='zip';
+ }
+ return ext?new File([file],(file.name||'Матеріал')+'.'+ext,{lastModified:file.lastModified}):file;
+}
 const isPDF=file=>fileKind(file)==='pdf';
+const isPaged=file=>['pdf','djvu','tiff'].includes(fileKind(file));
+const extended=()=>import('./lesson-extended-v1.js');
 const isPhoto=file=>imageMime.has(fileKind(file));
 async function photoData(file,limit=MAX){
  const kind=fileKind(file);
  if(!imageMime.has(kind))throw Error('Це зображення не підтримується. Виберіть JPEG, PNG або WebP.');
  if(file.size>MAX)throw Error('Фото перевищує 25 МБ. Виберіть менше зображення.');
- let blob=file.slice(0,file.size,imageMime.get(kind));
+ let blob=kind==='psd'?await (await extended()).composite(file):file.slice(0,file.size,imageMime.get(kind));
  const image=new Image();
  async function decode(){
   const url=URL.createObjectURL(blob);
@@ -5333,6 +5423,10 @@ async function extraDocument(file,ext){
  }catch{throw Error('Не вдалося прочитати '+ext.toUpperCase()+'. Перевірте файл або збережіть його як PDF.')}
 }
 async function loadPDF(file){
+ if(!isPDF(file)){
+  if(file.size>MAX||!file.size)throw Error('Виберіть непорожній документ до 25 МБ.');
+  return (await extended()).scannedBook(file,fileKind(file));
+ }
  if(file.size>MAX)throw Error('Розмір PDF перевищує 25 МБ. Виберіть менший файл або збережіть потрібні сторінки окремо.');
  if(!file.size)throw Error('Файл порожній. Виберіть інший PDF.');
  const root=new URL('./vendor/pdfjs-4.10.38/',location.href).href;
@@ -5351,7 +5445,7 @@ function pdfError(e){
 const cleanPDFText=s=>norm(s).trim().replace(/\[\[MB:/g,'［［MB:');
 function pdfSize(page){
  const size=page.getViewport({scale:1});
- if(!Number.isFinite(size.width)||!Number.isFinite(size.height)||size.width<=0||size.height<=0)throw Error('Некоректний розмір сторінки PDF.');
+ if(!Number.isFinite(size.width)||!Number.isFinite(size.height)||size.width<=0||size.height<=0)throw Error('Некоректний розмір сторінки.');
  return size;
 }
 async function pdfCanvas(page,scale,signal){
@@ -5388,7 +5482,7 @@ async function pdfReadText(doc,numbers,{force=false,signal,progress=()=>{}}={}){
  try{
   for(const n of numbers){
    const prefix='Сторінка '+n+' ('+(results.length+1)+' з '+numbers.length+'). ';
-   signal?.throwIfAborted();progress(prefix+'Читаємо PDF…');
+   signal?.throwIfAborted();progress(prefix+'Читаємо сторінку…');
    const page=await doc.getPage(n);
    try{
     let body='',scanned=false,confidence=null;
@@ -5428,7 +5522,7 @@ async function mb57PDF(file,options){
  const task=await loadPDF(file);
  try{
   const doc=await task.promise;
-  if(doc.numPages>150)throw Error('У PDF понад 150 сторінок. У меню «М» виберіть «Відкрити» й укажіть потрібні сторінки.');
+  if(doc.numPages>150)throw Error('У документі понад 150 сторінок. У меню «М» виберіть «Відкрити» й укажіть потрібні сторінки.');
   const numbers=Array.from({length:doc.numPages},(_,i)=>i+1);
   const text=options.ocr?await pdfReadText(doc,numbers,options):null;
   return await pdfParts(doc,file,text,numbers,options);
@@ -5436,13 +5530,13 @@ async function mb57PDF(file,options){
  finally{await task.destroy()}
 }
 async function pdfParts(doc,file,text,numbers,{signal,progress=()=>{}}={}){
- const parts=[];let bytes=0,pixels=0,totalText=0,empty=0;const title=file.name.replace(/\.pdf$/i,'').slice(0,155)||'PDF';
+ const parts=[];let bytes=0,pixels=0,totalText=0,empty=0;const title=file.name.replace(/\.(?:pdf|djvu|djv|tiff?)$/i,'').slice(0,155)||'PDF';
  for(const [i,n] of numbers.entries()){
   signal?.throwIfAborted();
   progress('Готуємо сторінку '+n+' ('+(i+1)+' з '+numbers.length+')…');
   const entry=text?.[i],body=cleanPDFText(entry?.body||'');
   totalText+=body.length;if(totalText>MAXTEXT)throw Error('Забагато тексту. Виберіть менше сторінок.');
-  const part={title:title+' · '+n,kind:'Матеріал',body,notes:body?'Текст із PDF. Перевірте формули та порядок читання.':'Оригінальна сторінка PDF '+n,assets:[],workspace:'none'};
+  const part={title:title+' · '+n,kind:'Матеріал',body,notes:body?'Текст із документа. Перевірте формули та порядок читання.':'Оригінальна сторінка '+n,assets:[],workspace:'none'};
   parts.push(part);
   if(body&&!entry.keep)continue;
   if(!body&&entry)empty++;
@@ -5454,7 +5548,7 @@ async function pdfParts(doc,file,text,numbers,{signal,progress=()=>{}}={}){
    const url=canvas.toDataURL('image/jpeg',.94),w=canvas.width,h=canvas.height;
    canvas.width=canvas.height=1;
    bytes+=url.length;pixels+=w*h;
-   if(bytes>38*1024*1024||pixels>100000000)throw Error('PDF надто великий. Виберіть менше сторінок.');
+   if(bytes>38*1024*1024||pixels>100000000)throw Error('Документ надто великий. Виберіть менше сторінок.');
    const image={type:'image',url,w,h};
    if(!body){
     const k=Math.min(900/w,1050/h);
@@ -5484,12 +5578,8 @@ function pdfSelection(value,total,limit){
  }
  return [...pages].sort((a,b)=>a-b);
 }
-function pickPDF(){
- if(!allowed())return;
- const input=el('input');input.type='file';input.accept='.pdf,application/pdf';input.hidden=true;
- input.onchange=()=>{const file=input.files[0];input.remove();if(file)open(file)};
- input.oncancel=()=>input.remove();
- document.body.append(input);input.click();
+function pickFile(){
+ if(allowed())document.getElementById('mb-open-file')?.click();
 }
 async function openPDF(file,guard){
  const d=el('dialog');d.id='mb54-pdf';d.setAttribute('aria-labelledby','mb54-pdf-name');
@@ -5514,13 +5604,16 @@ async function openPDF(file,guard){
   </div>
  </div>
  <p data-status role="status" aria-live="polite">Відкриваємо PDF…</p>
- <footer><button type="button" data-pick>Інший PDF</button><button type="button" data-back hidden>Назад</button><button type="button" data-stop hidden>Зупинити</button><button type="button" data-commit disabled>Додати на дошку</button></footer>`;
+ <footer><button type="button" data-pick>Інший файл</button><button type="button" data-back hidden>Назад</button><button type="button" data-stop hidden>Зупинити</button><button type="button" data-commit disabled>Додати на дошку</button></footer>`;
  const q=k=>d.querySelector('[data-'+k+']'),status=text=>q('status').textContent=text;
  const limit=window.mb54Board.remainingPages();
  let task,doc,pageNo=1,job,previewing=false,renderTask,review=null,draft=null;
  q('name').textContent=file.name;
+ const format=({pdf:'PDF',djvu:'DjVu',tiff:'TIFF'})[fileKind(file)];
+ d.querySelector('h2').textContent='Відкрити '+format;
+ status('Відкриваємо '+format+'…');
  q('close').onclick=()=>d.close();
- q('pick').onclick=()=>{d.close();pickPDF()};
+ q('pick').onclick=()=>{d.close();pickFile()};
  q('stop').onclick=()=>job?.abort();
  d.onclose=()=>{job?.abort();renderTask?.cancel();task?.destroy().catch(()=>{});d.remove()};
  document.body.append(d);d.showModal();
@@ -5531,7 +5624,7 @@ async function openPDF(file,guard){
  }
  function showEntry(){
   const row=entry();if(!row)return;
-  q('source').textContent=row.scanned?'Текст зі скану':'Текст із PDF';
+  q('source').textContent=row.scanned?'Текст зі скану':'Текст із документа';
   q('result').value=row.body;q('result').scrollTop=0;
   q('keep').checked=row.keep;
  }
@@ -5570,7 +5663,7 @@ async function openPDF(file,guard){
   try{
    const page=await doc.getPage(n);if(!d.open)return;
    const size=pdfSize(page),scale=720/Math.max(size.width,size.height);
-   if(!Number.isFinite(scale)||scale<=0)throw Error('Некоректний розмір сторінки PDF.');
+   if(!Number.isFinite(scale)||scale<=0)throw Error('Некоректний розмір сторінки.');
    const viewport=page.getViewport({scale}),canvas=d.querySelector('canvas');
    canvas.width=Math.max(1,Math.ceil(viewport.width));canvas.height=Math.max(1,Math.ceil(viewport.height));
    renderTask=page.render({canvasContext:canvas.getContext('2d',{alpha:false}),viewport,background:'white'});
@@ -5612,7 +5705,7 @@ async function openPDF(file,guard){
   }
  };
  try{
-  if(!limit)throw Error('Дошка вже має 150 сторінок. Відкрийте PDF на новій дошці.');
+  if(!limit)throw Error('Дошка вже має 150 сторінок. Відкрийте документ на новій дошці.');
   task=await loadPDF(file);
   if(!d.open){await task.destroy();return}
   doc=await task.promise;if(!d.open)return;
@@ -5631,10 +5724,18 @@ function mb57ReadBundle(obj,texts,assets,warn){
  if(Array.isArray(obj.warnings))warn.push(...obj.warnings.slice(0,150).filter(x=>typeof x==='string').map(x=>x.slice(0,500)));
 }
 function mb57Col(s){let n=0;for(let c of s)n=n*26+c.charCodeAt(0)-64;return n-1}
-async function parse(file,options={}){if(file.size>MAX)throw Error('Максимум 25 МБ на файл.');let ext=fileKind(file),title=file.name.replace(/\.[^.]+$/,'');let texts=[],warn=[],assets=[];
- if(['txt','md','csv','tsv','html','htm'].includes(ext)){let s=await file.text();if(s.length>2000000)throw Error('Текстовий матеріал надто великий. Розділіть файл.');if(['html','htm'].includes(ext)){let template=document.createElement('template');template.innerHTML=s;let d=template.content;d.querySelectorAll('script,style,iframe,object,embed,noscript').forEach(n=>n.remove());d.querySelectorAll('br').forEach(n=>n.replaceWith('\n'));d.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach(n=>{n.prepend('\n# ');n.append('\n')});d.querySelectorAll('p,div,li,tr,section').forEach(n=>n.append('\n'));s=d.textContent;warn.push('HTML: лише текст, без зображень і вихідного оформлення.')}if(['csv','tsv'].includes(ext)){let sep=ext==='tsv'?'\t':mb630CSVSeparator(s);s=mb56Table(mb56CSV(s,sep),assets);warn.push('Таблиці: окремі редаговані клітинки та лінії, без автоматичного обчислення.')}texts.push({title,body:s});}
+async function parse(file,options={}){if(file.size>MAX)throw Error('Максимум 25 МБ на файл.');let ext=fileKind(file),title=(file.name.replace(/\.[^.]+$/,'').slice(0,155)||'Матеріал');let texts=[],warn=[],assets=[];
+ if(['doc','xls','ppt'].includes(ext)){
+  // Office exports sometimes contain RTF, HTML or XML under a binary file extension.
+  const head=(await file.slice(0,1024).text()).trimStart();
+  if(/^\{\\rtf/i.test(head))ext='rtf';
+  else if(/^(?:<!doctype\s+html|<html\b|<table\b)/i.test(head))ext='html';
+  else if(/^<\?xml/i.test(head))ext='xml';
+  else if(head.startsWith('PK'))ext+='x';
+ }
+ if(['txt','md','csv','tsv','html','htm','source'].includes(ext)){let s=await (await extended()).readText(file);if(s.length>2000000)throw Error('Текстовий матеріал надто великий. Розділіть файл.');if(['html','htm'].includes(ext)){let template=document.createElement('template');template.innerHTML=s;let d=template.content;d.querySelectorAll('script,style,iframe,object,embed,noscript').forEach(n=>n.remove());d.querySelectorAll('br').forEach(n=>n.replaceWith('\n'));d.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach(n=>{n.prepend('\n# ');n.append('\n')});d.querySelectorAll('p,div,li,tr,section').forEach(n=>n.append('\n'));s=d.textContent;warn.push('HTML: лише текст, без зображень і вихідного оформлення.')}if(['csv','tsv'].includes(ext)){let sep=ext==='tsv'?'\t':mb630CSVSeparator(s);s=mb56Table(mb56CSV(s,sep),assets);warn.push('Таблиці: окремі редаговані клітинки та лінії, без автоматичного обчислення.')}texts.push({title,body:['csv','tsv'].includes(ext)?s:s.replace(/\[\[MB:/g,'［［MB:'),preserve:ext==='source'});}
  else if(ext==='json'){mb57ReadBundle(JSON.parse(await file.text()),texts,assets,warn);}
- else if(isPDF(file)){return await mb57PDF(file,options);}
+ else if(isPaged(file)){return await mb57PDF(file,options);}
  else if(isPhoto(file)){texts.push({title,body:mb56Asset(assets,await photoData(file)),preserve:true});warn.push('Фото додано як зображення.');}
  else if(['rtf','epub','odg','tex','ods'].includes(ext)){
   texts.push({title,body:await extraDocument(file,ext)});
@@ -5673,8 +5774,12 @@ async function parse(file,options={}){if(file.size>MAX)throw Error('Максим
  warn.push('PPTX: відновлено явне розміщення тексту, зображень, таблиць і простих фігур. Шрифти, кольори, обертання тексту, ефекти та оформлення шаблону можуть відрізнятися.');}
  else if(ext==='xlsx'){let excelCells=0,excelText=0;let strings=z.has('xl/sharedStrings.xml')?by(xml(await z.read('xl/sharedStrings.xml')),'si').map(n=>by(n,'t').map(t=>t.textContent).join('')):[];let book=xml(await z.read('xl/workbook.xml')),rels=await mb56Rels(z,'xl/workbook.xml'),sheets=by(book,'sheet').map(n=>({name:attr(n,'name'),path:rels.get(attr(n,'id'))})).filter(q=>q.path&&z.has(q.path));for(let [i,f] of sheets.entries()){let d=xml(await z.read(f.path)),rows=[],prev=0;for(let r of by(d,'row')){let rn=Number(attr(r,'r'))||prev+1;if(!Number.isSafeInteger(rn)||rn<=prev||rn>1048576)throw Error('Excel: некоректний номер рядка.');if(rn-prev>50){warn.push('Великі порожні проміжки рядків Excel скорочено.');}else if(prev&&rn-prev>1){for(let j=prev+1;j<rn;j++){if(rows.length>=2400)throw Error('Excel: забагато рядків.');rows.push(['']);if(++excelCells>20000)throw Error('Excel: завелика таблиця.');}}prev=rn;let row=[];for(let c of children(r,'c')){let ref=(attr(c,'r')||'').match(/^([A-Z]+)/),idx=ref?mb57Col(ref[1]):row.length;if(idx>=100)throw Error('Excel: понад 100 стовпців; імпортуйте менший діапазон.');let v=children(c,'v')[0]?.textContent||'',formula=children(c,'f')[0]?.textContent;row[idx]=formula?'='+formula:attr(c,'t')==='s'?strings[+v]||'':attr(c,'t')==='inlineStr'?by(c,'t').map(n=>n.textContent).join(''):v;}let values=Array.from({length:row.length},(_,j)=>row[j]??'');if(rows.length>=2400||(excelCells+=values.length)>20000||values.some(v=>v.length>10000)||(excelText+=values.reduce((n,v)=>n+v.length,0))>500000)throw Error('Excel: завелика таблиця. Імпортуйте менший діапазон.');rows.push(values);}if(texts.length+Math.ceil(rows.length/16)>150)throw Error('Excel: понад 150 сторінок.');for(let j=0;j<rows.length;j+=16)texts.push({title:(f.name||'Аркуш '+(i+1))+(j?' · частина '+(j/16+1):''),body:mb56Table(rows.slice(j,j+16),assets),preserve:true});}warn.push('XLSX: редаговані таблиці з назвами аркушів. Формули перенесено текстом, без перерахунку, діаграм і вихідних стилів.');}
  else{let d=xml(await z.read('content.xml'));if(ext==='odp'){for(let [i,p] of by(d,'page').entries())texts.push({title:'Слайд '+(i+1),body:by(p,'p').map(n=>n.textContent).join('\n'),preserve:true})}else texts.push({title,body:[...d.querySelectorAll('*')].filter(n=>['h','p'].includes(n.localName)).map(n=>(n.localName==='h'?'# ':'')+n.textContent).join('\n')});}warn.push('Office: точне оформлення, векторні схеми й частина складних формул не відтворюються; звірте з оригіналом.');}
- else throw Error('Цей формат не підтримується. Збережіть файл як PDF, DOCX, PPTX або XLSX.');
- let sum=texts.reduce((n,t)=>n+t.body.length,0);if(sum>MAXTEXT)throw Error('Забагато тексту. Розділіть матеріал на кілька файлів.');let parts=texts.flatMap(s=>s.slide?[{title:s.title,body:s.body,kind:kindFor(s.semantic),notes:hints(s.semantic,kindFor(s.semantic)),slide:s.slide,workspace:'none'}]:split(s.body,s.title,s.preserve));if(!parts.length)throw Error('У файлі немає доступного тексту. Для сканованого PDF увімкніть «Розпізнати текст».');if(parts.length>150)throw Error('Понад 150 сторінок. Розділіть матеріал.');for(let p of parts)p.assets=assets;window.mb54Board.validateParts(parts);return {parts,warn:[...new Set(warn)],title};}
+ else if(ext)await (await extended()).extend(file,ext,{
+  title,signal:options.signal,archive,xml,by,photoData,texts,warn,
+  add:asset=>mb56Asset(assets,asset),table:rows=>mb56Table(rows,assets)
+ });
+ else throw Error('Цей формат не підтримується. Відкрийте копію у форматі PDF або зображення.');
+ let sum=texts.reduce((n,t)=>n+t.body.length,0);if(sum>MAXTEXT)throw Error('Забагато тексту. Розділіть матеріал на кілька файлів.');let parts=texts.flatMap(s=>s.slide?[{title:s.title,body:s.body,kind:kindFor(s.semantic),notes:hints(s.semantic,kindFor(s.semantic)),slide:s.slide,workspace:'none'}]:split(s.body,s.title,s.preserve));if(!parts.length)throw Error('У файлі немає доступного вмісту. Спробуйте відкрити копію у форматі PDF.');if(parts.length>150)throw Error('Понад 150 сторінок. Розділіть матеріал.');for(let p of parts)p.assets=assets;window.mb54Board.validateParts(parts);return {parts,warn:[...new Set(warn)],title};}
 // v60: conservative extraction of explicit measurements; no invented input values.
 const demoFields={sss:[['ac','AC, см'],['ab','AB, см'],['bc','BC, см']],sas:[['ac','AC, см'],['ab','AB, см'],['a','∠A, °']],asa:[['ac','AC, см'],['a','∠A, °'],['c','∠C, °']],circle:[['r','Радіус, см']]};
 const demoNames={sss:'Трикутник · три сторони (SSS)',sas:'Трикутник · дві сторони й кут між ними (SAS)',asa:'Трикутник · сторона й прилеглі кути (ASA)',circle:'Коло за радіусом'};
@@ -5710,16 +5815,33 @@ function demoPanel(p,insert){let d=el('details'),sum=el('summary','Підгот�
 window.mb60Demo={geometry:demoGeometry,extract:demoExtract,summary:demoSummary,checkSource:demoCheckSource};
 const el=(tag,text)=>{let e=document.createElement(tag);if(text!=null)e.textContent=text;return e};
 function allowed(){return !document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom')&&!document.querySelector('dialog[open]')}
-function open(initialFile){if(!allowed())return;let guard;try{guard=window.mb54Board.importGuard()}catch(e){window.mb54Board.reportImportError(e);return}if(initialFile instanceof File&&isPDF(initialFile))return openPDF(initialFile,guard);let d=el('dialog');d.id='mb54-import';d.innerHTML=`<header><div><h2>Імпорт власного уроку</h2><p>Завантажте матеріал, перегляньте розподіл і додайте редаговані сторінки. Наявні сторінки залишаються.</p></div><button data-close aria-label="Закрити">×</button></header><label>Файл <input type="file" data-file accept="${lessonAccept}"></label><small>PDF — сторінки як оригінал або редагований текст; фото — як зображення. DOCX/PPTX: зображення, таблиці та підтримувані формули. XLSX/CSV/TSV: клітинки. Позначки [[MB:…]] у тексті — вкладені об’єкти; їх можна переміщувати між частинами або видаляти. Оригінальне оформлення може відрізнятися.</small><label><input type="checkbox" data-ocr> Розпізнати текст PDF і сканів (українська й англійська)</label><button type="button" data-pdf-reload hidden>Застосувати режим PDF повторно</button><details><summary>Або вставити текст</summary><textarea data-paste rows="5" placeholder="Вставте текст уроку…"></textarea><button data-parse>Розподілити текст</button></details><p data-status role="status" aria-live="polite"></p><div data-range-box hidden><label>Залишити сторінки (наприклад, 2-5, 8)<input data-range placeholder="1-3, 5"></label><button data-filter>Застосувати діапазон</button></div><div data-list></div><footer><button data-add>+ Порожня частина</button><button data-commit disabled>Додати сторінки на дошку</button></footer>`;document.body.append(d);let q=k=>d.querySelector('[data-'+k+']'),parts=[],source='Вставлений текст',serial=0,busy=false,lastFile=null,reading;
- const status=t=>q('status').textContent=t;function render(){q('range-box').hidden=busy||parts.length<2;q('list').replaceChildren();q('commit').disabled=busy||!parts.length;q('add').disabled=busy||parts.length>=150;q('filter').disabled=busy;q('pdf-reload').disabled=busy;for(let [i,p] of parts.entries()){let a=el('article'),header=el('div');header.className='mb54-row';header.append(el('strong','Сторінка '+(i+1)));for(let [label,act,dis] of [['↑',()=>move(i,-1),i===0],['↓',()=>move(i,1),i===parts.length-1],['Розділити',()=>splitAt(i),!!p.slide],['Об’єднати ↓',()=>{let n=parts[i+1];if(p.assets===n.assets||!n.assets){p.body+='\n\n'+n.body;}else{let pool=p.assets||[],offset=pool.length;p.assets=pool.concat(n.assets);p.body+='\n\n'+n.body.replace(mb56Marker,(m,j)=>'[[MB:'+(Number(j)+offset)+']]');}p.notes+='\n'+n.notes;parts.splice(i+1,1);render()},i===parts.length-1||!!p.slide||!!parts[i+1]?.slide],['Видалити',()=>{parts.splice(i,1);render()},false]]){let b=el('button',label);b.disabled=dis;b.onclick=act;header.append(b)}a.append(header);let title=el('input');title.value=p.title;title.maxLength=150;title.oninput=()=>p.title=title.value;let select=el('select');for(let k of types)select.add(new Option(k,k));select.value=p.kind;select.onchange=()=>{p.kind=select.value;if(!p.workspaceManual){p.workspace=['Задача','Практика'].includes(p.kind)?'below':'none';space.value=p.workspace}};let space=el('select');for(let [v,t] of [['none','Без додаткової зони'],['below','Під умовою'],['right','Праворуч від матеріалу']])space.add(new Option(t,v));space.value=p.workspace??(['Задача','Практика'].includes(p.kind)?'below':'none');space.onchange=()=>{p.workspace=space.value;p.workspaceManual=true};let body=el('textarea');body.rows=5;body.value=p.body;body.dataset.body='';body.oninput=()=>p.body=body.value;let note=el('textarea');note.rows=3;note.value=p.notes;note.oninput=()=>p.notes=note.value;let refresh=el('button','Оновити підказки');refresh.onclick=()=>note.value=p.notes=hints(p.title+'\n'+p.body.replace(mb56Marker,(m,n)=>{let a=p.assets?.[+n-1];return a?.text|| (a?.type==='table'?a.rows.flat().join(' '):m)}),p.kind);for(let [label,ctrl] of [['Назва',title],['Частина уроку',select],['Місце для розв’язання',space],['Редагований матеріал',body],['Нотатки та підказки вчителю',note]]){let l=el('label',label);l.append(ctrl);a.append(l)}a.append(refresh);if(!p.demoGenerated)a.append(demoPanel(p,(mode,values)=>{try{if(parts.length>=150)throw Error('Досягнуто ліміту сторінок.');demoGeometry(mode,values);let pool=p.assets||[];p.assets=pool;let marker=mb56Asset(pool,{type:'exactDemo',mode,values});let summary=demoSummary(mode,values);parts.splice(i+1,0,{title:'Демонстрація · '+demoNames[mode],kind:'Приклад',body:summary+'\n'+marker,assets:pool,workspace:'none',demoGenerated:true,notes:'Перевірені вчителем параметри: '+summary+'.\nВиділіть фігуру подвійним кліком → «Показати побудову». Відкрийте цю сторінку лише в потрібний момент уроку.'});render();status('Додано окрему сторінку демонстрації. Умова задачі не змінена.');}catch(e){status(e.message)}}));for(let m of p.body.matchAll(mb56Marker)){let obj=p.assets?.[Number(m[1])-1];if(!obj)continue;let box=el('div',m[0]+' · '+({image:'Зображення',table:'Таблиця',formula:'Редагована формула',mathgrid:'Матриця / система рівнянь',slideText:'Текст слайда',slideShape:'Редагована геометрична фігура',exactDemo:'Точна інтерактивна побудова'}[obj.type]||''));if(obj.type==='image'){let im=el('img');im.src=obj.url;im.alt='Вкладене зображення';im.style.cssText='display:block;max-width:180px;max-height:100px;object-fit:contain';box.append(im)}if(obj.type==='table'){let det=el('details'),sum=el('summary','Редагувати клітинки таблиці'),grid=el('div');grid.style.cssText='overflow:auto;max-height:240px';let tbl=el('table');let rows=obj.rows.map(r=>r.slice());for(let [ri,r] of rows.entries()){let tr=el('tr');for(let [ci,v] of r.entries()){let td=el('td'),field=el('input');field.value=v;field.style.minWidth='88px';field.setAttribute('aria-label',`Рядок ${ri+1}, стовпець ${ci+1}`);field.oninput=()=>{ // Edit the shared imported table asset.
+function open(initialFile){if(!allowed())return;let guard;try{guard=window.mb54Board.importGuard()}catch(e){window.mb54Board.reportImportError(e);return}if(initialFile instanceof File&&isPaged(initialFile))return openPDF(initialFile,guard);let d=el('dialog');d.id='mb54-import';d.innerHTML=`<header><div><h2>Імпорт власного уроку</h2><p>Завантажте матеріал, перегляньте розподіл і додайте редаговані сторінки. Наявні сторінки залишаються.</p></div><button data-close aria-label="Закрити">×</button></header><div data-source-picker><label>Файл <input type="file" data-file accept="${documentAccept}"></label><small>PDF, DjVu й TIFF можна додати як оригінал або розпізнати текст. Документи, презентації й таблиці відкриваються для редагування. Позначки [[MB:…]] у тексті — вкладені об’єкти; їх можна переміщувати між частинами або видаляти. Оригінальне оформлення може відрізнятися.</small><label><input type="checkbox" data-ocr> Розпізнати текст у PDF, DjVu або TIFF (українська й англійська)</label><button type="button" data-pdf-reload hidden>Застосувати режим повторно</button><details><summary>Або вставити текст</summary><textarea data-paste rows="5" placeholder="Вставте текст уроку…"></textarea><button data-parse>Розподілити текст</button></details></div><p data-status role="status" aria-live="polite"></p><div data-range-box hidden><label>Залишити сторінки (наприклад, 2-5, 8)<input data-range placeholder="1-3, 5"></label><button data-filter>Застосувати діапазон</button></div><div data-list></div><footer><button data-other hidden>Інший файл</button><button data-add>+ Порожня частина</button><button data-commit disabled>Додати сторінки на дошку</button></footer>`;document.body.append(d);let q=k=>d.querySelector('[data-'+k+']'),parts=[],source='Вставлений текст',serial=0,busy=false,lastFile=null,reading;
+ const selected=initialFile instanceof File;
+ d.setAttribute('aria-labelledby','mb54-import-title');
+ const heading=d.querySelector('h2');
+ heading.id='mb54-import-title';
+ if(selected){
+  d.dataset.selected='';
+  heading.textContent='Імпорт матеріалу';
+  const name=d.querySelector('header p');
+  name.textContent=name.title=initialFile.name;
+  q('source-picker').hidden=true;
+  q('other').onclick=()=>{d.close();pickFile()};
+  q('add').textContent='+ Сторінка';
+  q('commit').textContent='Додати на дошку';
+ }
+ const status=t=>q('status').textContent=t;
+ function render(){
+  q('other').hidden=!selected||busy||parts.length>0;
+  q('range-box').hidden=busy||parts.length<2;q('list').replaceChildren();q('commit').disabled=busy||!parts.length;q('add').disabled=busy||parts.length>=150;q('filter').disabled=busy;q('pdf-reload').disabled=busy;for(let [i,p] of parts.entries()){let a=el('article'),header=el('div');header.className='mb54-row';header.append(el('strong','Сторінка '+(i+1)));for(let [label,act,dis] of [['↑',()=>move(i,-1),i===0],['↓',()=>move(i,1),i===parts.length-1],['Розділити',()=>splitAt(i),!!p.slide],['Об’єднати ↓',()=>{let n=parts[i+1];if(p.assets===n.assets||!n.assets){p.body+='\n\n'+n.body;}else{let pool=p.assets||[],offset=pool.length;p.assets=pool.concat(n.assets);p.body+='\n\n'+n.body.replace(mb56Marker,(m,j)=>'[[MB:'+(Number(j)+offset)+']]');}p.notes+='\n'+n.notes;parts.splice(i+1,1);render()},i===parts.length-1||!!p.slide||!!parts[i+1]?.slide],['Видалити',()=>{parts.splice(i,1);render()},false]]){if(parts.length===1&&['↑','↓','Об’єднати ↓'].includes(label))continue;let b=el('button',label);b.disabled=dis;b.onclick=act;header.append(b)}a.append(header);let title=el('input');title.value=p.title;title.maxLength=150;title.oninput=()=>p.title=title.value;let select=el('select');for(let k of types)select.add(new Option(k,k));select.value=p.kind;select.onchange=()=>{p.kind=select.value;if(!p.workspaceManual){p.workspace=['Задача','Практика'].includes(p.kind)?'below':'none';space.value=p.workspace}};let space=el('select');for(let [v,t] of [['none','Без додаткової зони'],['below','Під умовою'],['right','Праворуч від матеріалу']])space.add(new Option(t,v));space.value=p.workspace??(['Задача','Практика'].includes(p.kind)?'below':'none');space.onchange=()=>{p.workspace=space.value;p.workspaceManual=true};let body=el('textarea');body.rows=5;body.value=p.body;body.dataset.body='';body.oninput=()=>p.body=body.value;let note=el('textarea');note.rows=3;note.value=p.notes;note.oninput=()=>p.notes=note.value;let refresh=el('button','Оновити підказки');refresh.onclick=()=>note.value=p.notes=hints(p.title+'\n'+p.body.replace(mb56Marker,(m,n)=>{let a=p.assets?.[+n-1];return a?.text|| (a?.type==='table'?a.rows.flat().join(' '):m)}),p.kind);for(let [label,ctrl] of [['Назва',title],['Частина уроку',select],['Місце для розв’язання',space],['Редагований матеріал',body],['Нотатки та підказки вчителю',note]]){let l=el('label',label);l.append(ctrl);a.append(l)}a.append(refresh);if(p.body.match(mb56Marker))a.append(el('small','Позначки [[MB:…]] вказують на вкладення нижче. Залиште їх у тексті, щоб додати ці об’єкти на дошку.'));if(!p.demoGenerated)a.append(demoPanel(p,(mode,values)=>{try{if(parts.length>=150)throw Error('Досягнуто ліміту сторінок.');demoGeometry(mode,values);let pool=p.assets||[];p.assets=pool;let marker=mb56Asset(pool,{type:'exactDemo',mode,values});let summary=demoSummary(mode,values);parts.splice(i+1,0,{title:'Демонстрація · '+demoNames[mode],kind:'Приклад',body:summary+'\n'+marker,assets:pool,workspace:'none',demoGenerated:true,notes:'Перевірені вчителем параметри: '+summary+'.\nВиділіть фігуру подвійним кліком → «Показати побудову». Відкрийте цю сторінку лише в потрібний момент уроку.'});render();status('Додано окрему сторінку демонстрації. Умова задачі не змінена.');}catch(e){status(e.message)}}));for(let m of p.body.matchAll(mb56Marker)){let obj=p.assets?.[Number(m[1])-1];if(!obj)continue;let box=el('div',m[0]+' · '+({image:'Зображення',table:'Таблиця',formula:'Редагована формула',mathgrid:'Матриця / система рівнянь',slideText:'Текст слайда',slideShape:'Редагована геометрична фігура',exactDemo:'Точна інтерактивна побудова'}[obj.type]||''));if(obj.type==='formula'&&obj.preview){const line=el('p',obj.preview);line.style.overflowWrap='anywhere';box.append(line)}if(obj.type==='image'){let im=el('img');im.src=obj.url;im.alt='Вкладене зображення';im.style.cssText='display:block;max-width:180px;max-height:100px;object-fit:contain';box.append(im)}if(obj.type==='table'){let det=el('details'),sum=el('summary','Редагувати клітинки таблиці'),grid=el('div');grid.style.cssText='overflow:auto;max-height:240px';let tbl=el('table');let rows=obj.rows.map(r=>r.slice());for(let [ri,r] of rows.entries()){let tr=el('tr');for(let [ci,v] of r.entries()){let td=el('td'),field=el('input');field.value=v;field.style.minWidth='88px';field.setAttribute('aria-label',`Рядок ${ri+1}, стовпець ${ci+1}`);field.oninput=()=>{ // Edit the shared imported table asset.
  if(p.assets[Number(m[1])-1]!==obj)return; if(!field.dataset.edited){field.dataset.edited='1'}obj.rows[ri][ci]=field.value;};td.append(field);tr.append(td)}tbl.append(tr)}grid.append(tbl);det.append(sum,grid);box.append(det)}if(obj.type==='slideText'){let field=el('textarea');field.rows=3;field.value=obj.text;field.setAttribute('aria-label','Текст слайда');field.oninput=()=>obj.text=field.value;box.append(field)}if(obj.place)box.append(el('small',' · Розміщення зі слайда'));if(obj.type==='mathgrid'){box.append(el('small','Рядків: '+obj.rows.length+' · Складні формули редагуються на полотні.'));let det=el('details'),su=el('summary','Редагувати прості елементи матриці / системи'),tbl=el('table');for(let [ri,row] of obj.rows.entries()){let tr=el('tr');for(let [ci,tree] of row.entries()){let td=el('td'),field=el('input'),simple=tree.every(t=>t.t==='c');field.value=simple?tree.map(t=>t.v).join(''):'Структурна формула';field.readOnly=!simple;field.setAttribute('aria-label',`Формула ${ri+1}, ${ci+1}`);field.oninput=()=>{if(simple)obj.rows[ri][ci]=Array.from(field.value,v=>({t:'c',v}))};td.append(field);tr.append(td)}tbl.append(tr)}det.append(su,tbl);box.append(det)}let del=el('button','Прибрати вкладення');del.type='button';del.onclick=()=>{p.body=p.body.replace(m[0],'');render()};box.append(del);a.append(box)}q('list').append(a);function splitAt(i){let p=parts[i],pos=body.selectionStart;if(!pos||pos>=p.body.length)pos=p.body.lastIndexOf('\n',Math.floor(p.body.length/2));pos=window.mb54Board.splitPosition(p.body,pos);if(parts.length>=150){status('Досягнуто ліміту сторінок.');return}if(pos<=0||pos>=p.body.length){status('Поставте курсор усередині тексту в місці розділення.');return}let next={...p,title:p.title+' · продовження',body:p.body.slice(pos).trim()};p.body=p.body.slice(0,pos).trim();parts.splice(i+1,0,next);render()}}if(busy)for(const field of q('list').querySelectorAll('button,input,select,textarea'))field.disabled=true;}
- function move(i,dx){[parts[i],parts[i+dx]]=[parts[i+dx],parts[i]];render()}function load(r){parts=r.parts;source=r.title;status('Запропоновано сторінок: '+parts.length+'. '+r.warn.join(' '));render()}
- async function readFile(f){if(!f)return;reading?.abort();reading=new AbortController();lastFile=f;q('pdf-reload').hidden=!isPDF(f);let token=++serial;busy=true;render();status('Читання документа…');try{let r=await parse(f,{ocr:q('ocr').checked,signal:reading.signal,progress:t=>{if(token===serial&&d.open)status(t)}});if(token===serial&&d.open)load(r)}catch(e){if(token===serial&&d.open)status((e.message||'Не вдалося прочитати файл.')+(parts.length?' Попередній розподіл збережено.':''))}finally{if(token===serial){busy=false;render()}}}
- q('filter').onclick=()=>{let ids=new Set();for(let token of q('range').value.split(',')){let m=token.trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/);if(!m){status('Некоректний діапазон');return}let a=+m[1],b=+(m[2]||m[1]);if(a<1||b<a||b>parts.length){status('Номер поза межами сторінок');return}for(let i=a;i<=b;i++)ids.add(i-1)}if(!ids.size)return;parts=parts.filter((_,i)=>ids.has(i));q('range').value='';render();status('Залишено сторінок: '+parts.length)};q('file').onchange=()=>readFile(q('file').files[0]);q('pdf-reload').onclick=async()=>{if(!lastFile||busy||!isPDF(lastFile))return;if(parts.length&&!await window.mbDialogs.confirm('Повторне читання замінить попередній розподіл та внесені в нього зміни. Продовжити?'))return;readFile(lastFile);};
+ function move(i,dx){[parts[i],parts[i+dx]]=[parts[i+dx],parts[i]];render()}function load(r){parts=r.parts;source=r.title;status('Сторінок для додавання — '+parts.length+'. '+r.warn.join(' '));render()}
+ async function readFile(f){if(!f)return;reading?.abort();reading=new AbortController();lastFile=f;q('pdf-reload').hidden=!isPaged(f);let token=++serial;busy=true;render();status('Читання документа…');try{let r=await parse(f,{ocr:q('ocr').checked,signal:reading.signal,progress:t=>{if(token===serial&&d.open)status(t)}});if(token===serial&&d.open)load(r)}catch(e){if(token===serial&&d.open)status((e.message||'Не вдалося прочитати файл.')+(parts.length?' Попередній розподіл збережено.':''))}finally{if(token===serial){busy=false;render()}}}
+ q('filter').onclick=()=>{let ids=new Set();for(let token of q('range').value.split(',')){let m=token.trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/);if(!m){status('Некоректний діапазон');return}let a=+m[1],b=+(m[2]||m[1]);if(a<1||b<a||b>parts.length){status('Номер поза межами сторінок');return}for(let i=a;i<=b;i++)ids.add(i-1)}if(!ids.size)return;parts=parts.filter((_,i)=>ids.has(i));q('range').value='';render();status('Залишено сторінок: '+parts.length)};q('file').onchange=()=>readFile(q('file').files[0]);q('pdf-reload').onclick=async()=>{if(!lastFile||busy||!isPaged(lastFile))return;if(parts.length&&!await window.mbDialogs.confirm('Повторне читання замінить попередній розподіл та внесені в нього зміни. Продовжити?'))return;readFile(lastFile);};
  q('parse').onclick=()=>{reading?.abort();serial++;busy=false;lastFile=null;q('pdf-reload').hidden=true;try{let p=split(q('paste').value,'Матеріал уроку');if(!p.length)throw Error('Вставте текст.');window.mb54Board.validateParts(p);load({parts:p,title:'Вставлений текст',warn:[]})}catch(e){status(e.message);render()}};q('add').onclick=()=>{if(busy||parts.length>=150)return;parts.push({title:'Нова частина',kind:'Матеріал',body:'',notes:''});render();q('list').lastElementChild?.scrollIntoView({block:'nearest'})};q('commit').onclick=()=>{try{if(busy)return;window.mb54Board.assertImportEdit(d);guard();if(parts.some(p=>!p.title.trim()))throw Error('Заповніть назви сторінок.');if(parts.reduce((n,p)=>n+p.body.length,0)>MAXTEXT)throw Error('Забагато тексту.');let r=window.mb54Board.add(parts,source);d.close();}catch(e){status(e.message)}};q('close').onclick=()=>d.close();d.onclose=()=>{reading?.abort();serial++;d.remove()};d.showModal();render();if(initialFile instanceof File)readFile(initialFile);else{q('paste').closest('details').open=true;q('paste').focus()}}
 function notes(){if(!allowed())return;let p=window.mb54Board.current(),d=el('dialog');d.id='mb54-notes';d.innerHTML='<header><h2>Підказки до сторінки</h2><button data-close>×</button></header><p data-title></p><label>Нотатки вчителя<textarea rows="12"></textarea></label><p>Не відображаються на полотні.</p><button data-save>Зберегти</button>';document.body.append(d);d.querySelector('[data-title]').textContent=p.title;d.querySelector('textarea').value=p.notes;d.querySelector('[data-save]').onclick=()=>{window.mb54Board.notes(p.index,d.querySelector('textarea').value);d.close()};d.querySelector('[data-close]').onclick=()=>d.close();d.onclose=()=>d.remove();d.showModal()}
 function installVisible(){const grid=document.querySelector('#mb18-lesson-pop .mb18-pop-grid');if(!grid||document.getElementById('mb54-main-notes'))return;for(let [id,label,fn] of [['mb54-main-notes','Підказки до сторінки',notes]]){let b=el('button',label);b.id=id;b.type='button';b.onclick=()=>{document.getElementById('mb18-lesson-btn')?.click();fn()};grid.append(b)}}
-installVisible();setTimeout(installVisible,750);setTimeout(installVisible,1800);setTimeout(installVisible,3200);window.mb54Import={parse,split,hints,open,pickPDF,isPDF,fileKind,isPhoto,photoData,lessonAccept};
+installVisible();setTimeout(installVisible,750);setTimeout(installVisible,1800);setTimeout(installVisible,3200);window.mb54Import={parse,split,hints,open,pickPDF:pickFile,isPDF,fileKind,isPhoto,photoData,lessonAccept,viewFile,needsDetection,detectFile};
 })();
 
 </script>
@@ -5792,7 +5914,7 @@ document.addEventListener('click',e=>{if(suppress&&find(e)===suppress&&e.detail!
 window.addEventListener('resize',()=>{cancel();hide();suppress=null});document.addEventListener('keydown',e=>{if(e.key==='Escape'){cancel();hide();suppress=null}});new MutationObserver(()=>{if(!document.body.classList.contains('mb1708-open')){cancel();hide();suppress=null}}).observe(document.body,{attributes:true,attributeFilter:['class']});})();
 </script>
 <style id="mb75-tour-style">#mb75-tour{margin:12px 0;padding:14px;border:1px solid var(--accent,#5396d8);border-radius:12px;background:var(--bg,#111827)}#mb75-tour[hidden]{display:none!important}#mb75-tour h3{margin:8px 0}.mb75-tour-actions{display:flex;flex-wrap:wrap;gap:8px}.mb75-tour-actions button{min-height:38px}#mb75-step{color:var(--muted,#94a3b8)}</style>
-<script id="mb75-tour-script">(()=>{const steps=[['Робоче полотно','Почніть з порожньої сторінки або продовжіть свій урок. Внизу — сторінки, тло та масштаб.'],['Письмо та вибір','Олівець — вільний рукопис; охайне письмо — вирівнювання без розпізнавання. Один клік виділяє, подвійний відкриває властивості.'],['Геометрія','У «Фігури» і «Побудови» створюйте фігури та залежні точки. Запускайте покрокову демонстрацію готової побудови.'],['Функції та моделі','У «Функції» створюйте координатну площину і графіки. У «Математичні моделі» («ММ» на телефоні) задавайте власні параметри.'],['Відкрити файл','У меню «М» натисніть «Відкрити». Урок JSON відкриється як дошка. Для документів і PDF виберіть потрібні сторінки. Фото можна вибрати разом або перетягнути на полотно.'],['Проведення та збереження','Запустіть «Урок», використовуйте шторки та кроки показу. Збережіть редагований JSON; PDF або PNG — для поширення.']];let i=0;function show(){const p=document.getElementById('mb75-tour');if(!p)return;p.hidden=false;document.getElementById('mb75-step').textContent=`Крок ${i+1} із ${steps.length}`;document.getElementById('mb75-title').textContent=steps[i][0];document.getElementById('mb75-text').textContent=steps[i][1];p.querySelector('[data-mb75-prev]').disabled=i===0;p.querySelector('[data-mb75-next]').disabled=i===steps.length-1;}document.addEventListener('click',e=>{if(e.target.closest('[data-mb75-tour]')){i=0;show()}else if(e.target.closest('[data-mb75-prev]')){i=Math.max(0,i-1);show()}else if(e.target.closest('[data-mb75-next]')){i=Math.min(steps.length-1,i+1);show()}else if(e.target.closest('[data-mb75-finish]')){document.getElementById('mb75-tour').hidden=true;document.querySelector('[data-mb75-tour]')?.focus()}});if(location.hash==='#tour'){let count=0;const timer=setInterval(()=>{const b=document.querySelector('.help-btn');if(b&&document.getElementById('mb75-tour')){clearInterval(timer);b.click();i=0;show();try{history.replaceState(null,'',location.pathname+location.search)}catch{}}else if(++count>=60)clearInterval(timer)},150)}})();</script>
+<script id="mb75-tour-script">(()=>{const steps=[['Робоче полотно','Почніть з порожньої сторінки або продовжіть свій урок. Внизу — сторінки, тло та масштаб.'],['Письмо та вибір','Олівець — вільний рукопис; охайне письмо — вирівнювання без розпізнавання. Один клік виділяє, подвійний відкриває властивості.'],['Геометрія','У «Фігури» і «Побудови» створюйте фігури та залежні точки. Запускайте покрокову демонстрацію готової побудови.'],['Функції та моделі','У «Функції» створюйте координатну площину і графіки. У «Математичні моделі» («ММ» на телефоні) задавайте власні параметри.'],['Відкрити файл','У меню «М» натисніть «Відкрити». Урок JSON відкриється як дошка. Для PDF, DjVu й TIFF виберіть сторінки. Перегляньте вміст документів і таблиць перед додаванням. Фото можна вибрати разом або перетягнути на полотно.'],['Проведення та збереження','Запустіть «Урок», використовуйте шторки та кроки показу. Збережіть редагований JSON; PDF або PNG — для поширення.']];let i=0;function show(){const p=document.getElementById('mb75-tour');if(!p)return;p.hidden=false;document.getElementById('mb75-step').textContent=`Крок ${i+1} із ${steps.length}`;document.getElementById('mb75-title').textContent=steps[i][0];document.getElementById('mb75-text').textContent=steps[i][1];p.querySelector('[data-mb75-prev]').disabled=i===0;p.querySelector('[data-mb75-next]').disabled=i===steps.length-1;}document.addEventListener('click',e=>{if(e.target.closest('[data-mb75-tour]')){i=0;show()}else if(e.target.closest('[data-mb75-prev]')){i=Math.max(0,i-1);show()}else if(e.target.closest('[data-mb75-next]')){i=Math.min(steps.length-1,i+1);show()}else if(e.target.closest('[data-mb75-finish]')){document.getElementById('mb75-tour').hidden=true;document.querySelector('[data-mb75-tour]')?.focus()}});if(location.hash==='#tour'){let count=0;const timer=setInterval(()=>{const b=document.querySelector('.help-btn');if(b&&document.getElementById('mb75-tour')){clearInterval(timer);b.click();i=0;show();try{history.replaceState(null,'',location.pathname+location.search)}catch{}}else if(++count>=60)clearInterval(timer)},150)}})();</script>
 <style id="mb76-practice-css">
 #mb999-help .mb76-example{border-left:2px solid #5396d8;padding:5px 8px;margin:8px 0 0;font-size:13px;background:color-mix(in srgb,#5396d8 8%,transparent)}
 #mb76-practice{width:min(760px,calc(100vw - 20px));max-height:calc(100dvh - 20px);box-sizing:border-box;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);padding:16px;overflow:auto}#mb76-practice::backdrop{background:#10182899}#mb76-practice header,#mb76-practice footer{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#mb76-practice header h2{flex:1;margin:0;font-size:20px}#mb76-practice button{min-height:40px;padding:8px 12px;border-radius:8px}#mb76-practice canvas{position:static!important;display:block;width:100%!important;height:auto!important;aspect-ratio:2/1;touch-action:none;border:1px solid var(--line);border-radius:8px;background:#0a1222;cursor:crosshair}#mb76-practice p{margin:8px 0}#mb76-practice [data-feedback]{min-height:22px;color:#5396d8;font-weight:650}#mb76-practice [data-next]{margin-left:auto}#mb76-update{border:1px solid #5396d8;border-radius:10px;padding:10px;margin:10px 0}#mb76-update[hidden]{display:none!important}#mb76-update button{min-height:38px;margin:4px 6px 0 0}
