@@ -1483,7 +1483,12 @@ function open(requestedScreen){cancelTeacherAuthClose();const dropdown=requested
  q('[data-copy]').onclick=run(()=>copyRoomInvite(session,q('[data-link]')));q('[data-room-copy-code]').onclick=run(()=>copyRoomInvite(session,q('[data-room-code-value]'),true));q('[data-room-show-qr]').onclick=run(toggleRoomQR);
  q('[data-rotate]').onclick=run(async()=>{if(!await window.mbDialogs.confirm('Старе посилання більше не дозволятиме нові входи. Продовжити?'))return;const d=await call('rotate',auth());save({...session,invite:d.invite});note('Запрошення оновлено.')});
  q('[data-close]').onclick=run(async()=>{if(!await window.mbDialogs.confirm('Закрити кімнату для всіх?'))return;await call('close',auth());writeTasks(taskList().filter(x=>x.room!==session.room));save(null);note('Кімнату закрито.')});
- q('[data-leave]').onclick=run(async()=>{await call('leave',auth());save(null);note('Ви вийшли з кімнати.')});
+ q('[data-leave]').onclick=run(async()=>{
+  const target=session;
+  if(!target||!await window.mbDialogs.confirm('Вийти з кімнати? Ви від’єднаєтеся від спільної дошки та відеозустрічі.')||session!==target)return;
+  await call('leave',auth());
+  if(session===target){save(null);note('Ви вийшли з кімнати.')}
+ });
  q('[data-cursor-share]').checked=shareCursor;q('[data-cursor-share]').onchange=e=>{shareCursor=e.target.checked;if(!shareCursor)hideCursor()};q('[data-board-enter]').onclick=run(enterBoard);q('[data-board-export]').onclick=run(async()=>downloadLocal());q('[data-board-reload]').onclick=run(reloadServer);q('[data-history-list]').onclick=run(loadHistory);q('[data-history-restore]').onclick=run(restoreHistory);q('[data-personal]').onclick=run(async()=>{
   confirmingReturn=true;
   try{

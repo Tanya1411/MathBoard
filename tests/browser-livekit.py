@@ -60,6 +60,13 @@ with sync_playwright() as p:
     expect(panel.locator('[data-camera]')).to_have_attribute('aria-pressed', 'true')
     panel.locator('[data-mic]').click()
     expect(panel.locator('[data-mic]')).to_have_attribute('aria-pressed', 'true')
+    page.evaluate('window.mbDialogs.confirm=async()=>false')
+    for button in ['data-close','data-leave']:
+        panel.locator('['+button+']').click()
+        expect(panel.locator('[data-mic]')).to_have_attribute('aria-pressed','true')
+        expect(panel.locator('[data-camera]')).to_have_attribute('aria-pressed','true')
+        assert page.evaluate('disconnects')==0
+    page.evaluate('window.mbDialogs.confirm=async()=>true')
     panel.locator('[data-collapse]').click()
     expect(panel.locator('.mb-lk-body')).to_be_hidden()
     assert page.evaluate('disconnects') == 0
@@ -160,6 +167,13 @@ with sync_playwright() as p:
     # HTTPS fixture only. No network, screen capture, account or Cloud project.
     page.route('https://mathboard-livekit-preview.pages.dev/**',lambda route:route.fulfill(status=200,body='<main></main>',content_type='text/html'))
     page.goto('https://mathboard-livekit-preview.pages.dev/')
+    page.add_script_tag(path=str(ROOT / 'action-dialogs.js'))
+    confirm=page.locator('#mb-action-dialog[open]')
+    def accept_exit():
+        expect(confirm).to_be_visible()
+        expect(confirm.locator('p')).to_contain_text('Вийти з відеозустрічі')
+        confirm.locator('.mb-action-primary').click()
+        expect(confirm).to_have_count(0)
     page.evaluate("""() => {
       const url='wss://fixture-123.livekit.cloud';
       window.conf={active:true,owner:true,allowed:true,configured:true,canShareScreen:true,boardDemo:true,cloud:true,cloudUrl:url,generation:'session'};
@@ -213,6 +227,16 @@ with sync_playwright() as p:
         panel.locator('[data-collapse]').click()
         stop=panel.locator('[data-stop-share]')
         expect(stop).to_be_visible()
+        expect(panel.locator('[data-mic]')).to_be_visible()
+        expect(panel.locator('[data-camera]')).to_be_visible()
+        assert panel.bounding_box()['width']<=52
+        assert not confirm.count()
+        panel.locator('[data-close]').click()
+        expect(confirm).to_be_visible()
+        page.keyboard.press('Escape')
+        expect(confirm).to_have_count(0)
+        expect(stop).to_be_visible()
+        assert page.evaluate('current.localParticipant.isScreenShareEnabled')
         bounds=stop.bounding_box()
         assert bounds['x']>=0 and bounds['x']+bounds['width']<=width+1
         stop.click()
@@ -220,6 +244,12 @@ with sync_playwright() as p:
         panel.locator('[data-collapse]').click()
     assert page.evaluate('mediaChanges')==[True,False]*3
     panel.locator('[data-leave]').click()
+    expect(confirm).to_be_visible()
+    confirm.get_by_text('Скасувати',exact=True).click()
+    expect(panel.locator('[data-leave]')).to_be_visible()
+    panel.locator('[data-leave]').click()
+    accept_exit()
+    expect(panel.locator('[data-leave]')).to_be_hidden()
     page.evaluate("Object.assign(conf,{owner:false,canShareScreen:false})")
     panel.locator('[data-refresh]').click()
     panel.locator('[data-join]').click()
@@ -227,12 +257,19 @@ with sync_playwright() as p:
     expect(panel.locator('[data-share]')).to_be_hidden()
     expect(panel.locator('[data-usage]')).to_be_hidden()
     panel.locator('[data-leave]').click()
+    expect(confirm).to_be_visible()
+    confirm.get_by_text('Скасувати',exact=True).click()
+    expect(panel.locator('[data-leave]')).to_be_visible()
+    panel.locator('[data-leave]').click()
+    accept_exit()
+    expect(panel.locator('[data-leave]')).to_be_hidden()
     page.evaluate("Object.assign(conf,{owner:true,canShareScreen:true});window.delayShare=true")
     panel.locator('[data-refresh]').click()
     panel.locator('[data-join]').click()
     panel.locator('[data-share]').click()
     page.wait_for_function("typeof window.finishShare==='function'")
     panel.locator('[data-close]').click()
+    accept_exit()
     page.evaluate('finishShare()')
     page.wait_for_function('mediaChanges.length===8&&mediaChanges.at(-1)===false')
     # Missing SDK must not allocate a Cloud room or leave a rejected loader cached.
@@ -256,6 +293,7 @@ with sync_playwright() as p:
     assert page.evaluate('starts')==1
     panel.locator('[data-close]').click()
     assert not errors,errors
+    print('PASS confirm or cancel leave, Escape preserves sharing, collapsed mic and camera controls')
     print('PASS Cloud panel mock: pinned endpoint, manual Meet, explicit owner screen share, collapsed stop, delayed capture cleanup')
     browser.close()
-print('PASS LiveKit floating panel: owner admission, muted join, explicit camera/mic, collapse, viewport, stop, revoked access, stale commands and delayed media cleanup')
+print('PASS LiveKit left dock: owner admission, muted join, explicit camera/mic, collapse, viewport, stop, revoked access, stale commands and delayed media cleanup')
