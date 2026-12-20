@@ -49,6 +49,19 @@ function req(data=check,origin=previewOrigin,site=previewOrigin,path='/api/rooms
 assert.equal(await (await entry.fetch(req(check,previewOrigin,'https://mathboard.pp.ua'),env)).text(),'asset');
 assert.equal(await (await entry.fetch(req(),{...env,MB_VIDEO_PREVIEW:''})).text(),'asset');
 assert.equal(await (await entry.fetch(new Request(previewOrigin+'/board'),env)).text(),'asset');
+// The preview Worker must serve both PDF.js modules from the same build as the board.
+const source=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
+assert.match(source(config.build.command.split(' ').at(-1)),/^sh scripts\/build-pdf\.sh$/m);
+const version=source('scripts/build-pdf.sh').match(/^version=([\d.]+)$/m)[1];
+const pdfDir='/vendor/pdfjs-'+version+'/';
+assert.ok(source('public/board.html').includes(pdfDir));
+for(const file of ['pdf.js','pdf.worker.js']){
+ const url=previewOrigin+pdfDir+file;
+ const request=new Request(url);
+ const assets={fetch:r=>new Response(r.url)};
+ const response=await entry.fetch(request,{...env,ASSETS:assets});
+ assert.equal(await response.text(),url);
+}
 for(const data of [{action:'create'},{action:'google-login'},{action:'video-start'},{action:'video-token'},{...check,room:'x'},{...check,token:'x'},null]){
  assert.equal((await entry.fetch(req(data),env)).status,403);
 }
