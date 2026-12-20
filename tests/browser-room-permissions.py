@@ -19,6 +19,8 @@ base=f'http://127.0.0.1:{server.server_port}'
 try:
     with sync_playwright() as pw:
         browser=pw.chromium.launch()
+        from browser_pdf import check_pdf
+        check_pdf(browser,base)
         # Separate the browser's native focus behavior from the application's scripts.
         probe=browser.new_page()
         probe.set_content('<dialog id="probe"><form><button id="cancel" type="button" autofocus>Cancel</button><button type="submit">OK</button></form></dialog>')
