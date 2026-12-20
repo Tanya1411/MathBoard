@@ -50,6 +50,15 @@ for(const path of ['board-core-v718.js','board-layout-v715.css']){
 }
 assert.equal(requests.length,4);
 console.log('Board core and layout are revalidated online and retained offline.');
+for(const path of ['pdf-ocr-v1.js','vendor/ocr-6.0.0/core.js','vendor/ocr-6.0.0/ukr.traineddata','vendor/ocr-6.0.0/eng.traineddata']){
+  const before=requests.length;
+  assert.equal(await load(path),'current version');
+  offline=true;
+  assert.equal(await load(path),'current version');
+  offline=false;
+  assert.equal(requests.length,before+1);
+}
+console.log('OCR worker and language files are cached on demand.');
 
 // These paths are changed in place between releases, including on first visits
 // before the service worker controls the page.
