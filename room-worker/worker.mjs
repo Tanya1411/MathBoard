@@ -449,7 +449,8 @@ export class Room {
    if(action==='video-start'&&s.realtime)return err('Realtime room exists',409);
    const before=boardDemonstration(s);
    member.seen=now;await this.storage.put('room',s);
-   const response=await videoAction(this.storage,s,member,action,d,this.env,now);
+   const response=await videoAction(this.storage,s,member,action,d,this.env,now,
+    m=>({canEdit:mayWrite(s,m),requested:wantsEdit(s,m),online:now-m.seen<LIVE}));
    if(response.ok&&before!==boardDemonstration(s)){
     if(!boardDemonstration(s)){
      for(const participant of s.members){delete participant.writeDuring;if(mayWrite(s,participant))delete participant.requested;}

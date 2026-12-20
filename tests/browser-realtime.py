@@ -148,6 +148,7 @@ with sync_playwright() as p:
         page.goto("http://127.0.0.1:8777/")
         page.evaluate(fixture)
         page.add_script_tag(path=str(root/"public/realtime-peer.js"))
+        page.add_script_tag(path=str(root/"public/action-dialogs.js"))
         page.add_script_tag(path=str(root/"public/livekit-video.js"))
         page.evaluate("mbLivekitPanel.open()")
         panel=page.locator("#mb-livekit-panel")
@@ -170,6 +171,12 @@ with sync_playwright() as p:
         assert page.evaluate("captures")==3
         rect=panel.bounding_box();assert rect["x"]>=0 and rect["x"]+rect["width"]<=width and rect["y"]+rect["height"]<=height
         panel.locator("[data-close]").click()
+        confirmation=page.locator('#mb-action-dialog[open]')
+        confirmation.get_by_text('Скасувати',exact=True).click()
+        assert panel.is_visible() and not page.evaluate("calls.includes('realtime-disconnect')")
+        assert panel.locator("[data-mic]").get_attribute("aria-pressed")=="true"
+        panel.locator("[data-close]").click()
+        confirmation.locator('.mb-action-primary').click()
         panel.wait_for(state="detached")
         page.wait_for_function("calls.includes('realtime-disconnect')")
         assert page.evaluate("tracks.every(t=>t.readyState==='ended')")
