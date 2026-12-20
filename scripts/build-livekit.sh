@@ -12,3 +12,4 @@ cp "$tmp/livekit-client.umd.js" public/vendor/livekit-client.umd.js
 # Preserve the SDK's package license in the deployed directory.
 tar -xOf "$tmp/livekit-client-2.25.0.tgz" package/LICENSE > public/vendor/livekit-client.LICENSE
 node --check public/vendor/livekit-client.umd.js
+sh scripts/build-pdf.sh

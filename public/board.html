@@ -2690,6 +2690,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
     const gridFile = q('.mb18-pop-grid', secFile);
     [
       ['Відкрити урок', () => findMenuBtn('Відкрити урок')?.click()],
+      ['Відкрити PDF', () => window.mb54Import.pickPDF()],
       ['Зберегти урок', () => findMenuBtn('Зберегти урок')?.click()],
       ['Архів уроків', () => $('mb129-button')?.click()],
       ['Резервні копії та стан', () => $('mb932-save-status')?.click()]
@@ -5136,6 +5137,41 @@ prune();new MutationObserver(schedule).observe(document.body,{childList:true,sub
 })();
 </script>
 <style id="mb54-import-style">
+#mb54-pdf{width:min(765px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:92dvh;max-height:calc(100dvh - 24px);box-sizing:border-box;overflow:auto;padding:18px;background:var(--panel,#101528);color:var(--ink,#fff);border:1px solid var(--line,#59637e);border-radius:16px;font:14px/1.45 system-ui;overscroll-behavior:contain}
+#mb54-pdf::backdrop{background:#020617a6}
+#mb54-pdf *{box-sizing:border-box;min-width:0}
+#mb54-pdf [hidden]{display:none!important}
+#mb54-pdf header,#mb54-pdf footer,#mb54-pdf nav,#mb54-pdf [data-choose]{display:flex;align-items:center;gap:8px;justify-content:space-between}
+#mb54-pdf header{align-items:flex-start;border-bottom:1px solid var(--line,#59637e);padding-bottom:10px;margin-bottom:12px}
+#mb54-pdf h2{font-size:20px;margin:0 0 3px}
+#mb54-pdf [data-name]{overflow-wrap:anywhere;font-size:13px;opacity:.86}
+#mb54-pdf [data-pdf-layout]{display:grid;grid-template-columns:1.24fr 1fr;gap:18px}
+#mb54-pdf [data-preview]{border:1px solid var(--line,#59637e);border-radius:10px;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:8px;background:#64748b1a;padding:10px}
+#mb54-pdf canvas{position:static;display:block;object-fit:contain;height:min(41dvh,350px);width:100%;margin:0 auto;max-width:100%;pointer-events:none}
+#mb54-pdf nav{justify-content:center;font-weight:650;gap:16px}
+#mb54-pdf nav button{font-size:23px;padding:2px}
+#mb54-pdf button,#mb54-pdf [data-pages]{font:600 14px/1.3 system-ui;white-space:normal;min-height:40px;min-width:40px;padding:8px 12px;border:1px solid var(--line,#687187);border-radius:9px;background:var(--panel,#101528);color:inherit;cursor:pointer}
+#mb54-pdf [data-close]{font-size:22px;padding:2px}
+#mb54-pdf [data-pages]{display:block;width:100%;margin:7px 0;cursor:text;font-size:16px}
+#mb54-pdf [data-choose] button{flex:1 1 auto;font-size:13px}
+#mb54-pdf [data-as-text]{display:flex;align-items:center;gap:8px;margin:16px 0 8px}
+#mb54-pdf [data-as-text] input{width:18px;height:18px;flex:none;margin:0;accent-color:#f6c342}
+#mb54-pdf [data-options] label{font-weight:650}
+#mb54-pdf [data-hint]{font-size:13px;opacity:.88}
+#mb54-pdf [data-status]{margin:12px 0;overflow-wrap:anywhere;font-size:13px}
+#mb54-pdf button:disabled{opacity:.5;cursor:default}
+#mb54-pdf [data-commit]{background:#ffe27a;color:#211b0e;border-color:#dec150;font-weight:750}
+#mb54-pdf button:hover:not(:disabled){border-color:#d4a121}
+@media(max-width:620px){
+ #mb54-pdf{padding:12px}
+ #mb54-pdf [data-pdf-layout]{grid-template-columns:minmax(0,1fr);gap:10px}
+ #mb54-pdf canvas{height:min(26dvh,210px)}
+ #mb54-pdf [data-preview]{padding:5px;gap:4px}
+ #mb54-pdf [data-as-text]{margin:9px 0 3px}
+ #mb54-pdf footer{position:sticky;bottom:-12px;background:var(--panel,#101528);padding:7px 0}
+ #mb54-pdf button{padding:7px}
+}
+
 #mb54-import,#mb54-notes{box-sizing:border-box;width:min(900px,94vw);max-width:94vw;max-height:90dvh;overflow:auto;padding:18px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;font:14px/1.45 system-ui,sans-serif}#mb54-notes{width:min(600px,94vw)}#mb54-import::backdrop,#mb54-notes::backdrop{background:#020617aa}#mb54-import header,#mb54-notes header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}#mb54-import h2,#mb54-notes h2{margin:0;font-size:21px}#mb54-import p{margin:6px 0 12px}#mb54-import label,#mb54-notes label{display:grid;gap:5px;margin:8px 0}#mb54-import :is(input,select,textarea,button),#mb54-notes :is(textarea,button){font:inherit;box-sizing:border-box;max-width:100%;min-width:0;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px}#mb54-import :is(input,select,textarea),#mb54-notes textarea{width:100%}#mb54-import textarea,#mb54-notes textarea{resize:vertical}#mb54-import article{border:1px solid var(--line);border-radius:11px;margin:12px 0;padding:12px}#mb54-import .mb54-row,#mb54-import footer{display:flex;flex-wrap:wrap;gap:6px;align-items:center}#mb54-import .mb54-row strong{flex:1}#mb54-import footer{position:sticky;bottom:-18px;background:var(--panel);padding:10px 0;border-top:1px solid var(--line)}#mb54-import [data-commit],#mb54-notes [data-save]{background:var(--mm-fill,#2563eb);color:white;border-color:var(--mm-fill,#2563eb);font-weight:650}#mb54-import button:disabled{opacity:.45}#mb54-import small,#mb54-import [data-status]{color:var(--muted)}#mb54-import details{margin:10px 0}#mb54-import summary{cursor:pointer}#mb54-import-btn{border-color:var(--accent)!important}#mb54-import button:hover,#mb54-notes button:hover{border-color:var(--accent)}
 </style>
 <script id="mb54-import-script">
@@ -5213,26 +5249,151 @@ function mb56CSV(s,sep){
 }
 async function mb56Paragraph(n,z,rels,assets,warn){let parts=[],text='';const flush=()=>{if(text)parts.push(text);text=''};async function walk(q){let k=q.localName;if(k==='oMath'||k==='oMathPara'){flush();let block=mb58MathBlock(q);if(block){parts.push(mb56Asset(assets,block))}else if(mb56MathOK(q)){let tree=mb56Math(q);if(tree.length)parts.push(mb56Asset(assets,{type:'formula',tree}))}else{parts.push(wordText(q));warn.push('Деякі складні формули залишено текстом.')}return}if(k==='blip'){flush();let path=rels.get(attr(q,'embed'));if(path){let m=await mb56Image(z,path,assets,warn);if(m)parts.push(m)}else warn.push('Зовнішнє зображення не завантажено.');return}if(k==='t'){text+=q.textContent;return}if(k==='tab'){text+='\t';return}if(k==='br'||k==='cr'){text+='\n';return}for(let c of q.children||[])await walk(c)}await walk(n);flush();return parts.join('\n')}
 async function mb57ImageFile(file,assets){if(file.size>12*1024*1024)throw Error('Фото понад 12 МБ.');let url=await new Promise((ok,no)=>{let r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(file)});let im=new Image();im.src=url;await im.decode();if(im.naturalWidth*im.naturalHeight>24000000)throw Error('Зображення надто велике.');return mb56Asset(assets,{type:'image',url,w:im.naturalWidth,h:im.naturalHeight})}
+const isPDF=file=>!!file&&(/\.pdf$/i.test(file.name)||file.type==='application/pdf');
+async function loadPDF(file){
+ if(file.size>MAX)throw Error('Розмір PDF перевищує 25 МБ. Виберіть менший файл або збережіть потрібні сторінки окремо.');
+ if(!file.size)throw Error('Файл порожній. Виберіть інший PDF.');
+ const root=new URL('./vendor/pdfjs-4.10.38/',location.href).href;
+ let lib;
+ try{lib=await import(root+'pdf.js')}
+ catch{throw Error('Не вдалося завантажити модуль PDF. Перевірте з’єднання та оновіть дошку.')}
+ lib.GlobalWorkerOptions.workerSrc=root+'pdf.worker.js';
+ return lib.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,enableXfa:false,cMapUrl:root+'cmaps/',cMapPacked:true,standardFontDataUrl:root+'standard_fonts/',maxImageSize:24000000});
+}
+function pdfError(e){
+ if(e?.name==='PasswordException')return 'PDF захищено паролем. Виберіть доступну копію документа без пароля.';
+ if(e?.name==='InvalidPDFException')return 'Не вдалося прочитати PDF. Файл пошкоджений або має інший формат.';
+ if(/worker|dynamically imported module/i.test(e?.message||''))return 'Не вдалося запустити модуль PDF. Оновіть сторінку й повторіть спробу.';
+ return e?.message||'Не вдалося відкрити PDF.';
+}
 async function mb57PDF(file,textMode){
- const root='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/';
- let lib;try{lib=await import(root+'legacy/build/pdf.mjs')}catch{throw Error('Не вдалося завантажити PDF-модуль. Перевірте інтернет і повторіть.')}
- lib.GlobalWorkerOptions.workerSrc=root+'legacy/build/pdf.worker.mjs';
- const task=lib.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,enableXfa:false,cMapUrl:root+'cmaps/',cMapPacked:true,standardFontDataUrl:root+'standard_fonts/',maxImageSize:24000000});
- const parts=[];let bytes=0,pixels=0,totalText=0,empty=0;const title=file.name.replace(/\.pdf$/i,'').slice(0,155)||'PDF';
+ const task=await loadPDF(file);
  try{
- const doc=await task.promise;if(doc.numPages>150)throw Error('PDF має понад 150 сторінок. Розділіть документ.');
- for(let n=1;n<=doc.numPages;n++){
+  const doc=await task.promise;
+  if(doc.numPages>150)throw Error('У PDF понад 150 сторінок. У меню «М» виберіть «Відкрити PDF» й укажіть потрібні сторінки.');
+  return await pdfParts(doc,file,textMode,Array.from({length:doc.numPages},(_,i)=>i+1));
+ }catch(e){throw Error(pdfError(e))}
+ finally{await task.destroy()}
+}
+async function pdfParts(doc,file,textMode,numbers,progress=()=>{}){
+ const parts=[];let bytes=0,pixels=0,totalText=0,empty=0;const title=file.name.replace(/\.pdf$/i,'').slice(0,155)||'PDF';
+ for(const n of numbers){
+ progress(n,parts.length+1);
  const page=await doc.getPage(n);const base=page.getViewport({scale:1});if(!Number.isFinite(base.width)||!Number.isFinite(base.height)||base.width<=0||base.height<=0)throw Error('Некоректний розмір сторінки PDF.');
  const label=title+' · '+n;
  if(textMode){const t=await page.getTextContent();const body=t.items.map(x=>typeof x.str==='string'?x.str+(x.hasEOL?'\n':' '):'').join('').trim().replace(/\[\[MB:/g,'［［MB:');if(body){totalText+=body.length;if(totalText>MAXTEXT)throw Error('Забагато тексту. Розділіть PDF.');parts.push({title:label,kind:'Матеріал',body,notes:'Текст із PDF. Перевірте формули та порядок читання.',assets:[],workspace:'none'});page.cleanup();continue;}empty++;}
- const scale=Math.min(2.5,1800/Math.max(base.width,base.height),Math.sqrt(80000000/doc.numPages/(base.width*base.height)));
+ const scale=Math.min(2.5,1800/Math.max(base.width,base.height),Math.sqrt(80000000/numbers.length/(base.width*base.height)));
  const view=page.getViewport({scale}),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.ceil(view.width));canvas.height=Math.max(1,Math.ceil(view.height));
  const context=canvas.getContext('2d',{alpha:false});await page.render({canvasContext:context,viewport:view,background:'rgb(255,255,255)'}).promise;
  const url=canvas.toDataURL('image/jpeg',.94),w=canvas.width,h=canvas.height;bytes+=url.length;pixels+=w*h;if(bytes>38*1024*1024||pixels>100000000)throw Error('PDF надто великий. Розділіть документ.');
  const k=Math.min(900/w,1050/h),dw=w*k,dh=h*k;parts.push({title:label,kind:'Матеріал',body:'[[MB:1]]',notes:'Оригінальна сторінка PDF '+n,workspace:'none',slide:{w:dw,h:dh},assets:[{type:'image',url,w,h,place:{x:0,y:0,w:dw,h:dh}}]});canvas.width=canvas.height=1;page.cleanup();
  }
  window.mb54Board.validateParts(parts);return {parts,title,warn:[textMode?'Редагований текст: звірте формули й порядок читання.':'Сторінки PDF перенесено як зображення; поверх них можна малювати.',...(empty?['Сторінки без текстового шару ('+empty+') перенесено як зображення; OCR не виконано.']:[])]};
- }finally{await task.destroy();}
+}
+// Select pages before rasterizing. A textbook only needs one preview and the chosen pages.
+function pdfSelection(value,total,limit){
+ const pages=new Set();
+ for(const token of value.split(/[,;]/)){
+  const match=token.trim().match(/^(\d+)(?:\s*[-–—]\s*(\d+))?$/);
+  if(!match)throw Error('Укажіть сторінки, наприклад 2–5, 8.');
+  const start=Number(match[1]),end=Number(match[2]||match[1]);
+  if(start<1||end<start||end>total)throw Error('Виберіть сторінки від 1 до '+total+'.');
+  for(let n=start;n<=end;n++){
+   pages.add(n);
+   if(pages.size>limit)throw Error('На цю дошку можна додати ще '+limit+' стор. Зменште діапазон.');
+  }
+ }
+ return [...pages].sort((a,b)=>a-b);
+}
+function pickPDF(){
+ if(!allowed())return;
+ const input=el('input');input.type='file';input.accept='.pdf,application/pdf';input.hidden=true;
+ input.onchange=()=>{const file=input.files[0];input.remove();if(file)open(file)};
+ input.oncancel=()=>input.remove();
+ document.body.append(input);input.click();
+}
+async function openPDF(file,guard){
+ const d=el('dialog');d.id='mb54-pdf';d.setAttribute('aria-labelledby','mb54-pdf-name');
+ d.innerHTML=`<header><div><h2 id="mb54-pdf-name">Відкрити PDF</h2><div data-name></div></div><button type="button" data-close aria-label="Закрити">×</button></header>
+ <div data-pdf-layout hidden>
+  <div data-preview><canvas aria-label="Попередній перегляд сторінки"></canvas>
+   <nav aria-label="Попередній перегляд"><button type="button" data-prev aria-label="Попередня сторінка">‹</button><span data-page></span><button type="button" data-next aria-label="Наступна сторінка">›</button></nav>
+  </div>
+  <div data-options>
+   <label for="mb54-pages">Які сторінки додати?</label>
+   <input id="mb54-pages" data-pages type="text" placeholder="Наприклад 1–3, 5" autocomplete="off">
+   <div data-choose><button type="button" data-here>Цю сторінку</button><button type="button" data-all>Усі</button></div>
+   <label data-as-text><input type="checkbox" data-text> Отримати редагований текст</label>
+   <small data-hint></small>
+  </div>
+ </div>
+ <p data-status role="status" aria-live="polite">Відкриваємо PDF…</p>
+ <footer><button type="button" data-pick>Інший PDF</button><button type="button" data-commit disabled>Додати на дошку</button></footer>`;
+ const q=k=>d.querySelector('[data-'+k+']'),status=text=>q('status').textContent=text;
+ const limit=window.mb54Board.remainingPages();
+ let task,doc,pageNo=1,working=false,previewing=false,renderTask;
+ q('name').textContent=file.name;
+ q('close').onclick=()=>d.close();
+ q('pick').onclick=()=>{d.close();pickPDF()};
+ d.onclose=()=>{renderTask?.cancel();task?.destroy().catch(()=>{});d.remove()};
+ document.body.append(d);d.showModal();
+ function update(){
+  if(!doc)return;
+  q('prev').disabled=working||previewing||pageNo<=1;
+  q('next').disabled=working||previewing||pageNo>=doc.numPages;
+  q('all').disabled=working||doc.numPages>limit;
+  for(const k of ['pages','here','text','pick'])q(k).disabled=working;
+  q('commit').disabled=true;
+  if(working)return;
+  q('hint').textContent=q('text').checked?'Перевірте формули після імпорту. Сторінки без текстового шару відкриються як зображення.':'Оформлення збережеться. Можна писати поверх сторінок.';
+  try{
+   const pages=pdfSelection(q('pages').value,doc.numPages,limit);
+   status('Вибрано сторінок — '+pages.length+'. Поточні сторінки залишаться на дошці.');
+   q('commit').disabled=previewing;
+  }catch(e){status(e.message)}
+ }
+ async function preview(n){
+  if(working||previewing||n<1||n>doc.numPages)return;
+  previewing=true;pageNo=n;update();q('page').textContent=n+' / '+doc.numPages;
+  let error='';
+  try{
+   const page=await doc.getPage(n);if(!d.open)return;
+   const size=page.getViewport({scale:1}),scale=720/Math.max(size.width,size.height);
+   if(!Number.isFinite(scale)||scale<=0)throw Error('Некоректний розмір сторінки PDF.');
+   const viewport=page.getViewport({scale}),canvas=d.querySelector('canvas');
+   canvas.width=Math.max(1,Math.ceil(viewport.width));canvas.height=Math.max(1,Math.ceil(viewport.height));
+   renderTask=page.render({canvasContext:canvas.getContext('2d',{alpha:false}),viewport,background:'white'});
+   await renderTask.promise;page.cleanup();
+  }catch(e){error=pdfError(e)}
+  finally{previewing=false;renderTask=null;if(d.open){update();if(error)status(error)}}
+ }
+ q('prev').onclick=()=>preview(pageNo-1);q('next').onclick=()=>preview(pageNo+1);
+ q('pages').oninput=update;q('text').onchange=update;
+ q('all').onclick=()=>{q('pages').value=doc.numPages===1?'1':'1–'+doc.numPages;update()};
+ q('here').onclick=()=>{q('pages').value=String(pageNo);update()};
+ q('commit').onclick=async()=>{
+  if(!doc||working||previewing)return;
+  try{
+   const numbers=pdfSelection(q('pages').value,doc.numPages,limit);
+   working=true;update();
+   const result=await pdfParts(doc,file,q('text').checked,numbers,(n,i)=>{
+    if(!d.open)throw Error('Скасовано');
+    status('Готуємо сторінку '+n+' ('+i+' з '+numbers.length+')…');
+   });
+   if(!d.open)return;
+   window.mb54Board.assertImportEdit(d);guard();
+   window.mb54Board.add(result.parts,result.title);d.close();
+  }catch(e){if(d.open){working=false;update();status(pdfError(e))}}
+ };
+ try{
+  if(!limit)throw Error('Дошка вже має 150 сторінок. Відкрийте PDF на новій дошці.');
+  task=await loadPDF(file);
+  if(!d.open){await task.destroy();return}
+  doc=await task.promise;if(!d.open)return;
+  q('pdf-layout').hidden=false;
+  q('pages').value=doc.numPages>limit||doc.numPages===1?'1':'1–'+doc.numPages;
+  await preview(1);
+ }catch(e){if(d.open)status(pdfError(e))}
 }
 function mb57ReadBundle(obj,texts,assets,warn){
  if(!obj||obj.format!=='mathboard-lesson-import-v1'||!Array.isArray(obj.sections)||obj.sections.length>300||!obj.sections.every(s=>s&&typeof s.body==='string'))throw Error('Це не файл конвертера уроків. Власні JSON дошки відкриваються звичайною кнопкою «Відкрити».');
@@ -5247,7 +5408,7 @@ function mb57Col(s){let n=0;for(let c of s)n=n*26+c.charCodeAt(0)-64;return n-1}
 async function parse(file,options={}){if(file.size>MAX)throw Error('Максимум 25 МБ на файл.');let ext=file.name.split('.').pop().toLowerCase(),title=file.name.replace(/\.[^.]+$/,'');let texts=[],warn=[],assets=[];
  if(['txt','md','csv','tsv','html','htm'].includes(ext)){let s=await file.text();if(s.length>2000000)throw Error('Текстовий матеріал надто великий. Розділіть файл.');if(['html','htm'].includes(ext)){let template=document.createElement('template');template.innerHTML=s;let d=template.content;d.querySelectorAll('script,style,iframe,object,embed,noscript').forEach(n=>n.remove());d.querySelectorAll('br').forEach(n=>n.replaceWith('\n'));d.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach(n=>{n.prepend('\n# ');n.append('\n')});d.querySelectorAll('p,div,li,tr,section').forEach(n=>n.append('\n'));s=d.textContent;warn.push('HTML: лише текст, без зображень і вихідного оформлення.')}if(['csv','tsv'].includes(ext)){let sep=ext==='tsv'?'\t':mb630CSVSeparator(s);s=mb56Table(mb56CSV(s,sep),assets);warn.push('Таблиці: окремі редаговані клітинки та лінії, без автоматичного обчислення.')}texts.push({title,body:s});}
  else if(ext==='json'){mb57ReadBundle(JSON.parse(await file.text()),texts,assets,warn);}
- else if(ext==='pdf'){return await mb57PDF(file,options.ocr);}
+ else if(isPDF(file)){return await mb57PDF(file,options.ocr);}
  else if(['png','jpg','jpeg','webp','gif'].includes(ext)){let mime={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',gif:'image/gif'}[ext];let image=new File([file],file.name,{type:mime});texts.push({title,body:await mb57ImageFile(image,assets),preserve:true});warn.push('Фото: збережено як окреме зображення. Текст усередині не редагується; автоматичне OCR не підтримується.');}
  else if(['docx','pptx','odt','odp','xlsx'].includes(ext)){let z=await archive(file);if(ext==='docx'){let path='word/document.xml',d=xml(await z.read(path)),body=by(d,'body')[0],rels=await mb56Rels(z,path),out=[];for(let n of body?.children||[]){if(n.localName==='p'){let st=by(n,'pStyle')[0],t=await mb56Paragraph(n,z,rels,assets,warn);out.push((/heading|title|заголов/i.test(attr(st,'val')||'')?'# ':'')+t)}else if(n.localName==='tbl'){let rows=children(n,'tr').map(row=>children(row,'tc').map(c=>by(c,'p').map(wordText).join(' ')));out.push(mb56Table(rows,assets));if(by(n,'blip').length)warn.push('Зображення всередині таблиць Word не перенесено.')}}texts.push({title,body:out.join('\n')});}
  else if(ext==='pptx'){
@@ -5319,7 +5480,7 @@ function demoPanel(p,insert){let d=el('details'),sum=el('summary','Підгот�
 window.mb60Demo={geometry:demoGeometry,extract:demoExtract,summary:demoSummary,checkSource:demoCheckSource};
 const el=(tag,text)=>{let e=document.createElement(tag);if(text!=null)e.textContent=text;return e};
 function allowed(){return !document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom')&&!document.querySelector('dialog[open]')}
-function open(initialFile){if(!allowed())return;let guard;try{guard=window.mb54Board.importGuard()}catch(e){window.mb54Board.reportImportError(e);return}let d=el('dialog');d.id='mb54-import';d.innerHTML=`<header><div><h2>Імпорт власного уроку</h2><p>Завантажте матеріал, перегляньте розподіл і додайте редаговані сторінки. Наявні сторінки залишаються.</p></div><button data-close aria-label="Закрити">×</button></header><label>Файл <input type="file" data-file accept=".txt,.md,.csv,.tsv,.html,.htm,.docx,.pptx,.xlsx,.odt,.odp,.json,.pdf,.png,.jpg,.jpeg,.webp,.gif"></label><small>PDF — сторінки як оригінал або редагований текст; фото — як зображення. DOCX/PPTX: зображення, таблиці та підтримувані формули. XLSX/CSV/TSV: клітинки. Позначки [[MB:…]] у тексті — вкладені об’єкти; їх можна переміщувати між частинами або видаляти. Оригінальне оформлення може відрізнятися.</small><label><input type="checkbox" data-ocr> PDF: витягнути редагований текст замість зображення (якщо є текстовий шар)</label><button type="button" data-pdf-reload hidden>Застосувати режим PDF повторно</button><details><summary>Або вставити текст</summary><textarea data-paste rows="5" placeholder="Вставте текст уроку…"></textarea><button data-parse>Розподілити текст</button></details><p data-status role="status" aria-live="polite"></p><div data-range-box hidden><label>Залишити сторінки (наприклад, 2-5, 8)<input data-range placeholder="1-3, 5"></label><button data-filter>Застосувати діапазон</button></div><div data-list></div><footer><button data-add>+ Порожня частина</button><button data-commit disabled>Додати сторінки на дошку</button></footer>`;document.body.append(d);let q=k=>d.querySelector('[data-'+k+']'),parts=[],source='Вставлений текст',serial=0,busy=false,lastFile=null;
+function open(initialFile){if(!allowed())return;let guard;try{guard=window.mb54Board.importGuard()}catch(e){window.mb54Board.reportImportError(e);return}if(initialFile instanceof File&&isPDF(initialFile))return openPDF(initialFile,guard);let d=el('dialog');d.id='mb54-import';d.innerHTML=`<header><div><h2>Імпорт власного уроку</h2><p>Завантажте матеріал, перегляньте розподіл і додайте редаговані сторінки. Наявні сторінки залишаються.</p></div><button data-close aria-label="Закрити">×</button></header><label>Файл <input type="file" data-file accept=".txt,.md,.csv,.tsv,.html,.htm,.docx,.pptx,.xlsx,.odt,.odp,.json,.pdf,.png,.jpg,.jpeg,.webp,.gif"></label><small>PDF — сторінки як оригінал або редагований текст; фото — як зображення. DOCX/PPTX: зображення, таблиці та підтримувані формули. XLSX/CSV/TSV: клітинки. Позначки [[MB:…]] у тексті — вкладені об’єкти; їх можна переміщувати між частинами або видаляти. Оригінальне оформлення може відрізнятися.</small><label><input type="checkbox" data-ocr> PDF: витягнути редагований текст замість зображення (якщо є текстовий шар)</label><button type="button" data-pdf-reload hidden>Застосувати режим PDF повторно</button><details><summary>Або вставити текст</summary><textarea data-paste rows="5" placeholder="Вставте текст уроку…"></textarea><button data-parse>Розподілити текст</button></details><p data-status role="status" aria-live="polite"></p><div data-range-box hidden><label>Залишити сторінки (наприклад, 2-5, 8)<input data-range placeholder="1-3, 5"></label><button data-filter>Застосувати діапазон</button></div><div data-list></div><footer><button data-add>+ Порожня частина</button><button data-commit disabled>Додати сторінки на дошку</button></footer>`;document.body.append(d);let q=k=>d.querySelector('[data-'+k+']'),parts=[],source='Вставлений текст',serial=0,busy=false,lastFile=null;
  const status=t=>q('status').textContent=t;function render(){q('range-box').hidden=busy||parts.length<2;q('list').replaceChildren();q('commit').disabled=busy||!parts.length;q('add').disabled=busy||parts.length>=150;q('filter').disabled=busy;q('pdf-reload').disabled=busy;for(let [i,p] of parts.entries()){let a=el('article'),header=el('div');header.className='mb54-row';header.append(el('strong','Сторінка '+(i+1)));for(let [label,act,dis] of [['↑',()=>move(i,-1),i===0],['↓',()=>move(i,1),i===parts.length-1],['Розділити',()=>splitAt(i),!!p.slide],['Об’єднати ↓',()=>{let n=parts[i+1];if(p.assets===n.assets||!n.assets){p.body+='\n\n'+n.body;}else{let pool=p.assets||[],offset=pool.length;p.assets=pool.concat(n.assets);p.body+='\n\n'+n.body.replace(mb56Marker,(m,j)=>'[[MB:'+(Number(j)+offset)+']]');}p.notes+='\n'+n.notes;parts.splice(i+1,1);render()},i===parts.length-1||!!p.slide||!!parts[i+1]?.slide],['Видалити',()=>{parts.splice(i,1);render()},false]]){let b=el('button',label);b.disabled=dis;b.onclick=act;header.append(b)}a.append(header);let title=el('input');title.value=p.title;title.maxLength=150;title.oninput=()=>p.title=title.value;let select=el('select');for(let k of types)select.add(new Option(k,k));select.value=p.kind;select.onchange=()=>{p.kind=select.value;if(!p.workspaceManual){p.workspace=['Задача','Практика'].includes(p.kind)?'below':'none';space.value=p.workspace}};let space=el('select');for(let [v,t] of [['none','Без додаткової зони'],['below','Під умовою'],['right','Праворуч від матеріалу']])space.add(new Option(t,v));space.value=p.workspace??(['Задача','Практика'].includes(p.kind)?'below':'none');space.onchange=()=>{p.workspace=space.value;p.workspaceManual=true};let body=el('textarea');body.rows=5;body.value=p.body;body.dataset.body='';body.oninput=()=>p.body=body.value;let note=el('textarea');note.rows=3;note.value=p.notes;note.oninput=()=>p.notes=note.value;let refresh=el('button','Оновити підказки');refresh.onclick=()=>note.value=p.notes=hints(p.title+'\n'+p.body.replace(mb56Marker,(m,n)=>{let a=p.assets?.[+n-1];return a?.text|| (a?.type==='table'?a.rows.flat().join(' '):m)}),p.kind);for(let [label,ctrl] of [['Назва',title],['Частина уроку',select],['Місце для розв’язання',space],['Редагований матеріал',body],['Нотатки та підказки вчителю',note]]){let l=el('label',label);l.append(ctrl);a.append(l)}a.append(refresh);if(!p.demoGenerated)a.append(demoPanel(p,(mode,values)=>{try{if(parts.length>=150)throw Error('Досягнуто ліміту сторінок.');demoGeometry(mode,values);let pool=p.assets||[];p.assets=pool;let marker=mb56Asset(pool,{type:'exactDemo',mode,values});let summary=demoSummary(mode,values);parts.splice(i+1,0,{title:'Демонстрація · '+demoNames[mode],kind:'Приклад',body:summary+'\n'+marker,assets:pool,workspace:'none',demoGenerated:true,notes:'Перевірені вчителем параметри: '+summary+'.\nВиділіть фігуру подвійним кліком → «Показати побудову». Відкрийте цю сторінку лише в потрібний момент уроку.'});render();status('Додано окрему сторінку демонстрації. Умова задачі не змінена.');}catch(e){status(e.message)}}));for(let m of p.body.matchAll(mb56Marker)){let obj=p.assets?.[Number(m[1])-1];if(!obj)continue;let box=el('div',m[0]+' · '+({image:'Зображення',table:'Таблиця',formula:'Редагована формула',mathgrid:'Матриця / система рівнянь',slideText:'Текст слайда',slideShape:'Редагована геометрична фігура',exactDemo:'Точна інтерактивна побудова'}[obj.type]||''));if(obj.type==='image'){let im=el('img');im.src=obj.url;im.alt='Вкладене зображення';im.style.cssText='display:block;max-width:180px;max-height:100px;object-fit:contain';box.append(im)}if(obj.type==='table'){let det=el('details'),sum=el('summary','Редагувати клітинки таблиці'),grid=el('div');grid.style.cssText='overflow:auto;max-height:240px';let tbl=el('table');let rows=obj.rows.map(r=>r.slice());for(let [ri,r] of rows.entries()){let tr=el('tr');for(let [ci,v] of r.entries()){let td=el('td'),field=el('input');field.value=v;field.style.minWidth='88px';field.setAttribute('aria-label',`Рядок ${ri+1}, стовпець ${ci+1}`);field.oninput=()=>{ // Edit the shared imported table asset.
  if(p.assets[Number(m[1])-1]!==obj)return; if(!field.dataset.edited){field.dataset.edited='1'}obj.rows[ri][ci]=field.value;};td.append(field);tr.append(td)}tbl.append(tr)}grid.append(tbl);det.append(sum,grid);box.append(det)}if(obj.type==='slideText'){let field=el('textarea');field.rows=3;field.value=obj.text;field.setAttribute('aria-label','Текст слайда');field.oninput=()=>obj.text=field.value;box.append(field)}if(obj.place)box.append(el('small',' · Розміщення зі слайда'));if(obj.type==='mathgrid'){box.append(el('small','Рядків: '+obj.rows.length+' · Складні формули редагуються на полотні.'));let det=el('details'),su=el('summary','Редагувати прості елементи матриці / системи'),tbl=el('table');for(let [ri,row] of obj.rows.entries()){let tr=el('tr');for(let [ci,tree] of row.entries()){let td=el('td'),field=el('input'),simple=tree.every(t=>t.t==='c');field.value=simple?tree.map(t=>t.v).join(''):'Структурна формула';field.readOnly=!simple;field.setAttribute('aria-label',`Формула ${ri+1}, ${ci+1}`);field.oninput=()=>{if(simple)obj.rows[ri][ci]=Array.from(field.value,v=>({t:'c',v}))};td.append(field);tr.append(td)}tbl.append(tr)}det.append(su,tbl);box.append(det)}let del=el('button','Прибрати вкладення');del.type='button';del.onclick=()=>{p.body=p.body.replace(m[0],'');render()};box.append(del);a.append(box)}q('list').append(a);function splitAt(i){let p=parts[i],pos=body.selectionStart;if(!pos||pos>=p.body.length)pos=p.body.lastIndexOf('\n',Math.floor(p.body.length/2));pos=window.mb54Board.splitPosition(p.body,pos);if(parts.length>=150){status('Досягнуто ліміту сторінок.');return}if(pos<=0||pos>=p.body.length){status('Поставте курсор усередині тексту в місці розділення.');return}let next={...p,title:p.title+' · продовження',body:p.body.slice(pos).trim()};p.body=p.body.slice(0,pos).trim();parts.splice(i+1,0,next);render()}}if(busy)for(const field of q('list').querySelectorAll('button,input,select,textarea'))field.disabled=true;}
  function move(i,dx){[parts[i],parts[i+dx]]=[parts[i+dx],parts[i]];render()}function load(r){parts=r.parts;source=r.title;status('Запропоновано сторінок: '+parts.length+'. '+r.warn.join(' '));render()}
@@ -5328,7 +5489,7 @@ function open(initialFile){if(!allowed())return;let guard;try{guard=window.mb54B
  q('parse').onclick=()=>{serial++;busy=false;lastFile=null;q('pdf-reload').hidden=true;try{let p=split(q('paste').value,'Матеріал уроку');if(!p.length)throw Error('Вставте текст.');window.mb54Board.validateParts(p);load({parts:p,title:'Вставлений текст',warn:[]})}catch(e){status(e.message);render()}};q('add').onclick=()=>{if(busy||parts.length>=150)return;parts.push({title:'Нова частина',kind:'Матеріал',body:'',notes:''});render();q('list').lastElementChild?.scrollIntoView({block:'nearest'})};q('commit').onclick=()=>{try{if(busy)return;window.mb54Board.assertImportEdit(d);guard();if(parts.some(p=>!p.title.trim()))throw Error('Заповніть назви сторінок.');if(parts.reduce((n,p)=>n+p.body.length,0)>MAXTEXT)throw Error('Забагато тексту.');let r=window.mb54Board.add(parts,source);d.close();}catch(e){status(e.message)}};q('close').onclick=()=>d.close();d.onclose=()=>{serial++;d.remove()};d.showModal();render();if(initialFile instanceof File)readFile(initialFile);}
 function notes(){if(!allowed())return;let p=window.mb54Board.current(),d=el('dialog');d.id='mb54-notes';d.innerHTML='<header><h2>Підказки до сторінки</h2><button data-close>×</button></header><p data-title></p><label>Нотатки вчителя<textarea rows="12"></textarea></label><p>Не відображаються на полотні.</p><button data-save>Зберегти</button>';document.body.append(d);d.querySelector('[data-title]').textContent=p.title;d.querySelector('textarea').value=p.notes;d.querySelector('[data-save]').onclick=()=>{window.mb54Board.notes(p.index,d.querySelector('textarea').value);d.close()};d.querySelector('[data-close]').onclick=()=>d.close();d.onclose=()=>d.remove();d.showModal()}
 function installVisible(){const grid=document.querySelector('#mb18-lesson-pop .mb18-pop-grid');if(!grid||document.getElementById('mb54-main-notes'))return;for(let [id,label,fn] of [['mb54-main-notes','Підказки до сторінки',notes]]){let b=el('button',label);b.id=id;b.type='button';b.onclick=()=>{document.getElementById('mb18-lesson-btn')?.click();fn()};grid.append(b)}}
-installVisible();setTimeout(installVisible,750);setTimeout(installVisible,1800);setTimeout(installVisible,3200);window.mb54Import={parse,split,hints,open};
+installVisible();setTimeout(installVisible,750);setTimeout(installVisible,1800);setTimeout(installVisible,3200);window.mb54Import={parse,split,hints,open,pickPDF,isPDF};
 })();
 
 </script>
@@ -5401,7 +5562,7 @@ document.addEventListener('click',e=>{if(suppress&&find(e)===suppress&&e.detail!
 window.addEventListener('resize',()=>{cancel();hide();suppress=null});document.addEventListener('keydown',e=>{if(e.key==='Escape'){cancel();hide();suppress=null}});new MutationObserver(()=>{if(!document.body.classList.contains('mb1708-open')){cancel();hide();suppress=null}}).observe(document.body,{attributes:true,attributeFilter:['class']});})();
 </script>
 <style id="mb75-tour-style">#mb75-tour{margin:12px 0;padding:14px;border:1px solid var(--accent,#5396d8);border-radius:12px;background:var(--bg,#111827)}#mb75-tour[hidden]{display:none!important}#mb75-tour h3{margin:8px 0}.mb75-tour-actions{display:flex;flex-wrap:wrap;gap:8px}.mb75-tour-actions button{min-height:38px}#mb75-step{color:var(--muted,#94a3b8)}</style>
-<script id="mb75-tour-script">(()=>{const steps=[['Робоче полотно','Почніть з порожньої сторінки або продовжіть свій урок. Внизу — сторінки, тло та масштаб.'],['Письмо та вибір','Олівець — вільний рукопис; охайне письмо — вирівнювання без розпізнавання. Один клік виділяє, подвійний відкриває властивості.'],['Геометрія','У «Фігури» і «Побудови» створюйте фігури та залежні точки. Запускайте покрокову демонстрацію готової побудови.'],['Функції та моделі','У «Функції» створюйте координатну площину і графіки. У «Математичні моделі» («ММ» на телефоні) задавайте власні параметри.'],['Імпорт власного уроку','У меню сторінок виберіть «Імпорт уроку». Перевірте матеріал і підказки до додавання. PDF напряму доступний у локальному комплекті.'],['Проведення та збереження','Запустіть «Урок», використовуйте шторки та кроки показу. Збережіть редагований JSON; PDF або PNG — для поширення.']];let i=0;function show(){const p=document.getElementById('mb75-tour');if(!p)return;p.hidden=false;document.getElementById('mb75-step').textContent=`Крок ${i+1} із ${steps.length}`;document.getElementById('mb75-title').textContent=steps[i][0];document.getElementById('mb75-text').textContent=steps[i][1];p.querySelector('[data-mb75-prev]').disabled=i===0;p.querySelector('[data-mb75-next]').disabled=i===steps.length-1;}document.addEventListener('click',e=>{if(e.target.closest('[data-mb75-tour]')){i=0;show()}else if(e.target.closest('[data-mb75-prev]')){i=Math.max(0,i-1);show()}else if(e.target.closest('[data-mb75-next]')){i=Math.min(steps.length-1,i+1);show()}else if(e.target.closest('[data-mb75-finish]')){document.getElementById('mb75-tour').hidden=true;document.querySelector('[data-mb75-tour]')?.focus()}});if(location.hash==='#tour'){let count=0;const timer=setInterval(()=>{const b=document.querySelector('.help-btn');if(b&&document.getElementById('mb75-tour')){clearInterval(timer);b.click();i=0;show();try{history.replaceState(null,'',location.pathname+location.search)}catch{}}else if(++count>=60)clearInterval(timer)},150)}})();</script>
+<script id="mb75-tour-script">(()=>{const steps=[['Робоче полотно','Почніть з порожньої сторінки або продовжіть свій урок. Внизу — сторінки, тло та масштаб.'],['Письмо та вибір','Олівець — вільний рукопис; охайне письмо — вирівнювання без розпізнавання. Один клік виділяє, подвійний відкриває властивості.'],['Геометрія','У «Фігури» і «Побудови» створюйте фігури та залежні точки. Запускайте покрокову демонстрацію готової побудови.'],['Функції та моделі','У «Функції» створюйте координатну площину і графіки. У «Математичні моделі» («ММ» на телефоні) задавайте власні параметри.'],['Імпорт власного уроку','У меню «М» виберіть «Відкрити PDF», укажіть потрібні сторінки й натисніть «Додати на дошку». Для інших матеріалів відкрийте «Урок» → «Імпорт матеріалів».'],['Проведення та збереження','Запустіть «Урок», використовуйте шторки та кроки показу. Збережіть редагований JSON; PDF або PNG — для поширення.']];let i=0;function show(){const p=document.getElementById('mb75-tour');if(!p)return;p.hidden=false;document.getElementById('mb75-step').textContent=`Крок ${i+1} із ${steps.length}`;document.getElementById('mb75-title').textContent=steps[i][0];document.getElementById('mb75-text').textContent=steps[i][1];p.querySelector('[data-mb75-prev]').disabled=i===0;p.querySelector('[data-mb75-next]').disabled=i===steps.length-1;}document.addEventListener('click',e=>{if(e.target.closest('[data-mb75-tour]')){i=0;show()}else if(e.target.closest('[data-mb75-prev]')){i=Math.max(0,i-1);show()}else if(e.target.closest('[data-mb75-next]')){i=Math.min(steps.length-1,i+1);show()}else if(e.target.closest('[data-mb75-finish]')){document.getElementById('mb75-tour').hidden=true;document.querySelector('[data-mb75-tour]')?.focus()}});if(location.hash==='#tour'){let count=0;const timer=setInterval(()=>{const b=document.querySelector('.help-btn');if(b&&document.getElementById('mb75-tour')){clearInterval(timer);b.click();i=0;show();try{history.replaceState(null,'',location.pathname+location.search)}catch{}}else if(++count>=60)clearInterval(timer)},150)}})();</script>
 <style id="mb76-practice-css">
 #mb999-help .mb76-example{border-left:2px solid #5396d8;padding:5px 8px;margin:8px 0 0;font-size:13px;background:color-mix(in srgb,#5396d8 8%,transparent)}
 #mb76-practice{width:min(760px,calc(100vw - 20px));max-height:calc(100dvh - 20px);box-sizing:border-box;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);padding:16px;overflow:auto}#mb76-practice::backdrop{background:#10182899}#mb76-practice header,#mb76-practice footer{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#mb76-practice header h2{flex:1;margin:0;font-size:20px}#mb76-practice button{min-height:40px;padding:8px 12px;border-radius:8px}#mb76-practice canvas{position:static!important;display:block;width:100%!important;height:auto!important;aspect-ratio:2/1;touch-action:none;border:1px solid var(--line);border-radius:8px;background:#0a1222;cursor:crosshair}#mb76-practice p{margin:8px 0}#mb76-practice [data-feedback]{min-height:22px;color:#5396d8;font-weight:650}#mb76-practice [data-next]{margin-left:auto}#mb76-update{border:1px solid #5396d8;border-radius:10px;padding:10px;margin:10px 0}#mb76-update[hidden]{display:none!important}#mb76-update button{min-height:38px;margin:4px 6px 0 0}

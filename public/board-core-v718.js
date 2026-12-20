@@ -2063,14 +2063,18 @@ cv.addEventListener('dblclick',function(e){if(tool==='formula')return;var h=hit(
  mkb('Видалити',function(){mb992PageChange('delete')},pgI);
  $('save').onclick=exportPng;
  mkb('Зберегти урок (.json)',mb629ExportJson,flI);
- var lf=document.createElement('input');lf.type='file';lf.accept='.json,application/json';lf.style.display='none';document.body.appendChild(lf);
+ var lf=document.createElement('input');lf.type='file';lf.accept='.json,application/json,.pdf,application/pdf';lf.style.display='none';document.body.appendChild(lf);
  let mb617LessonRead=0;
- lf.onchange=function(){var f=lf.files[0];if(!f)return;lf.value='';if(!mb18v20CanEdit()){msg.textContent='Відкриття уроку доступне в режимі редагування.';return}const ticket=++mb617LessonRead;commitText();const initial=snap();var r=new FileReader();r.onload=function(){if(ticket!==mb617LessonRead)return;try{if(!mb18v20CanEdit())throw Error('режим редагування недоступний');commitText();if(initial!==snap())throw Error('дошка змінилася під час читання файлу; відкрийте його повторно');if(mbLoadLesson(r.result,true))msg.textContent='Урок відкрито'}catch(e){msg.textContent='Не вдалося відкрити файл: '+e.message}};r.onerror=function(){if(ticket===mb617LessonRead)msg.textContent='Не вдалося прочитати файл'};r.readAsText(f)};
+ lf.onchange=function(){var f=lf.files[0];if(!f)return;lf.value='';if(!mb18v20CanEdit()){msg.textContent='Відкриття уроку доступне в режимі редагування.';return}const ticket=++mb617LessonRead;
+ if(window.mb54Import?.isPDF(f)){window.mb54Import.open(f);return}
+ commitText();const initial=snap();var r=new FileReader();r.onload=function(){if(ticket!==mb617LessonRead)return;try{if(!mb18v20CanEdit())throw Error('режим редагування недоступний');commitText();if(initial!==snap())throw Error('дошка змінилася під час читання файлу; відкрийте його повторно');if(mbLoadLesson(r.result,true))msg.textContent='Урок відкрито'}catch(e){msg.textContent='Не вдалося відкрити файл: '+e.message}};r.onerror=function(){if(ticket===mb617LessonRead)msg.textContent='Не вдалося прочитати файл'};r.readAsText(f)};
  mkb('Відкрити урок',function(){if(mb18v20CanEdit())lf.click();else msg.textContent='Відкриття уроку доступне в режимі редагування.'},flI);
  // зображення: Ctrl+V і перетягування
  document.addEventListener('paste',function(e){var cd=e.clipboardData,a=document.activeElement;if(!cd||!mb18v20CanEdit()||(a&&(a===txt||a.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(a.tagName))))return;for(var i=0;i<cd.items.length;i++){if(cd.items[i].type.indexOf('image')===0){if(readImg(cd.items[i].getAsFile()))e.preventDefault();break}}});
  wr.addEventListener('dragover',function(e){e.preventDefault()});
- wr.addEventListener('drop',function(e){e.preventDefault();var f=e.dataTransfer.files[0];if(f&&f.type.indexOf('image')===0)readImg(f)});
+ wr.addEventListener('drop',function(e){e.preventDefault();var f=e.dataTransfer.files[0];
+ if(f&&window.mb54Import?.isPDF(f)&&mb18v20CanEdit()){window.mb54Import.open(f);return}
+ if(f&&f.type.indexOf('image')===0)readImg(f)});
  mkb('Вставити зображення',function(){const target=mb617ImageTarget();if(!target)return;var f=document.createElement('input');f.type='file';f.accept='image/*';f.onchange=function(){if(f.files[0])readImg(f.files[0],target)};f.click()},flI);
  // тема полотна
  var th=document.createElement('select');th.id='theme';th.setAttribute('aria-label','Тема полотна');[['light','Світла'],['dark','Темна'],['green','Зелена дошка']].forEach(function(o){var op=document.createElement('option');op.value=o[0];op.textContent=o[1];th.appendChild(op)});
@@ -4885,6 +4889,7 @@ function mb630ImportGuard(){
 // v54: import teacher-authored material, as native editable objects and private page notes.
 window.mb54Board={
  importGuard:mb630ImportGuard,
+ remainingPages:()=>Math.max(0,150-pages.length),
  validateParts:mb630ValidateParts,
  splitPosition:mb630SplitPosition,
  assertImportEdit(owner){mb86Guard(owner);},
