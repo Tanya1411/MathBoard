@@ -699,7 +699,7 @@ function registerGoogleService(id,label,title,action){
 window.mb661GoogleMenu={register:registerGoogleService};
 function install(){
  if(!badge){let host=document.getElementById('mb932-save-status');if(host){badge=document.createElement('button');badge.type='button';badge.id='mb309-cloud-badge';badge.hidden=true;badge.onclick=()=>open('settings');host.after(badge);syncUI();}}
- registerGoogleService('mb78-google-btn','Відкрити з Google Drive','Відкрити файл Google Drive',()=>open('lessons'));
+ registerGoogleService('mb78-google-btn','Google Drive','Файли Google Drive',()=>open('lessons'));
  registerGoogleService('mb661-google-save','Зберегти в Google Drive','Зберегти поточну дошку в Google Drive',saveCurrentBoard);
 }
 install();allStatusSoon();for(let t of [500,1500,3200])setTimeout(()=>{install();allStatusSoon();},t);

@@ -1259,7 +1259,7 @@ function mbOptimizeImage(im,url){
 }
 // v617: retain the original page and viewport across asynchronous file decoding.
 function mb617ImageTarget(owner){
- try{mb86Guard(owner);const center=screenToWorld({x:W/2,y:H/2});return {page:items,center,w:W,h:H,owner:owner||null}}catch(e){msg.textContent=e.message;return null}
+ try{mb86Guard(owner);const center=screenToWorld({x:W/2,y:H/2});return {page:items,center,w:W/viewZoom,h:H/viewZoom,owner:owner||null}}catch(e){msg.textContent=e.message;return null}
 }
 function mb617ImageReady(target){
  if(!target||!pages.includes(target.page)){msg.textContent='Сторінку для зображення вже видалено або замінено.';return false}
@@ -1278,6 +1278,46 @@ function addImage(url,target){
  if(target.page===items){setTool('select');sel=it}mb86Finish();msg.textContent='Зображення вставлено'+(data.length<url.length?' · оптимізовано':'')};im.src=url;return true
 }
 function readImg(f,target){if(!f)return false;if(target===undefined)target=mb617ImageTarget();if(!mb617ImageReady(target))return false;var r=new FileReader();r.onload=function(){if(typeof r.result==='string')addImage(r.result,target);else msg.textContent='Не вдалося прочитати зображення.'};r.onerror=function(){msg.textContent='Не вдалося прочитати зображення.'};r.readAsDataURL(f);return true}
+let mbPhotoPending=false;
+ function mbFileError(text){
+  msg.textContent=text;
+  if(!document.querySelector('dialog[open]'))window.mbDialogs?.alert(text);
+ }
+ async function mbInsertPhotos(files,target=mb617ImageTarget()){
+  if(!files.length||!mb617ImageReady(target))return;
+  if(mbPhotoPending){msg.textContent='Зачекайте, попередні фото ще додаються.';return}
+  if(files.length>9){mbFileError('Виберіть до 9 фото за раз.');return}
+  mbPhotoPending=true;
+  const room=!!mb138WorkspaceSuffix;
+  try{
+   // Decode on-device before committing anything. Keep the source page and a single undo step.
+   const available=()=>room?512*1024-new Blob([full()]).size-4096:25*1024*1024;
+   const budget=Math.floor(available()/files.length)-512;
+   if(budget<1024)throw Error('На спільній дошці бракує місця для фото.');
+   const images=[];
+   for(const f of files){
+    msg.textContent='Готуємо фото '+(images.length+1)+' з '+files.length+'…';
+    images.push(await window.mb54Import.photoData(f,budget));
+    if(!mb617ImageReady(target))return;
+   }
+   if(room&&available()<images.reduce((sum,img)=>sum+img.url.length+512,0))throw Error('На спільній дошці бракує місця для фото.');
+   const cols=Math.ceil(Math.sqrt(images.length)),rows=Math.ceil(images.length/cols);
+   const span=images.length===1 ? .6 : .86,cellW=target.w*span/cols,cellH=target.h*span/rows;
+   mb86Start();
+   let last;
+   for(const [i,image] of images.entries()){
+    const id=Object.keys(IMGS).find(k=>IMGS[k]===image.url)||mbFreshImageId();IMGS[id]=image.url;
+    const scale=Math.min(1,cellW*.95/image.w,cellH*.95/image.h);
+    const w=image.w*scale,h=image.h*scale;
+    const x=target.center.x+(i%cols-(cols-1)/2)*cellW,y=target.center.y+(Math.floor(i/cols)-(rows-1)/2)*cellH;
+    last={type:'img',iid:id,a:{x:x-w/2,y:y-h/2},b:{x:x+w/2,y:y+h/2}};
+    target.page.push(last);
+   }
+   if(target.page===items){setTool('select');sel=last}
+   mb86Finish();msg.textContent=files.length===1?'Фото додано':'Додано фото — '+files.length;
+  }catch(e){mbFileError(e.message||'Не вдалося додати фото.')}
+  finally{mbPhotoPending=false}
+ }
 // v629: download errors propagate to export status; always release temporary resources.
 function dl(name,data){
  var mime=name.toLowerCase().endsWith('.png')?'image/png':name.toLowerCase().endsWith('.pdf')?'application/pdf':name.toLowerCase().endsWith('.json')?'application/json;charset=utf-8':'application/octet-stream';
@@ -2063,19 +2103,46 @@ cv.addEventListener('dblclick',function(e){if(tool==='formula')return;var h=hit(
  mkb('Видалити',function(){mb992PageChange('delete')},pgI);
  $('save').onclick=exportPng;
  mkb('Зберегти урок (.json)',mb629ExportJson,flI);
- var lf=document.createElement('input');lf.type='file';lf.accept='.json,application/json,.pdf,application/pdf';lf.style.display='none';document.body.appendChild(lf);
+ const lf=document.createElement('input');lf.type='file';lf.multiple=true;lf.hidden=true;document.body.appendChild(lf);
  let mb617LessonRead=0;
- lf.onchange=function(){var f=lf.files[0];if(!f)return;lf.value='';if(!mb18v20CanEdit()){msg.textContent='Відкриття уроку доступне в режимі редагування.';return}const ticket=++mb617LessonRead;
- if(window.mb54Import?.isPDF(f)){window.mb54Import.open(f);return}
- commitText();const initial=snap();var r=new FileReader();r.onload=function(){if(ticket!==mb617LessonRead)return;try{if(!mb18v20CanEdit())throw Error('режим редагування недоступний');commitText();if(initial!==snap())throw Error('дошка змінилася під час читання файлу; відкрийте його повторно');if(mbLoadLesson(r.result,true))msg.textContent='Урок відкрито'}catch(e){msg.textContent='Не вдалося відкрити файл: '+e.message}};r.onerror=function(){if(ticket===mb617LessonRead)msg.textContent='Не вдалося прочитати файл'};r.readAsText(f)};
- mkb('Відкрити урок',function(){if(mb18v20CanEdit())lf.click();else msg.textContent='Відкриття уроку доступне в режимі редагування.'},flI);
+ async function mbOpenFiles(files){
+  if(!files.length)return;
+  const file=files[0];
+  if(!mb18v20CanEdit()){msg.textContent='Відкриття уроку доступне в режимі редагування.';return}
+  const ticket=++mb617LessonRead,reader=window.mb54Import;
+  if(!reader){mbFileError('Дошка ще завантажується. Відкрийте файл повторно.');return}
+  if(files.every(reader.isPhoto)){await mbInsertPhotos(files);return}
+  if(files.length>1){mbFileError('Документи відкривайте по одному. Кілька фото можна додати разом.');return}
+  const kind=reader.fileKind(file);
+  if(!kind){
+   const legacy={doc:'DOCX',ppt:'PPTX',pps:'PPTX',xls:'XLSX'}[file.name.split('.').pop().toLowerCase()];
+   mbFileError(legacy?'Збережіть файл у форматі '+legacy+' або PDF і відкрийте його ще раз.':'Невідомий формат. Виберіть документ, презентацію, таблицю, PDF, фото або урок MathBoard.');
+   return;
+  }
+  if(kind!=='json'){reader.open(file);return}
+  commitText();const initial=snap();
+  try{
+   const raw=await file.text();
+   if(ticket!==mb617LessonRead)return;
+   if(!mb18v20CanEdit())throw Error('Режим редагування недоступний.');
+   commitText();
+   if(initial!==snap())throw Error('Дошка змінилася під час читання файлу. Відкрийте його повторно.');
+   if(JSON.parse(raw)?.format==='mathboard-lesson-import-v1'){reader.open(file);return}
+   if(mbLoadLesson(raw,true))msg.textContent='Урок відкрито';
+  }catch(e){if(ticket===mb617LessonRead)mbFileError(e instanceof SyntaxError?'Файл JSON пошкоджений або має інший формат.':'Не вдалося відкрити файл. '+e.message)}
+ }
+ lf.onchange=()=>{const files=Array.from(lf.files);lf.value='';mbOpenFiles(files)};
+ mkb('Відкрити',function(){
+  if(!mb18v20CanEdit()){msg.textContent='Відкриття уроку доступне в режимі редагування.';return}
+  lf.accept=window.mb54Import?.lessonAccept||'';
+  lf.click();
+ },flI).id='mb-open-file';
  // зображення: Ctrl+V і перетягування
  document.addEventListener('paste',function(e){var cd=e.clipboardData,a=document.activeElement;if(!cd||!mb18v20CanEdit()||(a&&(a===txt||a.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(a.tagName))))return;for(var i=0;i<cd.items.length;i++){if(cd.items[i].type.indexOf('image')===0){if(readImg(cd.items[i].getAsFile()))e.preventDefault();break}}});
  wr.addEventListener('dragover',function(e){e.preventDefault()});
- wr.addEventListener('drop',function(e){e.preventDefault();var f=e.dataTransfer.files[0];
- if(f&&window.mb54Import?.isPDF(f)&&mb18v20CanEdit()){window.mb54Import.open(f);return}
- if(f&&f.type.indexOf('image')===0)readImg(f)});
- mkb('Вставити зображення',function(){const target=mb617ImageTarget();if(!target)return;var f=document.createElement('input');f.type='file';f.accept='image/*';f.onchange=function(){if(f.files[0])readImg(f.files[0],target)};f.click()},flI);
+ wr.addEventListener('drop',function(e){
+  e.preventDefault();if(mb18v20CanEdit())mbOpenFiles(Array.from(e.dataTransfer?.files||[]));
+ });
  // тема полотна
  var th=document.createElement('select');th.id='theme';th.setAttribute('aria-label','Тема полотна');[['light','Світла'],['dark','Темна'],['green','Зелена дошка']].forEach(function(o){var op=document.createElement('option');op.value=o[0];op.textContent=o[1];th.appendChild(op)});
  var tint=document.createElement('div');tint.style.cssText='position:absolute;inset:0;pointer-events:none;mix-blend-mode:screen;background:#1d5c3c;display:none';cv.parentNode.insertBefore(tint,cv.nextSibling);

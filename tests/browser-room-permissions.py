@@ -19,6 +19,8 @@ base=f'http://127.0.0.1:{server.server_port}'
 try:
     with sync_playwright() as pw:
         browser=pw.chromium.launch()
+        from browser_lesson_files import check_lesson_files
+        check_lesson_files(browser,base)
         from browser_pdf import check_pdf
         check_pdf(browser,base)
         # Separate the browser's native focus behavior from the application's scripts.

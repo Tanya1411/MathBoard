@@ -37,7 +37,7 @@ def check_pdf(browser,base):
     root=Path(__file__).resolve().parents[1]
     if not all((root/'public/vendor'/name).exists() for name in ('pdfjs-4.10.38/pdf.worker.js','ocr-6.0.0/core.js')):
         subprocess.run(['sh','scripts/build-pdf.sh'],cwd=root,check=True)
-    for width,height,action in [(1366,900,'Відкрити урок'),(390,844,'Відкрити PDF')]:
+    for width,height,action in [(1366,900,'Відкрити'),(390,844,'Відкрити')]:
         ctx=browser.new_context(viewport=dict(width=width,height=height),service_workers='block',has_touch=width<500)
         page=ctx.new_page()
         errors=[]
@@ -59,7 +59,7 @@ def check_pdf(browser,base):
             with page.expect_file_chooser(timeout=5000) as picked:
                 command.click(timeout=4500)
             accept=picked.value.element.get_attribute('accept')
-            assert '.pdf' in accept and ('урок' not in action or '.json' in accept),accept
+            assert '.pdf' in accept and '.json' in accept,accept
             picked.value.set_files(dict(name=name,mimeType='application/pdf',buffer=content))
         dialog=page.locator('#mb54-pdf')
         choose('Вправи.PDF',sample_pdf(155 if width<500 else 3))
