@@ -1,6 +1,6 @@
 // MathBoard v78 — Cloudflare canonical routes.
 const PREFIX='mmco-mathboard:'+self.registration.scope+':';
-const CACHE=PREFIX+'v740-shell-collaboration-27-owner-always-edits';
+const CACHE=PREFIX+'v740-shell-collaboration-28-named-task-zones';
 const ASSETS=["./", "./board", "./board-core-v718.js", "./board-layout-v715.css", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./site.css", "./site.js", "./action-dialogs.js", "./assets/board.webp", "./assets/export.webp", "./assets/geometry.webp", "./assets/graphs.webp", "./assets/help.webp", "./assets/import.webp", "./assets/mobile.webp", "./assets/practice.webp", "./assets/presentation.webp", "./assets/writing.webp", "./assets/current.webp", "./assets/mmco-logo.svg", "./site.js?v=740", "./google-config.js", "./google-drive.js", "./google-workspace.js", "./privacy", "./terms", "./rooms.js", "./rooms-config.js", "./livekit-video.js", "./realtime-peer.js"];
 const url=p=>new URL(p,self.registration.scope).href;
 const allowed=new Set(ASSETS.map(url));

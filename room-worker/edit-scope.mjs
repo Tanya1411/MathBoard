@@ -15,7 +15,7 @@ export function normalizeEditScope(input,pageCount){
 }
 export function editScopeView(scope,own=false){
  if(!scope)return null;
- return {kind:scope.kind,page:scope.page,...(scope.rect?{rect:scope.rect}:{}),...(scope.invalid?{invalid:true}:{}),...(own?{owned:scope.owned||[]}:{} )};
+ return {kind:scope.kind,page:scope.page,...(scope.rect?{rect:scope.rect}:{}),...(scope.invalid?{invalid:true}:{}),...(scope.taskId?{taskId:scope.taskId,taskTitle:scope.taskTitle,taskDone:scope.taskDone===true}:{}),...(own?{owned:scope.owned||[]}:{} )};
 }
 export function sameEditScope(a,b){return !!a&&!a.invalid&&!!b&&a.kind===b.kind&&a.page===b.page&&same(a.rect,b.rect)}
 const inkKeys=new Set(['_id','type','color','size','pts','layerName','layerLocked','layerHidden']);
@@ -80,19 +80,23 @@ export function invalidateEditScopes(room,beforeRaw,afterRaw){
  if(!beforeRaw)return;
  const a=JSON.parse(beforeRaw),b=JSON.parse(afterRaw),old=byId(a.pages),next=byId(b.pages);
  const moved=a.pages.length!==b.pages.length||[...old].some(([id,v])=>next.has(id)&&next.get(id).page!==v.page);
+ if(moved)for(const task of room.taskZones||[])task.invalid=true;
  for(const m of room.members){
   if(m.role==='owner'){delete m.editScope;continue;}
   if(!m.editScope)continue;
-  if(moved){m.editScope.invalid=true;m.editScope.owned=[];m.role='viewer';delete m.writeDuring;continue;}
-  m.editScope.owned=(m.editScope.owned||[]).filter(id=>{
+  if(moved){m.editScope.invalid=true;m.editScope.owned=[];delete m.editScope.taskDone;m.role='viewer';delete m.writeDuring;continue;}
+  const previous=m.editScope.owned||[];
+  m.editScope.owned=previous.filter(id=>{
    const p=old.get(id),q=next.get(id);
    return p&&q&&same(p,q);
   });
+  if(previous.length!==m.editScope.owned.length)delete m.editScope.taskDone;
  }
 }
 export function invalidateAllEditScopes(room){
+ for(const task of room.taskZones||[])task.invalid=true;
  for(const m of room.members){
   if(m.role==='owner'){delete m.editScope;continue;}
-  if(m.editScope){m.editScope.invalid=true;m.editScope.owned=[];m.role='viewer';delete m.writeDuring;}
+  if(m.editScope){m.editScope.invalid=true;m.editScope.owned=[];delete m.editScope.taskDone;m.role='viewer';delete m.writeDuring;}
  }
 }
