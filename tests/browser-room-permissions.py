@@ -128,7 +128,7 @@ def check_layers(browser,base):
         click(panel.locator('.mb142-folder button').first)
         assert rows.count()==4
         click(panel.locator('.mb142-folder button').first)
-        click(rows.get_by_text('Коло О',exact=True))
+        click(rows.filter(has_text='Коло О').locator('label'))
         action('front')
         assert board()[-1]['layerName']=='Коло О'
         action('copy')
@@ -157,8 +157,14 @@ def check_layers(browser,base):
         assert board()==before and not panel.is_visible()
         open_layers()
         clear()
-        click(control('more'))
-        page.locator('#v921-layers').wait_for()
+        prop=page.locator('#v921-layers')
+        def field(name):
+            return prop.locator('[data-l="'+name+'"]')
+        assert not control('bar').is_visible()
+        click(rows.first.locator('.mb142-name'))
+        prop.wait_for()
+        assert field('heading').inner_text()==title and field('preview').locator('svg').count()==1
+        assert not panel.is_visible() and not prop.locator('.v921-layer-row,[data-l=list]').count()
         page.keyboard.press('Escape')
         panel.wait_for()
         click(control('close'))
@@ -219,11 +225,11 @@ def check_layers(browser,base):
         move_with_panel(panel)
         control('search').fill('маркер')
         assert rows.count()==1
-        click(control('more'))
-        prop=page.locator('#v921-layers')
+        click(rows.first.get_by_role('button',name='Властивості — Маркер частково'))
         prop.wait_for()
-        assert prop.locator('.v921-layer-row').count()==5
-        assert 'pent' not in prop.inner_text() and 'П’ятикутник' in prop.inner_text()
+        assert field('heading').inner_text()=='Маркер частково' and field('name').input_value()=='Маркер частково'
+        assert not prop.locator('[data-l=list]').count() and not field('x').is_visible()
+        assert prop.evaluate('d=>d.scrollWidth<=d.clientWidth+1 && d.scrollHeight<=d.clientHeight+1')
         move_with_panel(prop)
         click(prop.locator('[data-l=return]'))
         panel.wait_for()
@@ -265,13 +271,66 @@ def check_layers(browser,base):
         control('filter').select_option('ink')
         assert rows.count()==14 and bundles.count()==0
         y=control('tree').evaluate('e=>{e.scrollTop=135;return e.scrollTop}')
-        click(control('more'))
+        layer_title=rows.nth(3).locator('b').inner_text()
+        click(rows.nth(3).locator('.mb142-name'))
         prop.wait_for()
+        assert field('heading').inner_text()==layer_title
         click(prop.locator('[data-l=return]'))
         panel.wait_for()
         assert control('filter').input_value()=='ink' and control('tree').evaluate('e=>e.scrollTop')==y
         assert board()==start and not errors,errors
         print('PASS folding, bulk selection, filters and scroll restoration',width,flush=True)
+        click(control('close'))
+        # Opening a layer name, changing only its title and saving must never round its coordinates.
+        def shape(kind,i,**kw):
+            return dict(type=kind,_id=i,a=dict(x=38.123456+i,y=50.345678),b=dict(x=118+i,y=124),size=2,color='#1d2433',**kw)
+        sample=[shape('pent',1),shape('rect',2,boardGroup='g'),shape('tri',3,boardGroup='g'),shape('circle',4,groupLocked=True)]
+        page.evaluate('data=>mb78CloudBoard.load(JSON.stringify({pi:0,pages:[data],imgs:{}}))',sample)
+        original=board()
+        open_layers()
+        clear()
+        click(rows.first.locator('.mb142-name'))
+        assert field('apply').is_disabled() and field('name').is_disabled()
+        click(field('pin'))
+        assert field('name').is_enabled() and not board()[-1].get('groupLocked')
+        click(field('pin'))
+        click(field('return'))
+        panel.wait_for()
+        click(rows.last.locator('.mb142-name'))
+        assert field('heading').inner_text()=='П’ятикутник'
+        field('name').fill('Фігура 1')
+        click(field('apply'))
+        panel.wait_for()
+        assert rows.last.locator('b').inner_text()=='Фігура 1'
+        assert board()==[dict(original[0],layerName='Фігура 1'),*original[1:]]
+        # Editing X alone leaves the original fractional Y untouched, even after reordering.
+        click(rows.last.locator('.mb142-name'))
+        click(field('position').locator('summary'))
+        click(field('up'))
+        assert board()[1]['layerName']=='Фігура 1'
+        click(field('down'))
+        field('x').fill('')
+        click(field('apply'))
+        assert prop.is_visible() and 'координати' in field('status').inner_text()
+        field('x').fill('200')
+        field('x').press('Enter')
+        panel.wait_for()
+        after=board()
+        assert after[0]['a']['x']!=original[0]['a']['x'] and after[1:]==original[1:]
+        assert all(after[0][p]['y']==original[0][p]['y'] for p in ['a','b'])
+        click(rows.nth(1).locator('label'))
+        assert control('count').inner_text()=='Вибрано 2'
+        click(rows.nth(1).locator('.mb142-name'))
+        assert field('group').is_visible() and not field('order').is_visible()
+        click(field('group').locator('summary'))
+        click(field('tools').get_by_text('Сховати всі',exact=True))
+        assert all(o.get('layerHidden') for o in board()[1:3])
+        click(field('tools').get_by_text('Показати всі',exact=True))
+        click(field('return'))
+        panel.wait_for()
+        assert control('count').inner_text()=='Вибрано 2' and board()==after
+        assert not errors,errors
+        print('PASS direct properties, precision, keyboard save, order, pin and group controls',width,flush=True)
         page.close()
 
 
