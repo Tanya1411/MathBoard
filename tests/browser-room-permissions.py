@@ -1658,7 +1658,12 @@ try:
             student.wait_for_function(items+'=='+str(before),timeout=5000)
             host.wait_for_function(items+'=='+str(before),timeout=12000)
             task_row.locator('[data-zone-delete]').click(timeout=6000)
-            host.locator('#mb-action-dialog[open] .mb-action-primary').click(timeout=5000)
+            remove_dialog=host.get_by_role('dialog',name='Підтвердження видалення')
+            assert 'Рівняння № 1' in remove_dialog.inner_text(timeout=5000)
+            remove_dialog.get_by_role('button',name='Скасувати',exact=True).click(timeout=5000)
+            assert task_row.is_visible() and pupil_policy()['editScope']['taskId']==task_id
+            task_row.locator('[data-zone-delete]').click(timeout=6000)
+            remove_dialog.get_by_role('button',name='Підтвердити',exact=True).click(timeout=5000)
             task_row.wait_for(state='detached',timeout=9000)
             assert not pupil_policy()['canEdit'] and pupil_policy()['editScope']['invalid']
             open_scope()
