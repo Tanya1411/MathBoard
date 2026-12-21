@@ -81,6 +81,7 @@ export function invalidateEditScopes(room,beforeRaw,afterRaw){
  const a=JSON.parse(beforeRaw),b=JSON.parse(afterRaw),old=byId(a.pages),next=byId(b.pages);
  const moved=a.pages.length!==b.pages.length||[...old].some(([id,v])=>next.has(id)&&next.get(id).page!==v.page);
  for(const m of room.members){
+  if(m.role==='owner'){delete m.editScope;continue;}
   if(!m.editScope)continue;
   if(moved){m.editScope.invalid=true;m.editScope.owned=[];m.role='viewer';delete m.writeDuring;continue;}
   m.editScope.owned=(m.editScope.owned||[]).filter(id=>{
@@ -90,5 +91,8 @@ export function invalidateEditScopes(room,beforeRaw,afterRaw){
  }
 }
 export function invalidateAllEditScopes(room){
- for(const m of room.members)if(m.editScope){m.editScope.invalid=true;m.editScope.owned=[];m.role='viewer';delete m.writeDuring}
+ for(const m of room.members){
+  if(m.role==='owner'){delete m.editScope;continue;}
+  if(m.editScope){m.editScope.invalid=true;m.editScope.owned=[];m.role='viewer';delete m.writeDuring;}
+ }
 }

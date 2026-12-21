@@ -12,6 +12,7 @@ const created=await call({action:'create',teacherToken:(await signTeacherSession
 const a=await call({action:'join',room:created.room,token:created.invite}),b=await call({action:'join',room:created.room,token:created.invite});
 const pupil={room:created.room,token:a.token},other={room:created.room,token:b.token};
 const members=(await call({action:'status',...owner})).members,aid=members.find(m=>m.label===a.myLabel).id,bid=members.find(m=>m.label===b.myLabel).id;
+const ownerId=members.find(m=>m.role==='owner').id;
 const ink=(id,x,y)=>({_id:id,type:'pen',color:'#123456',size:2,pts:[{x,y},{x:x+10,y:y+10}]});
 const given=ink(1,16,16),given2=ink(2,20,20);
 let raw=JSON.stringify({pi:0,pages:[[given],[given2]],imgs:{}}),revision=(await call({action:'board-write',...owner,base:0,raw})).revision;
@@ -24,12 +25,34 @@ await call({action:'scope-set',...owner,id:aid,scope:zone,base:revision});
 let status=await call({action:'status',...pupil});
 assert.equal(status.canEdit,true);assert.equal(status.editScope.kind,'zone');assert.deepEqual(status.editScope.owned,[]);
 assert.equal((await call({action:'status',...other})).canEdit,false);
+// Teacher cannot accidentally revoke their own permission, or receive a pupil scope.
+await call({action:'role-set',...owner,id:ownerId,role:'viewer'},400);
+await call({action:'scope-set',...owner,id:ownerId,scope:zone,base:revision},409);
+await call({action:'role-set',...pupil,id:ownerId,role:'viewer'},403);
+await call({action:'scope-set',...pupil,id:ownerId,scope:zone,base:revision},403);
+async function assertOwner(){
+ for(const action of ['status','board-read']){
+  const d=await call({action,...owner});
+  assert.equal(d.role,'owner');assert.equal(d.canEdit,true);assert.equal(d.editScope,null);
+ }
+}
+await assertOwner();
 const update=async(auth,d,expected=200,base=revision)=>{
  const newRaw=JSON.stringify(d),r=await call({action:'board-write',...auth,base,raw:newRaw,merge:base!==revision},expected);
  if(expected===200){revision=r.revision;raw=r.raw||newRaw;}
  return r;
 };
-let v=JSON.parse(raw);v.pages[0].push(ink(3,30,40));
+// Owner retains write privileges on all pages, including objects locked for pupils.
+await call({action:'lock-set',...owner,id:2,locked:true,base:revision});
+let v=JSON.parse(raw);v.pages[1][0].color='#335577';await update(owner,v);
+await assertOwner();
+await call({action:'mode-set',...owner,mode:'demo'}); // explain, no pupil writers
+v=JSON.parse(raw);v.pages[0][0].color='#334477';await update(owner,v);
+await assertOwner();
+await call({action:'scope-set',...owner,id:aid,scope:zone,base:revision}); // pupil works
+v=JSON.parse(raw);v.pages[1][0].color='#445588';await update(owner,v);
+await assertOwner();
+v=JSON.parse(raw);v.pages[0].push(ink(3,30,40));
 await update(pupil,v);assert.deepEqual((await call({action:'status',...pupil})).editScope.owned,[3]);
 v=JSON.parse(raw);v.pages[0][0].pts[0].x=19;await update(pupil,v,423);
 v=JSON.parse(raw);v.pages[0].push(ink(4,92,50));await update(pupil,v,423);
@@ -48,6 +71,8 @@ v=JSON.parse(raw);v.pages[0].push(ink(6,50,50));await update(other,v,423);
 v=JSON.parse(raw);v.pages.push([]);await update(other,v,423);
 v=JSON.parse(raw);v.imgs.evil='data:image/png;base64,AAA';await update(other,v,423);
 await call({action:'mode-set',...owner,mode:'edit'});
+v=JSON.parse(raw);v.pages[1][0].color='#556699';await update(owner,v);
+await assertOwner();
 assert.equal((await call({action:'status',...pupil})).editScope.kind,'zone');
 v=JSON.parse(raw);v.pages[1].push(ink(6,70,70));await update(pupil,v,423);
 // Ordinary per-member approval cannot accidentally widen a scoped grant.
@@ -58,7 +83,8 @@ assert.equal((await call({action:'status',...pupil})).editScope.kind,'zone');
 // Reordering pages invalidates both grants rather than pointing them at other tasks.
 v=JSON.parse(raw);v.pages.reverse();await update(owner,v);
 for(const auth of [pupil,other]){status=await call({action:'status',...auth});assert.equal(status.canEdit,false);assert.equal(status.editScope.invalid,true)}
+await assertOwner();
 await call({action:'scope-set',...owner,id:aid,scope:null,base:revision});
 assert.equal((await call({action:'status',...pupil})).editScope,null);
 assert.equal((await call({action:'status',...pupil})).canEdit,true);
-console.log('PASS restricted zone and page grants; protected originals, own work, boundaries, role changes, page reorder, explicit full access');
+console.log('PASS permanent owner edit access, restricted zone and page grants; protected originals, own work, boundaries, role changes, page reorder, explicit full access');

@@ -1525,9 +1525,12 @@ try:
             assert not checked_call(action='status',**auth)['meetingActive']
             # Quick lesson modes reuse the actual Worker's demo/edit and per-member grants.
             mode_group=roster.locator('[data-lesson-modes]')
+            assert 'завжди можете редагувати' in mode_group.locator('[data-teacher-edit-note]').inner_text()
             def active_mode(mode):
                 mode_group.locator('[data-lesson-mode="'+mode+'"][aria-pressed=true]').wait_for(timeout=8500)
                 assert mode_group.locator('[data-lesson-mode][aria-pressed=true]').count()==1
+                owner_policy=checked_call(action='board-read',**auth)
+                assert owner_policy['role']=='owner' and owner_policy['canEdit'] and owner_policy['editScope'] is None
             def choose_pupil(label):
                 mode_group.locator('[data-lesson-mode=student]').click(timeout=5000)
                 mode_group.locator('[data-lesson-student]').select_option(label=label)
@@ -1574,6 +1577,26 @@ try:
             scope=pupil_policy()['editScope']
             assert scope['kind']=='zone' and scope['rect']['w']>10 and scope['rect']['h']>10
             assert not can_write(second['token'])
+            # The teacher can still draw even outside the pupil's rectangle.
+            assert can_write(auth['token'])
+            assert host.evaluate("mb314RoomLocks.size")==0
+            assert not host.locator('#mb-edit-scope-overlay').is_visible()
+            before=host.evaluate(items)
+            host.evaluate("mb19.selectTool('pen')")
+            canvas_box=host.locator('#c').bounding_box()
+            x=canvas_box['x']+canvas_box['width']*.85
+            y=canvas_box['y']+canvas_box['height']*.18
+            host.mouse.move(x,y)
+            host.mouse.down()
+            host.mouse.move(x+28,y+24,steps=6)
+            host.mouse.up()
+            host.wait_for_function(items+'=='+str(before+1),timeout=5000)
+            student.wait_for_function(items+'=='+str(before+1),timeout=12000)
+            assert len([o for page in json.loads(checked_call(action='board-read',**auth)['raw'])['pages'] for o in page])==before+1
+            host.keyboard.press('Control+z')
+            host.wait_for_function(items+'=='+str(before),timeout=5000)
+            student.wait_for_function(items+'=='+str(before),timeout=12000)
+            print('PASS teacher keeps working outside assigned pupil zone',flush=True)
             open_scope()
             member.locator('[data-scope-full]').click(timeout=6000)
             member.locator('[data-scope-summary]').wait_for(state='detached',timeout=9000)

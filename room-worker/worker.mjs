@@ -216,14 +216,16 @@ function presentationScope(s){
  return s.mode==='demo'?'room':s.video?.name||'';
 }
 function mayWrite(s,m){
- return m.role==='owner'||(roleOf(m)==='editor'&&!m.editScope?.invalid&&(!boardDemonstration(s)||
-  (!!m.writeDuring&&m.writeDuring===presentationScope(s))));
+ // The authenticated owner always retains full write access, regardless of lesson mode.
+ if(m.role==='owner')return true;
+ return roleOf(m)==='editor'&&!m.editScope?.invalid&&(!boardDemonstration(s)||
+  (!!m.writeDuring&&m.writeDuring===presentationScope(s)));
 }
 function personalLabel(m){return {myLabel:m.label,myAlias:m.alias||'',requested:!!m.requested}}
 function wantsEdit(s,m){return m.role!=='pending'&&!!m.requested&&!mayWrite(s,m)}
 function policy(s,m){
  const demo=boardDemonstration(s);
- return {role:roleOf(m),mode:demo?'demo':'edit',canEdit:mayWrite(s,m),locks:s.locks||[],scopeSupport:true,editScope:editScopeView(m.editScope,true),
+ return {role:roleOf(m),mode:demo?'demo':'edit',canEdit:mayWrite(s,m),locks:s.locks||[],scopeSupport:true,editScope:m.role==='owner'?null:editScopeView(m.editScope,true),
   ...(m.role==='owner'?{pendingCount:s.members.filter(x=>x.role==='pending'||wantsEdit(s,x)).length,editRequestCount:s.members.filter(x=>wantsEdit(s,x)).length,meetingActive:!!s.video&&!s.video.stopping}:personalLabel(m)),
   presenterPage:Number.isInteger(s.presenterPage)?s.presenterPage:0,...(demo?{presenterView:s.presenterView||null}:{})};
 }
