@@ -1523,9 +1523,40 @@ try:
             feedback('Тепер ви можете писати')
             assert not checked_call(action='board-read',room=rid,token=second['token'])['canEdit']
             assert not checked_call(action='status',**auth)['meetingActive']
+            # Quick lesson modes reuse the actual Worker's demo/edit and per-member grants.
+            mode_group=roster.locator('[data-lesson-modes]')
+            def active_mode(mode):
+                mode_group.locator('[data-lesson-mode="'+mode+'"][aria-pressed=true]').wait_for(timeout=8500)
+                assert mode_group.locator('[data-lesson-mode][aria-pressed=true]').count()==1
+            def choose_pupil(label):
+                mode_group.locator('[data-lesson-mode=student]').click(timeout=5000)
+                mode_group.locator('[data-lesson-student]').select_option(label=label)
+                mode_group.locator('[data-lesson-apply]').click(timeout=5000)
+                active_mode('student')
+            def can_write(token):
+                return checked_call(action='board-read',room=rid,token=token)['canEdit']
+            first_label=next(m['label'] for m in checked_call(action='status',**auth)['members'] if m.get('alias')=='Сокіл')
+            second_label=next(m['label'] for m in checked_call(action='status',**auth)['members'] if m['role']!='owner' and m['label']!=first_label)
+            first_token=json.loads(student.evaluate("sessionStorage.getItem('mb310-room-session')"))['token']
+            active_mode('student')
+            mode_group.locator('[data-lesson-mode=explain]').click(timeout=5000)
+            active_mode('explain')
+            assert not can_write(first_token) and not can_write(second['token'])
+            choose_pupil(second_label)
+            assert not can_write(first_token) and can_write(second['token'])
+            mode_group.locator('[data-lesson-mode=together]').click(timeout=5000)
+            active_mode('together')
+            assert can_write(first_token) and can_write(second['token'])
+            choose_pupil(first_label)
+            assert can_write(first_token) and not can_write(second['token'])
+            # Restore the second pupil's original viewer role for remaining scenarios.
+            second_id=next(m['id'] for m in checked_call(action='status',**auth)['members'] if m['label']==second_label)
+            checked_call(action='role-set',**auth,id=second_id,role='viewer')
+            print('PASS three compact lesson modes: explain, exclusive pupil, together',flush=True)
             student.locator('#mb669-menu .mb670-service').click()
             student.locator('#mb-room-panel [data-member]').first.wait_for(timeout=6500)
             assert not student.locator('#mb-room-panel [data-grant]').count()
+            assert not student.locator('#mb-room-panel [data-lesson-modes]').is_visible()
             student.locator('#mb-room-panel [data-close]').click()
             host.set_viewport_size(dict(width=390,height=844))
             host.wait_for_function("document.body.classList.contains('mb1708-mobile')")

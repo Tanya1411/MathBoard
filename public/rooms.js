@@ -1179,6 +1179,18 @@ function toggleRoomDock(){
   </header>
   <div id="mb-room-list">
    <div data-tools></div>
+   <div data-lesson-modes hidden role="group" aria-label="Режим уроку">
+    <strong>Режим уроку</strong>
+    <button type="button" data-lesson-mode="explain" aria-pressed="false" disabled>Пояснення</button>
+    <button type="button" data-lesson-mode="student" aria-pressed="false" disabled>Учень працює</button>
+    <button type="button" data-lesson-mode="together" aria-pressed="false" disabled>Працюємо разом</button>
+    <div data-lesson-pick hidden>
+     <label for="mb-room-lesson-student">Хто працює?</label>
+     <select id="mb-room-lesson-student" data-lesson-student><option value="">Оберіть учня</option></select>
+     <button type="button" data-lesson-apply disabled>Передати дошку</button>
+    </div>
+    <span data-lesson-mode-note hidden>Кілька учнів можуть писати</span>
+   </div>
    <div data-count></div>
    <div data-message role="status"></div>
    <ul aria-label="Учасники"></ul>
@@ -1186,7 +1198,76 @@ function toggleRoomDock(){
   <button type="button" data-manage>Налаштування</button>`;
  const el=selector=>panel.querySelector(selector),list=el('ul'),message=el('[data-message]'),toggle=el('[data-collapse]');
  let collapsed=false,loading=false,saving=false,stamp='',timer,observer,version=0;
+ let rosterData=null,pickingStudent=false,studentOptionsKey='';
  const current=()=>panel.isConnected&&session===target;
+ const modes=el('[data-lesson-modes]'),picker=el('[data-lesson-pick]'),studentSelect=el('[data-lesson-student]'),studentApply=el('[data-lesson-apply]');
+ const modeButton=mode=>modes.querySelector('[data-lesson-mode="'+mode+'"]');
+ function lessonCandidates(data){
+  return (data?.members||[]).filter(m=>!m.me&&m.role!=='owner'&&m.role!=='pending'&&m.online&&valid(m.id));
+ }
+ function renderLessonModes(data){
+  rosterData=data;
+  modes.hidden=!owner||!inWorkspace();
+  if(modes.hidden)return;
+  const confirmed=data?.role==='owner'&&['edit','demo'].includes(data.mode);
+  const candidates=confirmed?lessonCandidates(data):[];
+  const writers=confirmed?data.members.filter(m=>!m.me&&m.role!=='owner'&&m.role!=='pending'&&(m.canEdit??(data.mode==='edit'&&m.role==='editor'))):[];
+  const active=!confirmed?'':data.mode==='edit'?'together':writers.length===0?'explain':writers.length===1?'student':'';
+  for(const b of modes.querySelectorAll('[data-lesson-mode]')){
+   b.setAttribute('aria-pressed',String(b.dataset.lessonMode===active));
+   b.disabled=!confirmed||saving||(b.dataset.lessonMode==='student'&&!candidates.length);
+  }
+  el('[data-lesson-mode-note]').hidden=!confirmed||data.mode!=='demo'||writers.length<=1;
+  // Public participant labels only: aliases may be hidden when sharing the screen.
+  const optionsKey=JSON.stringify(candidates.map(m=>[m.id,m.label]));
+  if(optionsKey!==studentOptionsKey){
+   studentOptionsKey=optionsKey;
+   const previous=studentSelect.value,placeholder=document.createElement('option');
+   placeholder.value='';placeholder.textContent='Оберіть учня';studentSelect.replaceChildren(placeholder);
+   for(const m of candidates){const option=document.createElement('option');option.value=m.id;option.textContent=m.label;studentSelect.append(option)}
+   studentSelect.value=candidates.some(m=>m.id===previous)?previous:
+    candidates.some(m=>m.id===writers[0]?.id)&&writers.length===1?writers[0].id:candidates.length===1?candidates[0].id:'';
+  }
+  if(!candidates.length)pickingStudent=false;
+  picker.hidden=!pickingStudent;
+  studentSelect.disabled=!confirmed||saving;
+  studentApply.disabled=!confirmed||saving||!candidates.some(m=>m.id===studentSelect.value);
+ }
+ async function setLessonMode(mode,id){
+  if(saving||!current()||!owner||stopped||!inWorkspace()||rosterData?.role!=='owner'||!['explain','student','together'].includes(mode))return;
+  if(mode==='student'&&!lessonCandidates(rosterData).some(m=>m.id===id))return;
+  if(mode!=='student'&&modeButton(mode).getAttribute('aria-pressed')==='true')return;
+  saving=true;version++;list.inert=true;renderLessonModes(rosterData);
+  let paused=false;
+  try{
+   message.textContent='Змінюємо режим уроку…';
+   const serverMode=mode==='together'?'edit':'demo';
+   // Reset earlier exceptions before granting exactly one pupil access.
+   // If the second request fails, keep the safe, read-only demonstration mode.
+   statusSeq++;
+   const policy=await call('mode-set',{...auth(),mode:serverMode});
+   if(!current()||stopped||!inWorkspace())return;
+   if(policy.mode!==serverMode)throw Error('Сервер не підтвердив режим дошки.');
+   paused=serverMode==='demo';statusSeq++;modeVersion++;
+   updatePolicy(policy);paintSync(syncMessage);requestSync();
+   if(mode==='student'){
+    await changeWriting(id,true);
+    if(!current()||stopped||!inWorkspace())return;
+   }
+   window.mbLivekitPanel?.refreshAccess?.();
+   pickingStudent=false;message.textContent='';
+  }catch(e){
+   if(current())message.textContent=(paused&&mode==='student'?'Демонстрацію ввімкнено, але доступ учня не підтверджено. ':'')+(e.message||'Не вдалося змінити режим.');
+  }finally{
+   saving=false;list.inert=false;
+   if(current()){renderLessonModes(null);refresh()}
+  }
+ }
+ modeButton('explain').onclick=()=>setLessonMode('explain');
+ modeButton('together').onclick=()=>setLessonMode('together');
+ modeButton('student').onclick=()=>{if(saving||!rosterData)return;pickingStudent=!pickingStudent;renderLessonModes(rosterData);if(pickingStudent)studentSelect.focus()};
+ studentSelect.onchange=()=>renderLessonModes(rosterData);
+ studentApply.onclick=()=>setLessonMode('student',studentSelect.value);
  function position(){
   const bounds=document.getElementById('wrap')?.getBoundingClientRect();if(!bounds||!current())return;
   const top=Math.max(0,Math.ceil(bounds.top)),bottom=Math.min(innerHeight,Math.floor(bounds.bottom));
@@ -1229,6 +1310,7 @@ function toggleRoomDock(){
   finally{saving=false;list.inert=false;refresh()}
  }
  function renderMembers(data){
+  renderLessonModes(data);
   const members=data.members.filter(m=>!m.me).sort((a,b)=>Number(needsAttention(b))-Number(needsAttention(a))||Number(b.online)-Number(a.online));
   const key=JSON.stringify([members,data.mode,data.role]);
   if(stamp===key)return;
@@ -1265,7 +1347,7 @@ function toggleRoomDock(){
    renderMembers(data);
   }catch(e){
    if(!current()||seq!==version)return;
-   stamp='';list.replaceChildren();el('[data-count]').textContent='';
+   stamp='';list.replaceChildren();el('[data-count]').textContent='';renderLessonModes(null);
    message.dataset.retry='';message.textContent=e.message||'Не вдалося оновити учасників.';
   }finally{loading=false;if(current()&&seq!==version)refresh()}
  }
@@ -1302,6 +1384,7 @@ function toggleRoomDock(){
   el('[data-count]').textContent='Завантажуємо учасників…';
  }
  document.body.append(panel);document.body.classList.add('mb-rm-docked');
+ renderLessonModes(null);
  launcher?.setAttribute('aria-controls',panel.id);launcher?.setAttribute('aria-expanded','true');
  roomDock={close,refresh,updateLocks};
  position();window.addEventListener('resize',position);
@@ -1971,6 +2054,14 @@ function installParticipantStyle(){
  #mb-room-panel header button{flex:0 0 32px;width:32px;padding:0;font-size:22px}
  #mb-room-panel :is([data-grant="editor"],[data-tools]>button:first-child){color:#211c0e;background:#ffe27a;border-color:#ffe27a}
  #mb-room-panel [data-grant="reject"]{color:#ffbcbf}
+ #mb-room-panel [data-lesson-modes]{display:grid;gap:4px;padding:7px 0;border-bottom:1px solid #383f4b}
+ #mb-room-panel [data-lesson-modes] strong{font-size:12px;color:#cbd1dc}
+ #mb-room-panel [data-lesson-modes] button[aria-pressed="true"]{background:#ffe27a;color:#211c0e;border-color:#ffe27a}
+ #mb-room-panel [data-lesson-modes] button:disabled{opacity:.55;cursor:default}
+ #mb-room-panel [data-lesson-pick]{display:grid;gap:4px;min-width:0}
+ #mb-room-panel [data-lesson-pick] label{font-size:12px;color:#cbd1dc}
+ #mb-room-panel [data-lesson-pick] select{box-sizing:border-box;width:100%;min-width:0;max-width:100%;padding:6px 4px;background:#222731;color:#f5f6fb;border:1px solid #444c59;border-radius:8px;font:500 13px system-ui}
+ #mb-room-panel :is([data-lesson-modes],[data-lesson-pick],[data-lesson-mode-note])[hidden]{display:none!important}
  #mb-room-panel [data-protected-layers][hidden]{display:none}
  #mb-room-panel button:hover{filter:brightness(1.13)}
  #mb-room-panel button:focus-visible{outline:2px solid #83d9ff;outline-offset:-2px}
