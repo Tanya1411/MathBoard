@@ -9052,7 +9052,23 @@ function mbRoomLockActions(list,append,page=items){
 // v14.2: hierarchical object organizer, using native board objects and history.
 (function(){
 const labels={pen:'Штрих',marker:'Маркер',eraser:'Гумка',line:'Відрізок',arrow:'Вектор',rect:'Прямокутник',tri:'Трикутник',rtri:'Прямокутний трикутник',ellipse:'Еліпс',circle:'Коло',text:'Текст',formula:'Формула',func:'Графік',plane:'Координатна площина',pt:'Точка',model:'Модель',img:'Зображення',angle:'Кут',seg:'Допоміжний відрізок','value-table':'Таблиця','geo-construction':'Побудова',arc:'Дуга'};
-const name=x=>String(x.layerName||(x.type==='text'?x.text:x.type==='func'?x.expr:x.kind==='sticky-note'?'Стікер':'')||labels[x.type]||'Об’єкт').trim().slice(0,100)||'Об’єкт';
+function typeTitle(x){
+ if(x.type==='line'&&x.infinite===true)return 'Пряма';
+ if(x.type==='cuboid')return 'Прямокутний паралелепіпед';
+ if(x.type!=='geo-construction'&&labels[x.type])return labels[x.type];
+ return window.mb18v24?.titleFor?.(x)||labels[x.type]||'Об’єкт';
+}
+// Read the existing labels only. Opening Layers must not assign names to a lesson.
+function endpoints(x){
+ const a=x.mb18EndpointNames;
+ if(!Array.isArray(a)||a.length!==2||!a.every(mb18v22NameOK)||!mb18v22Segment(x))return null;
+ return mb18v17NamesVisible()&&!(mbRoomLocked(x)&&layerHidden(x))?a:null;
+}
+function name(x){
+ const given=x.layerName||(x.type==='text'?x.text:x.type==='func'?x.expr:x.kind==='sticky-note'?'Стікер':'');
+ const ends=endpoints(x);
+ return String(given||typeTitle(x)+(ends?' '+ends.join(''):'')).trim().slice(0,100)||'Об’єкт';
+}
 const pathOf=x=>normalize(x.mb142Folder||'');
 function normalize(s){return String(s||'').split('/').map(v=>v.trim().slice(0,60)).filter(Boolean).slice(0,5).join('/');}
 function expand(list){const set=new Set(list.filter(x=>items.includes(x)));for(const x of [...set])mbGroupMembers(x).forEach(y=>set.add(y));return items.filter(x=>set.has(x));}
@@ -9094,9 +9110,9 @@ const d=document.createElement('dialog');
 d.id='mb142-lab';
 d.setAttribute('aria-labelledby','mb142-title');
 d.innerHTML=`
- <header><h2 id="mb142-title">Шари</h2><span data-a="total"></span><button type="button" data-a="close" aria-label="Закрити" autofocus>×</button></header>
+ <header><h2 id="mb142-title">Шари</h2><span data-a="total" aria-live="polite"></span><button type="button" data-a="close" aria-label="Закрити" autofocus>×</button></header>
  <div data-a="filters">
-  <input data-a="search" type="search" placeholder="Пошук" aria-label="Пошук за назвою, типом або папкою">
+  <input data-a="search" type="search" placeholder="Пошук" enterkeyhint="search" aria-label="Пошук за назвою, позначенням, типом або папкою">
   <select data-a="filter" aria-label="Які шари показати">
    <option value="all">Усі шари</option><option value="pin">Закріплені</option><option value="hidden">Приховані</option>
   </select>
@@ -9210,10 +9226,23 @@ function pageEntries(page){
  }
  return rows.reverse();
 }
-function matches({x,title,path}){
- return !query||[title,labels[x.type],x.type,path,x.boardGroupName].join(' ').toLocaleLowerCase('uk').includes(query);
+function searchText(text){
+ return text.normalize('NFKC').toLocaleLowerCase('uk').replace(/[’ʼ′]/g,"'");
 }
-let query='';
+// Accept either direction of a segment and visually equivalent Ukrainian letters.
+const latin={а:'a',в:'b',е:'e',і:'i',к:'k',м:'m',н:'h',о:'o',р:'p',с:'c',т:'t',у:'y',х:'x'};
+function segmentKey(text){return searchText(text).replace(/[\s–—-]/g,'').replace(/[авеікмнорстух]/g,c=>latin[c])}
+let query='',segmentQuery='';
+function matches({x,title,path}){
+ if(!query)return true;
+ // Match technical keys by token, so AB does not also find every value-table.
+ const type=String(x.type);
+ if(type.startsWith(query)||type.split('-').some(word=>word.startsWith(query)))return true;
+ const kind=typeTitle(x),category=type==='geo-construction'?labels[type]:'';
+ if(searchText([title,kind,category,path,x.boardGroupName].join(' ')).includes(query))return true;
+ const ends=endpoints(x);
+ return !!ends&&(segmentKey(ends[0]+ends[1])===segmentQuery||segmentKey(ends[1]+ends[0])===segmentQuery);
+}
 function setActions(on){
  actions.hidden=!on;tree.hidden=on;$('filters').hidden=on||!items.length&&!roomIds.size;
  $('more').setAttribute('aria-expanded',String(on));
@@ -9228,6 +9257,7 @@ function act(a,arg,list=[...chosen]){
  if(r.error){$('status').textContent=r.error;return}
  if(a==='copy')chosen=new Set(r.copies);
  render();
+ if(['copy','front','back'].includes(a))revealChosen(a==='back');
 }
 function members(list){
  const result=new Set(),groups=new Set();
@@ -9258,10 +9288,13 @@ function moveSelection(up){
  const r=operate(up?'up':'down',[...chosen]);
  if(r.error){$('status').textContent=r.error;return}
  if(!r.count)return;
- render();
+ render();revealChosen(!up);
+}
+function revealChosen(last=false){
+ if(!chosen.size||roomView)return;
  const rows=tree.querySelectorAll('.mb142-row.chosen');
- const target=up?rows[0]:rows[rows.length-1];
- if(target)target.scrollIntoView({block:'nearest'});
+ const target=last?rows[rows.length-1]:rows[0];
+ target?.scrollIntoView({block:'nearest'});
 }
 function checkbox(list,label){
  const c=document.createElement('input');c.type='checkbox';c.setAttribute('aria-label',label);c.disabled=!list.length;
@@ -9303,12 +9336,18 @@ function row({x,title},depth){
  titleNode.textContent=title;caption.title=title;caption.append(titleNode);
  const desc=[pinned?'Закріплено':'',locked?(mbRoomLocked(x)?'Заблоковано вчителем':'Заблоковано для учнів'):'',x.boardGroup?(x.boardGroupName||'Група'):'',!hidden&&layerHidden(x)?'Приховано разом з основним об’єктом':''].filter(Boolean);
  if(desc.length){const sub=document.createElement('small');sub.textContent=desc.join(' · ');caption.append(sub)}
- label.append(checkbox(unit,'Вибрати '+title),!unit.length&&layerHidden(x)?icon('layers'):layerPreview(x),caption);
+ const main=document.createElement('div'),check=checkbox(unit,'Вибрати '+title);
+ main.className='mb142-object';
+ check.id='mb142-check-'+firstSeen.get(x);label.htmlFor=check.id;label.append(caption);
+ const find=button('Знайти на дошці — '+title,()=>locate(x),null,false);
+ find.className='mb142-find';find.disabled=!unit.length;
+ find.append(!unit.length&&layerHidden(x)?icon('layers'):layerPreview(x));
+ main.append(check,find,label);
  const eye=button(hidden?'Показати':'Сховати',()=>act(hidden?'show':'hide',null,[x]),hidden?'hidden':'eye',false);
  const pin=button(pinned?'Відкріпити':'Закріпити',()=>act(pinned?'unlock':'lock',null,[x]),'pin',false);
  eye.setAttribute('aria-pressed',String(!hidden));pin.setAttribute('aria-pressed',String(pinned));
  eye.disabled=pin.disabled=!unit.length;
- el.toggleAttribute('data-hidden',hidden);el.append(label,eye,pin);tree.append(el);
+ el.toggleAttribute('data-hidden',hidden);el.append(main,eye,pin);tree.append(el);
 }
 function renderPage(){
  index=mb413PageIndex(items);
@@ -9337,7 +9376,7 @@ function renderPage(){
   }
   for(const entry of n.rows)row(entry,depth);
  }
- walk(root,'',0);
+ walk(root,'',0);return rows.length;
 }
 // Locate a layer without moving it, editing the lesson or undoing its pin.
 let spotlight;
@@ -9369,10 +9408,12 @@ function roomAction(label,fn){
  return button(label,()=>{d.close();fn()},label.startsWith('Роз')?'unlock':'lock');
 }
 function renderProtected(){
+ let count=0;
  if(window.mbRoomObjectAccess?.presenting)$('status').textContent='Під час демонстрації учні бачать перехід до об’єкта.';
  pages.forEach((page,i)=>{
   const rows=pageEntries(page).filter(r=>roomIds.has(r.x._id)&&matches(r));
   if(!rows.length)return;
+  count+=rows.length;
   const heading=document.createElement('h3');heading.textContent='Сторінка '+(i+1);tree.append(heading);
   for(const {x,title} of rows){
    const row=document.createElement('div');row.className='mb142-row mb142-protected';
@@ -9386,6 +9427,7 @@ function renderProtected(){
    tree.append(row);
   }
  });
+ return count;
 }
 function render(){
  if(owner!==items){owner=items;chosen.clear();collapsed.clear()}
@@ -9395,10 +9437,10 @@ function render(){
  if(ids&&roomIds.size&&!opt)$('filter').add(new Option('Заблоковані','room'));
  if(!roomIds.size&&opt)opt.remove();
  roomView=$('filter').value==='room';
- query=$('search').value.trim().toLocaleLowerCase('uk');
- $('total').textContent=roomView?roomIds.size:items.length;
+ query=searchText($('search').value.trim());segmentQuery=segmentKey(query.replace(/^відрізок\s+/,''));
  $('status').textContent='';setActions(false);tree.replaceChildren();
- if(roomView)renderProtected();else renderPage();
+ const total=roomView?roomIds.size:items.length,count=roomView?renderProtected():renderPage();
+ $('total').textContent=query||count!==total?count+' з '+total:total;
  if(!tree.childElementCount){
   const p=document.createElement('p');p.textContent=roomView||items.length?'Нічого не знайдено.':'На цій сторінці ще немає об’єктів.';tree.append(p);
  }
@@ -9457,10 +9499,16 @@ function open(mode){
  render();
  if(mode==='room'&&roomIds.size){$('filter').value='room';render()}
  if(!d.open)d.showModal();
- tree.scrollTop=0;
+ tree.scrollTop=0;revealChosen();
 }
 $('close').onclick=()=>d.close();
 $('search').oninput=resetFilter;$('filter').onchange=resetFilter;
+$('search').onkeydown=e=>{
+ if(e.key!=='Enter'||e.isComposing||!query)return;
+ e.preventDefault();
+ const rows=tree.querySelectorAll('.mb142-row');
+ if(rows.length===1)rows[0].querySelector(roomView?'button:first-child':'.mb142-find')?.click();
+};
 $('all').onclick=()=>choose(matching,true);$('clear').onclick=()=>{chosen.clear();setActions(false);updateSelection()};
 $('more').onclick=showActions;
 $('up').onclick=()=>moveSelection(true);
@@ -11833,11 +11881,11 @@ var mb18v22Draw=drawItem;drawItem=function(c,o){let r=mb18v22Draw(c,o);if(!mb18v
 // v18.0-v25: one-click reconstruction of supported geometry, without modifying the lesson.
 (function(){
 const defs={perpendicular:['Перпендикуляр','Оберіть вихідну пряму або відрізок.','Оберіть точку, через яку має пройти перпендикуляр.'],parallel:['Паралельна пряма','Оберіть вихідну пряму або відрізок.','Оберіть точку, через яку має пройти паралельна пряма.'],midperp:['Серединний перпендикуляр','Оберіть перший кінець відрізка.','Оберіть другий кінець відрізка.'],bisector:['Бісектриса','Оберіть вершину кута.','Оберіть точку першого променя.','Оберіть точку другого променя.'],'circle-center':['Коло за центром і радіусом','Оберіть центр.','Оберіть точку на колі, задавши радіус.'],circumcircle:['Описане коло','Оберіть першу точку.','Оберіть другу точку.','Оберіть третю точку, що не лежить на тій самій прямій.'],tangent:['Дотичні до кола','Оберіть коло.','Оберіть точку на колі або поза ним.'],intersection:['Точки перетину','Оберіть перший об’єкт.','Оберіть другий об’єкт.'],'line-angle':['Кут між прямими','Оберіть першу пряму або відрізок.','Оберіть другу пряму або відрізок.'],'mb161-mid':['Середина двох точок','Оберіть першу точку.','Оберіть другу точку.'],'mb161-segment':['Залежний відрізок','Оберіть початкову точку.','Оберіть кінцеву точку.'],'mb161-angle':['Кут за трьома точками','Оберіть точку першої сторони.','Оберіть вершину кута.','Оберіть точку другої сторони.'],'live-distance':['Відстань між точками','Оберіть першу точку.','Оберіть другу точку.'],incircle:['Вписане коло','Оберіть першу вершину трикутника.','Оберіть другу вершину.','Оберіть третю вершину.'],'free-point':['Вільна точка','Клацніть у потрібному місці полотна.'],'bound-point':['Точка на об’єкті','Оберіть вихідний об’єкт.','Оберіть положення точки на ньому.']};
+const titles={tri:'Рівнобедрений трикутник',rtri:'Прямокутний трикутник',scal:'Різносторонній трикутник',eq:'Рівносторонній трикутник',rect:'Прямокутник',sq:'Квадрат',par:'Паралелограм',rhomb:'Ромб',trap:'Трапеція',rtrap:'Прямокутна трапеція',kite:'Дельтоїд',pent:'П’ятикутник',hex:'Шестикутник',oct:'Восьмикутник',ngon:'Правильний багатокутник',prism:'Призма',pyr:'Піраміда',fpyr:'Зрізана піраміда',cube:'Куб',box:'Прямокутний паралелепіпед',cyl:'Циліндр',cone:'Конус',fcone:'Зрізаний конус',sph:'Куля',ellipse:'Еліпс'};
 let active=null;
 function eligible(o){return !!o&&items.includes(o)&&!o.face&&!layerHidden(o)&&(o.type==='geo-construction'&&!!defs[o.kind]&&!!geoConstructionGeometry(o)||['line','arrow','circle','angle'].includes(o.type)&&!!bbox(o)||!!PK[o.type]||['prism','pyr','fpyr','cube','box','cyl','cone','fcone','sph','ellipse'].includes(o.type))}
 function plan(o){if(!eligible(o))throw Error('Для цього об’єкта покроковий показ ще недоступний.');let all=new Set(items),relevant=new Set(),steps=[],seen=new Set(),marks=[];function addDeps(q){if(!q||seen.has(q)||!all.has(q))return;seen.add(q);for(let r of mbGroupRefs(q,all))addDeps(r);relevant.add(q)}function step(tool,note,mark){if(mark)marks.push(mark);steps.push({tool,note,shown:[...relevant],marks:marks.slice()})}function refStep(r,note,tool){if(r?.item)addDeps(r.item);let p=null;try{p=geoResolveAnchor(r)}catch{}if(!p&&r?.item){try{let l=geoResolveLine(r);if(l)p={x:(l[0].x+l[1].x)/2,y:(l[0].y+l[1].y)/2};else{let c=geoResolveCircle(r);if(c)p={x:c.c.x+c.r,y:c.c.y}}}catch{}}step(tool,note,p&&Number.isFinite(p.x)&&Number.isFinite(p.y)?{x:p.x,y:p.y}:null)}
 let title,tool;
-const titles={tri:'Рівнобедрений трикутник',rtri:'Прямокутний трикутник',scal:'Різносторонній трикутник',eq:'Рівносторонній трикутник',rect:'Прямокутник',sq:'Квадрат',par:'Паралелограм',rhomb:'Ромб',trap:'Трапеція',rtrap:'Прямокутна трапеція',kite:'Дельтоїд',pent:'П’ятикутник',hex:'Шестикутник',oct:'Восьмикутник',ngon:'Правильний багатокутник',prism:'Призма',pyr:'Піраміда',fpyr:'Зрізана піраміда',cube:'Куб',box:'Прямокутний паралелепіпед',cyl:'Циліндр',cone:'Конус',fcone:'Зрізаний конус',sph:'Куля',ellipse:'Еліпс'};
 if(o.type==='geo-construction'){
  let d=defs[o.kind],a=o.anchors||[],refs=o.refs||[];title=d[0];tool=['mb161-mid','mb161-segment','mb161-angle','live-distance'].includes(o.kind)?'Редактор геометрії / Ctrl + вибір':title;
  step((['free-point','bound-point'].includes(o.kind)?'Фігури':'Побудови')+' → '+tool,'Підготуйте інструмент «'+title+'».');
@@ -12276,7 +12324,7 @@ $('publish-algorithm').onclick=()=>{if(!canPublishAlgorithm())return;try{
  }catch(e){$('note').textContent=e.message;msg.textContent=e.message}};
 function stop(){cancelAnimationFrame(frame);frame=0;last=0;rulerHold=0}function paint(){if(closed||!d.open)return false;if(items!==page){playing=false;one=false;stop();d.close();return false}try{render(p,n,canvas,progress,frameBounds)}catch(e){playing=false;one=false;stop();ui();$('note').textContent='Помилка відображення: '+e.message;return false}return true}function ui(){$('publish-algorithm').hidden=mode==='student';$('publish-algorithm').disabled=!canPublishAlgorithm();$('count').textContent='Крок '+(mapping[n]+1)+' / '+groups.length;$('tool').textContent='Інструмент: '+p.steps[n].tool;$('note').textContent=mode==='student'&&!quizOK?'Обери інструмент, перш ніж відтворювати крок.':groups[mapping[n]].note;if(mode==='student'&&!quizOK)$('tool').textContent='Інструмент: ?';$('prev').disabled=n===0||mode==='student';$('next').disabled=n===p.steps.length-1||mode==='student'&&progress<1;$('play').disabled=mode==='student'&&!quizOK;buttons.forEach((b,j)=>{b.setAttribute('aria-current',j===mapping[n]?'step':'false');b.parentElement.classList.toggle('mb394-done',j<mapping[n]||(j===mapping[n]&&n===groups[j].end&&progress>=1));});let list=$('steps'),li=buttons[mapping[n]]?.parentElement;if(li){let lr=list.getBoundingClientRect(),br=li.getBoundingClientRect();if(br.top<lr.top)list.scrollTop-=lr.top-br.top;else if(br.bottom>lr.bottom)list.scrollTop+=br.bottom-lr.bottom}$('play').textContent=playing||one?'Ⅱ Пауза':n===p.steps.length-1&&progress>=1?'▶ Повторити':'▶ Продовжити'}function tick(t){frame=0;if(closed||!d.open||(!playing&&!one))return;if(last)progress=Math.min(1,progress+Math.min(80,Math.max(0,t-last))/Math.max(250,Number($('speed').value)||2600));last=t;if(paint()===false)return;if(progress>=1){if(playing&&mode==='auto'&&p.target.type==='cyl'&&p.steps[n].action?.kind==='line'){if(!rulerHold)rulerHold=t;if(t-rulerHold<700){frame=requestAnimationFrame(tick);return}}rulerHold=0;if(playing&&mode==='auto'&&n<p.steps.length-1){n++;progress=0;ui()}else if(one&&mode!=='student'&&n<groups[mapping[n]].end){n++;progress=0;ui()}else if(playing&&mode==='auto'&&d.querySelector("[data-mb263-repeat]")?.checked){n=0;progress=0;ui()}else{playing=false;one=false;last=0;ui();return}}frame=requestAnimationFrame(tick)}function go(j,manual=false){stop();n=Math.max(0,Math.min(p.steps.length-1,j));if(mode==='student'){playing=false;one=false;progress=0;ask()}else{one=manual;progress=(playing||one)?0:1}ui();if(paint()!==false&&(playing||one))frame=requestAnimationFrame(tick)}$('close').onclick=()=>d.close();$('prev').onclick=()=>{playing=false;go(groups[Math.max(0,mapping[n]-1)].start,true)};$('next').onclick=()=>{playing=false;go(mode==='student'?n+1:groups[Math.min(groups.length-1,mapping[n]+1)].start,true)};$('play').onclick=()=>{if(mode==='student'&&!quizOK)return;if(mode!=='auto'&&!playing&&!one){if(progress>=1){if(mode==='student')return;go(n+1,true);return}one=true;ui();frame=requestAnimationFrame(tick);return}if(playing||one){playing=false;one=false;stop();ui()}else{playing=true;if(n===p.steps.length-1&&progress>=1)go(0);else{if(progress>=1&&n<p.steps.length-1){go(n+1)}else{ui();frame=requestAnimationFrame(tick)}}}};$('restart').onclick=()=>{playing=mode==='auto';go(0,mode==='teacher')};d.addEventListener('keydown',e=>{e.stopPropagation();if((e.key==='ArrowRight'||e.key==='ArrowLeft')&&!e.target.matches('select,input,button')){e.preventDefault();if(mode==='student'&&(e.key==='ArrowLeft'||progress<1))return;playing=false;go(n+(e.key==='ArrowRight'?1:-1),true)}});function pauseHidden(){if(document.hidden&&(playing||one)){playing=false;one=false;stop();ui()}}let ro=new ResizeObserver(paint);d.onclose=()=>{closed=true;playing=false;one=false;stop();ro.disconnect();document.removeEventListener('visibilitychange',pauseHidden);d.remove();if(active===d)active=null};d.classList.add("mb258-native");let detail=document.createElement("button");detail.type="button";detail.textContent="Кроки";detail.setAttribute("aria-expanded","false");detail.onclick=()=>{let on=d.classList.toggle("mb258-details");detail.setAttribute("aria-expanded",String(on));paint()};d.querySelector(".mb18v24-controls").append(detail);try{d.showModal();ro.observe(canvas);document.addEventListener('visibilitychange',pauseHidden);if(document.hidden||matchMedia("(prefers-reduced-motion: reduce)").matches)playing=false;go(0);}catch(e){closed=true;playing=false;one=false;stop();ro.disconnect();document.removeEventListener('visibilitychange',pauseHidden);d.remove();if(active===d)active=null;throw e}return {go,close:()=>d.close(),plan:p};}
 function mount(host,o){if(!host||!eligible(o))return;let b=document.createElement('button');b.type='button';b.id='mb18v24-show';b.textContent='▶ Показати побудову';b.title='Автоматична покрокова демонстрація';b.onclick=()=>{try{open(o)}catch(e){msg.textContent=e.message}};host.prepend(b)}
-window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount};window.mb18v26={vertexName:mb18v26VertexName,edgeName:mb18v26EdgeName};
+window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount,titleFor:o=>o.type==='geo-construction'?defs[o.kind]?.[0]:titles[o.type]};window.mb18v26={vertexName:mb18v26VertexName,edgeName:mb18v26EdgeName};
 })();
 
 // v18.0-v36 — grid-assisted handwriting, geometric only. No OCR or network.

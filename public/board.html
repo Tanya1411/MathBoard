@@ -1447,14 +1447,17 @@ html body #mb142-lab[open] [data-a=more]:is([aria-expanded=true],:hover){color:v
 #mb142-lab :is(.mb142-row,.mb142-folder){padding:3px 0 3px calc(8px + var(--depth,0)*11px);border-radius:9px;gap:3px}
 #mb142-lab .mb142-row+.mb142-row{margin-top:2px}
 #mb142-lab .mb142-row.chosen{background:var(--accent-soft)}
-#mb142-lab .mb142-row label{flex:1;display:flex;cursor:pointer;align-items:center;gap:10px;min-height:var(--row);font-size:14px;color:var(--ink)}
+#mb142-lab .mb142-object{flex:1;display:flex;align-items:center;gap:5px}
+#mb142-lab .mb142-row label{flex:1;display:flex;cursor:pointer;align-items:center;min-height:var(--row);font-size:14px;color:var(--ink)}
 html body #mb142-lab[open] input[type=checkbox]{width:17px;height:17px;margin:0;flex:0 0 17px;border-radius:5px!important;accent-color:var(--mm-fill);cursor:pointer}
 #mb142-lab .mb142-row :is(b,small,span){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #mb142-lab .mb142-row b{font-weight:600}
-#mb142-lab .mb142-row label .mb142-preview{
+html body #mb142-lab[open] .mb142-row .mb142-object button.mb142-find{flex:0 0 var(--row);min-height:var(--row)!important;padding:0!important}
+#mb142-lab .mb142-find .mb142-preview{
  flex:0 0 28px;width:28px;height:28px;padding:2px;border-radius:7px;background:#f2f5fa;color:#384961
 }
-#mb142-lab .mb142-row label .mb142-preview.mb142-bright{background:#384961}
+#mb142-lab .mb142-find .mb142-preview.mb142-bright{background:#384961}
+#mb142-lab .mb142-find:enabled:is(:hover,:focus-visible) .mb142-preview{outline:2px solid var(--accent);outline-offset:1px}
 #mb142-lab .mb142-row[data-hidden] .mb142-preview{opacity:.55}
 #mb142-lab .mb142-row[data-hidden] label span{color:var(--muted)}
 html body #mb142-lab[open] .mb142-row>button:not(:first-child){flex:none;width:var(--row);padding:3px!important;color:var(--muted)!important}
@@ -1482,7 +1485,7 @@ html body #mb142-lab[open] form button[type=submit]{justify-content:center;backg
  html body #mb142-lab[open] :is(input,select){font-size:16px!important}
  html body #mb142-lab[open] select{font-size:13px!important;width:46%;padding-inline:4px!important}
  html body #mb142-lab[open] .mb142-protected>button:last-child{font-size:12px!important;padding-inline:4px!important}
- #mb142-lab .mb142-row label{gap:7px}
+ #mb142-lab .mb142-object{gap:1px}
  #mb142-lab :is(.mb142-row,.mb142-folder){padding-left:calc(6px + var(--depth,0)*6px)}
 }
 @media(max-height:440px){
