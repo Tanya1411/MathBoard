@@ -874,7 +874,11 @@ async function changeObjectLock(selection,locked,progress){
   throw Error((confirmed&&confirmed<total?'Сервер підтвердив '+confirmed+' із '+total+' змін. ':'')+reason);
  }finally{changingObjectLock=false}
 }
-window.mbRoomObjectAccess=Object.freeze({state:classroomLockState,set:changeObjectLock});
+window.mbRoomObjectAccess=Object.freeze({
+ state:classroomLockState,set:changeObjectLock,
+ lockedIds:()=>inWorkspace()&&!stopped&&session?.role==='owner'?[...lockedIds]:null,
+ get presenting(){return inWorkspace()&&session?.role==='owner'&&roomMode==='demo'}
+});
 async function changeWriting(id,write){
  const target=session;
  if(!inWorkspace()||stopped||target?.role!=='owner'||!valid(id)||typeof write!=='boolean')throw Error('Змінювати доступ може лише власник дошки.');
@@ -1275,17 +1279,31 @@ function toggleRoomDock(){
  el('[data-manage]').onclick=()=>route();
  panel.addEventListener('keydown',e=>{if(e.key==='Escape'){close();launcher?.focus()}});
  const tool=(label,screen)=>button(el('[data-tools]'),label,()=>route(screen));
+ let protectedLayers;
+ function updateLocks(){
+  if(!protectedLayers)return;
+  const count=window.mbRoomObjectAccess.lockedIds()?.length||0;
+  protectedLayers.hidden=!count;
+  protectedLayers.textContent='Заблоковано ('+count+')';
+ }
  if(!target){
   tool('Створити заняття','create');tool('Приєднатися за кодом','join');tool('Мої заняття','tasks');
   el('[data-manage]').textContent='Усі можливості';
  }else{
   if(owner)tool('Запросити','access');
+  if(owner&&inWorkspace()){
+   protectedLayers=button(el('[data-tools]'),'Заблоковано',()=>{
+    if(!current()||session.role!=='owner'||!inWorkspace())return;
+    close();window.mb142?.open('room');
+   });
+   protectedLayers.dataset.protectedLayers='';updateLocks();
+  }
   if(!inWorkspace())tool('Поточна кімната','active');
   el('[data-count]').textContent='Завантажуємо учасників…';
  }
  document.body.append(panel);document.body.classList.add('mb-rm-docked');
  launcher?.setAttribute('aria-controls',panel.id);launcher?.setAttribute('aria-expanded','true');
- roomDock={close,refresh};
+ roomDock={close,refresh,updateLocks};
  position();window.addEventListener('resize',position);
  if(typeof ResizeObserver!=='undefined'){
   observer=new ResizeObserver(position);
@@ -1734,6 +1752,7 @@ function updatePolicy(d){if(!session||!d)return;if(session.role==='owner'){
   }
   updateWaiting(d.pendingCount,d.editRequestCount);
  }
+ const previousIds=lockedIds;
  const before=JSON.stringify([session.role,roomMode,canEdit,presenterPage,lockedIds,taskProgressState,confirmedModeRoom]);
  const known=confirmedModeRoom===session.room,wasEditing=canEdit,hadRequest=session.requested;
  if(d.mode==='demo'||d.mode==='edit'){confirmedModeRoom=session.room;roomMode=d.mode}
@@ -1752,7 +1771,13 @@ function updatePolicy(d){if(!session||!d)return;if(session.role==='owner'){
  const nextLocks=new Set(inWorkspace()&&session.role!=='owner'?lockedIds:[]);
  window.mb314RoomLocks=nextLocks;
  if(nextLocks.size!==(previousLocks?.size||0)||[...nextLocks].some(id=>!previousLocks.has(id)))bridge()?.locksChanged?.();
- const changed=before!==JSON.stringify([session.role,roomMode,canEdit,presenterPage,lockedIds,taskProgressState,confirmedModeRoom]);if(changed){drawLockMarkers();try{sessionStorage.setItem(key,JSON.stringify(session))}catch{}render();renderLocks()}}
+ const changed=before!==JSON.stringify([session.role,roomMode,canEdit,presenterPage,lockedIds,taskProgressState,confirmedModeRoom]);if(changed){
+  if(previousIds.length!==lockedIds.length||previousIds.some((id,i)=>id!==lockedIds[i])){
+   roomDock?.updateLocks();window.mb142?.refresh();
+  }
+  drawLockMarkers();try{sessionStorage.setItem(key,JSON.stringify(session))}catch{}render();renderLocks();
+ }
+}
 function renderLocks(){if(!dialog||!baseline)return;const sig=revision+'|'+lockedIds.join(',')+'|'+session?.room;if(lockRenderKey===sig)return;lockRenderKey=sig;const select=q('[data-lock-object]');const old=select.value;select.replaceChildren();const data=JSON.parse(baseline);data.pages.forEach((page,i)=>page.forEach(o=>{const opt=document.createElement('option');opt.value=o._id;opt.textContent=(lockedIds.includes(o._id)?'🔒 ':'')+'Стор. '+(i+1)+' · '+(o.label||o.name||o.type)+' #'+o._id;select.append(opt)}));if([...select.options].some(o=>o.value===old))select.value=old;q('[data-lock-count]').textContent='Заблоковано об’єктів: '+lockedIds.length;}
 // Viewer guard is convenience only. The server authorizes every write.
 for(const type of ['pointerdown','mousedown','touchstart','click','dblclick','contextmenu','keydown','beforeinput','paste','drop'])window.addEventListener(type,e=>{if(!inWorkspace()||canEdit)return;
@@ -1946,6 +1971,7 @@ function installParticipantStyle(){
  #mb-room-panel header button{flex:0 0 32px;width:32px;padding:0;font-size:22px}
  #mb-room-panel :is([data-grant="editor"],[data-tools]>button:first-child){color:#211c0e;background:#ffe27a;border-color:#ffe27a}
  #mb-room-panel [data-grant="reject"]{color:#ffbcbf}
+ #mb-room-panel [data-protected-layers][hidden]{display:none}
  #mb-room-panel button:hover{filter:brightness(1.13)}
  #mb-room-panel button:focus-visible{outline:2px solid #83d9ff;outline-offset:-2px}
  #mb-room-panel #mb-room-list{flex:1 1 auto;min-height:64px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
