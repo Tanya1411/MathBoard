@@ -331,6 +331,20 @@ def check_layers(browser,base):
         assert control('count').inner_text()=='Вибрано 2' and board()==after
         assert not errors,errors
         print('PASS direct properties, precision, keyboard save, order, pin and group controls',width,flush=True)
+        if width<600:
+            click(control('close'))
+            sample=[stroke(i,'pen',60,30,45,2) for i in range(1,101)]+[shape('rect',101)]
+            page.evaluate('data=>mb78CloudBoard.load(JSON.stringify({pi:0,pages:[data],imgs:{}}))',sample)
+            open_layers()
+            clear()
+            control('filter').select_option('ink')
+            assert control('total').inner_text()=='100 з 101'
+            assert panel.locator('header').evaluate('''h=>h.scrollWidth<=h.clientWidth+1 &&
+                h.querySelector('h2').offsetHeight<32 &&
+                [...h.children].every(c=>c.scrollWidth<=c.clientWidth+1)''')
+            click(control('all'))
+            assert control('count').inner_text()=='Вибрано 100'
+            print('PASS narrow layer header, three-digit filter count and select all',width,flush=True)
         page.close()
 
 
