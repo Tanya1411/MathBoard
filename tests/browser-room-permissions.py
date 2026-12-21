@@ -58,10 +58,23 @@ def check_layers(browser,base):
               return b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))
             })""")
         clear()
-        assert rows.locator('label .mb142-preview').count()==5
+        assert rows.locator('.mb142-find .mb142-preview').count()==5
+        assert rows.first.locator('.mb142-preview').evaluate('s=>s.clientWidth===s.clientHeight && s.clientWidth>=26')
+        if width<600:
+            assert rows.first.locator('.mb142-find').evaluate('b=>b.offsetWidth>=44 && b.offsetHeight>=44')
         assert rows.first.locator('.mb142-preview path').get_attribute('d').endswith('Z')
         assert not control('up').is_visible()
         original=board()
+        assert original[3]['mb18EndpointNames']==['A','B']
+        for term in ['AB','В–А','А В','ba','відрізок ВА']:
+            control('search').fill(term)
+            assert rows.count()==1 and rows.first.locator('b').inner_text()=='Відрізок AB'
+            assert control('total').inner_text()=='1 з 5'
+        control('search').press('Enter')
+        page.locator('#mb142-highlight').wait_for()
+        assert not panel.is_visible() and board()==original
+        open_layers()
+        clear()
         click(rows.first.locator('label'))
         assert control('up').is_disabled() and control('down').is_enabled()
         click(control('down'))
@@ -77,6 +90,13 @@ def check_layers(browser,base):
         click(rows.first.get_by_role('button',name='Закріпити',exact=True))
         control('filter').select_option('pin')
         assert rows.count()==1 and board()[-1]['groupLocked']
+        pinned=board()
+        click(rows.first.locator('.mb142-preview'))
+        page.locator('#mb142-highlight').wait_for()
+        assert board()==pinned and not panel.is_visible()
+        open_layers()
+        clear()
+        control('filter').select_option('pin')
         click(rows.first.locator('label'))
         assert not control('up').is_visible() and not control('down').is_visible()
         clear()
@@ -86,6 +106,8 @@ def check_layers(browser,base):
         click(rows.last.get_by_role('button',name='Сховати',exact=True))
         control('filter').select_option('hidden')
         assert rows.count()==1 and board()[0]['layerHidden']
+        click(rows.first.locator('.mb142-preview'))
+        assert panel.is_visible() and board()[0]['layerHidden'] and 'приховано' in control('status').inner_text()
         click(rows.first.get_by_role('button',name='Показати',exact=True))
         assert not board()[0].get('layerHidden')
         control('filter').select_option('all')
@@ -118,6 +140,8 @@ def check_layers(browser,base):
         assert selected.inner_text()==title
         clear()
         control('search').fill('Фігури')
+        control('search').press('Enter')
+        assert panel.is_visible() and rows.count()==2
         click(control('all'))
         action('lock')
         assert sum(bool(it.get('groupLocked')) for it in board())==2
@@ -135,7 +159,7 @@ def check_layers(browser,base):
         page.locator('#v921-layers').wait_for()
         page.keyboard.press('Escape')
         assert not errors,errors
-        print('PASS layers',width,'previews, touch, visibility, pin, filter, folder, rename, stable order, duplicate, multi-select and locate',flush=True)
+        print('PASS layers',width,'preview shortcut, segment search, touch, visibility, pin, filter, folder, rename, stable order, duplicate, multi-select and locate',flush=True)
         page.close()
 
 
