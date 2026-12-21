@@ -58,9 +58,28 @@ def check_layers(browser,base):
               return b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))
             })""")
         clear()
+        assert rows.locator('label .mb142-preview').count()==5
+        assert rows.first.locator('.mb142-preview path').get_attribute('d').endswith('Z')
+        assert not control('up').is_visible()
+        original=board()
+        click(rows.first.locator('label'))
+        assert control('up').is_disabled() and control('down').is_enabled()
+        click(control('down'))
+        assert board()==original[:3]+original[4:]+original[3:4]
+        click(control('up'))
+        assert board()==original
+        click(rows.nth(1).locator('label'))
+        click(control('down'))
+        assert board()==original[:2]+original[3:]+original[2:3]
+        click(control('up'))
+        assert board()==original
+        clear()
         click(rows.first.get_by_role('button',name='Закріпити',exact=True))
         control('filter').select_option('pin')
         assert rows.count()==1 and board()[-1]['groupLocked']
+        click(rows.first.locator('label'))
+        assert not control('up').is_visible() and not control('down').is_visible()
+        clear()
         click(rows.first.get_by_role('button',name='Відкріпити',exact=True))
         assert rows.count()==0 and not board()[-1].get('groupLocked')
         control('filter').select_option('all')
@@ -90,6 +109,13 @@ def check_layers(browser,base):
         assert board()[-1]['layerName']=='Коло О'
         action('copy')
         assert len(board())==6
+        selected=panel.locator('.mb142-row.chosen b')
+        title=selected.inner_text()
+        assert title=='Коло О 2'
+        click(control('down'))
+        assert selected.inner_text()==title and '2 з 6' in control('status').inner_text()
+        click(control('up'))
+        assert selected.inner_text()==title
         clear()
         control('search').fill('Фігури')
         click(control('all'))
@@ -109,7 +135,7 @@ def check_layers(browser,base):
         page.locator('#v921-layers').wait_for()
         page.keyboard.press('Escape')
         assert not errors,errors
-        print('PASS layers',width,'touch targets, visibility, pin, filter, folder, rename, reorder, duplicate, multi-select and locate',flush=True)
+        print('PASS layers',width,'previews, touch, visibility, pin, filter, folder, rename, stable order, duplicate, multi-select and locate',flush=True)
         page.close()
 
 
