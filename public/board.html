@@ -1433,7 +1433,13 @@ html body #mb142-lab[open] button:not(:disabled):hover,#mb142-lab .mb142-row:hov
 #mb142-lab [data-a=status]:empty{display:none}
 #mb142-lab [data-a=bar]{justify-content:space-between;gap:3px}
 html body #mb142-lab[open] :is([data-a=all],[data-a=clear]){color:var(--accent)!important;padding-inline:4px!important;font-size:13px!important}
-html body #mb142-lab[open] [data-a=more]{margin-left:auto}
+#mb142-lab [data-a=clear] [data-a=count]{font-weight:650;color:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mb142-lab [data-a=clear] svg{width:15px;height:15px;flex-basis:15px}
+html body #mb142-lab[open] button:is([data-a=up],[data-a=down]){
+ width:var(--row);flex:0 0 var(--row);padding:4px!important;border-color:var(--line)!important
+}
+html body #mb142-lab[open] button[data-a=clear]{margin-right:auto}
+html body #mb142-lab[open] button[data-a=more]{margin-left:auto;flex:none}
 html body #mb142-lab[open] [data-a=more] svg{width:15px;height:15px;flex-basis:15px}
 html body #mb142-lab[open] [data-a=more]:is([aria-expanded=true],:hover){color:var(--accent)!important;background:var(--accent-soft)!important}
 #mb142-lab :is([data-a=tree],[data-a=actions]){overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;min-height:0;max-height:60dvh;border-top:1px solid var(--line);padding-top:5px}
@@ -1445,6 +1451,11 @@ html body #mb142-lab[open] [data-a=more]:is([aria-expanded=true],:hover){color:v
 html body #mb142-lab[open] input[type=checkbox]{width:17px;height:17px;margin:0;flex:0 0 17px;border-radius:5px!important;accent-color:var(--mm-fill);cursor:pointer}
 #mb142-lab .mb142-row :is(b,small,span){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #mb142-lab .mb142-row b{font-weight:600}
+#mb142-lab .mb142-row label .mb142-preview{
+ flex:0 0 28px;width:28px;height:28px;padding:2px;border-radius:7px;background:#f2f5fa;color:#384961
+}
+#mb142-lab .mb142-row label .mb142-preview.mb142-bright{background:#384961}
+#mb142-lab .mb142-row[data-hidden] .mb142-preview{opacity:.55}
 #mb142-lab .mb142-row[data-hidden] label span{color:var(--muted)}
 html body #mb142-lab[open] .mb142-row>button:not(:first-child){flex:none;width:var(--row);padding:3px!important;color:var(--muted)!important}
 html body #mb142-lab[open] .mb142-row:not([data-hidden])>button:nth-child(2){color:var(--ink)!important}
@@ -1471,6 +1482,7 @@ html body #mb142-lab[open] form button[type=submit]{justify-content:center;backg
  html body #mb142-lab[open] :is(input,select){font-size:16px!important}
  html body #mb142-lab[open] select{font-size:13px!important;width:46%;padding-inline:4px!important}
  html body #mb142-lab[open] .mb142-protected>button:last-child{font-size:12px!important;padding-inline:4px!important}
+ #mb142-lab .mb142-row label{gap:7px}
  #mb142-lab :is(.mb142-row,.mb142-folder){padding-left:calc(6px + var(--depth,0)*6px)}
 }
 @media(max-height:440px){
