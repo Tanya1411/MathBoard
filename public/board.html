@@ -1406,11 +1406,17 @@ html body dialog#mb142-lab[open]{
  background:var(--panel)!important;color:var(--ink)!important;box-shadow:0 12px 44px #0003;
  font:500 14px/1.35 Manrope,"Segoe UI",system-ui,sans-serif!important
 }
-html body #mb142-lab[open]::backdrop{background:#04082015;backdrop-filter:none}
+html body :is(#mb142-lab,#v921-layers)[open]::backdrop{background:transparent;backdrop-filter:none;cursor:grab;touch-action:none}
+html body :is(#mb142-lab,#v921-layers).mb142-panning::backdrop{cursor:grabbing}
+html body #v921-layers[open] header{position:sticky;top:-16px;background:var(--panel);padding:8px 0;z-index:1}
+html body #v921-layers[open] [data-l=return]{font-size:13px;font-weight:650;color:var(--accent);white-space:nowrap;min-height:40px}
+html body #v921-layers[open] header h2{font-size:16px;margin:0}
+html body #v921-layers[open] header div{flex:1}
+html body #v921-layers[open] [data-l=list]{min-height:0}
 #mb142-lab *{box-sizing:border-box;min-width:0}
 #mb142-lab [hidden]{display:none!important}
 #mb142-lab svg{width:19px;height:19px;flex:0 0 19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-#mb142-lab :is(header,h2,[data-a=filters],[data-a=bar],.mb142-row,.mb142-folder){display:flex;align-items:center;gap:8px}
+#mb142-lab :is(header,h2,[data-a=filters],[data-a=bar],.mb142-row,.mb142-folder,.mb142-ink){display:flex;align-items:center;gap:8px}
 #mb142-lab :is(header,[data-a=filters],[data-a=bar],[data-a=status]){flex:none}
 html body #mb142-lab[open] header.mb664-close-head{align-items:center!important}
 html body #mb142-lab[open] h2{margin:0!important;font:750 19px/1.2 Manrope,"Segoe UI",sans-serif!important;color:var(--ink)}
@@ -1444,9 +1450,15 @@ html body #mb142-lab[open] [data-a=more] svg{width:15px;height:15px;flex-basis:1
 html body #mb142-lab[open] [data-a=more]:is([aria-expanded=true],:hover){color:var(--accent)!important;background:var(--accent-soft)!important}
 #mb142-lab :is([data-a=tree],[data-a=actions]){overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;min-height:0;max-height:60dvh;border-top:1px solid var(--line);padding-top:5px}
 #mb142-lab [data-a=tree]>p{color:var(--muted);text-align:center;margin:22px 8px}
-#mb142-lab :is(.mb142-row,.mb142-folder){padding:3px 0 3px calc(8px + var(--depth,0)*11px);border-radius:9px;gap:3px}
+#mb142-lab :is(.mb142-row,.mb142-folder,.mb142-ink){padding:3px 0 3px calc(8px + var(--depth,0)*11px);border-radius:9px;gap:3px}
 #mb142-lab .mb142-row+.mb142-row{margin-top:2px}
-#mb142-lab .mb142-row.chosen{background:var(--accent-soft)}
+#mb142-lab .mb142-ink{gap:4px;margin-block:2px;background:var(--bg)}
+html body #mb142-lab[open] .mb142-ink button{flex:1;justify-content:start;text-align:left;gap:9px}
+#mb142-lab .mb142-ink button svg:first-child{color:var(--accent)}
+#mb142-lab .mb142-ink button span{font-size:12px;border-radius:12px;padding:2px 8px;background:var(--accent-soft);color:var(--accent)}
+#mb142-lab .mb142-ink button svg:last-child{margin-left:auto;width:16px;flex-basis:16px}
+#mb142-lab .mb142-ink.expanded button svg:last-child{transform:rotate(90deg)}
+#mb142-lab :is(.mb142-row,.mb142-ink).chosen{background:var(--accent-soft)}
 #mb142-lab .mb142-object{flex:1;display:flex;align-items:center;gap:5px}
 #mb142-lab .mb142-row label{flex:1;display:flex;cursor:pointer;align-items:center;min-height:var(--row);font-size:14px;color:var(--ink)}
 html body #mb142-lab[open] input[type=checkbox]{width:17px;height:17px;margin:0;flex:0 0 17px;border-radius:5px!important;accent-color:var(--mm-fill);cursor:pointer}
@@ -1481,14 +1493,19 @@ html body #mb142-lab[open] form button[type=submit]{justify-content:center;backg
 #mb142-highlight{position:absolute;box-sizing:border-box;border-radius:9px;border:3px solid #2467d9;box-shadow:0 0 0 2px #ffe27a,0 0 0 4px #fff9;background:#4f94ff1c;pointer-events:none;z-index:49}
 @media(pointer:coarse){html body dialog#mb142-lab[open]{--row:44px}}
 @media(max-width:600px){
- html body dialog#mb142-lab[open]{--edge:6px;margin:auto auto max(6px,env(safe-area-inset-bottom))!important;width:calc(100vw - 12px)!important;max-height:calc(88dvh - 8px)!important;padding:10px!important;gap:6px}
+ html body dialog#mb142-lab[open]{--edge:6px;margin:auto auto max(6px,env(safe-area-inset-bottom))!important;width:calc(100vw - 12px)!important;max-height:min(60dvh,max(260px,100dvh - 280px))!important;padding:10px!important;gap:6px}
  html body #mb142-lab[open] :is(input,select){font-size:16px!important}
- html body #mb142-lab[open] select{font-size:13px!important;width:46%;padding-inline:4px!important}
+ html body dialog#mb142-lab[open] [data-a=filters] select[data-a=filter]{font-size:13px!important;width:54%;padding-inline:4px!important}
  html body #mb142-lab[open] .mb142-protected>button:last-child{font-size:12px!important;padding-inline:4px!important}
+ html body #v921-layers[open]{margin:auto auto 6px!important;width:calc(100vw - 12px)!important;max-height:min(60dvh,max(260px,100dvh - 280px))!important;padding:10px!important}
+ html body #v921-layers[open] header{top:-10px;gap:5px}
+ html body #v921-layers[open] header h2{font-size:14px}
+ html body #v921-layers[open] [data-l=return]{padding:5px!important}
  #mb142-lab .mb142-object{gap:1px}
- #mb142-lab :is(.mb142-row,.mb142-folder){padding-left:calc(6px + var(--depth,0)*6px)}
+ #mb142-lab :is(.mb142-row,.mb142-folder,.mb142-ink){padding-left:calc(6px + var(--depth,0)*6px)}
 }
 @media(max-height:440px){
+ html body dialog:is(#mb142-lab,#v921-layers)[open]{width:min(390px,max(280px,100vw - 130px))!important;max-height:calc(100dvh - 10px)!important;margin:5px 6px auto auto!important}
  html body dialog#mb142-lab[open]{margin:5px var(--edge) auto auto!important;max-height:calc(100dvh - 10px)!important;gap:4px;padding:7px!important;overflow:auto!important}
 }
 </style>
@@ -3939,8 +3956,6 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
       if (vtBack?.classList.contains('open') && vtDlg && !document.querySelector('#mb87-table-demo[open]') && !vtDlg.contains(e.target) && e.target.id !== 'function-value-table-btn') {
         $('vt-close')?.click();
       }
-      const openLayerDlg = q('dialog[open]:is(#mb142-lab, #v921-layers)');
-      if (openLayerDlg && e.target === cv) openLayerDlg.close();
     }, true);
 
     /* ---------- 6. 1-Click Auto-Apply for Unambiguous Geometry Classifications & Theorems ---------- */

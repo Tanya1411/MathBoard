@@ -54,10 +54,12 @@ def check_layers(browser,base):
         assert rows.count()==5 and rows.first.locator('b').inner_text()=='Трикутник'
         assert panel.evaluate("""d=>d.scrollHeight<=d.clientHeight+1&&d.scrollWidth<=d.clientWidth+1&&
             [...d.querySelectorAll('.mb142-row button')].every(b=>{
+              b.scrollIntoView({block:'nearest'});
               const r=b.getBoundingClientRect();
               return b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))
             })""")
         clear()
+        control('tree').evaluate('t=>t.scrollTop=0')
         assert rows.locator('.mb142-find .mb142-preview').count()==5
         assert rows.first.locator('.mb142-preview').evaluate('s=>s.clientWidth===s.clientHeight && s.clientWidth>=26')
         if width<600:
@@ -158,8 +160,118 @@ def check_layers(browser,base):
         click(control('more'))
         page.locator('#v921-layers').wait_for()
         page.keyboard.press('Escape')
+        panel.wait_for()
+        click(control('close'))
+        panel.wait_for(state='hidden')
         assert not errors,errors
         print('PASS layers',width,'preview shortcut, segment search, touch, visibility, pin, filter, folder, rename, stable order, duplicate, multi-select and locate',flush=True)
+        # A mask must not hide new ink, exempt ink or a partly erased marker.
+        def stroke(idx,ty,y,a,b,w,**kwargs):
+            return dict(type=ty,_id=idx,pts=[dict(x=a,y=y),dict(x=b,y=y)],color='#263245',size=w,**kwargs)
+        sample=[
+            stroke(1,'pen',41,30,100,2,layerName='Стерто повністю'),
+            stroke(2,'eraser',41,22,110,12),
+            stroke(3,'marker',82,35,102,2,layerName='Маркер частково'),
+            stroke(4,'eraser',82,30,67,22),
+            stroke(5,'pen',122,42,110,2,layerName='Захищений'),
+            stroke(6,'eraser',122,21,130,18,keepInkIds=[5]),
+            stroke(7,'pen',41,30,100,2,layerName='Написано після гумки'),
+            stroke(8,'marker',155,30,100,2,layerName='Стертий маркер'),
+            stroke(9,'eraser',155,25,115,30),
+            stroke(10,'pen',185,30,100,2,layerName='Прихована гумка'),
+            stroke(11,'eraser',185,25,115,20,layerHidden=True),
+            dict(type='pent',_id=12,a=dict(x=38,y=50),b=dict(x=118,y=124),size=2,color='#1d2433')
+        ]
+        page.evaluate('data=>{mb78CloudBoard.load(JSON.stringify({pi:0,pages:[data],imgs:{}}));mb19.selectTool("pen")}',sample)
+        start=board()
+        open_layers()
+        clear()
+        assert rows.count()==5 and control('total').inner_text()=='5'
+        assert set(rows.locator('b').all_inner_texts())=={'Маркер частково','Захищений','Написано після гумки','Прихована гумка','П’ятикутник'}
+        def view():
+            return page.evaluate('mb311RoomBoard.presentationView()')
+        def move_with_panel(dlg):
+            c=page.locator('#c').bounding_box()
+            r=dlg.bounding_box()
+            x=c['x']+30
+            y=c['y']+min(66,(r['y']-c['y'])/2) if r['x']<x+90 else c['y']+50
+            v=view()
+            if width<600:
+                ses=page.context.new_cdp_session(page)
+                for k in range(8):
+                    ses.send('Input.dispatchTouchEvent',dict(type='touchStart' if k==0 else 'touchMove',touchPoints=[dict(x=x+12*k,y=y+k)]))
+                ses.send('Input.dispatchTouchEvent',dict(type='touchEnd',touchPoints=[]))
+                ses.detach()
+            else:
+                page.mouse.move(x,y)
+                page.mouse.down()
+                page.mouse.move(x+84,y+7,steps=10)
+                page.mouse.up()
+            page.wait_for_function('x=>Math.abs(mb311RoomBoard.presentationView().x-x)>25',arg=v['x'])
+            after=view()
+            assert dlg.is_visible() and abs(v['x']-after['x'])>25 and after['w']==v['w']
+            assert board()==start
+            if width>=600:
+                page.mouse.move(x,y)
+                page.mouse.wheel(0,-120)
+                page.wait_for_function('w=>mb311RoomBoard.presentationView().w<w',arg=v['w'])
+            assert dlg.is_visible() and board()==start
+        move_with_panel(panel)
+        control('search').fill('маркер')
+        assert rows.count()==1
+        click(control('more'))
+        prop=page.locator('#v921-layers')
+        prop.wait_for()
+        assert prop.locator('.v921-layer-row').count()==5
+        assert 'pent' not in prop.inner_text() and 'П’ятикутник' in prop.inner_text()
+        move_with_panel(prop)
+        click(prop.locator('[data-l=return]'))
+        panel.wait_for()
+        assert control('search').input_value()=='маркер' and rows.count()==1
+        click(rows.first.locator('label'))
+        action('classic')
+        prop.wait_for()
+        assert prop.locator('[data-l=edit]').is_visible()
+        click(prop.locator('[data-l=return]'))
+        panel.wait_for()
+        assert panel.locator('.mb142-row.chosen').count()==1 and control('search').input_value()=='маркер'
+        assert board()==start
+        click(control('close'))
+        panel.wait_for(state='hidden')
+        assert not errors,errors
+        print('PASS layer pan, eraser filtering, properties and return',width,flush=True)
+        sample=[stroke(i,'pen',50+i,40,135,2) for i in range(1,15)]
+        sample[5]['groupLocked']=True
+        sample[6]['layerName']='Виділено'
+        sample.append(dict(type='rect',_id=15,a=dict(x=38,y=50),b=dict(x=118,y=124),size=2,color='#1d2433'))
+        page.evaluate('data=>mb78CloudBoard.load(JSON.stringify({pi:0,pages:[data],imgs:{}}))',sample)
+        start=board()
+        open_layers()
+        clear()
+        bundles=panel.locator('.mb142-ink')
+        assert bundles.count()==2 and rows.count()==3 and control('total').inner_text()=='15'
+        click(bundles.first.locator('input'))
+        assert control('count').inner_text()=='Вибрано 7'
+        clear()
+        click(bundles.first.locator('button'))
+        assert rows.count()==10 and board()==start
+        click(bundles.first.locator('button'))
+        assert rows.count()==3
+        control('search').fill('Штрих 12')
+        assert rows.count()==1 and bundles.count()==0
+        control('search').fill('')
+        control('filter').select_option('shapes')
+        assert rows.count()==1 and rows.first.locator('b').inner_text()=='Прямокутник'
+        control('filter').select_option('ink')
+        assert rows.count()==14 and bundles.count()==0
+        y=control('tree').evaluate('e=>{e.scrollTop=135;return e.scrollTop}')
+        click(control('more'))
+        prop.wait_for()
+        click(prop.locator('[data-l=return]'))
+        panel.wait_for()
+        assert control('filter').input_value()=='ink' and control('tree').evaluate('e=>e.scrollTop')==y
+        assert board()==start and not errors,errors
+        print('PASS folding, bulk selection, filters and scroll restoration',width,flush=True)
         page.close()
 
 
