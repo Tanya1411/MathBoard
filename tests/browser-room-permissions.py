@@ -1553,6 +1553,33 @@ try:
             second_id=next(m['id'] for m in checked_call(action='status',**auth)['members'] if m['label']==second_label)
             checked_call(action='role-set',**auth,id=second_id,role='viewer')
             print('PASS three compact lesson modes: explain, exclusive pupil, together',flush=True)
+            # Scope controls are shown only by a supporting Worker and only to the teacher.
+            def pupil_policy():return checked_call(action='status',room=rid,token=first_token)
+            def open_scope():member.locator('[data-scope-menu]').click(timeout=6000)
+            open_scope()
+            member.locator('[data-scope-page]').click(timeout=6000)
+            member.locator('[data-scope-summary]').filter(has_text='Сторінка').wait_for(timeout=9000)
+            assert pupil_policy()['editScope']['kind']=='page' and pupil_policy()['canEdit']
+            student.locator('#mb-edit-scope-overlay').wait_for(state='visible',timeout=9000)
+            open_scope()
+            member.locator('[data-scope-zone]').click(timeout=6000)
+            overlay=host.locator('#mb-room-zone-select')
+            overlay.wait_for(state='visible',timeout=5000)
+            box=overlay.bounding_box()
+            host.mouse.move(box['x']+box['width']*.25,box['y']+box['height']*.25)
+            host.mouse.down()
+            host.mouse.move(box['x']+box['width']*.70,box['y']+box['height']*.70,steps=9)
+            host.mouse.up()
+            member.locator('[data-scope-summary]').filter(has_text='Зона').wait_for(timeout=9000)
+            scope=pupil_policy()['editScope']
+            assert scope['kind']=='zone' and scope['rect']['w']>10 and scope['rect']['h']>10
+            assert not can_write(second['token'])
+            open_scope()
+            member.locator('[data-scope-full]').click(timeout=6000)
+            member.locator('[data-scope-summary]').wait_for(state='detached',timeout=9000)
+            assert pupil_policy()['editScope'] is None and pupil_policy()['canEdit']
+            student.locator('#mb-edit-scope-overlay').wait_for(state='hidden',timeout=9000)
+            print('PASS page and drawn-zone permission controls, pupil overlay, explicit full-board restore',flush=True)
             student.locator('#mb669-menu .mb670-service').click()
             student.locator('#mb-room-panel [data-member]').first.wait_for(timeout=6500)
             assert not student.locator('#mb-room-panel [data-grant]').count()

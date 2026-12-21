@@ -1,6 +1,7 @@
 import {driveConfigured,driveAccount,unifiedGoogleGrant} from './drive.mjs';
 import {boardDemonstration,videoAction,closeVideo,leaveVideo,cloudVideoOrigin,videoAvailability} from './livekit.mjs';
 import {REALTIME_ACTIONS,realtimeFields,realtimeRoomAction,cleanupRealtimeRoom} from './realtime-routes.mjs';
+import {normalizeEditScope,editScopeView,sameEditScope,scopedBoardWrite,invalidateEditScopes,invalidateAllEditScopes} from './edit-scope.mjs';
 // MathBoard room service. Google ID tokens accepted only at teacher-login; Drive tokens never accepted.
 const MAX_BOARD=512*1024, MAX_REQUEST=MAX_BOARD*6+4096;
 const TTL=4*60*60*1000, LIVE=90_000, LIMIT=32;
@@ -215,14 +216,14 @@ function presentationScope(s){
  return s.mode==='demo'?'room':s.video?.name||'';
 }
 function mayWrite(s,m){
- return m.role==='owner'||(roleOf(m)==='editor'&&(!boardDemonstration(s)||
+ return m.role==='owner'||(roleOf(m)==='editor'&&!m.editScope?.invalid&&(!boardDemonstration(s)||
   (!!m.writeDuring&&m.writeDuring===presentationScope(s))));
 }
 function personalLabel(m){return {myLabel:m.label,myAlias:m.alias||'',requested:!!m.requested}}
 function wantsEdit(s,m){return m.role!=='pending'&&!!m.requested&&!mayWrite(s,m)}
 function policy(s,m){
  const demo=boardDemonstration(s);
- return {role:roleOf(m),mode:demo?'demo':'edit',canEdit:mayWrite(s,m),locks:s.locks||[],
+ return {role:roleOf(m),mode:demo?'demo':'edit',canEdit:mayWrite(s,m),locks:s.locks||[],scopeSupport:true,editScope:editScopeView(m.editScope,true),
   ...(m.role==='owner'?{pendingCount:s.members.filter(x=>x.role==='pending'||wantsEdit(s,x)).length,editRequestCount:s.members.filter(x=>wantsEdit(s,x)).length,meetingActive:!!s.video&&!s.video.stopping}:personalLabel(m)),
   presenterPage:Number.isInteger(s.presenterPage)?s.presenterPage:0,...(demo?{presenterView:s.presenterView||null}:{})};
 }
@@ -307,8 +308,8 @@ export default {async fetch(req,env){
     if(denied)res=denied;
     else if(d.action==='create-task'&&(!['group','individual'].includes(d.kind)||typeof d.raw!=='string'||size(d.raw)>MAX_BOARD))res=err('Invalid task',400);
     else {const id=random();res=await env.ROOMS.get(env.ROOMS.idFromName(id)).fetch('https://room.internal/create',{method:'POST',body:JSON.stringify({id,...(d.action==='create-task'?{kind:d.kind,raw:d.raw}:d.mode==='demo'?{mode:'demo'}:{})})})}
-   }else if(!valid(d.room)||!['join','status','alias-set','edit-request','leave','close','rotate','board-read','board-write','socket-ticket','role-set','pending-reject','mode-set','lock-set','history-list','history-restore','page-set','task-submit','task-return','feedback-list','feedback-add','feedback-reply','feedback-resolve','feedback-delete','video-state','video-start','video-stop','video-admit','video-token',...REALTIME_ACTIONS].includes(d.action))res=err('Invalid room request');
-   else res=await env.ROOMS.get(env.ROOMS.idFromName(d.room)).fetch('https://room.internal/'+d.action,{method:'POST',body:JSON.stringify({token:d.token,...(d.action==='board-read'?{known:d.known}:d.action==='board-write'?{base:d.base,raw:d.raw,merge:d.merge===true,presenterPage:d.presenterPage,view:d.view}:d.action==='alias-set'||d.action==='edit-request'?{alias:d.alias,requested:d.requested}:d.action==='role-set'?{id:d.id,role:d.role,writeNow:d.writeNow===true}:d.action==='pending-reject'?{id:d.id}:d.action==='mode-set'?{mode:d.mode}:d.action==='lock-set'?{id:d.id,locked:d.locked,base:d.base}:d.action==='history-restore'?{base:d.base,revision:d.revision}:d.action==='page-set'?{base:d.base,page:d.page,view:d.view}:['task-submit','task-return'].includes(d.action)?{base:d.base}:d.action==='feedback-add'?{base:d.base,id:d.id,text:d.text}:d.action==='feedback-reply'?{thread:d.thread,text:d.text}:d.action==='feedback-resolve'?{thread:d.thread,resolved:d.resolved}:d.action==='feedback-delete'?{thread:d.thread}:d.action==='video-admit'?{id:d.id,allowed:d.allowed,generation:d.generation}:['video-stop','video-token'].includes(d.action)?{generation:d.generation}:REALTIME_ACTIONS.includes(d.action)?realtimeFields(d.action,d):{})})});
+   }else if(!valid(d.room)||!['join','status','alias-set','edit-request','leave','close','rotate','board-read','board-write','socket-ticket','role-set','pending-reject','mode-set','scope-set','lock-set','history-list','history-restore','page-set','task-submit','task-return','feedback-list','feedback-add','feedback-reply','feedback-resolve','feedback-delete','video-state','video-start','video-stop','video-admit','video-token',...REALTIME_ACTIONS].includes(d.action))res=err('Invalid room request');
+   else res=await env.ROOMS.get(env.ROOMS.idFromName(d.room)).fetch('https://room.internal/'+d.action,{method:'POST',body:JSON.stringify({token:d.token,...(d.action==='board-read'?{known:d.known}:d.action==='board-write'?{base:d.base,raw:d.raw,merge:d.merge===true,presenterPage:d.presenterPage,view:d.view}:d.action==='alias-set'||d.action==='edit-request'?{alias:d.alias,requested:d.requested}:d.action==='role-set'?{id:d.id,role:d.role,writeNow:d.writeNow===true}:d.action==='pending-reject'?{id:d.id}:d.action==='mode-set'?{mode:d.mode}:d.action==='scope-set'?{id:d.id,scope:d.scope,base:d.base}:d.action==='lock-set'?{id:d.id,locked:d.locked,base:d.base}:d.action==='history-restore'?{base:d.base,revision:d.revision}:d.action==='page-set'?{base:d.base,page:d.page,view:d.view}:['task-submit','task-return'].includes(d.action)?{base:d.base}:d.action==='feedback-add'?{base:d.base,id:d.id,text:d.text}:d.action==='feedback-reply'?{thread:d.thread,text:d.text}:d.action==='feedback-resolve'?{thread:d.thread,resolved:d.resolved}:d.action==='feedback-delete'?{thread:d.thread}:d.action==='video-admit'?{id:d.id,allowed:d.allowed,generation:d.generation}:['video-stop','video-token'].includes(d.action)?{generation:d.generation}:REALTIME_ACTIONS.includes(d.action)?realtimeFields(d.action,d):{})})});
   }
  }catch{res=err('Request failed',400)}
  const headers=new Headers(res.headers);for(const [k,v] of Object.entries(cors))headers.set(k,v);return new Response(res.body,{status:res.status,headers});
@@ -515,7 +516,7 @@ export class Room {
    }
    return json(policy(s,member));
   }
-  if(['role-set','mode-set','lock-set'].includes(action)){
+  if(['role-set','mode-set','scope-set','lock-set'].includes(action)){
    if(member.role!=='owner')return err('Owner only',403);
    if(action==='role-set'){
     const target=s.members.find(m=>m.id===d.id&&m.role!=='owner');if(!target||!['editor','viewer'].includes(d.role))return err('Invalid role');target.role=d.role;delete target.requested;
@@ -525,6 +526,20 @@ export class Room {
     if(!['edit','demo'].includes(d.mode))return err('Invalid mode');s.mode=d.mode;s.modeSelected=true;delete s.presenterView;
     for(const participant of s.members){delete participant.writeDuring;if(mayWrite(s,participant))delete participant.requested;}
     if(d.mode==='demo')s.presenterPage=0;
+   }else if(action==='scope-set'){
+    const board=await this.storage.get('board');if(!board||d.base!==board.revision)return err('Revision conflict',409);
+    const target=s.members.find(m=>m.id===d.id&&m.role!=='owner'&&m.role!=='pending');
+    if(!target)return err('Participant unavailable',409);
+    if(d.scope===null)delete target.editScope;
+    else{
+     const scope=normalizeEditScope(d.scope,JSON.parse(board.raw).pages.length);
+     if(!scope)return err('Invalid edit scope');
+     if(sameEditScope(target.editScope,scope))scope.owned=target.editScope.owned||[];
+     target.editScope=scope;
+    }
+    target.role='editor';delete target.requested;
+    if(boardDemonstration(s))target.writeDuring=presentationScope(s);
+    else delete target.writeDuring;
    }else{
     const board=await this.storage.get('board');if(!board||d.base!==board.revision)return err('Revision conflict',409);
     if(!Number.isSafeInteger(d.id)||typeof d.locked!=='boolean'||!objectMap(board.raw).has(d.id))return err('Invalid object');
@@ -538,7 +553,7 @@ export class Room {
    if(action==='history-list')return json({revision:board.revision,entries:[...board.history||[],board].map(({revision,at,by,kind})=>({revision,at:at||null,by:by||'Попередня версія',kind:kind||'edit'})).reverse()});
    if(d.base!==board.revision)return err('Revision conflict',409);
    const prior=(board.history||[]).find(x=>x.revision===d.revision);if(!prior)return err('Version unavailable',409);
-   const next=nextBoard(board,prior.raw,member,now,'restore');if((s.locks||[]).length){const map=objectMap(next.raw);s.locks=s.locks.filter(id=>map.has(id));}delete s.presenterView;s.presenterPage=Math.min(s.presenterPage||0,JSON.parse(next.raw).pages.length-1);member.seen=now;await this.storage.put({board:next,room:s});this.broadcast({type:'revision',revision:next.revision});return json({revision:next.revision,raw:next.raw,...policy(s,member)});
+   const next=nextBoard(board,prior.raw,member,now,'restore');invalidateAllEditScopes(s);if((s.locks||[]).length){const map=objectMap(next.raw);s.locks=s.locks.filter(id=>map.has(id));}delete s.presenterView;s.presenterPage=Math.min(s.presenterPage||0,JSON.parse(next.raw).pages.length-1);member.seen=now;await this.storage.put({board:next,room:s});this.broadcast({type:'revision',revision:next.revision});return json({revision:next.revision,raw:next.raw,...policy(s,member)});
   }
   if(action==='board-read'||action==='board-write'){
    const board=await this.storage.get('board')||{revision:0,raw:null};
@@ -556,8 +571,15 @@ export class Room {
    let raw=d.raw,merged=false;
    if(d.base!==board.revision){if(d.base<(board.mergeFloor||0))return err('Revision conflict',409);const prior=(board.history||[]).find(x=>x.revision===d.base);if(!prior||!board.raw)return err('Revision conflict',409);raw=mergeBoards(prior.raw,d.raw,board.raw);if(raw===null)return err('Revision conflict',409);merged=true;}
    if(member.role!=='owner'&&!locksIntact(board.raw,raw,s.locks||[]))return err('Locked object',423);
+   if(member.editScope&&member.role!=='owner'){
+    const owned=scopedBoardWrite(board.raw,raw,member.editScope);
+    if(!owned)return err('Edit scope violation',423);
+    const total=s.members.reduce((n,m)=>n+(m!==member?(m.editScope?.owned?.length||0):0),owned.length);
+    if(total>3000)return err('Edit scope object limit',423);
+    member.editScope.owned=owned;
+   }else if(raw!==board.raw)invalidateEditScopes(s,board.raw,raw);
    if(member.role==='owner'&&(s.locks||[]).length){const map=objectMap(raw);s.locks=s.locks.filter(id=>map.has(id));}
-   if(raw===board.raw)return json({revision:board.revision,...(merged?{raw,merged}: {})});
+   if(raw===board.raw)return json({revision:board.revision,...(member.editScope?{editScope:editScopeView(member.editScope,true)}:{}),...(merged?{raw,merged}: {})});
    const next=nextBoard(board,raw,member,now,merged?'merge':'edit'),pageCount=JSON.parse(raw).pages.length;
    // Keep the teacher's opening page outside the shared lesson snapshot.
    if(!board.revision&&member.role==='owner'&&boardDemonstration(s)&&Number.isInteger(d.presenterPage)&&d.presenterPage>=0&&d.presenterPage<pageCount){
@@ -566,7 +588,7 @@ export class Room {
    if(s.presenterPage>=pageCount)delete s.presenterView;
    s.presenterPage=Math.min(s.presenterPage||0,pageCount-1);
    await this.storage.put({board:next,room:s});
-   this.broadcast({type:'revision',revision:next.revision});return json({revision:next.revision,...(merged?{raw,merged}:{})});
+   this.broadcast({type:'revision',revision:next.revision});return json({revision:next.revision,...(member.editScope?{editScope:editScopeView(member.editScope,true)}:{}),...(merged?{raw,merged}:{})});
   }
   if(action==='close'||action==='rotate'){
    if(member.role!=='owner')return err('Owner only',403);
@@ -581,6 +603,6 @@ export class Room {
   member.seen=now;await this.storage.put('room',s);
   return json({room:s.id,kind:s.kind||'standard',expires:s.expires,...policy(s,member),progress:taskProgress(s,await this.storage.get('board')),
    members:s.members.map(m=>({id:m.id,label:m.label,role:roleOf(m),online:now-m.seen<LIVE,me:m===member,
-    ...(member.role==='owner'?{alias:m.alias||'',canEdit:mayWrite(s,m),requested:wantsEdit(s,m)}:{})}))});
+    ...(member.role==='owner'?{alias:m.alias||'',canEdit:mayWrite(s,m),requested:wantsEdit(s,m),editScope:editScopeView(m.editScope)}:{})}))});
  })}
 }

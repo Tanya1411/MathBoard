@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import worker,{Room,signTeacherSession} from './worker.mjs';
+const origin='https://mathboard.example',secret='test-secret-only-not-production';
+const map=new Map(),storage={get:async k=>structuredClone(map.get(k)),put:async(k,v)=>{if(typeof k==='string')map.set(k,structuredClone(v));else for(const [key,value] of Object.entries(k))map.set(key,structuredClone(value))},setAlarm:async()=>{},deleteAlarm:async()=>{},deleteAll:async()=>map.clear()};
+let lock=Promise.resolve();const room=new Room({storage,blockConcurrencyWhile(fn){const p=lock.then(fn);lock=p.catch(()=>{});return p}});
+const env={ALLOWED_ORIGIN:origin,ROOM_CREATE_KEY:secret,ROOMS:{idFromName:x=>x,get:()=>({fetch:(url,opts)=>room.fetch(new Request(url,opts))})}};
+async function call(data,status=200){
+ const r=await worker.fetch(new Request('https://room.example/api/rooms',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(data)}),env);
+ const d=await r.json();assert.equal(r.status,status,JSON.stringify({action:data.action,wanted:status,actual:r.status,error:d.error}));return d;
+}
+const created=await call({action:'create',teacherToken:(await signTeacherSession('scope-test',secret)).teacherToken},201),owner={room:created.room,token:created.token};
+const a=await call({action:'join',room:created.room,token:created.invite}),b=await call({action:'join',room:created.room,token:created.invite});
+const pupil={room:created.room,token:a.token},other={room:created.room,token:b.token};
+const members=(await call({action:'status',...owner})).members,aid=members.find(m=>m.label===a.myLabel).id,bid=members.find(m=>m.label===b.myLabel).id;
+const ink=(id,x,y)=>({_id:id,type:'pen',color:'#123456',size:2,pts:[{x,y},{x:x+10,y:y+10}]});
+const given=ink(1,16,16),given2=ink(2,20,20);
+let raw=JSON.stringify({pi:0,pages:[[given],[given2]],imgs:{}}),revision=(await call({action:'board-write',...owner,base:0,raw})).revision;
+const zone={kind:'zone',page:0,rect:{x:0,y:0,w:100,h:100}};
+await call({action:'scope-set',...pupil,id:bid,scope:null,base:revision},403);
+await call({action:'scope-set',...owner,id:aid,scope:zone,base:revision-1},409);
+await call({action:'scope-set',...owner,id:aid,scope:{kind:'zone',page:0,rect:{x:0,y:0,w:-1,h:100}},base:revision},400);
+await call({action:'mode-set',...owner,mode:'demo'});
+await call({action:'scope-set',...owner,id:aid,scope:zone,base:revision});
+let status=await call({action:'status',...pupil});
+assert.equal(status.canEdit,true);assert.equal(status.editScope.kind,'zone');assert.deepEqual(status.editScope.owned,[]);
+assert.equal((await call({action:'status',...other})).canEdit,false);
+const update=async(auth,d,expected=200,base=revision)=>{
+ const newRaw=JSON.stringify(d),r=await call({action:'board-write',...auth,base,raw:newRaw,merge:base!==revision},expected);
+ if(expected===200){revision=r.revision;raw=r.raw||newRaw;}
+ return r;
+};
+let v=JSON.parse(raw);v.pages[0].push(ink(3,30,40));
+await update(pupil,v);assert.deepEqual((await call({action:'status',...pupil})).editScope.owned,[3]);
+v=JSON.parse(raw);v.pages[0][0].pts[0].x=19;await update(pupil,v,423);
+v=JSON.parse(raw);v.pages[0].push(ink(4,92,50));await update(pupil,v,423);
+v=JSON.parse(raw);v.pages[1].push(ink(4,40,50));await update(pupil,v,423);
+v=JSON.parse(raw);v.pages[0][1]=ink(3,45,45);await update(pupil,v);
+v=JSON.parse(raw);v.pages[0].push({...ink(4,10,10),type:'eraser'});await update(pupil,v,423);
+v=JSON.parse(raw);v.pages[0].push({...ink(4,10,10),face:{s:{$id:1}}});await update(pupil,v,423);
+v=JSON.parse(raw);v.pages[0].push({...ink(4,2,2),size:30});await update(pupil,v,423);
+v=JSON.parse(raw);v.pages[0].push({...ink(4,30,30),size:2,color:'#123456',type:'marker'});await update(pupil,v);
+v=JSON.parse(raw);v.pages[0]=v.pages[0].filter(o=>o._id!==3);await update(pupil,v);
+assert.deepEqual((await call({action:'status',...pupil})).editScope.owned,[4]);
+await call({action:'scope-set',...owner,id:bid,scope:{kind:'page',page:1},base:revision});
+v=JSON.parse(raw);v.pages[1].push(ink(5,160,170));await update(other,v);
+v=JSON.parse(raw);v.pages[1][0].pts[0].x=99;await update(other,v,423);
+v=JSON.parse(raw);v.pages[0].push(ink(6,50,50));await update(other,v,423);
+v=JSON.parse(raw);v.pages.push([]);await update(other,v,423);
+v=JSON.parse(raw);v.imgs.evil='data:image/png;base64,AAA';await update(other,v,423);
+await call({action:'mode-set',...owner,mode:'edit'});
+assert.equal((await call({action:'status',...pupil})).editScope.kind,'zone');
+v=JSON.parse(raw);v.pages[1].push(ink(6,70,70));await update(pupil,v,423);
+// Ordinary per-member approval cannot accidentally widen a scoped grant.
+await call({action:'role-set',...owner,id:aid,role:'viewer'});
+assert.equal((await call({action:'status',...pupil})).canEdit,false);
+await call({action:'role-set',...owner,id:aid,role:'editor'});
+assert.equal((await call({action:'status',...pupil})).editScope.kind,'zone');
+// Reordering pages invalidates both grants rather than pointing them at other tasks.
+v=JSON.parse(raw);v.pages.reverse();await update(owner,v);
+for(const auth of [pupil,other]){status=await call({action:'status',...auth});assert.equal(status.canEdit,false);assert.equal(status.editScope.invalid,true)}
+await call({action:'scope-set',...owner,id:aid,scope:null,base:revision});
+assert.equal((await call({action:'status',...pupil})).editScope,null);
+assert.equal((await call({action:'status',...pupil})).canEdit,true);
+console.log('PASS restricted zone and page grants; protected originals, own work, boundaries, role changes, page reorder, explicit full access');
