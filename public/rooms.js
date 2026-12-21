@@ -3,7 +3,7 @@ const valid=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 const endpoint=()=>{try{const u=new URL(window.MB_ROOMS_CONFIG?.endpoint||'');return u.protocol==='https:'&&u.origin===u.href.replace(/\/$/,'')&&!u.username&&!u.password?u.origin:''}catch{return ''}};
 const legacy=()=>window.MMCoMathBoard?.openCollaboration?.();
 let dialog,session=null,busy=false,timer=null,confirmingReturn=false;
-let myEditScope=null,scopeJump=false,scopeOverlay=null,scopeFrame=0,scopeInkPointer=null,teacherTaskPreview=null,zoneSubmitting=false;
+let myEditScope=null,scopeJump=false,scopeOverlay=null,scopeFrame=0,scopeInkPointer=null,scopeShapeStart=null,teacherTaskPreview=null,zoneSubmitting=false,scopeGeometrySupport=false;
 let waitingCount=0,editCount=0,accessPoll=null,statusSeq=0,joiningLink=false,accessFallback=false;
 let syncTimer=null,syncBusy=false,baseline=null,revision=0,conflicted=false,stopped=false,badge=null,syncMessage="",lastSent=null;
 const key='mb310-room-session', taskKey='mb315-owner-rooms';
@@ -501,7 +501,7 @@ async function copyTask(){await copyRoomInvite(selectedTask(),q('[data-task-link
 async function closeTask(){const d=selectedTask();if(!await window.mbDialogs.confirm('Закрити '+d.label+'? Серверну копію та історію буде видалено. Спочатку збережіть потрібний JSON.'))return;try{await call('close',{room:d.room,token:d.token})}catch(e){if(e.code!==410)throw e}writeTasks(taskList().filter(x=>x.room!==d.room));if(session?.room===d.room)save(null);roomOverview.delete(d.room);roomPreviews.delete(d.room);invalidateReview();persistReviewCache();note('Кімнату закрито.');}
 
 function restore(){if(!endpoint())return;try{const d=JSON.parse(sessionStorage.getItem(key));if(d?.endpoint===endpoint()&&valid(d.room)&&valid(d.token)&&['owner','guest','editor','viewer','pending'].includes(d.role)&&d.expires>Date.now())session=d;else sessionStorage.removeItem(key)}catch{}}
-function save(d){if(session?.room!==d?.room){roomDock?.close();canEdit=false;myEditScope=null;teacherTaskPreview=null;scopeJump=false;scopeInkPointer=null;scopeOverlay?.remove();scopeOverlay=null;waitingCount=0;editCount=0;accessFallback=false;confirmedModeRoom='';modeVersion++;statusSeq++;window.mbLivekitPanel?.close?.();document.getElementById('mb-livekit-open')?.remove();pendingMerged=null;resetFeedback();presenterPage=0;followPresenter=true;resetPresentation();taskProgressState=null;}if(!d){window.mb314RoomLocks=new Set();lockedIds=[];drawLockMarkers();stopLive();stopped=true;clearTimeout(syncTimer);syncDue=0;paintSync('Кімната від’єднана. Локальна копія залишилася.');}session=d;try{if(d){sessionStorage.setItem(key,JSON.stringify(d));if(d.role==='owner')rememberOwner(d)}else sessionStorage.removeItem(key)}catch{}}
+function save(d){if(session?.room!==d?.room){roomDock?.close();canEdit=false;myEditScope=null;teacherTaskPreview=null;scopeJump=false;scopeInkPointer=null;scopeShapeStart=null;scopeGeometrySupport=false;scopeOverlay?.remove();scopeOverlay=null;waitingCount=0;editCount=0;accessFallback=false;confirmedModeRoom='';modeVersion++;statusSeq++;window.mbLivekitPanel?.close?.();document.getElementById('mb-livekit-open')?.remove();pendingMerged=null;resetFeedback();presenterPage=0;followPresenter=true;resetPresentation();taskProgressState=null;}if(!d){window.mb314RoomLocks=new Set();lockedIds=[];drawLockMarkers();stopLive();stopped=true;clearTimeout(syncTimer);syncDue=0;paintSync('Кімната від’єднана. Локальна копія залишилася.');}session=d;try{if(d){sessionStorage.setItem(key,JSON.stringify(d));if(d.role==='owner')rememberOwner(d)}else sessionStorage.removeItem(key)}catch{}}
 function invitation(){const m=location.hash.match(/^#mbroom=([a-f0-9]{64})\.([a-f0-9]{64})$/);return m?{room:m[1],token:m[2]}:null}
 function clearInvite(){if(invitation()||codeLink())history.replaceState(null,'',location.pathname+location.search)}
 // Only the server can approve a request. The URL carries the room ID, never the participant credential.
@@ -1145,13 +1145,15 @@ function paintParticipant(){
 async function submitZoneTask(){
  const target=session,scope=myEditScope;
  if(zoneSubmitting||target?.role==='owner'||!canEdit||!scope?.taskId||scope.invalid||scope.taskDone)return;
- if(!baseline||conflicted||!roomIdle()||canonical(bridge().read())!==baseline){writeFeedback('Спочатку дочекайтеся збереження роботи.');requestSync();return;}
+ if(!baseline||conflicted||canonical(bridge().read())!==baseline){writeFeedback('Спочатку дочекайтеся збереження роботи.');requestSync();return;}
  zoneSubmitting=true;paintParticipant();
  try{
   const base=revision,until=performance.now()+4000;
-  while(syncBusy&&target===session&&performance.now()<until)await new Promise(resolve=>setTimeout(resolve,70));
+  // Clicking this button itself briefly makes the board non-idle. Wait for that
+  // pointer event and any in-flight synchronization instead of losing the request.
+  while((syncBusy||!roomIdle())&&target===session&&performance.now()<until)await new Promise(resolve=>setTimeout(resolve,70));
   if(target!==session)return;
-  if(syncBusy||revision!==base||canonical(bridge().read())!==baseline)throw Error('Дошка змінилася. Спробуйте ще раз.');
+  if(syncBusy||!roomIdle()||conflicted||revision!==base||canonical(bridge().read())!==baseline||myEditScope?.taskId!==scope.taskId||!canEdit)throw Error('Дошка змінилася. Спробуйте ще раз.');
   const result=await call('task-zone-submit',{...auth(),taskId:scope.taskId,base});
   if(target!==session)return;
   modeVersion++;statusSeq++;updatePolicy(result);writeFeedback('Завдання позначено готовим.');requestSync();
@@ -1488,7 +1490,7 @@ function toggleRoomDock(){
      for(const task of data.taskZones||[])if(!task.invalid&&data.taskZoneSupport){
       const assign=button(choices,task.title,()=>grantScope(m,undefined,task.id));assign.dataset.zoneAssign=task.id;assign.title='Призначити завдання '+task.title;
      }
-     const help=document.createElement('span');help.textContent='Зона: олівець і маркер. Умова захищена.';choices.append(help);
+     const help=document.createElement('span');help.textContent=data.scopeGeometrySupport?'Зона: письмо та прості фігури. Умова захищена.':'Зона: олівець і маркер. Умова захищена.';choices.append(help);
     }
    }
   }
@@ -2019,6 +2021,20 @@ function drawScopeOverlay(){
   scopeOverlay.hidden=false;
  });
 }
+const zoneShapeTools=new Set(['line','arrow','circle','disc','ellipse','rect','sq','tri','eq','scal','rtri','par','rhomb','trap','rtrap','kite','pent','hex','oct','ngon']);
+function scopeShapeFits(a,b,r){
+ if(!b||!r||a.page!==b.page)return false;
+ const pad=a.size/2+2;
+ let box=[Math.min(a.x,b.x),Math.min(a.y,b.y),Math.max(a.x,b.x),Math.max(a.y,b.y)];
+ if(a.tool==='circle'||a.tool==='disc'){
+  const radius=Math.max(Math.hypot(b.x-a.x,b.y-a.y),a.size+1.5);
+  box=[a.x-radius,a.y-radius,a.x+radius,a.y+radius];
+ }else if(a.tool==='arrow'){
+  const head=Math.min(10+a.size*2,Math.hypot(b.x-a.x,b.y-a.y)*.28);
+  box=[Math.min(a.x,b.x-head),Math.min(a.y,b.y-head),Math.max(a.x,b.x+head),Math.max(a.y,b.y+head)];
+ }
+ return box[0]>=r.x+pad&&box[1]>=r.y+pad&&box[2]<=r.x+r.w-pad&&box[3]<=r.y+r.h-pad;
+}
 function scopePointerAllowed(e){
  const scope=myEditScope,p=bridge()?.cursorAt(e);
  if(!scope||scope.invalid||!p)return false;
@@ -2032,23 +2048,27 @@ window.addEventListener('pointerdown',e=>{
  if(session?.role==='owner'||!myEditScope||!canEdit||!inWorkspace()||e.target!==document.getElementById('c')||e.button!==0)return;
  const state=window.mb19?.getState?.();
  if(state?.handMode||state?.tool==='laser')return;
- const zone=myEditScope.kind==='zone',allowedTool=!zone||['pen','marker','select'].includes(state?.tool);
+ const zone=myEditScope.kind==='zone',allowedTool=!zone||['pen','marker','select'].includes(state?.tool)||(scopeGeometrySupport&&zoneShapeTools.has(state?.tool));
  if(!scopePointerAllowed(e)||!allowedTool){
-  e.preventDefault();e.stopImmediatePropagation();writeFeedback(!allowedTool?'У зоні доступні олівець, маркер та вибір.':'Працюйте у визначеній області завдання.');return;
+  e.preventDefault();e.stopImmediatePropagation();writeFeedback(!allowedTool?(scopeGeometrySupport?'У зоні доступні письмо та прості фігури.':'У зоні доступні олівець, маркер та вибір.'):'Працюйте у визначеній області завдання.');return;
  }
- if(zone&&['pen','marker'].includes(state?.tool))scopeInkPointer=e.pointerId;
+ if(zone&&(['pen','marker'].includes(state?.tool)||(scopeGeometrySupport&&zoneShapeTools.has(state?.tool)))){
+  scopeInkPointer=e.pointerId;
+  scopeShapeStart=zoneShapeTools.has(state?.tool)?{...bridge().cursorAt(e),tool:state.tool,size:state.size||1}:null;
+ }
 },{capture:true,passive:false});
 for(const type of ['pointermove','pointerup'])window.addEventListener(type,e=>{
  drawScopeOverlay();
  if(scopeInkPointer!==e.pointerId)return;
- if(!scopePointerAllowed({target:document.getElementById('c'),clientX:e.clientX,clientY:e.clientY})){
-  scopeInkPointer=null;e.preventDefault();e.stopImmediatePropagation();
+ const pointer={target:document.getElementById('c'),clientX:e.clientX,clientY:e.clientY};
+ if(!scopePointerAllowed(pointer)||scopeShapeStart&&!scopeShapeFits(scopeShapeStart,bridge()?.cursorAt(pointer),myEditScope?.rect)){
+  scopeInkPointer=null;scopeShapeStart=null;e.preventDefault();e.stopImmediatePropagation();
   document.getElementById('c')?.dispatchEvent(new PointerEvent('pointercancel',{bubbles:true,pointerId:e.pointerId,pointerType:e.pointerType,clientX:e.clientX,clientY:e.clientY}));
-  writeFeedback('Штрих за межами зони скасовано.');return;
+  writeFeedback('Запис або фігуру за межами зони скасовано.');return;
  }
- if(type==='pointerup')scopeInkPointer=null;
+ if(type==='pointerup'){scopeInkPointer=null;scopeShapeStart=null;}
 },{capture:true,passive:false});
-window.addEventListener('pointercancel',e=>{if(scopeInkPointer===e.pointerId)scopeInkPointer=null},true);
+window.addEventListener('pointercancel',e=>{if(scopeInkPointer===e.pointerId){scopeInkPointer=null;scopeShapeStart=null}},true);
 window.addEventListener('resize',drawScopeOverlay);
 window.addEventListener('wheel',()=>{if(myEditScope||teacherTaskPreview)drawScopeOverlay()},{passive:true});
 function roleLabel(r){return r==='pending'?'Очікує дозволу':r==='owner'?'Власник':r==='editor'||r==='guest'?'Редактор':'Спостерігач'}
@@ -2063,6 +2083,7 @@ function updatePolicy(d){if(!session||!d)return;if(session.role==='owner'){
  const before=JSON.stringify([session.role,roomMode,canEdit,presenterPage,lockedIds,taskProgressState,confirmedModeRoom]);
  const known=confirmedModeRoom===session.room,wasEditing=canEdit,hadRequest=session.requested;
  if(d.mode==='demo'||d.mode==='edit'){confirmedModeRoom=session.room;roomMode=d.mode}
+ if(Object.hasOwn(d,'scopeGeometrySupport'))scopeGeometrySupport=d.scopeGeometrySupport===true;
  if(Object.hasOwn(d,'progress'))taskProgressState=d.progress;if(['owner','guest','editor','viewer','pending'].includes(d.role))session.role=d.role;canEdit=session.role==='owner'||d.canEdit===true;applyMyStatus(d);
  if(known&&session.role!=='owner'&&typeof d.canEdit==='boolean'){
   if(wasEditing!==canEdit)writeFeedback(canEdit?'Тепер ви можете писати на дошці.':'Редагування завершено. Ви можете переглядати дошку.');

@@ -1624,13 +1624,39 @@ try:
             member.locator('[data-scope-summary]').filter(has_text='Рівняння № 1').wait_for(timeout=9000)
             assert pupil_policy()['editScope']['taskId']==task_id
             student.locator('#mb-edit-scope-overlay').filter(has_text='Рівняння № 1').wait_for(state='visible',timeout=9000)
+            # Ordinary vector must be writable inside the named rectangle, via real canvas events.
+            assert pupil_policy()['scopeGeometrySupport']
+            before=student.evaluate(items)
+            student.evaluate("mb19.selectTool('arrow')")
+            zone_box=student.locator('#mb-edit-scope-overlay>div').bounding_box()
+            canvas_box=student.locator('#c').bounding_box()
+            left=max(zone_box['x'],canvas_box['x']);right=min(zone_box['x']+zone_box['width'],canvas_box['x']+canvas_box['width'])
+            top=max(zone_box['y'],canvas_box['y']);bottom=min(zone_box['y']+zone_box['height'],canvas_box['y']+canvas_box['height'])
+            assert right-left>70 and bottom-top>70
+            x=left+(right-left)*.43;y=top+(bottom-top)*.43
+            student.mouse.move(x,y);student.mouse.down()
+            student.mouse.move(x+min(35,(right-left)*.13),y+min(25,(bottom-top)*.13),steps=6);student.mouse.up()
+            student.wait_for_function(items+'=='+str(before+1),timeout=5000)
+            host.wait_for_function(items+'=='+str(before+1),timeout=12000)
+            assert student.evaluate("JSON.parse(mb311RoomBoard.read()).pages.flat().some(o=>o.type==='arrow')")
+            assert 'arrow' in [o['type'] for page in json.loads(checked_call(action='board-read',**auth)['raw'])['pages'] for o in page]
             done=student.locator('[data-zone-done]')
             done.click(timeout=6000)
+            try:
+                student.wait_for_function("document.querySelector('[data-zone-done]')?.textContent.includes('Готово ✓')",timeout=8500)
+            except Exception:
+                print('TASK COMPLETION DEBUG',student.locator('#mb-room-write-feedback').text_content(),pupil_policy(),flush=True)
+                raise
             member.locator('[data-zone-return]').wait_for(timeout=9000)
             assert pupil_policy()['editScope']['taskDone']
             member.locator('[data-zone-return]').click(timeout=6000)
             member.locator('[data-zone-return]').wait_for(state='detached',timeout=9000)
             assert not pupil_policy()['editScope']['taskDone']
+            student.evaluate("mb19.selectTool('select')")
+            student.locator('#c').focus()
+            student.keyboard.press('Control+z')
+            student.wait_for_function(items+'=='+str(before),timeout=5000)
+            host.wait_for_function(items+'=='+str(before),timeout=12000)
             task_row.locator('[data-zone-delete]').click(timeout=6000)
             host.locator('#mb-action-dialog[open] .mb-action-primary').click(timeout=5000)
             task_row.wait_for(state='detached',timeout=9000)

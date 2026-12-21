@@ -28,6 +28,43 @@ function inkInside(o,rect){
  const pad=(o.type==='marker'?o.size*3+10:o.size)/2+2;
  return o.pts.every(p=>point(p)&&p.x>=rect.x+pad&&p.x<=rect.x+rect.w-pad&&p.y>=rect.y+pad&&p.y<=rect.y+rect.h-pad);
 }
+// Allow only the native standalone shape schema. No references, unbounded lines,
+ // free-form label offsets, extra constructions or vertex trails can escape a task.
+const polygons=new Set(['rect','sq','tri','eq','scal','rtri','par','rhomb','trap','rtrap','kite','pent','hex','oct','ngon']);
+const shapeTypes=new Set(['line','arrow','circle','ellipse',...polygons]);
+const shapeKeys=new Set([...inkKeys,'a','b','dash','fill','disc','sx','sy','aux','vl','showMarks','n','m','yaw','pit','hh','rot','vertices','mb18EndpointNames','nl','sc','infinite']);
+function shapeInside(o,r){
+ if(!shapeTypes.has(o.type)||!Object.keys(o).every(k=>shapeKeys.has(k)&&k!=='pts')||!color(o.color)||
+  !Number.isFinite(o.size)||o.size<=0||o.size>50||!point(o.a)||!point(o.b))return false;
+ if(['dash','fill','disc','nl','layerLocked','layerHidden'].some(k=>o[k]!==undefined&&typeof o[k]!=='boolean'))return false;
+ if(o.infinite!==undefined&&o.infinite!==false||o.vl!==undefined&&o.vl!==false||o.showMarks!==undefined&&o.showMarks!==false||
+  polygons.has(o.type)&&o.showMarks!==false)return false;
+ if(o.aux!==undefined&&(!isRecord(o.aux)||Object.keys(o.aux).length>32||Object.values(o.aux).some(v=>v!==false)))return false;
+ if(o.layerName!==undefined&&(typeof o.layerName!=='string'||o.layerName.length>100))return false;
+ if(['sx','sy','yaw','pit','hh','sc','rot'].some(k=>o[k]!==undefined&&(!Number.isFinite(o[k])||Math.abs(o[k])>1e6)))return false;
+ if(['n','m'].some(k=>o[k]!==undefined&&(!Number.isInteger(o[k])||o[k]<1||o[k]>100)))return false;
+ if(o.mb18EndpointNames!==undefined&&(o.type!=='line'||!Array.isArray(o.mb18EndpointNames)||o.mb18EndpointNames.length!==2||!o.mb18EndpointNames.every(n=>typeof n==='string'&&/^[A-Z][0-9₀-₉′']{0,4}$/.test(n))))return false;
+ if(o.vertices!==undefined&&(!polygons.has(o.type)||!Array.isArray(o.vertices)||o.vertices.length<3||o.vertices.length>100||!o.vertices.every(point)))return false;
+ const {a,b}=o,theta=(o.rot||0)*Math.PI/180,co=Math.cos(theta),si=Math.sin(theta),
+  cx=(a.x+b.x)/2,cy=(a.y+b.y)/2,hw=Math.abs(a.x-b.x)/2,hh=Math.abs(a.y-b.y)/2;
+ let pad=o.size/2+2,pts=[a,b];
+ if(o.type==='circle'){
+  const radius=Math.max(Math.hypot(b.x-a.x,b.y-a.y),o.size+1.5);
+  pts=[{x:a.x-radius,y:a.y-radius},{x:a.x+radius,y:a.y+radius}];
+ }else if(o.type==='arrow'){
+  const h=Math.min(10+o.size*2,Math.hypot(b.x-a.x,b.y-a.y)*.28),an=Math.atan2(b.y-a.y,b.x-a.x);
+  pts=[a,b,...[-.4,.4].map(angle=>({x:b.x-h*Math.cos(an+angle),y:b.y-h*Math.sin(an+angle)}))];
+ }else if(o.type==='line')pad=Math.max(pad,7);
+ else if(o.type==='ellipse'){
+  const x=Math.hypot(hw*co,hh*si),y=Math.hypot(hw*si,hh*co);
+  pts=[{x:cx-x,y:cy-y},{x:cx+x,y:cy+y}];
+ }else{
+  // Native polygons without explicit vertices lie inside their a/b rectangle.
+  const q=o.vertices||[{x:cx-hw,y:cy-hh},{x:cx+hw,y:cy-hh},{x:cx+hw,y:cy+hh},{x:cx-hw,y:cy+hh}];
+  pts=q.map(p=>({x:cx+(p.x-cx)*co-(p.y-cy)*si,y:cy+(p.x-cx)*si+(p.y-cy)*co}));
+ }
+ return pts.every(p=>point(p)&&p.x>=r.x+pad&&p.x<=r.x+r.w-pad&&p.y>=r.y+pad&&p.y<=r.y+r.h-pad);
+}
 const pageTypes=new Set(['pen','marker','text','formula','line','arrow','circle','ellipse','rect','sq','tri','eq','scal','rtri','par','rhomb','trap','rtrap','kite','pent','hex','oct','ngon','arc','angle']);
 const references=new Set(['$id','graphId','mb86PlaneId','boardGroup','mb344Group','mb693GuideOwner','mb329Ref','otherId','iid','face','mb944','mbRoomKeepInk']);
 function standalone(o){
@@ -68,7 +105,7 @@ export function scopedBoardWrite(beforeRaw,afterRaw,scope){
   if(!prev||owned.has(o._id)){
    if(prev&&prev.page!==scope.page)return null;
    if(!prev||!same(prev.o,o)){
-    if(scope.kind==='zone'?!inkInside(o,scope.rect):!standalone(o))return null;
+    if(scope.kind==='zone'?!(inkInside(o,scope.rect)||shapeInside(o,scope.rect)):!standalone(o))return null;
    }
    nextOwned.push(o._id);
   }
