@@ -8,6 +8,111 @@ from pathlib import Path
 from functools import partial
 from playwright.sync_api import sync_playwright
 
+def check_layers(browser,base):
+    for width,height in [(1366,850),(320,568)]:
+        page=browser.new_page(viewport=dict(width=width,height=height),has_touch=width<600,service_workers='block')
+        page.set_default_timeout(5500)
+        errors=[]
+        page.on('pageerror',lambda e:errors.append(str(e)))
+        page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base) else r.abort())
+        page.goto(base+'/board.html',wait_until='domcontentloaded')
+        page.wait_for_function("document.documentElement.dataset.mbStartup==='ready' && window.mb142",timeout=14000)
+        panel=page.locator('#mb142-lab')
+        rows=panel.locator('.mb142-row')
+        def click(b):
+            if width<600:b.tap()
+            else:b.click()
+        def open_layers():
+            if width<600:click(page.locator('#mb1708-toolbar [data-menu]'))
+            if not page.locator('#v921-layer-top').is_visible() and page.locator('#mb996-more').is_visible():
+                click(page.locator('#mb996-more'))
+            click(page.locator('#v921-layer-top'))
+            panel.wait_for()
+            assert not panel.locator('.mb151-tools').count()
+        def control(name):
+            return panel.locator('[data-a="'+name+'"]')
+        def action(name):
+            click(control('more'))
+            click(panel.locator('[data-action="'+name+'"]'))
+        def clear():
+            if control('clear').is_visible():click(control('clear'))
+        def board():
+            return page.evaluate('JSON.parse(mb311RoomBoard.read()).pages[0]')
+        open_layers()
+        assert 'ще немає' in panel.inner_text()
+        click(control('close'))
+        box=page.locator('#c').bounding_box()
+        for i,tool in enumerate(['pen','rect','circle','line','tri']):
+            page.evaluate('tool=>mb19.selectTool(tool)',tool)
+            x,y=box['x']+box['width']*.22,box['y']+38+i*41
+            page.mouse.move(x,y)
+            page.mouse.down()
+            page.mouse.move(x+48,y+27,steps=5)
+            page.mouse.up()
+        page.evaluate("mb19.selectTool('select')")
+        open_layers()
+        assert rows.count()==5 and rows.first.locator('b').inner_text()=='Трикутник'
+        assert panel.evaluate("""d=>d.scrollHeight<=d.clientHeight+1&&d.scrollWidth<=d.clientWidth+1&&
+            [...d.querySelectorAll('.mb142-row button')].every(b=>{
+              const r=b.getBoundingClientRect();
+              return b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))
+            })""")
+        clear()
+        click(rows.first.get_by_role('button',name='Закріпити',exact=True))
+        control('filter').select_option('pin')
+        assert rows.count()==1 and board()[-1]['groupLocked']
+        click(rows.first.get_by_role('button',name='Відкріпити',exact=True))
+        assert rows.count()==0 and not board()[-1].get('groupLocked')
+        control('filter').select_option('all')
+        click(rows.last.get_by_role('button',name='Сховати',exact=True))
+        control('filter').select_option('hidden')
+        assert rows.count()==1 and board()[0]['layerHidden']
+        click(rows.first.get_by_role('button',name='Показати',exact=True))
+        assert not board()[0].get('layerHidden')
+        control('filter').select_option('all')
+        control('search').fill('коло')
+        assert rows.count()==1
+        click(rows.first.locator('label'))
+        action('rename')
+        panel.locator('form input').fill('Коло О')
+        click(panel.locator('form [type=submit]'))
+        assert board()[2]['layerName']=='Коло О'
+        action('folder')
+        panel.locator('form input').fill('Урок / Фігури')
+        click(panel.locator('form [type=submit]'))
+        assert board()[2]['mb142Folder']=='Урок/Фігури'
+        control('search').fill('')
+        click(panel.locator('.mb142-folder button').first)
+        assert rows.count()==4
+        click(panel.locator('.mb142-folder button').first)
+        click(rows.get_by_text('Коло О',exact=True))
+        action('front')
+        assert board()[-1]['layerName']=='Коло О'
+        action('copy')
+        assert len(board())==6
+        clear()
+        control('search').fill('Фігури')
+        click(control('all'))
+        action('lock')
+        assert sum(bool(it.get('groupLocked')) for it in board())==2
+        action('unlock')
+        assert not any(it.get('groupLocked') for it in board())
+        clear()
+        click(rows.first.locator('label'))
+        before=board()
+        action('find')
+        page.locator('#mb142-highlight').wait_for()
+        assert board()==before and not panel.is_visible()
+        open_layers()
+        clear()
+        click(control('more'))
+        page.locator('#v921-layers').wait_for()
+        page.keyboard.press('Escape')
+        assert not errors,errors
+        print('PASS layers',width,'touch targets, visibility, pin, filter, folder, rename, reorder, duplicate, multi-select and locate',flush=True)
+        page.close()
+
+
 def open_room_settings(page):
     page.locator('#mb669-menu .mb670-service').click()
     page.locator('#mb-room-panel [data-manage]').click(timeout=5000)
@@ -27,6 +132,7 @@ try:
         check_lesson_files(browser,base)
         from browser_pdf import check_pdf
         check_pdf(browser,base)
+        check_layers(browser,base)
         # Separate the browser's native focus behavior from the application's scripts.
         probe=browser.new_page()
         probe.set_content('<dialog id="probe"><form><button id="cancel" type="button" autofocus>Cancel</button><button type="submit">OK</button></form></dialog>')
@@ -1409,10 +1515,38 @@ try:
             finally:
                 touch.detach()
             expect_locks(pair)
-            object_click()
-            menu.get_by_text('Розблокувати для учнів (2)',exact=True).click(timeout=4500)
+            # The same layers list is reachable from the owner roster. It must respect roles.
+            def open_layers_in_room(tab):
+                entry=tab.locator('#v921-layer-top')
+                if not entry.is_visible() and tab.locator('#mb996-more').is_visible():
+                    tab.locator('#mb996-more').click(timeout=5000)
+                entry.click(timeout=5000)
+            open_layers_in_room(student)
+            pupil_layers=student.locator('#mb142-lab')
+            assert not pupil_layers.locator('option[value=room]').count()
+            protected_rows=pupil_layers.locator('.mb142-row').filter(has_text='Заблоковано вчителем')
+            assert protected_rows.count()==2
+            assert protected_rows.locator('button:enabled, input:enabled').count()==0
+            pupil_layers.locator('[data-a=close]').click()
+            host.locator('#mb669-menu .mb670-service').click()
+            roster.locator('[data-protected-layers]').click(timeout=5000)
+            layers=host.locator('#mb142-lab')
+            locked_rows=layers.locator('.mb142-protected')
+            assert locked_rows.count()==2 and layers.locator('[data-a=filter]').input_value()=='room'
+            assert not roster.count()
+            locked_rows.first.locator('button').first.click()
+            host.locator('#mb142-highlight').wait_for(timeout=3500)
+            open_layers_in_room(host)
+            layers.locator('[data-a=filter]').select_option('room')
+            locked_rows.first.locator('button').last.click()
+            expect_locks([oid])
+            open_layers_in_room(host)
+            layers.locator('[data-a=filter]').select_option('room')
+            assert locked_rows.count()==1
+            locked_rows.first.locator('button').last.click()
             expect_locks([])
             host.keyboard.press('Escape')
+            print('PASS owner layers shortcut, locate and unlock individually, no pupil controls on locked objects',flush=True)
             assert host.evaluate(items)==count
             print('PASS partial conflict, mixed selection retry, touch rectangle, grouped objects and independent pin',flush=True)
             host.locator('#mb669-menu .mb670-service').click()

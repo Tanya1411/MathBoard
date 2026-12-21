@@ -1395,7 +1395,87 @@ body[data-mb141-layout=focus] .bar>.top,body[data-mb141-layout=focus] .bar>.pane
 @media(pointer:coarse){#mb141-focus button,#mb141-settings button,#mb141-settings select{min-height:44px}}@media(prefers-reduced-motion:reduce){#mb141-focus button,#mb141-settings button{transition:none}}
 </style>
 <style id="mb142-style">
-#mb142-lab{width:min(960px,96vw);max-width:96vw;max-height:92vh;overflow:auto;box-sizing:border-box}#mb142-lab *{box-sizing:border-box;min-width:0}#mb142-lab header{display:flex;justify-content:space-between;align-items:center;gap:8px}#mb142-lab h2,#mb142-lab h3{margin:5px 0}#mb142-lab p{margin:7px 0;overflow-wrap:anywhere}#mb142-lab .mb142-tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center}#mb142-lab .mb142-tools input{flex:1 1 200px}#mb142-lab .mb142-layout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:12px;margin-top:12px}#mb142-lab [data-a=tree]{max-height:54vh;overflow:auto;border:1px solid var(--line,#778);border-radius:8px}#mb142-lab .mb142-folder,#mb142-lab .mb142-row{display:flex;align-items:center;gap:6px;padding:7px;border-bottom:1px solid var(--line,#778);flex-wrap:wrap}#mb142-lab .mb142-folder{background:var(--panel,transparent);font-weight:700}#mb142-lab .mb142-row span,#mb142-lab .mb142-folder span{flex:1 1 95px;overflow-wrap:anywhere}#mb142-lab small{display:block;font-weight:400;opacity:.8}#mb142-lab .mb142-drop{outline:2px solid #0d9488;outline-offset:-2px}#mb142-lab .mb142-actions{display:grid;gap:8px;align-content:start}#mb142-lab .mb142-actions label{display:grid;gap:4px}#mb142-lab input:not([type=checkbox]){width:100%;max-width:100%}#mb142-lab button{min-height:32px;white-space:normal;overflow-wrap:anywhere}#mb142-lab input[type=checkbox]{width:18px;height:18px;flex:none}@media(max-width:620px){#mb142-lab .mb142-layout{grid-template-columns:minmax(0,1fr)}#mb142-lab [data-a=tree]{max-height:38vh}#mb142-lab .mb142-row{gap:4px}#mb142-lab .mb142-row button{font-size:11px;padding:4px}}
+/* Keep the layer list separate from the math lab window and its extra toolbar. */
+html body dialog#mb142-lab[open]{
+ --row:38px;--edge:12px;position:fixed!important;inset:0!important;
+ margin:clamp(10px,8vh,76px) var(--edge) auto auto!important;
+ width:min(396px,calc(100vw - 2 * var(--edge)))!important;max-width:calc(100vw - 2 * var(--edge))!important;
+ height:fit-content!important;max-height:calc(91dvh - 16px)!important;box-sizing:border-box;
+ display:flex!important;flex-direction:column;gap:9px;padding:12px!important;overflow:hidden!important;
+ border:1px solid var(--line)!important;border-radius:16px!important;
+ background:var(--panel)!important;color:var(--ink)!important;box-shadow:0 12px 44px #0003;
+ font:500 14px/1.35 Manrope,"Segoe UI",system-ui,sans-serif!important
+}
+html body #mb142-lab[open]::backdrop{background:#04082015;backdrop-filter:none}
+#mb142-lab *{box-sizing:border-box;min-width:0}
+#mb142-lab [hidden]{display:none!important}
+#mb142-lab svg{width:19px;height:19px;flex:0 0 19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#mb142-lab :is(header,h2,[data-a=filters],[data-a=bar],.mb142-row,.mb142-folder){display:flex;align-items:center;gap:8px}
+#mb142-lab :is(header,[data-a=filters],[data-a=bar],[data-a=status]){flex:none}
+html body #mb142-lab[open] header.mb664-close-head{align-items:center!important}
+html body #mb142-lab[open] h2{margin:0!important;font:750 19px/1.2 Manrope,"Segoe UI",sans-serif!important;color:var(--ink)}
+#mb142-lab h2 svg{color:var(--accent);width:22px;height:22px;flex-basis:22px}
+#mb142-lab [data-a=total]{padding:3px 9px;background:var(--accent-soft);color:var(--accent);border-radius:12px;font-weight:700;font-size:13px}
+html body #mb142-lab[open] :is(button:not(.mb664-close-x),select,input:not([type=checkbox])){
+ display:inline-flex;align-items:center;justify-content:center;gap:7px;height:auto;min-height:var(--row)!important;
+ background:transparent!important;border:1px solid transparent!important;border-radius:9px!important;padding:5px 8px!important;
+ color:var(--ink)!important;font:600 14px/1.25 Manrope,"Segoe UI",system-ui,sans-serif!important;cursor:pointer;margin:0
+}
+html body #mb142-lab[open] :is(select,input:not([type=checkbox]),[data-a=more]){
+ background:var(--bg)!important;border-color:var(--line)!important
+}
+html body #mb142-lab[open] input:not([type=checkbox]){flex:1;cursor:text;padding-inline:11px!important;font-weight:500!important}
+html body #mb142-lab[open] select{width:43%;max-width:164px!important}
+html body #mb142-lab[open] button:not(:disabled):hover,#mb142-lab .mb142-row:hover{background:var(--mm-hover,var(--accent-soft))!important}
+#mb142-lab :focus-visible{outline:2px solid var(--accent)!important;outline-offset:-2px!important}
+#mb142-lab :is(button,input):disabled{cursor:default;opacity:.55}
+#mb142-lab :is([data-a=count],[data-a=status],small){font:500 12px/1.35 Manrope,"Segoe UI",sans-serif;color:var(--muted)}
+#mb142-lab [data-a=status]:empty{display:none}
+#mb142-lab [data-a=bar]{justify-content:space-between;gap:3px}
+html body #mb142-lab[open] :is([data-a=all],[data-a=clear]){color:var(--accent)!important;padding-inline:4px!important;font-size:13px!important}
+html body #mb142-lab[open] [data-a=more]{margin-left:auto}
+html body #mb142-lab[open] [data-a=more] svg{width:15px;height:15px;flex-basis:15px}
+html body #mb142-lab[open] [data-a=more]:is([aria-expanded=true],:hover){color:var(--accent)!important;background:var(--accent-soft)!important}
+#mb142-lab :is([data-a=tree],[data-a=actions]){overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;min-height:0;max-height:60dvh;border-top:1px solid var(--line);padding-top:5px}
+#mb142-lab [data-a=tree]>p{color:var(--muted);text-align:center;margin:22px 8px}
+#mb142-lab :is(.mb142-row,.mb142-folder){padding:3px 0 3px calc(8px + var(--depth,0)*11px);border-radius:9px;gap:3px}
+#mb142-lab .mb142-row+.mb142-row{margin-top:2px}
+#mb142-lab .mb142-row.chosen{background:var(--accent-soft)}
+#mb142-lab .mb142-row label{flex:1;display:flex;cursor:pointer;align-items:center;gap:10px;min-height:var(--row);font-size:14px;color:var(--ink)}
+html body #mb142-lab[open] input[type=checkbox]{width:17px;height:17px;margin:0;flex:0 0 17px;border-radius:5px!important;accent-color:var(--mm-fill);cursor:pointer}
+#mb142-lab .mb142-row :is(b,small,span){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mb142-lab .mb142-row b{font-weight:600}
+#mb142-lab .mb142-row[data-hidden] label span{color:var(--muted)}
+html body #mb142-lab[open] .mb142-row>button:not(:first-child){flex:none;width:var(--row);padding:3px!important;color:var(--muted)!important}
+html body #mb142-lab[open] .mb142-row:not([data-hidden])>button:nth-child(2){color:var(--ink)!important}
+html body #mb142-lab[open] .mb142-row>button:nth-child(3)[aria-pressed=true]{background:#ffe27a!important;color:#302300!important}
+#mb142-lab .mb142-row>button:nth-child(3)[aria-pressed=true] svg{fill:currentColor}
+#mb142-lab .mb142-folder{color:var(--muted);background:var(--bg);gap:6px;margin:2px 0}
+html body #mb142-lab[open] .mb142-folder button{flex:1;justify-content:start;text-align:start;font-size:13px!important}
+#mb142-lab .mb142-folder button svg:first-child{color:var(--accent)}
+#mb142-lab .mb142-root{font-size:12px;padding-block:6px}
+#mb142-lab .mb142-drop{outline:2px solid var(--accent);outline-offset:-2px}
+html body #mb142-lab[open] h3{font-size:13px;margin:10px 6px 2px;color:var(--muted)}
+html body #mb142-lab[open] .mb142-protected{padding-left:0}
+html body #mb142-lab[open] .mb142-protected>button:first-child{flex:1;justify-content:start;text-align:start}
+#mb142-lab .mb142-protected>button:first-child span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere}
+html body #mb142-lab[open] .mb142-protected>button:last-child{width:auto;font-size:13px!important;color:var(--accent)!important;padding-inline:7px!important}
+html body #mb142-lab[open] [data-a=actions] button{width:100%;justify-content:flex-start;gap:12px;min-height:42px!important}
+#mb142-lab [data-a=actions] svg{color:var(--accent)}
+#mb142-lab form,#mb142-lab form label{display:grid;gap:8px;padding-block:4px}
+html body #mb142-lab[open] form button[type=submit]{justify-content:center;background:var(--accent-soft)!important;color:var(--accent)!important}
+#mb142-highlight{position:absolute;box-sizing:border-box;border-radius:9px;border:3px solid #2467d9;box-shadow:0 0 0 2px #ffe27a,0 0 0 4px #fff9;background:#4f94ff1c;pointer-events:none;z-index:49}
+@media(pointer:coarse){html body dialog#mb142-lab[open]{--row:44px}}
+@media(max-width:600px){
+ html body dialog#mb142-lab[open]{--edge:6px;margin:auto auto max(6px,env(safe-area-inset-bottom))!important;width:calc(100vw - 12px)!important;max-height:calc(88dvh - 8px)!important;padding:10px!important;gap:6px}
+ html body #mb142-lab[open] :is(input,select){font-size:16px!important}
+ html body #mb142-lab[open] select{font-size:13px!important;width:46%;padding-inline:4px!important}
+ html body #mb142-lab[open] .mb142-protected>button:last-child{font-size:12px!important;padding-inline:4px!important}
+ #mb142-lab :is(.mb142-row,.mb142-folder){padding-left:calc(6px + var(--depth,0)*6px)}
+}
+@media(max-height:440px){
+ html body dialog#mb142-lab[open]{margin:5px var(--edge) auto auto!important;max-height:calc(100dvh - 10px)!important;gap:4px;padding:7px!important;overflow:auto!important}
+}
 </style>
 <style id="mb143-style">#mb143-lab{width:min(950px,96vw);max-width:96vw;max-height:92vh;overflow:auto;box-sizing:border-box}#mb143-lab *{box-sizing:border-box;min-width:0}#mb143-lab header{display:flex;align-items:center;justify-content:space-between;gap:8px}#mb143-lab .mb143-layout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}#mb143-lab section{border:1px solid var(--line,#778);padding:10px;border-radius:8px;display:grid;gap:8px;align-content:start}#mb143-lab label{display:grid;gap:4px}#mb143-lab .mb143-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;gap:6px;margin:5px 0}#mb143-lab .mb143-link{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;margin:5px 0}#mb143-lab .mb143-link span{grid-column:1/-1;overflow-wrap:anywhere}#mb143-lab input,#mb143-lab select{width:100%;max-width:100%}#mb143-lab button{white-space:normal;min-height:32px}#mb143-lab [data-preview]{max-height:180px;overflow:auto;overflow-wrap:anywhere}#mb143-lab [data-status]{overflow-wrap:anywhere}@media(max-width:650px){#mb143-lab .mb143-layout{grid-template-columns:minmax(0,1fr)}#mb143-lab h2{font-size:18px}}</style>
 <style id="mb144-style">#mb144-lab{width:min(1100px,96vw);max-width:96vw;max-height:94vh;overflow:auto;box-sizing:border-box}#mb144-lab *{box-sizing:border-box;min-width:0}#mb144-lab header{display:flex;justify-content:space-between;align-items:center;gap:8px}#mb144-lab .mb144-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:12px}#mb144-lab section{display:grid;gap:8px;align-content:start;border:1px solid var(--line,#778);padding:10px;border-radius:8px}#mb144-lab canvas{width:100%;height:auto;border-radius:6px;display:block}#mb144-lab input:not([type=checkbox]),#mb144-lab select{width:100%;max-width:100%}#mb144-lab fieldset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0;padding:8px;border:1px solid var(--line,#778);border-radius:6px}#mb144-lab fieldset label{display:grid;gap:3px;font-size:12px}#mb144-lab .mb144-presets{display:flex;flex-wrap:wrap;gap:6px}#mb144-lab button{min-height:32px;white-space:normal}#mb144-lab [data-frames]{max-height:365px;overflow:auto}#mb144-lab .mb144-track{display:grid;grid-template-columns:minmax(70px,1fr) minmax(0,2fr);gap:8px;align-items:center;margin:8px 0}#mb144-lab .mb144-track span{overflow-wrap:anywhere;font-size:12px}#mb144-lab .mb144-bar{position:relative;height:16px;background:#64748b44;border-radius:4px;margin:0 6px}#mb144-lab .mb144-bar i{position:absolute;width:9px;height:9px;top:3px;background:#0d9488;transform:translateX(-50%) rotate(45deg);border:1px solid white}#mb144-lab [data-status]{overflow-wrap:anywhere}@media(max-width:700px){#mb144-lab .mb144-layout{grid-template-columns:minmax(0,1fr)}#mb144-lab h2{font-size:18px}#mb144-lab [data-frames]{max-height:240px}}</style>
@@ -1431,7 +1511,7 @@ body[data-mb141-layout=focus] .bar>.top,body[data-mb141-layout=focus] .bar>.pane
 @media(prefers-reduced-motion:reduce){:is(dialog[id^="mb1"][id$="-lab"],#mb110-center,#mb943-compare,#mb945-dialog,#mb946-dialog,#mb948-edit,#mb964-ratio,#mb970-compare,#mb971-theorems,#mb972-circle,#mb973-proof,#mb974-compass,#mb976-practice,#mb985-builder,#mb987-algebra,#mb991-mixed){scroll-behavior:auto!important}}
 html:is([data-board-theme="dark"],[data-board-theme="green"]) :is(dialog[id^="mb1"][id$="-lab"],#mb110-center,#mb943-compare,#mb945-dialog,#mb946-dialog,#mb948-edit,#mb964-ratio,#mb970-compare,#mb971-theorems,#mb972-circle,#mb973-proof,#mb974-compass,#mb976-practice,#mb985-builder,#mb987-algebra,#mb991-mixed){--lab-bg:#18252d;--lab-ink:#f1f5f9;--lab-muted:#cbd5e1;--lab-border:#526575;--lab-surface:#293844;color-scheme:dark}
 </style><script>(()=>{const selector="dialog[id^=\"mb1\"][id$=\"-lab\"],#mb110-center,#mb943-compare,#mb945-dialog,#mb946-dialog,#mb948-edit,#mb964-ratio,#mb970-compare,#mb971-theorems,#mb972-circle,#mb973-proof,#mb974-compass,#mb976-practice,#mb985-builder,#mb987-algebra,#mb991-mixed";const observed=new WeakSet();let scheduled=false;
-function refresh(d){if(!d.matches(selector))return;
+function refresh(d){if(d.id==='mb142-lab'||!d.matches(selector))return;
  const h=d.querySelector('h2');if(h){if(!h.id)h.id=d.id+'-title';d.setAttribute('aria-labelledby',h.id)}
  let bar=d.querySelector(':scope > .mb151-tools');if(!bar){d.querySelector(':scope > .mb122-tools')?.remove();bar=document.createElement('div');bar.className='mb151-tools';bar.setAttribute('role','group');bar.setAttribute('aria-label','Керування вікном');
  const wide=document.createElement('button');wide.type='button';wide.dataset.mb151Wide='1';const sync=()=>{const w=d.classList.contains('mb122-wide');wide.textContent=w?'Звичайний розмір':'Розширити вікно';wide.setAttribute('aria-pressed',String(w))};wide.onclick=()=>{d.classList.toggle('mb122-wide');sync()};sync();
@@ -3481,11 +3561,11 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
   }
 
   /* 7. Non-dimming Side Docks for Layers & Inspection Dialogs */
-  :is(#mb142-lab, #v921-layers, #mb967-measure, #mb968-relations, #mb972-circle, #mb943-compare, #mb945-dialog, #mb946-dialog)::backdrop {
+  :is(#v921-layers, #mb967-measure, #mb968-relations, #mb972-circle, #mb943-compare, #mb945-dialog, #mb946-dialog)::backdrop {
     background: transparent !important;
     backdrop-filter: none !important;
   }
-  :is(#mb142-lab, #v921-layers, #mb967-measure, #mb968-relations, #mb972-circle, #mb943-compare, #mb945-dialog) {
+  :is(#v921-layers, #mb967-measure, #mb968-relations, #mb972-circle, #mb943-compare, #mb945-dialog) {
     margin: 54px 12px 12px auto !important;
     width: min(360px, calc(100vw - 24px)) !important;
     max-height: calc(100dvh - 70px) !important;
@@ -5066,7 +5146,7 @@ window.mb623Responsive={reserve,drawer,keyboard,bottomSelection,selectionMode};
 <script id="mb18v12-dock-script">
 (()=>{const body=document.body,wrap=document.getElementById('wrap'),prompt=document.getElementById('geo-construction-prompt');if(!wrap||!prompt)return;
 // The mathematical assistants use a separate reserved space. Native dialogs retain their original modal semantics.
-const eligible='dialog[id^="mb1"][id$="-lab"],dialog#mb943-compare,dialog#mb945-dialog,dialog#mb946-dialog,dialog#mb948-edit,dialog#mb964-ratio,dialog#mb968-relations,dialog#mb970-compare,dialog#mb971-theorems,dialog#mb972-circle,dialog#mb973-proof,dialog#mb974-compass,dialog#mb976-practice,dialog#mb985-builder,dialog#mb987-algebra,dialog#mb991-mixed,dialog#mb110-center';
+const eligible='dialog[id^="mb1"][id$="-lab"]:not(#mb142-lab),dialog#mb943-compare,dialog#mb945-dialog,dialog#mb946-dialog,dialog#mb948-edit,dialog#mb964-ratio,dialog#mb968-relations,dialog#mb970-compare,dialog#mb971-theorems,dialog#mb972-circle,dialog#mb973-proof,dialog#mb974-compass,dialog#mb976-practice,dialog#mb985-builder,dialog#mb987-algebra,dialog#mb991-mixed,dialog#mb110-center';
 let current=null,queued=false,mode='',choiceKey='',choiceMode='';
 const selectionDock=document.getElementById('mb34-selection-dock');let selectionInspector=null;const inspectorObserver=new MutationObserver(()=>schedule());
 function layout(){queued=false;let node=document.getElementById('object-inspector');if(node!==selectionInspector){inspectorObserver.disconnect();selectionInspector=node;if(node)inspectorObserver.observe(node,{attributes:true,attributeFilter:['class','style']})}if(selectionDock&&node&&node.parentElement!==selectionDock)selectionDock.appendChild(node);let back=document.getElementById('geo-build-backdrop'),geo=back?.classList.contains('open')?document.getElementById('geo-build-modal'):null,dialogs=[...document.querySelectorAll(eligible)].filter(d=>d.open),group=document.getElementById('v917-group-bar'),library=document.getElementById('model-library'),model=library?.classList.contains('open')?library.querySelector('.model-dialog'):null;if(model&&(dialogs.length||geo||!prompt.hidden||body.matches('.lesson-presenting,.mb128-student-mode,.mb939-classroom'))){library.classList.remove('open');model=null}let target=dialogs.at(-1)||geo||(!prompt.hidden?prompt:null)||model||(group&&!group.hidden&&group.dataset.mb20Math==='true'&&group.dataset.mb46Auto!=='true'?group:null)||(!body.classList.contains('lesson-presenting')&&!body.classList.contains('mb128-student-mode')&&!body.classList.contains('mb939-classroom')&&selectionDock&&selectionDock.dataset.selected==='true'?selectionDock:null);if(current!==target){current?.classList.remove('mb18v12-docked');current=target;current?.classList.add('mb18v12-docked')}back?.classList.toggle('mb18v12-docked-back',!!geo);let isPrompt=target===prompt||target===group||target===selectionDock;const oldReserve=mode==='bottom'?(parseFloat(body.style.getPropertyValue('--mb18-dock-height'))||0):0;const available=wrap.getBoundingClientRect().height+oldReserve;let plan=target?window.mb623Responsive.reserve(innerWidth,innerHeight,available,isPrompt):null;if(model&&target===model&&plan?.mode==='side')plan={mode:'side',space:Math.min(innerWidth>=1050?370:320,Math.max(1,innerWidth-280))};
