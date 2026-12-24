@@ -5,6 +5,13 @@ let panel=null,room=null,sdkPromise=null,poll=null,busy=false,epoch=0,state=null
 const $=sel=>panel?.querySelector(sel);
 const say=msg=>{const out=$('[data-status]');if(out)out.textContent=msg;};
 const connected=()=>!!room&&room.state==='connected';
+// While LiveKit restores a dropped link the call is still on, so its controls stay.
+const inCall=()=>connected()||!!room&&['reconnecting','signalReconnecting'].includes(room.state);
+// A failed access check is not a refusal. The provider enforces revocation itself,
+// so a live call survives a short outage of the board server, but not a long one.
+const ACCESS_GRACE=60000;
+let unverifiedSince=0,notice='';
+const refused=e=>!api()?.available()||[400,401,403,404,409,410].includes(e?.code);
 function trustedEndpoint(url){
  try{
   const u=new URL(url);
@@ -33,7 +40,8 @@ function sdk(){
 }
 function render(){
  if(!panel)return;
- const ok=!!state?.configured,active=!!state?.active,online=connected();
+ const ok=!!state?.configured,active=!!state?.active,online=inCall(),steady=connected();
+ const local=room?.localParticipant;
  $('[data-privacy]').hidden=!(state?.cloud&&ok&&!online);
  $('[data-board-demo]').hidden=!state?.boardDemo;
  for(const [key,show,enabled] of [
@@ -41,8 +49,9 @@ function render(){
   ['end',!!state?.owner&&(active||state?.stopping),!busy],
   ['join',ok&&active&&!!state?.allowed&&!online,!busy&&!room],
   ['leave',!!room,!busy||!!room],
-  ['mic',online,!busy],['camera',online,!busy],
-  ['share',canShare(),!busy],['sound',online,!busy],['refresh',true,!busy]
+  // During a reconnect media can only be switched off.
+  ['mic',online,!busy&&(steady||!!local?.isMicrophoneEnabled)],['camera',online,!busy&&(steady||!!local?.isCameraEnabled)],
+  ['share',canShare()||online&&!!local?.isScreenShareEnabled,!busy],['sound',online,!busy],['refresh',true,!busy]
  ]){
   const el=$('[data-'+key+']');el.hidden=!show;el.disabled=!enabled;
  }
@@ -202,20 +211,27 @@ function removeParticipant(p){
  tiles.get(p.identity)?.remove();tiles.delete(p.identity);updateParticipants();
 }
 function disconnect(){const old=room;room=null;epoch++;clearMedia();if(old)Promise.resolve(old.disconnect()).catch(()=>{});render();}
-function shutdown(){clearTimeout(accessTimer);releaseDock();clearTimeout(poll);provider='undecided';poll=null;disconnect();panel?.remove();panel=null;state=null;busy=false;collapsed=false;document.querySelector('#mb-livekit-open')?.setAttribute('aria-expanded','false');}
+function shutdown(){clearTimeout(accessTimer);releaseDock();clearTimeout(poll);provider='undecided';poll=null;notice='';unverifiedSince=0;disconnect();panel?.remove();panel=null;state=null;busy=false;collapsed=false;document.querySelector('#mb-livekit-open')?.setAttribute('aria-expanded','false');}
 function description(){
  if(state?.stopping)return 'Завершення відеозустрічі не підтверджено. Власник може повторити дію.';
  if(!state?.configured)return 'Відеозв’язок ще не налаштовано на сервері.';
  if(!state.active)return state.owner?'Почніть відеозустріч для цієї дошки.':'Очікуємо, поки власник почне відеозустріч.';
  if(!state.allowed)return 'Очікуємо дозволу власника на відеозв’язок.';
- return connected()?'Ви у відеозустрічі.':'Можна приєднатися. Камера й мікрофон спочатку вимкнені.';
+ if(connected())return 'Ви у відеозустрічі.';
+ if(inCall())return 'Відновлюємо відеозв’язок…';
+ return notice||'Можна приєднатися. Камера й мікрофон спочатку вимкнені.';
+}
+// The reason for a drop matters only while the same meeting can be rejoined.
+function accept(next){
+ if(!next.active||!next.allowed||state&&state.generation!==next.generation)notice='';
+ state=next;
 }
 async function changeState(action,fields){
  const host=panel;if(!host)return false;
  const target=provider==='realtime'?(action==='video-admit'?(fields.allowed?'realtime-admit':'realtime-revoke'):action.replace('video-','realtime-')):action;
  const next=await api().request(target,{...fields,generation:state?.generation});
  if(host!==panel)return false;
- state=next;
+ accept(next);
  if(room&&(!next.active||!next.allowed||!next.configured))disconnect();
  return true;
 }
@@ -229,16 +245,39 @@ async function refresh(){
   }
   if(!next)next=await api().request(provider==='realtime'?'realtime-state':'video-state');
  }
- catch{
+ catch(e){
   if(host!==panel)return;
+  if(room&&!room.peer&&inCall()&&!refused(e)){
+   unverifiedSince||=Date.now();
+   if(Date.now()-unverifiedSince<ACCESS_GRACE)throw Error('Сервер дошки тимчасово не відповідає. Відеозустріч триває.');
+  }
+  unverifiedSince=0;
   state=null;if(room)disconnect();else render();
   throw Error('Не підтверджено доступ до відеозв’язку. Спробуйте оновити.');
  }
- if(host!==panel||old!==state)return;
- state=next;
+ if(host!==panel)return;
+ unverifiedSince=0;
+ if(old!==state)return;
+ accept(next);
  if(room&&(!next.configured||!next.active||!next.allowed||old?.generation!==next.generation||old?.cloudUrl!==next.cloudUrl))disconnect();
  if(room?.peer&&next.active&&next.allowed)await room.peer.sync(next.publications);
  if(host!==panel)return;render();say(description());
+}
+// Names follow DisconnectReason in the packaged LiveKit SDK.
+function dropMessage(reason){
+ const why=window.LivekitClient?.DisconnectReason?.[reason];
+ if(why==='DUPLICATE_IDENTITY')return 'Ви приєдналися до цієї зустрічі в іншій вкладці або на іншому пристрої.';
+ if(why==='PARTICIPANT_REMOVED')return 'Вас від’єднано від відеозустрічі.';
+ if(why==='ROOM_DELETED'||why==='ROOM_CLOSED')return 'Відеозустріч завершено.';
+ return 'Відеозв’язок перервався. Натисніть «Приєднатися», щоб повернутися.';
+}
+function mediaError(kind,e){
+ if(kind==='share')return 'Браузер не змінив показ екрана. Перевірте дозвіл або повторіть вибір вікна.';
+ const camera=kind==='camera';
+ if(e?.name==='NotAllowedError'||e?.name==='SecurityError')return 'Браузер заборонив '+(camera?'камеру':'мікрофон')+'. Дозвольте доступ у налаштуваннях сайту біля адреси й повторіть.';
+ if(e?.name==='NotFoundError'||e?.name==='OverconstrainedError')return (camera?'Камеру':'Мікрофон')+' не знайдено. Підключіть пристрій і повторіть.';
+ if(e?.name==='NotReadableError'||e?.name==='AbortError')return (camera?'Камера зайнята':'Мікрофон зайнятий')+' іншою програмою. Закрийте її та повторіть.';
+ return 'Перевірте доступ до камери й мікрофона в браузері.';
 }
 async function run(fn){
  if(busy||!panel)return;const host=panel;busy=true;render();
@@ -276,6 +315,7 @@ async function joinRealtime(){
 async function join(){
  if(provider==='realtime')return joinRealtime();
  const start=++epoch,host=panel;
+ notice='';unverifiedSince=0;
  say('Підключення…');
  const LK=await sdk();
  if(start!==epoch||host!==panel)return;
@@ -307,9 +347,9 @@ async function join(){
   }
   render();
  });
- if(E.Reconnecting)r.on(E.Reconnecting,()=>{if(room===r){render();say('Відновлюємо відеозв’язок…');}});
+ for(const event of [E.SignalReconnecting,E.Reconnecting])if(event)r.on(event,()=>{if(room===r){render();say('Відновлюємо відеозв’язок…');}});
  if(E.Reconnected)r.on(E.Reconnected,()=>{if(room===r)run(refresh);});
- r.on(E.Disconnected,()=>{if(room===r){room=null;clearMedia();render();say('Відеозустріч від’єднано.');}});
+ r.on(E.Disconnected,reason=>{if(room===r){room=null;clearMedia();notice=dropMessage(reason);render();say(notice);}});
  try{
   await r.connect(data.url,data.token);
   if(room!==r||start!==epoch||host!==panel){await r.disconnect();return}
@@ -318,19 +358,20 @@ async function join(){
  }catch{if(room===r)disconnect();throw Error('Не вдалося підключити LiveKit. Перевірте мережу.');}
 }
 async function toggleMedia(kind){
- if(kind==='share'&&!canShare())return;
+ if(kind==='share'&&!canShare()&&!room?.localParticipant?.isScreenShareEnabled)return;
  if(room?.peer){await room.peer.toggle(kind==='camera'?'video':'audio');return;}
  const host=panel,r=room,p=r?.localParticipant;
- if(!p||!connected())return;
+ if(!p||!inCall())return;
  const [method,enabled]=kind==='share'?['setScreenShareEnabled',p.isScreenShareEnabled]:
   kind==='camera'?['setCameraEnabled',p.isCameraEnabled]:['setMicrophoneEnabled',p.isMicrophoneEnabled];
+ if(!enabled&&!connected())return;
  // Mask private cursor labels before the browser can capture its first frame.
  if(kind==='share'&&!enabled)host.setAttribute('data-starting-share','');
  try{
   if(kind==='share')await p.setScreenShareEnabled(!enabled,{audio:false});
   else await p[method](!enabled);
- }catch{
-  throw Error(kind==='share'?'Браузер не змінив показ екрана. Перевірте дозвіл або повторіть вибір вікна.':'Перевірте доступ до камери й мікрофона в браузері.');
+ }catch(e){
+  throw Error(mediaError(kind,e));
  }
  finally{
   // A permission prompt can outlive the panel or room. Never leave that old

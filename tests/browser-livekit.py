@@ -24,7 +24,7 @@ with sync_playwright() as p:
       window.calls=[];window.mediaChanges=[];window.disconnects=0;window.fixtureRooms=[];
       window.mbRoomVideo={available:()=>true,async request(action,d){
         calls.push(action);
-        if(action==='video-state'&&window.failRefresh)throw Error('Fixture network disappeared');
+        if(action==='video-state'&&window.failRefresh)throw Object.assign(Error('Fixture network disappeared'),window.failCode?{code:window.failCode}:{});
         if(action===window.deferAction){window.deferAction=null;return new Promise(resolve=>window.resolveDeferred=resolve)}
         if(action==='video-start')Object.assign(state,{active:true,allowed:true,generation:'fixture-video'});
         if(action==='video-admit'){state.members[0].allowed=d.allowed;if(!d.allowed)Object.assign(state,{active:false,allowed:false,generation:''});}
@@ -33,9 +33,10 @@ with sync_playwright() as p:
         return structuredClone(state);
       }};
       window.mbDialogs={confirm:async()=>true};
-      const E=Object.fromEntries(['TrackSubscribed','TrackUnsubscribed','ParticipantConnected','ParticipantDisconnected','LocalTrackPublished','LocalTrackUnpublished','Disconnected'].map(x=>[x,x]));
-      window.LivekitClient={RoomEvent:E,Room:class {
-        constructor(){fixtureRooms.push(this);this.events={};this.state='disconnected';this.remoteParticipants=new Map();this.localParticipant={identity:'local',isCameraEnabled:false,isMicrophoneEnabled:false,setCameraEnabled:async enabled=>{if(enabled&&window.deferCamera){window.deferCamera=false;await new Promise(resolve=>window.resolveCamera=resolve)}this.localParticipant.isCameraEnabled=enabled;mediaChanges.push(['camera',enabled])},setMicrophoneEnabled:async enabled=>{this.localParticipant.isMicrophoneEnabled=enabled;mediaChanges.push(['mic',enabled])}}}
+      const E=Object.fromEntries(['TrackSubscribed','TrackUnsubscribed','ParticipantConnected','ParticipantDisconnected','LocalTrackPublished','LocalTrackUnpublished','Disconnected','Reconnecting','SignalReconnecting','Reconnected'].map(x=>[x,x]));
+      const DisconnectReason=window.LivekitClient.DisconnectReason;
+      window.LivekitClient={RoomEvent:E,DisconnectReason,Room:class {
+        constructor(){fixtureRooms.push(this);this.events={};this.state='disconnected';this.remoteParticipants=new Map();this.localParticipant={identity:'local',isCameraEnabled:false,isMicrophoneEnabled:false,setCameraEnabled:async enabled=>{if(enabled&&window.cameraError)throw new DOMException('fixture',window.cameraError);if(enabled&&window.deferCamera){window.deferCamera=false;await new Promise(resolve=>window.resolveCamera=resolve)}this.localParticipant.isCameraEnabled=enabled;mediaChanges.push(['camera',enabled])},setMicrophoneEnabled:async enabled=>{this.localParticipant.isMicrophoneEnabled=enabled;mediaChanges.push(['mic',enabled])}}}
         on(e,f){this.events[e]=f;return this}
         async connect(url,token){if(token!=='fixture-token')throw Error('unexpected token');this.state='connected'}
         async disconnect(){disconnects++;this.state='disconnected';this.events.Disconnected?.()}
@@ -129,17 +130,84 @@ with sync_playwright() as p:
       old.events.ParticipantDisconnected(peer);
     }""")
     expect(panel.locator('.mb-lk-tile')).to_have_count(2)
-    # Access checks fail closed, including a manual refresh.
+    # A short outage of the board server must not drop a live call.
+    status=panel.locator('[data-status]')
     before=page.evaluate('disconnects')
     page.evaluate("window.failRefresh=true")
     panel.locator('[data-refresh]').click()
-    expect(panel.locator('[data-status]')).to_contain_text('Не підтверджено')
+    expect(status).to_contain_text('Відеозустріч триває')
+    expect(panel.locator('[data-leave]')).to_be_visible()
+    expect(panel.locator('[data-mic]')).to_be_enabled()
+    assert page.evaluate('disconnects') == before
+    # One confirmed check starts the allowance again.
+    page.evaluate("window.failRefresh=false;window.realNow=Date.now;Date.now=()=>realNow()+59000")
+    panel.locator('[data-refresh]').click()
+    expect(status).to_have_text('Ви у відеозустрічі.')
+    page.evaluate("window.failRefresh=true;Date.now=()=>realNow()+118000")
+    panel.locator('[data-refresh]').click()
+    expect(status).to_contain_text('Відеозустріч триває')
+    # Access that stays unconfirmed for a minute fails closed.
+    page.evaluate("Date.now=()=>realNow()+179000")
+    panel.locator('[data-refresh]').click()
+    expect(status).to_contain_text('Не підтверджено')
     expect(panel.locator('[data-leave]')).to_be_hidden()
     expect(panel.locator('[data-join]')).to_be_hidden()
     assert page.evaluate('disconnects') == before+1
+    # An explicit refusal by the server ends the call at once.
+    page.evaluate("Date.now=realNow;window.failRefresh=false")
+    panel.locator('[data-refresh]').click()
+    panel.locator('[data-join]').click()
+    expect(panel.locator('[data-mic]')).to_be_visible()
+    page.evaluate("window.failRefresh=true;window.failCode=403")
+    panel.locator('[data-refresh]').click()
+    expect(status).to_contain_text('Не підтверджено')
+    expect(panel.locator('[data-leave]')).to_be_hidden()
+    assert page.evaluate('disconnects') == before+2
+
+    # During a reconnect a live microphone can be muted, and nothing can be turned on.
+    page.evaluate("window.failRefresh=false;window.failCode=0")
+    panel.locator('[data-refresh]').click()
+    panel.locator('[data-join]').click()
+    panel.locator('[data-mic]').click()
+    expect(panel.locator('[data-mic]')).to_have_attribute('aria-pressed','true')
+    page.evaluate("(()=>{const r=fixtureRooms.at(-1);r.state='signalReconnecting';r.events.SignalReconnecting()})()")
+    expect(status).to_contain_text('Відновлюємо')
+    expect(panel.locator('[data-join]')).to_be_hidden()
+    expect(panel.locator('[data-camera]')).to_be_disabled()
+    panel.locator('[data-mic]').click()
+    expect(panel.locator('[data-mic]')).to_have_attribute('aria-pressed','false')
+    expect(panel.locator('[data-mic]')).to_be_disabled()
+    page.evaluate("(()=>{const r=fixtureRooms.at(-1);r.state='connected';r.events.Reconnected()})()")
+    expect(status).to_have_text('Ви у відеозустрічі.')
+    expect(panel.locator('[data-mic]')).to_be_enabled()
+
+    # Device errors name the device and the cause.
+    for name,text in [('NotAllowedError','заборонив камеру'),('NotFoundError','Камеру не знайдено'),('NotReadableError','Камера зайнята')]:
+        page.evaluate("name=>window.cameraError=name",name)
+        panel.locator('[data-camera]').click()
+        expect(status).to_contain_text(text)
+    page.evaluate("window.cameraError=null")
+
+    # The reason for a drop stays visible after the next access check.
+    for reason,text in [('SIGNAL_CLOSE','перервався'),('DUPLICATE_IDENTITY','іншій вкладці')]:
+        page.evaluate("reason=>{const r=fixtureRooms.at(-1);r.state='disconnected';r.events.Disconnected(LivekitClient.DisconnectReason[reason])}",reason)
+        expect(status).to_contain_text(text)
+        panel.locator('[data-refresh]').click()
+        expect(panel.locator('[data-join]')).to_be_enabled()
+        expect(status).to_contain_text(text)
+        panel.locator('[data-join]').click()
+        expect(status).to_contain_text('Ви у відеозустрічі')
+    # It must not hide the invitation to a later meeting.
+    page.evaluate("(()=>{const r=fixtureRooms.at(-1);r.state='disconnected';r.events.Disconnected(LivekitClient.DisconnectReason.ROOM_DELETED);fixture.generation+='-next'})()")
+    panel.locator('[data-refresh]').click()
+    expect(status).to_contain_text('Можна приєднатися')
+    panel.locator('[data-join]').click()
+    expect(panel.locator('[data-mic]')).to_be_visible()
+    panel.locator('[data-leave]').click()
+    expect(panel.locator('[data-join]')).to_be_enabled()
 
     # A delayed camera permission completion after closing must turn old media off.
-    page.evaluate("window.failRefresh=false;window.deferCamera=true")
+    page.evaluate("window.deferCamera=true")
     panel.locator('[data-refresh]').click()
     panel.locator('[data-join]').click()
     expect(panel.locator('[data-camera]')).to_be_visible()
