@@ -140,6 +140,42 @@ try:
         assert not errors, errors
         ctx.close()
 
+        # Neat writing keeps aligning new text of any size, wherever it is written on the page.
+        ctx, page, errors = open_board(browser, viewport={"width": 1440, "height": 900})
+        page.click('.mb669-tool[aria-label="Охайне письмо"]')
+        cell = 30
+        wobble = [6, -7, 5, -6, 7, -5]
+
+        def write(x, y, height, slope=0, pause=0):
+            """Six uneven box-shaped signs; returns nothing, the board keeps the strokes."""
+            for i, dy in enumerate(wobble):
+                left, bottom = x + i * height, y + dy * height / 60 + slope * i * height
+                tall, wide = height * (1 + (i % 3) * .06), height * .5
+                corners = [(left, bottom - tall), (left, bottom), (left + wide, bottom), (left + wide, bottom - tall), (left, bottom - tall)]
+                page.mouse.move(*corners[0])
+                page.mouse.down()
+                for corner in corners[1:]:
+                    page.mouse.move(*corner, steps=6)
+                page.mouse.up()
+                if pause:
+                    page.wait_for_timeout(pause)
+            page.wait_for_timeout(1500)
+
+        def last_line():
+            boxes = page.evaluate("""()=>JSON.parse(window.mb311RoomBoard.read()).pages.flat().slice(-6).map(o=>{
+              const y=o.pts.map(p=>p.y);return [Math.max(...y),Math.max(...y)-Math.min(...y)]})""")
+            return [b[0] for b in boxes], [b[1] for b in boxes]
+
+        for x, y, height, slope, pause in ((60, 250, 40, 0, 0), (60, 420, 80, 0, 0), (800, 260, 45, 0, 0), (800, 420, 60, 0, 1300), (60, 640, 45, -.08, 0)):
+            write(x, y, height, slope, pause)
+            bottoms, heights = last_line()
+            assert max(bottoms) - min(bottoms) < 2, ((x, y, height, slope), bottoms)
+            offset = min(bottoms) % cell
+            assert min(offset, cell - offset) < 2, ((x, y, height, slope), bottoms)
+            assert max(heights) - min(heights) < height * .06, ((x, y, height, slope), heights)
+        assert not errors, errors
+        ctx.close()
+
         # On a phone Clear stays in the board menu instead of the toolbar.
         ctx, page, errors = open_board(browser, viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
         page.click('[aria-label="Усі інструменти"]:visible')
@@ -159,6 +195,6 @@ try:
         assert not errors, errors
         ctx.close()
         browser.close()
-        print("PASS: header menus, tool search, model dialogs, transfers and landscape palette")
+        print("PASS: header menus, tool search, model dialogs, transfers, neat writing and landscape palette")
 finally:
     server.shutdown()

@@ -12737,18 +12737,40 @@ window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount,titleFor:o=>o.type==
  // Choose the largest cluster of main stroke bottoms; ignore elevated marks and descenders.
  let bottoms=body.map(b=>b.Y),best=[];for(let y of bottoms){let near=bottoms.filter(z=>Math.abs(z-y)<=g*.28);if(near.length>best.length||(near.length===best.length&&quant(near,.5)>quant(best,.5)))best=near}return quant(best,.5)}
  function fragments(ss,ids,g){let parts=ids.map(i=>({ids:[i],b:bounds([ss[i]])})).sort((a,b)=>a.b.x-b.b.x),out=[];for(let p of parts){let last=out.at(-1);if(last&&Math.max(0,p.b.x-last.b.X,last.b.x-p.b.X)<=g*.22){last.ids.push(...p.ids);last.b=bounds(last.ids.map(i=>ss[i]))}else out.push(p)}return out}
- function layout(raw,opts){let {g,ox,oy}=opts.grid,ss=raw.map(st=>smoothStroke(st,opts.level,g));if(!ss.length)return {ss,lines:[]};let groups=opts.mode==='block'?[ss.map((_,i)=>i)]:groupRows(ss,g),lines=[],result=ss.map(copy),prev=-Infinity,H=g*(Number(opts.height)||1);
- for(let ids of groups){let strokes=ids.map(i=>ss[i]),b=bounds(strokes),parts=fragments(ss,ids,g),heights=parts.map(p=>p.b.h).filter(h=>h>=g*.33),typical=quant(heights,.5)||g*.65;
+ // Text written far apart on the page (another column or task) keeps its own lines.
+ function islands(ss,g){
+  const a=ss.map((st,i)=>({i,b:bounds([st])})),D=Math.max(g*2.5,(quant(a.map(o=>o.b.h).filter(h=>h>g*.25))||0)*2);let out=[];
+  for(const o of a){
+   const near=out.filter(k=>k.some(q=>Math.max(q.b.x-o.b.X,o.b.x-q.b.X)<=D&&Math.max(q.b.y-o.b.Y,o.b.y-q.b.Y)<=D));
+   out=out.filter(k=>!near.includes(k));out.push([...near.flat(),o]);
+  }
+  return out.map(k=>k.map(o=>o.i).sort((x,y)=>x-y));
+ }
+ // Slope of a line written uphill or downhill: the median over pairs ignores descenders and powers.
+ function lineSlope(parts,U){
+  if(parts.length<4||bounds(parts.map(p=>[{x:p.b.x,y:p.b.y},{x:p.b.X,y:p.b.Y}])).w<U*3)return 0;
+  const m=[];for(let i=0;i<parts.length;i++)for(let j=i+1;j<parts.length;j++){const dx=parts[j].b.cx-parts[i].b.cx;if(Math.abs(dx)>U)m.push((parts[j].b.Y-parts[i].b.Y)/dx)}
+  const k=quant(m,.5);return Math.abs(k)<=.2?k:0;
+ }
+ // Bring a full-height sign close to the common height of its line.
+ const evenHeight=(h,common)=>h>=common*.78&&h<=common*1.28?clamp(common/h,.86,1.16):1;
+ function layout(raw,opts){let {g,ox,oy}=opts.grid,ss=raw.map(st=>smoothStroke(st,opts.level,g));if(!ss.length)return {ss,lines:[]};let groups=opts.mode==='block'?[ss.map((_,i)=>i)]:islands(ss,g).flatMap(ids=>groupRows(ids.map(i=>ss[i]),g).map(row=>row.map(i=>ids[i]))),lines=[],result=ss.map(copy),H=g*(Number(opts.height)||1);
+ for(let ids of groups){let strokes=ids.map(i=>ss[i]),b=bounds(strokes),parts=fragments(ss,ids,g),heights=parts.map(p=>p.b.h).filter(h=>h>=g*.33),typical=quant(heights,.5)||g*.65,U=Math.max(g,quant(heights,.8));
  // Baseline cluster from full-height marks, not subscripts, punctuation or long descenders.
  let eligible=parts.filter(p=>p.b.h>=Math.max(g*.34,typical*.60)&&p.b.h<=Math.max(g*1.4,typical*1.55)),base=opts.mode==='block'?b.Y:baseline(eligible.length?eligible.flatMap(p=>p.ids.map(i=>ss[i])):strokes,g);
- let target=opts.vertical?snap(base,oy,g):base;if(opts.vertical&&Number.isFinite(opts.pin)&&!lines.length)target=opts.pin;if(opts.vertical&&target<=prev)target=prev+g;let left=opts.horizontal?snap(b.x,ox,g):b.x;
- let complex=opts.mode==='block'||b.h>g*1.55||parts.some(p=>p.ids.some(i=>{let a=bounds([ss[i]]);if(a.w<g*.45||a.h>Math.max(g*.10,a.w*.09))return false;let within=q=>q.cx>=a.x-g*.12&&q.cx<=a.X+g*.12&&q.h>g*.13;let others=p.ids.filter(j=>j!==i).map(j=>bounds([ss[j]]));return others.some(q=>within(q)&&q.Y<a.cy-g*.06)&&others.some(q=>within(q)&&q.y>a.cy+g*.06)}));
- let bodyH=quant(parts.filter(p=>p.b.h>=g*.33&&Math.abs(p.b.Y-base)<=g*.28).map(p=>p.b.h),.5),factor=opts.normalize&&!complex&&bodyH>0?clamp(H/bodyH,.90,1.12):1;
- let deltas=new Map(),main=parts.filter(p=>p.b.h>=Math.max(g*.42,typical*.65)&&p.b.h<=Math.max(g*1.25,typical*1.45)&&Math.abs(p.b.Y-base)<=g*.34);
+ let complex=opts.mode==='block'||b.h>U*1.75||parts.some(p=>p.ids.some(i=>{let a=bounds([ss[i]]);if(a.w<g*.45||a.h>Math.max(g*.10,a.w*.09))return false;let within=q=>q.cx>=a.x-g*.12&&q.cx<=a.X+g*.12&&q.h>g*.13;let others=p.ids.filter(j=>j!==i).map(j=>bounds([ss[j]]));return others.some(q=>within(q)&&q.Y<a.cy-g*.06)&&others.some(q=>within(q)&&q.y>a.cy+g*.06)}));
+ // All tolerances follow the size of the writing, so large text is aligned like small text.
+ let level=opts.normalize&&opts.vertical&&!complex,body=parts.filter(p=>p.b.h>=Math.max(g*.42,U*.45)&&p.b.h<=U*1.45),slope=level?lineSlope(body,U):0,flat=p=>slope*(p.b.cx-b.cx);
+ if(slope){let v=body.map(p=>p.b.Y-flat(p)),best=[];for(let y of v){let near=v.filter(z=>Math.abs(z-y)<=U*.28);if(near.length>best.length)best=near}base=quant(best,.5)}
+ // Lines of one column keep the spacing they were written with, in whole cells.
+ let prev=lines.filter(l=>l.box.x<b.X&&b.x<l.box.X&&l.sourceBase<base).sort((x,y)=>y.sourceBase-x.sourceBase)[0],target=!opts.vertical?base:prev?prev.base+Math.max(1,Math.round((base-prev.sourceBase)/g))*g:snap(base,oy,g);if(opts.vertical&&Number.isFinite(opts.pin)&&!lines.length)target=opts.pin;let left=opts.horizontal?snap(b.x,ox,g):b.x;
+ let main=body.filter(p=>Math.abs(p.b.Y-flat(p)-base)<=U*.34),tall=quant(main.map(p=>p.b.h),.8);
+ let common=tall>g*1.25?Math.round(tall/(g/2))*g/2:H,factor=opts.normalize&&!complex&&tall>0?clamp(common/tall,.90,1.12):1;
+ let deltas=new Map();
  // A detached small raised/lowered mark belongs to its nearest neighboring body, never to the baseline.
- if(opts.normalize&&opts.vertical&&!complex&&main.length>=2){for(let p of main){let d=clamp((base-p.b.Y)*factor,-g*.26,g*.26);deltas.set(p,d)}for(let p of parts){if(deltas.has(p))continue;let a=main.map(m=>({m,gap:Math.max(0,p.b.x-m.b.X,m.b.x-p.b.X)})).filter(v=>v.gap<=g*.40).sort((a,b)=>a.gap-b.gap||Math.abs(a.m.b.cx-p.b.cx)-Math.abs(b.m.b.cx-p.b.cx))[0];if(a&&p.b.h<typical*.75&&(p.b.Y<base-g*.23||p.b.cy>base-g*.12))deltas.set(p,deltas.get(a.m)||0)}}
- let maps=[];for(let p of parts){let dy=deltas.get(p)||0;for(let i of p.ids)result[i]=ss[i].map(v=>({x:left+(v.x-b.x)*factor,y:target+(v.y-base)*factor+dy}));maps.push({ids:p.ids.slice(),dy,box:bounds(p.ids.map(i=>result[i]))})}
- lines.push({base:target,left,sourceBase:base,sourceLeft:b.x,factor,ids:ids.slice(),box:bounds(ids.map(i=>result[i])),maps});prev=target;
+ if(level&&main.length>=2){for(let p of main)deltas.set(p,(base+flat(p)-p.b.Y)*factor);for(let p of parts){if(deltas.has(p))continue;let a=main.map(m=>({m,gap:Math.max(0,p.b.x-m.b.X,m.b.x-p.b.X)})).filter(v=>v.gap<=U*.40).sort((a,b)=>a.gap-b.gap||Math.abs(a.m.b.cx-p.b.cx)-Math.abs(b.m.b.cx-p.b.cx))[0];if(a&&p.b.h<typical*.75&&(p.b.Y<base-U*.23||p.b.cy>base-U*.12))deltas.set(p,deltas.get(a.m)||0)}}
+ let maps=[];for(let p of parts){let dy=(deltas.get(p)||0)-flat(p)*factor,even=level&&main.length>=2&&main.includes(p)?evenHeight(p.b.h,tall):1;for(let i of p.ids)result[i]=ss[i].map(v=>({x:left+(p.b.cx+(v.x-p.b.cx)*even-b.x)*factor,y:target+(p.b.Y+(v.y-p.b.Y)*even-base)*factor+dy}));maps.push({ids:p.ids.slice(),dy,box:bounds(p.ids.map(i=>result[i]))})}
+ lines.push({base:target,left,sourceBase:base,sourceLeft:b.x,factor,tall:tall*factor,ids:ids.slice(),box:bounds(ids.map(i=>result[i])),maps});
  }return {ss:result,lines}}
  const autoCfg={level:2,mode:'rows',vertical:true,horizontal:true,pin:null,height:1,normalize:true,guide:true,auto:true};
  function opts(){return {grid:grid(),level:autoCfg.level,mode:autoCfg.mode,vertical:autoCfg.vertical,horizontal:autoCfg.horizontal,pin:pinned,height:autoCfg.height,normalize:autoCfg.normalize}}
@@ -12760,21 +12782,22 @@ window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount,titleFor:o=>o.type==
  function alignAdded(ss,ids,prior,g,vertical){
  // A new independent symbol may settle onto an existing baseline; never move old ink
  // or detach strokes added to an existing symbol (crossbars, dots, powers, fractions).
- const old=new Set(prior.ids),maps=[],parts=fragments(ss,ids,g);
+ // The writer may still follow the line as it was before it moved to the grid.
+ const old=prior.known||new Set(prior.ids),maps=[],parts=fragments(ss,ids,g),tall=prior.tall||g*.65,U=Math.max(g,tall);
  for(const p of parts){const fresh=p.ids.filter(i=>!old.has(i));if(!fresh.length)continue;
-  let dy=0;const b=p.b;
-  if(vertical&&fresh.length===p.ids.length&&b.h>=g*.42&&b.h<=g*1.25&&Math.abs(prior.base-b.Y)<=g*.48){
+  let dy=0,even=1;const b=p.b;
+  if(vertical&&fresh.length===p.ids.length&&b.h>=Math.max(g*.42,tall*.45)&&b.h<=U*1.45&&Math.min(Math.abs(prior.base-b.Y),Math.abs(prior.sourceBase-b.Y))<=Math.max(g*.48,U*.36)){
    const near=prior.ids.some(i=>{const q=bounds([ss[i]]);return Math.max(0,b.x-q.X,q.x-b.X)<g*.32&&Math.max(0,b.y-q.Y,q.y-b.Y)<g*.55});
-   if(!near)dy=prior.base-b.Y;
+   if(!near){dy=prior.base-b.Y;even=evenHeight(b.h,tall)}
   }
-  for(const i of fresh){if(dy)ss[i]=ss[i].map(v=>({x:v.x,y:v.y+dy}));}
+  for(const i of fresh){if(dy||even!==1)ss[i]=ss[i].map(v=>({x:b.cx+(v.x-b.cx)*even,y:b.Y+(v.y-b.Y)*even+dy}));}
   maps.push({ids:fresh,dy,box:bounds(fresh.map(i=>ss[i]))});
  }
  return maps;
  }
- function apply(){clearTimeout(timer);if(!hasInk()||live)return;let r=layout(records.map(r=>r.raw),opts()),old=lastLines.slice(),g=grid().g;commitHist();for(let l of r.lines){let prior=old.map(o=>({o,n:l.ids.filter(i=>o.ids.includes(i)).length})).sort((a,b)=>b.n-a.n)[0];if(prior?.n){let o=prior.o;for(let i of l.ids){r.ss[i]=o.ids.includes(i)?copy(records[i].obj.pts):smoothStroke(records[i].obj.pts,autoCfg.level,g);}
- const added=alignAdded(r.ss,l.ids,o,g,autoCfg.vertical);
- Object.assign(l,{base:o.base,left:o.left,sourceBase:o.sourceBase,sourceLeft:o.sourceLeft,factor:o.factor,maps:[...(o.maps||[]),...added],box:bounds(l.ids.map(i=>r.ss[i]))});}}records.forEach((v,i)=>{v.obj.pts=points(r.ss[i])});corrected=true;lastLines=r.lines;redo=[];commitHist();draw();msg.textContent='Охайне письмо: запис вирівняно, попередні штрихи залишено на місці.';status.textContent='';}
+ function apply(){clearTimeout(timer);if(!hasInk()||live)return;let r=layout(records.map(r=>r.raw),opts()),old=lastLines.slice(),known=new Set(old.flatMap(o=>o.ids)),g=grid().g;commitHist();for(let l of r.lines){let prior=old.map(o=>({o,n:l.ids.filter(i=>o.ids.includes(i)).length})).sort((a,b)=>b.n-a.n)[0];if(prior?.n){let o=prior.o;for(let i of l.ids){r.ss[i]=known.has(i)?copy(records[i].obj.pts):smoothStroke(records[i].obj.pts,autoCfg.level,g);}
+ const added=alignAdded(r.ss,l.ids,{...o,known},g,autoCfg.vertical);
+ Object.assign(l,{base:o.base,left:o.left,sourceBase:o.sourceBase,sourceLeft:o.sourceLeft,factor:o.factor,tall:o.tall,maps:[...(o.maps||[]),...added],box:bounds(l.ids.map(i=>r.ss[i]))});}}records.forEach((v,i)=>{v.obj.pts=points(r.ss[i])});corrected=true;lastLines=r.lines;redo=[];commitHist();draw();msg.textContent='Охайне письмо: запис вирівняно, попередні штрихи залишено на місці.';status.textContent='';}
  function keep(){clearTimeout(timer);if(hasInk()){commitHist();records.forEach(v=>v.obj.pts=points(v.raw));redo=[];commitHist()}reset();draw();msg.textContent='Охайне письмо: оригінальний рукопис залишено без змін.';}
  function finish(){if(!hasInk())return reset();if(autoCfg.auto&&!corrected&&!live)apply();reset();}
  function schedule(){clearTimeout(timer);if(!hasInk())return;msg.textContent='Охайне письмо: після короткої паузи запис вирівнюється автоматично.';if(autoCfg.auto)timer=setTimeout(()=>{if(tool==='smartwrite'&&!live)apply()},1200)}
