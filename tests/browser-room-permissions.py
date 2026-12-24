@@ -1122,7 +1122,7 @@ try:
             data=r.request.post_data_json
             action=data['action']
             owner=data.get('token')==TOKEN
-            resp=dict(role='owner' if owner else access_state['role'],mode=access_state['mode'],locks=[],canEdit=owner)
+            resp=dict(role='owner' if owner else access_state['role'],mode=access_state['mode'],locks=[],canEdit=owner or access_state['role']=='editor' and access_state['mode']=='edit')
             if owner:resp.update(pendingCount=int(access_state['role']=='pending'),meetingActive=True)
             if action in ('code-join','join'):
                 if action=='code-join':
@@ -1143,17 +1143,17 @@ try:
             elif action=='status':
                 assert data['token'] in (TOKEN,guest_token) and data['room']==ROOM
                 resp.update(room=ROOM,members=[dict(id='f'*64,me=True,label='Власник',role='owner',online=True),
-                    dict(id=guest_id,me=False,label='Учасник 1',role=access_state['role'],online=True)] if owner else [])
+                    dict(id=guest_id,me=False,label='Учасник 1',role=access_state['role'],online=True,canEdit=access_state['role']=='editor' and access_state['mode']=='edit')] if owner else [])
             elif action=='mode-set':
                 assert owner and data['mode'] in ('edit','demo')
                 access_state['mode']=resp['mode']=data['mode']
                 access_state['modes'].append(data['mode'])
             elif action=='role-set':
-                assert owner and data['id']==guest_id and data['role']=='viewer'
+                assert owner and data['id']==guest_id and access_state['role']!='pending' or data['role']=='viewer'
                 access_state['role']=data['role']
             elif action=='board-read':
                 assert data['room']==ROOM and data['token'] in (TOKEN,guest_token)
-                if not owner and access_state['role']!='viewer':
+                if not owner and access_state['role'] not in ('viewer','editor'):
                     access_state['before_approval']+=1
                     return r.fulfill(status=423,headers=headers,body='{}')
                 resp.update(revision=access_state['revision'])
@@ -1165,7 +1165,7 @@ try:
                     assert data['id']==guest_id and data['generation']=='1'*64
                     access_state['allowed']=data['allowed']
                 resp=dict(active=True,owner=True,configured=True,generation='1'*64,
-                    members=[dict(id=guest_id,allowed=access_state['allowed'])] if access_state['role']=='viewer' else [])
+                    members=[dict(id=guest_id,allowed=access_state['allowed'])] if access_state['role'] in ('viewer','editor') else [])
             elif action=='feedback-list':resp=dict(revision=1,threads=[])
             else:resp={}
             return r.fulfill(status=200,headers=headers,body=json.dumps(resp))
@@ -1258,19 +1258,19 @@ try:
             active.wait_for(state='visible',timeout=6000)
             assert quick.locator('[data-set-mode][aria-pressed=true]').count()==1
             assert active.locator('small').is_visible() and 'Увімкнено' in active.inner_text()
-            assert not quick.locator('[data-set-mode][aria-pressed=false] small').is_visible()
+            assert quick.locator('[data-set-mode][aria-pressed=false] small:visible').count()==0
             assert quick.locator('[data-mode-choices]').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
             assert quick.locator('[data-mode-hint]').is_visible()
-            # Compare both buttons in a single frame, including the moment the check mark changes.
+            # Compare the buttons in a single frame, including the moment the check mark changes.
             styles=quick.locator('[data-set-mode]').evaluate_all('''buttons=>Object.fromEntries(buttons.map(b=>{
                 const css=getComputedStyle(b);
                 return [b.getAttribute("aria-pressed"),{bg:css.backgroundColor, duration:css.transitionDuration}];
             }))''')
             assert styles['true']['bg']=='rgb(255, 226, 122)' and styles['true']['bg']!=styles['false']['bg'],styles
             assert all(style['duration']=='0s' for style in styles.values()),styles
-        verify_mode('demo')
-        assert 'кому ви дозволили' in quick.locator('[data-mode-hint]').inner_text()
-        quick.locator('[data-set-mode=demo]').click(timeout=5000)
+        verify_mode('explain')
+        assert 'лише ви' in quick.locator('[data-mode-hint]').inner_text()
+        quick.locator('[data-set-mode=explain]').click(timeout=5000)
         assert not access_state['modes']
         assert access_state['before_approval']==0 and access_state['role']=='pending'
         quick.locator('[data-grant=viewer]').click(timeout=6000)
@@ -1282,15 +1282,15 @@ try:
         verify_canvas(g)
         assert access_state['before_approval']==0 and access_state['joins']==1
         g.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.startsWith('Демонстрація')",timeout=7000)
-        quick.locator('[data-set-mode=edit]').click(timeout=6000)
-        verify_mode('edit')
-        assert 'дозволили редагування' in quick.locator('[data-mode-hint]').inner_text()
-        g.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.startsWith('Перегляд')",timeout=7000)
-        assert access_state['role']=='viewer'
-        quick.locator('[data-set-mode=demo]').click(timeout=6000)
-        verify_mode('demo')
+        quick.locator('[data-set-mode=practice]').click(timeout=6000)
+        verify_mode('practice')
+        assert 'усі учні' in quick.locator('[data-mode-hint]').inner_text()
+        g.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.startsWith('Спільне редагування')",timeout=7000)
+        assert access_state['role']=='editor'
+        quick.locator('[data-set-mode=explain]').click(timeout=6000)
+        verify_mode('explain')
         assert access_state['modes']==['edit','demo']
-        print('PASS current mode, on-board indication, viewer still read-only in editing mode',flush=True)
+        print('PASS current mode, on-board indication, practice lets the admitted pupil write',flush=True)
         assert not access_state['allowed'] and set(access_state['media'])=={'video-state'}
         quick.locator('[data-video-grant=true]').click(timeout=6000)
         quick.locator('[data-video-grant=false]').wait_for(timeout=6000)
@@ -1302,7 +1302,7 @@ try:
         qr_button.wait_for(state='visible',timeout=5000)
         assert qr_button.get_attribute('aria-expanded')=='false' and not qr.is_visible()
         assert quick.locator('[data-link]').input_value()==base+'/#K7M4X9P2R6T8' and access_state['invites']==2
-        verify_mode('demo')
+        verify_mode('explain')
         teacher.close()
         g.wait_for_function("sessionStorage.getItem('mb311-opened:'+'a'.repeat(64))?.startsWith('1-')",timeout=6000)
         pupil.set_offline(True)
@@ -1423,7 +1423,7 @@ try:
             assert 'Сокіл' in row.inner_text() and 'Учасник 1' in row.inner_text()
             row.locator('[data-grant=editor]').click(timeout=5000)
             panel.locator('[data-waiting]').wait_for(state='detached',timeout=6000)
-            assert panel.locator('[data-set-mode=demo]').get_attribute('aria-pressed')=='true'
+            assert panel.locator('[data-set-mode=explain]').get_attribute('aria-pressed')=='true'
             host.keyboard.press('Escape')
             assert not waiting.count()
             student.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.includes('Можна писати')",timeout=8000)
@@ -1523,8 +1523,37 @@ try:
             feedback('Тепер ви можете писати')
             assert not checked_call(action='board-read',room=rid,token=second['token'])['canEdit']
             assert not checked_call(action='status',**auth)['meetingActive']
+            # One tap changes who writes; the actual Worker confirms every permission.
+            def writers():
+                return [m['label'] for m in checked_call(action='status',**auth)['members'] if m['role']!='owner' and m['canEdit']]
+            def lesson(mode,expected,hint):
+                roster.locator('[data-set-mode='+mode+']').click(timeout=5000)
+                roster.locator('[data-set-mode='+mode+'][aria-pressed=true]').wait_for(timeout=6000)
+                host.wait_for_function("text=>document.querySelector('#mb-room-panel [data-mode-hint]').textContent.includes(text)&&!document.querySelector('#mb-room-panel [data-message]').textContent",arg=hint,timeout=6500)
+                assert writers()==expected,(mode,writers())
+                assert roster.locator('[data-set-mode][aria-pressed=true]').count()==1
+                check_room_space()
+            assert roster.locator('[data-set-mode]').all_inner_texts()[1]=='Практика'
+            host.wait_for_function("document.querySelector('#mb-room-panel [data-mode-hint]').textContent.includes('учні: 1')",timeout=6500)
+            # Repeating the current mode withdraws an individual grant.
+            lesson('explain',[],'лише ви')
+            assert checked_call(action='status',**auth)['mode']=='demo'
+            feedback('Редагування завершено')
+            lesson('practice',['Учасник 1','Учасник 2'],'усі учні')
+            feedback('Тепер ви можете писати')
+            assert checked_call(action='board-read',room=rid,token=second['token'])['canEdit']
+            pupil=next(m['id'] for m in checked_call(action='status',**auth)['members'] if m['label']=='Учасник 2')
+            checked_call(action='role-set',**auth,id=pupil,role='viewer')
+            host.wait_for_function("document.querySelector('#mb-room-panel [data-mode-hint]').textContent.includes('1 з 2')",timeout=6500)
+            lesson('practice',['Учасник 1','Учасник 2'],'усі учні')
+            lesson('explain',[],'лише ви')
+            member.locator('[data-grant=editor]').click(timeout=5000)
+            feedback('Тепер ви можете писати')
+            assert writers()==['Учасник 1']
+            print('PASS one-tap lesson modes: explain, practice for everyone and an individual grant',flush=True)
             student.locator('#mb669-menu .mb670-service').click()
             student.locator('#mb-room-panel [data-member]').first.wait_for(timeout=6500)
+            assert not student.locator('#mb-room-panel [data-lesson]').is_visible()
             assert not student.locator('#mb-room-panel [data-grant]').count()
             student.locator('#mb-room-panel [data-close]').click()
             host.set_viewport_size(dict(width=390,height=844))
