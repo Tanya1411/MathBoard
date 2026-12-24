@@ -12311,6 +12311,9 @@ const mbVec=(function(){
   const d=delta(o),L=Math.hypot(d.x,d.y);if(L<1)return;
   const size=17,row=25,w=Math.max(...lines.map(t=>textWidth(c,t,size))),h=lines.length*row;
   let n={x:d.y/L,y:-d.x/L};if(n.y>0||n.y===0&&n.x<0)n={x:-n.x,y:-n.y};
+  // A marked angle keeps its degrees inside, so the name goes to the outer side.
+  const mark=items.find(q=>q.type==='angle'&&q.vecLink?.from?.includes(o._id)&&near(q.v,o.a));
+  if(mark){const arm=near(mark.p1,o.b)?mark.p2:mark.p1;if((arm.x-o.a.x)*n.x+(arm.y-o.a.y)*n.y>1)n={x:-n.x,y:-n.y}}
   const away=7+Math.abs(n.x)*w/2+Math.abs(n.y)*h/2,x=(o.a.x+o.b.x)/2+n.x*away-w/2,y=(o.a.y+o.b.y)/2+n.y*away-h/2+row/2+2;
   lines.forEach((t,i)=>drawText(c,t,x,y+i*row,size,o.color||'#1d2433'));
  }
