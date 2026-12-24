@@ -1,0 +1,123 @@
+"""Open tools whose dialogs depend on state shared between script scopes."""
+import threading
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1] / "public"
+
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, *_args):
+        pass
+
+
+server = ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=str(ROOT)))
+threading.Thread(target=server.serve_forever, daemon=True).start()
+base = f"http://127.0.0.1:{server.server_port}"
+
+
+def open_board(browser, **options):
+    ctx = browser.new_context(service_workers="block", **options)
+    ctx.route("**/*", lambda r: r.continue_() if r.request.url.startswith(base + "/") else r.abort())
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(base + "/board.html", wait_until="domcontentloaded")
+    page.wait_for_function("typeof window.mb311RoomBoard?.read==='function' && typeof window.mb19?.selectTool==='function' && !!window.mbRelease112")
+    page.wait_for_timeout(2000)
+    return ctx, page, errors
+
+
+def objects(page):
+    return page.evaluate("JSON.parse(window.mb311RoomBoard.read()).pages.flat().length")
+
+
+def painted(page):
+    """Count dark or saturated canvas samples, ignoring the pale grid."""
+    return page.evaluate("""()=>{const cv=document.querySelector('#c'),d=cv.getContext('2d').getImageData(0,0,cv.width,cv.height).data;
+      let n=0;for(let i=0;i<d.length;i+=4)if(d[i+3]>200&&(Math.abs(d[i]-d[i+2])>60||d[i]<120))n++;return n}""")
+
+
+def press(page, name):
+    """Click a toolbar command even when its ribbon section is collapsed."""
+    page.evaluate("n=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===n).click()", name)
+    page.wait_for_timeout(200)
+
+
+try:
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        ctx, page, errors = open_board(browser, viewport={"width": 1440, "height": 900})
+
+        # Tool search filters the list and hides commands removed from the workspace.
+        page.click("#mb18-search-btn")
+        found = page.locator("#mb139-lab .mb139-run")
+        everything = found.count()
+        assert everything > 100, everything
+        assert page.locator("#mb139-lab .mb139-run.mb53-content-hidden").count() == 0
+        page.fill("#mb139-lab [data-q]", "бісектриса")
+        assert 0 < found.count() < 10, found.count()
+        page.evaluate("document.querySelector('#mb139-lab').close()")
+
+        # Formula and intersection models reach the canvas.
+        for name, insert in (("Формули", "Вставити формулу"), ("Перетини", "Вставити модель")):
+            before = objects(page)
+            press(page, name)
+            page.locator("dialog[open]").get_by_role("button", name=insert, exact=True).click()
+            page.wait_for_function("n=>JSON.parse(window.mb311RoomBoard.read()).pages.flat().length===n+1", arg=before)
+
+        # The table workshop can be closed and inserted programmatically.
+        press(page, "Майстерня таблиць і діаграм")
+        page.locator("#mb118-lab .mb664-close-x").click()
+        assert page.locator("#mb118-lab").count() == 0
+        before = objects(page)
+        page.evaluate("window.mb118.insert({title:'Тест'})")
+        assert objects(page) == before + 1
+
+        # A linear system is drawn as one undoable step.
+        before = objects(page)
+        press(page, "Системи прямих · Гаус")
+        page.click("#v86-transfer")
+        assert not page.locator("#v86").is_visible(), page.locator("#v86-status").inner_text()
+        assert objects(page) > before
+        page.evaluate("document.activeElement.blur()")
+        page.keyboard.press("Control+z")
+        page.wait_for_function("n=>JSON.parse(window.mb311RoomBoard.read()).pages.flat().length===n", arg=before)
+
+        # Models from separate labs are really drawn, not only stored.
+        for name in ("Майстерня таблиць і діаграм", "Динамічний трикутник", "Конструктор графіків", "Дані та ймовірність · 5–9"):
+            page.click("[data-mb18-add]:visible")
+            page.wait_for_timeout(300)
+            blank = painted(page)
+            press(page, name)
+            page.locator("dialog[open] button", has_text="полотн").first.click()
+            page.wait_for_timeout(200)
+            page.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close())")
+            page.wait_for_timeout(200)
+            assert painted(page) > blank + 4000, (name, blank, painted(page))
+
+        # Mixed text, lesson scenario and the lesson audit read live board state.
+        before = objects(page)
+        page.evaluate("window.mbRelease112.mixedText()")
+        page.locator("dialog[open] input").first.fill("Площа $S=a^2$")
+        page.locator("dialog[open]").get_by_role("button", name="Вставити на полотно").click()
+        assert objects(page) == before + 1
+        audit = page.evaluate("window.mb408Audit(JSON.parse(window.mb408Lesson.read()))")
+        assert audit["total"] == before + 1 and audit["removed"] == 0, audit
+        assert not errors, errors
+        ctx.close()
+
+        # Landscape phone: the pen palette stays one row high and leaves room to draw.
+        ctx, page, errors = open_board(browser, viewport={"width": 844, "height": 390}, has_touch=True, is_mobile=True)
+        page.evaluate("window.mb19.selectTool('pen')")
+        page.wait_for_timeout(400)
+        dock = page.locator("#mb19-quick-dock").bounding_box()
+        assert dock["height"] < 60, dock
+        assert not errors, errors
+        ctx.close()
+        browser.close()
+        print("PASS: tool search, model dialogs, transfers and landscape palette")
+finally:
+    server.shutdown()
