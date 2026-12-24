@@ -359,126 +359,447 @@ const topics=[
  ()=>{const [r,h,l]=triple();return [`Твірна конуса ${l} см, висота ${h} см. Знайдіть площу бічної поверхні конуса.`,r*l+'π см²']},
  ()=>{const r=int(1,5)*3;return [`Радіус кулі ${r} см. Знайдіть об’єм кулі і площу її поверхні.`,`${4*r**3/3}π см³; ${4*r*r}π см²`]},
  ()=>{const k=int(2,4);return [`Посудину у формі конуса наповнили водою до 1/${k} висоти, рахуючи від вершини. Яку частину об’єму займає вода?`,'1/'+k**3]}]
-].map(([grade,title,...make],i)=>({id:i,grade,title,make}));
+].map(([grade,title,...make],id)=>({id,grade,title,make}));
 
-// One fresh task of every kind in the topic; a repeatable source of numbers can be supplied by tests.
-function generate(topic,source){
- const before=random;if(source)random=source;
- try{return topic.make.map(make=>{const [text,answer]=make();return {text:String(text),answer:String(answer)}})}
- finally{random=before}
-}
-const api={topics,generate};
-if(typeof module==='object'&&module.exports){module.exports=api;return}
-root.mbTopicTasks=api;
+// Level (1 easy, 2 medium, 3 hard) and a hint for every generator, in the same order.
+const hints={
+'5|Натуральні числа':[
+'1Спершу виконайте обидва множення, а потім віднімання.',
+'1Спершу дія в дужках, далі ділення і множення, наприкінці додавання.',
+'2Доберіть найбільше число, яке ділиться на дільник і не перевищує ділене. Різниця і є остачею.',
+'1Знайдіть окремо вартість зошитів і вартість альбомів, потім додайте.'],
+'5|Рівняння':[
+'1Спершу знайдіть невідомий доданок, потім невідомий множник.',
+'2Щоб знайти ділене, помножте частку на дільник.',
+'2Від’ємник дорівнює різниці зменшуваного та отриманого числа.',
+'2Рухайтеся з кінця: відніміть додане число, потім поділіть.'],
+'5|Звичайні дроби':[
+'1Знаменник залишається той самий, чисельники додаються. Перевірте, чи можна скоротити дріб.',
+'2Поділіть кількість сторінок на знаменник і помножте на чисельник.',
+'3Поділіть дане число на чисельник і помножте на знаменник.',
+'1Поділіть чисельник на знаменник: частка стане цілою частиною, остача — чисельником.',
+'1З двох дробів з однаковими знаменниками більший той, у якого більший чисельник.'],
+'5|Десяткові дроби':[
+'1Запишіть числа так, щоб кома стояла під комою.',
+'2Перемножте, не зважаючи на коми, а потім відокремте стільки цифр, скільки їх після ком в обох множниках разом.',
+'2Перенесіть кому в обох числах праворуч так, щоб дільник став натуральним.',
+'1Подивіться на цифру сотих: якщо вона 5 або більша, збільште цифру десятих на 1.',
+'2Помножте ціну на масу.'],
+'5|Відсотки':[
+'1Один відсоток — це сота частина числа.',
+'2Поділіть дане число на кількість відсотків і помножте на 100.',
+'3Спершу знайдіть, скільки відсотків учнів не відвідують гуртків.'],
+'5|Задачі на рух':[
+'1Під час руху в протилежних напрямках швидкості додаються.',
+'1Знайдіть швидкість зближення: додайте швидкості.',
+'2Швидкість зближення навздогін дорівнює різниці швидкостей.',
+'2Проти течії від власної швидкості віднімають швидкість течії.'],
+'5|Площа та об’єм':[
+'1Периметр: подвоєна сума сторін. Площа: добуток сторін.',
+'2Спершу поділіть площу на відому сторону.',
+'2Поділіть периметр на 4, щоб знайти сторону.',
+'1Об’єм дорівнює добутку трьох вимірів.',
+'2Об’єм: a · a · a. У куба шість однакових граней.'],
+'6|Подільність чисел':[
+'1Розкладіть обидва числа на прості множники й перемножте спільні.',
+'2Візьміть більше число й перевіряйте його кратні, доки одне не поділиться на менше.',
+'1Діліть число на найменше просте число, доки це можливо, потім переходьте до наступного.',
+'2Кількість наборів має бути найбільшим спільним дільником цих чисел.'],
+'6|Додавання і віднімання дробів':[
+'1Зведіть дроби до найменшого спільного знаменника.',
+'1Зведіть дроби до найменшого спільного знаменника.',
+'3Перетворіть мішані числа на неправильні дроби або позичте одиницю в цілої частини.',
+'2Увесь маршрут — це 1. Відніміть від нього обидві частини.'],
+'6|Множення і ділення дробів':[
+'1Помножте чисельник на чисельник і знаменник на знаменник. Скорочуйте до множення.',
+'1Замініть ділення множенням на обернений дріб.',
+'1Помножте число на дріб.',
+'2Спершу запишіть мішане число неправильним дробом.'],
+'6|Відношення і пропорції':[
+'1Добуток крайніх членів пропорції дорівнює добутку середніх.',
+'1Спершу знайдіть ціну одного кілограма.',
+'2Додайте частини відношення й знайдіть, скільки припадає на одну частину.',
+'2Помножте відстань на карті на знаменник масштабу й переведіть сантиметри в кілометри.',
+'3Це обернена пропорційність: добуток кількості робітників і днів не змінюється.'],
+'6|Відсоткові розрахунки':[
+'1Знайдіть, скільки відсотків ціни залишилося після знижки.',
+'3Нова ціна становить 100% і ще стільки відсотків, на скільки її підвищили.',
+'2Поділіть перше число на друге й помножте на 100%.',
+'1Знайдіть потрібний відсоток від маси розчину.'],
+'6|Раціональні числа':[
+'1Віднімання від’ємного числа замініть додаванням протилежного.',
+'2Спершу множення. Добуток двох від’ємних чисел додатний.',
+'1Частка чисел з однаковими знаками додатна, з різними — від’ємна.',
+'2Модуль — це відстань до нуля, він не буває від’ємним.',
+'1Відніміть меншу координату від більшої.'],
+'6|Рівняння з дужками':[
+'1Перенесіть доданки з x в один бік, а числа — в інший, змінюючи знаки.',
+'1Поділіть обидві частини на число перед дужками.',
+'2Позначте кількість книжок на першій полиці через x.',
+'2Розкрийте дужки, потім зведіть подібні доданки.'],
+'6|Коло і круг':[
+'1Довжина кола: C = 2πr.',
+'1Радіус — половина діаметра. Площа круга: S = πr².',
+'2Спершу знайдіть радіус із формули C = 2πr.',
+'3Від площі більшого круга відніміть площу меншого.'],
+'7|Лінійні рівняння':[
+'1Зберіть доданки з x ліворуч, а числа праворуч.',
+'2Спершу розкрийте дужки.',
+'2Помножте обидві частини на спільний знаменник.',
+'2Позначте меншу сторону через x і складіть рівняння для півпериметра.',
+'3Вираз під модулем дорівнює або даному числу, або протилежному до нього.'],
+'7|Степінь з натуральним показником':[
+'1Під час множення степенів з однаковою основою показники додають, під час ділення — віднімають.',
+'1Підносячи степінь до степеня, показники перемножують.',
+'2Спершу спростіть вираз за властивостями степенів, потім обчисліть.',
+'2До квадрата підносять кожен множник, зокрема й коефіцієнт.'],
+'7|Одночлени і многочлени':[
+'1Якщо перед дужками мінус, змініть знаки всіх доданків у дужках.',
+'1Помножте одночлен на кожен доданок у дужках.',
+'2Помножте кожен доданок перших дужок на кожен доданок других.',
+'1Підставте число замість x і стежте за знаками.'],
+'7|Формули скороченого множення':[
+'1(a + b)² = a² + 2ab + b².',
+'1(a − b)(a + b) = a² − b².',
+'2Запишіть множники як суму й різницю тих самих чисел.',
+'3Застосуйте формулу квадрата суми та різниці квадратів, потім зведіть подібні.',
+'2a² − b² = (a − b)(a + b).'],
+'7|Розкладання на множники':[
+'1Винесіть за дужки спільний числовий множник і x.',
+'1Скористайтеся формулою різниці квадратів.',
+'2Перевірте, чи це квадрат двочлена.',
+'3Згрупуйте перший доданок із другим, а третій із четвертим.',
+'2Винесіть x за дужки. Добуток дорівнює нулю, коли хоча б один множник дорівнює нулю.'],
+'7|Лінійна функція':[
+'1Підставте значення x у формулу.',
+'2На осі Ox y = 0, на осі Oy x = 0.',
+'2У точці перетину значення обох функцій однакові: прирівняйте праві частини.',
+'2Підставте координати точки у формулу.'],
+'7|Системи лінійних рівнянь':[
+'1З другого рівняння легко виразити y.',
+'1Додайте рівняння: доданки з y знищаться.',
+'3Позначте ціну олівця через x, тоді ціна ручки відома через x.',
+'2Додайте обидві рівності: сума і різниця дадуть подвоєне більше число.'],
+'7|Суміжні й вертикальні кути':[
+'1Сума суміжних кутів 180°.',
+'2Позначте менший кут через x: разом кути становлять 180°.',
+'2Вертикальні кути рівні, а суміжні в сумі дають 180°.',
+'1Сума внутрішніх односторонніх кутів при паралельних прямих 180°.'],
+'7|Кути й сторони трикутника':[
+'1Сума кутів трикутника 180°.',
+'1Кути при основі рівнобедреного трикутника рівні.',
+'2Зовнішній кут дорівнює сумі двох внутрішніх, не суміжних із ним.',
+'1Від периметра відніміть основу й поділіть результат на 2.',
+'2Катет навпроти кута 30° дорівнює половині гіпотенузи.'],
+'8|Раціональні дроби':[
+'1Розкладіть чисельник за формулою різниці квадратів.',
+'2Винесіть спільний множник у чисельнику, а знаменник розкладіть як різницю квадратів.',
+'2Спільний знаменник — 3x.',
+'2Знаменник не може дорівнювати нулю.',
+'3Розкладіть чисельник першого дробу на множники й скоротіть.'],
+'8|Степінь із цілим показником':[
+'1a⁻ⁿ = 1/aⁿ.',
+'1Додайте показники, враховуючи знак.',
+'2У стандартному вигляді перший множник не менший від 1 і менший від 10.',
+'1Додайте показники степенів з однаковою основою.'],
+'8|Квадратні корені':[
+'1Знайдіть, квадратами яких чисел є підкореневі вирази.',
+'1Подайте число під коренем як добуток, де один множник — повний квадрат.',
+'2Винесіть множники з-під коренів, потім додайте подібні.',
+'2Помножте чисельник і знаменник на корінь зі знаменника.',
+'2Скористайтеся формулою різниці квадратів.'],
+'8|Квадратні рівняння':[
+'1Знайдіть дискримінант або доберіть корені за теоремою Вієта.',
+'2Поділіть усі коефіцієнти на перший коефіцієнт.',
+'1Це неповне рівняння: перенесіть число праворуч або винесіть x за дужки.',
+'1D = b² − 4ac.',
+'3Позначте меншу сторону через x і складіть рівняння для площі.'],
+'8|Теорема Вієта':[
+'1Для x² + px + q = 0 сума коренів дорівнює −p, а добуток — q.',
+'2Коефіцієнт при x — сума коренів із протилежним знаком.',
+'2Добуток коренів дорівнює вільному члену.',
+'3x₁² + x₂² = (x₁ + x₂)² − 2x₁x₂.'],
+'8|Чотирикутники':[
+'1Протилежні кути паралелограма рівні, сусідні в сумі дають 180°.',
+'2Півпериметр — це сума двох сусідніх сторін.',
+'1Середня лінія трапеції дорівнює півсумі основ.',
+'2Діагоналі ромба перпендикулярні й діляться точкою перетину навпіл.',
+'3Розгляньте трикутник, утворений половинами діагоналей і меншою стороною.'],
+'8|Подібність трикутників':[
+'2Знайдіть коефіцієнт подібності за найбільшими сторонами.',
+'2Площі подібних фігур відносяться як квадрат коефіцієнта подібності.',
+'2Відношення висоти до довжини тіні однакове для людини й дерева.',
+'3Трикутники MBK і ABC подібні: MK : AC = MB : AB.'],
+'8|Теорема Піфагора':[
+'1Квадрат гіпотенузи дорівнює сумі квадратів катетів.',
+'1Квадрат катета — це різниця квадратів гіпотенузи та іншого катета.',
+'2Висота ділить основу рівнобедреного трикутника навпіл.',
+'1Діагональ і дві сторони утворюють прямокутний трикутник.',
+'2Спершу знайдіть гіпотенузу. Синус: протилежний катет до гіпотенузи, косинус: прилеглий до гіпотенузи, тангенс: протилежний до прилеглого.'],
+'8|Площі фігур':[
+'1Площа трикутника — половина добутку сторони на висоту.',
+'1Площа паралелограма — добуток сторони на висоту.',
+'2Площа трапеції — добуток півсуми основ на висоту.',
+'1Площа ромба — половина добутку діагоналей.',
+'2S = a²√3/4.'],
+'9|Лінійні нерівності':[
+'1Розв’язуйте як рівняння, зберігаючи знак нерівності.',
+'2Коли ділите на від’ємне число, знак нерівності змінюється.',
+'2Розв’яжіть кожну нерівність окремо й знайдіть спільну частину.',
+'1Випишіть цілі числа проміжку. Зверніть увагу, який кінець входить.'],
+'9|Квадратична функція':[
+'2Абсциса вершини: x = −b/(2a).',
+'1Розв’яжіть рівняння y = 0.',
+'2Гілки напрямлені вгору, тож найменше значення — ордината вершини.',
+'2Зсув праворуч на a: x замінюють на x − a. Зсув угору на b: додають b.',
+'3Знайдіть вершину й подивіться, куди напрямлені гілки.'],
+'9|Квадратні нерівності':[
+'2Знайдіть корені. Парабола з гілками вгору від’ємна між коренями.',
+'2Знайдіть корені. Парабола з гілками вгору додатна зовні від коренів.',
+'1Подумайте про два проміжки: додатні та від’ємні x.',
+'3Підкореневий вираз має бути невід’ємним.'],
+'9|Системи рівнянь другого степеня':[
+'2x і y — корені квадратного рівняння з відомими сумою та добутком.',
+'2Розкладіть x² − y² на множники й використайте перше рівняння.',
+'3Складіть систему: сума сторін — це півпериметр, сума їхніх квадратів — квадрат діагоналі.'],
+'9|Арифметична прогресія':[
+'1aₙ = a₁ + d(n − 1).',
+'2Sₙ = (2a₁ + d(n − 1)) · n / 2.',
+'3Різниця двох членів дорівнює d, помноженому на різницю їхніх номерів.',
+'2Кількості місць утворюють арифметичну прогресію.'],
+'9|Геометрична прогресія':[
+'1bₙ = b₁ · qⁿ⁻¹.',
+'2Sₙ = b₁(qⁿ − 1)/(q − 1).',
+'2b₄ : b₂ = q².',
+'3Щороку сума множиться на те саме число.'],
+'9|Координати і вектори':[
+'2Відстань: корінь із суми квадратів різниць координат.',
+'1Координати середини — півсуми координат кінців.',
+'1Перемножте відповідні координати й додайте добутки.',
+'1Рівняння кола: (x − a)² + (y − b)² = r².',
+'2У колінеарних векторів координати пропорційні.'],
+'9|Теореми синусів і косинусів':[
+'2c² = a² + b² − 2ab · cos γ, а cos 60° = 1/2.',
+'2c² = a² + b² − 2ab · cos γ, а cos 120° = −1/2.',
+'2a / sin α = 2R.',
+'2S = ab · sin γ / 2.',
+'3За теоремою синусів сторони пропорційні синусам протилежних кутів.'],
+'9|Статистика та ймовірність':[
+'1Додайте всі числа й поділіть на їхню кількість.',
+'2Впорядкуйте вибірку. Медіана стоїть посередині, розмах — різниця крайніх.',
+'1Поділіть кількість червоних кульок на кількість усіх.',
+'2Усього 36 рівноможливих пар. Порахуйте ті, що дають потрібну суму.'],
+'9|Правильні многокутники':[
+'1Зовнішній кут правильного n-кутника 360° : n.',
+'2Знайдіть зовнішній кут і поділіть на нього 360°.',
+'1Сторона правильного шестикутника дорівнює радіусу описаного кола.',
+'2Довжина дуги: πrα/180°.'],
+'10|Корінь n-го степеня':[
+'1Яке число треба піднести до цього степеня?',
+'2Степінь з показником 1/n — це корінь n-го степеня.',
+'2Добуток коренів дорівнює кореню з добутку.',
+'2Для додатного x обидва корені добуваються без модуля.'],
+'10|Ірраціональні рівняння':[
+'1Піднесіть обидві частини до квадрата.',
+'3Піднесіть до квадрата й обов’язково перевірте корені: x не може бути від’ємним.',
+'2Піднесіть обидві частини до квадрата й розв’яжіть лінійне рівняння.',
+'1Чи може арифметичний корінь бути від’ємним?'],
+'10|Тригонометричні вирази':[
+'1Згадайте значення для кутів 30°, 45° і 60°.',
+'2sin² α + cos² α = 1. У першій чверті косинус додатний.',
+'2sin² α + cos² α = 1. У другій чверті синус додатний.',
+'1Помножте на π і поділіть на 180°.',
+'2Скористайтеся основною тригонометричною тотожністю.'],
+'10|Тригонометричні рівняння':[
+'2x = (−1)ⁿ arcsin a + πn.',
+'2x = ±arccos a + 2πn.',
+'3Розв’яжіть рівняння відносно всього аргументу, потім поділіть на коефіцієнт.',
+'1Яких значень може набувати косинус?'],
+'10|Похідна':[
+'1(xⁿ)′ = nxⁿ⁻¹, похідна сталої дорівнює нулю.',
+'1Спершу знайдіть похідну, потім підставте число.',
+'2(sin x)′ = cos x.',
+'2Швидкість — це похідна від шляху за часом.'],
+'10|Застосування похідної':[
+'2y = f(x₀) + f′(x₀)(x − x₀).',
+'2Знайдіть, де похідна дорівнює нулю, і простежте зміну її знака.',
+'3Функція спадає там, де похідна від’ємна.',
+'3Порівняйте значення на кінцях відрізка та в критичних точках.',
+'2Позначте одне число через x і дослідіть добуток.'],
+'10|Прямі й площини в просторі':[
+'1Перпендикуляр, похила і проєкція утворюють прямокутний трикутник.',
+'1Відстань — катет навпроти кута 30°.',
+'2d² = a² + b² + c².',
+'1Діагональ куба з ребром a дорівнює a√3.'],
+'10|Координати й вектори в просторі':[
+'2Знайдіть різниці трьох координат, додайте їхні квадрати й добудьте корінь.',
+'1Перемножте відповідні координати й додайте.',
+'1Виконайте дії з кожною координатою окремо.',
+'2Скалярний добуток перпендикулярних векторів дорівнює нулю.'],
+'11|Показникові рівняння і нерівності':[
+'1Подайте обидві частини як степені з однаковою основою.',
+'2Винесіть за дужки степінь із меншим показником.',
+'3Зробіть заміну: позначте степінь через t.',
+'2Якщо основа менша від 1, знак нерівності для показників змінюється.'],
+'11|Логарифми':[
+'1До якого степеня треба піднести основу, щоб отримати це число?',
+'1Запишіть дріб як степінь з від’ємним показником.',
+'2Різниця логарифмів дорівнює логарифму частки.',
+'1Це основна логарифмічна тотожність.',
+'2Сума логарифмів дорівнює логарифму добутку.'],
+'11|Логарифмічні рівняння і нерівності':[
+'1За означенням логарифма вираз дорівнює основі, піднесеній до степеня.',
+'3Перетворіть суму на логарифм добутку й перевірте область допустимих значень.',
+'2Не забудьте, що вираз під логарифмом має бути додатним.',
+'2Під логарифмом має стояти додатний вираз.'],
+'11|Первісна та інтеграл':[
+'1Первісна для xⁿ — це xⁿ⁺¹/(n + 1).',
+'2Знайдіть первісну й відніміть її значення на кінцях.',
+'2Площа дорівнює інтегралу функції на цьому відрізку.',
+'3Спершу знайдіть, де парабола перетинає вісь Ox.',
+'2Запишіть первісну з C і підставте координати точки.'],
+'11|Комбінаторика':[
+'1Кількість перестановок: n! = 1 · 2 · … · n.',
+'1Порядок не важливий: поділіть n(n − 1) на 2.',
+'2Капітана можна вибрати n способами, а заступника — на один менше.',
+'2Для першої цифри n варіантів, для другої на один менше.',
+'1Перемножте кількості варіантів.'],
+'11|Ймовірність':[
+'2Перемножте ймовірність для першої кульки та для другої, коли однієї білої вже немає.',
+'1Ймовірності незалежних подій перемножуються.',
+'2Спершу знайдіть ймовірність, що обидва схиблять.',
+'2Порахуйте, скількома способами герб може випасти один раз.'],
+'11|Призма і піраміда':[
+'1Об’єм: площа основи на висоту. Бічна поверхня: периметр основи на висоту.',
+'1Об’єм піраміди — третина добутку площі основи на висоту.',
+'3Апофема — гіпотенуза трикутника з висотою піраміди й половиною сторони основи.',
+'2Спершу знайдіть гіпотенузу основи.'],
+'11|Циліндр, конус, куля':[
+'1V = πr²h, бічна поверхня 2πrh.',
+'1Радіус, висота і твірна утворюють прямокутний трикутник.',
+'2Спершу знайдіть радіус основи. Бічна поверхня: πrl.',
+'2V = 4πr³/3, S = 4πr².',
+'3Порівняйте радіус і висоту води з розмірами посудини: у скільки разів змінився об’єм?']
+};
 
-const doc=root.document,memory='mb-topic-tasks-v1';
-const saved=(()=>{try{return JSON.parse(root.localStorage.getItem(memory))||{}}catch{return {}}})();
-const grades=[...new Set(topics.map(t=>t.grade))];
-let grade=grades.includes(saved.grade)?saved.grade:5,chosen=saved.topics&&typeof saved.topics==='object'?saved.topics:{};
-let tasks=[],answers=false,panel=null,button=null;
-const current=()=>{const list=topics.filter(t=>t.grade===grade);return list.find(t=>t.title===chosen[grade])||list[0]};
-const keep=()=>{try{root.localStorage.setItem(memory,JSON.stringify({grade,topics:chosen}))}catch{/* private mode */}};
-// Only the teacher adds tasks: a pupil in a shared room or in pupil mode does not see the button.
-function pupil(){
- if(doc.body.classList.contains('mb128-student-mode'))return true;
- if(!new URLSearchParams(root.location.search).has('mbOnlineRoom'))return false;
- try{return JSON.parse(root.sessionStorage.getItem('mb310-room-session'))?.role!=='owner'}catch{return true}
+// Ready sets for the national exam: our own tasks on its topics, not copies of official papers.
+const exam=[
+['Усі теми разом',null],
+['Числа й вирази',['6|Відсоткові розрахунки','6|Відношення і пропорції','7|Степінь з натуральним показником','8|Раціональні дроби','8|Квадратні корені','10|Корінь n-го степеня','10|Тригонометричні вирази','11|Логарифми']],
+['Рівняння й нерівності',['7|Системи лінійних рівнянь','8|Квадратні рівняння','8|Теорема Вієта','9|Лінійні нерівності','9|Квадратні нерівності','10|Ірраціональні рівняння','11|Показникові рівняння і нерівності','11|Логарифмічні рівняння і нерівності']],
+['Функції, похідна, прогресії',['7|Лінійна функція','9|Квадратична функція','9|Арифметична прогресія','9|Геометрична прогресія','10|Похідна','10|Застосування похідної','11|Первісна та інтеграл']],
+['Планіметрія',['7|Кути й сторони трикутника','8|Чотирикутники','8|Подібність трикутників','8|Теорема Піфагора','8|Площі фігур','9|Теореми синусів і косинусів','9|Правильні многокутники','9|Координати і вектори']],
+['Стереометрія',['10|Прямі й площини в просторі','10|Координати й вектори в просторі','11|Призма і піраміда','11|Циліндр, конус, куля']],
+['Комбінаторика і ймовірність',['9|Статистика та ймовірність','11|Комбінаторика','11|Ймовірність']]
+];
+exam[0][1]=[...new Set(exam.slice(1).flatMap(e=>e[1]))];
+
+// Pictures are plain lines, ellipses and labels, about 200 × 140, drawn from the numbers in the task.
+const rad=d=>d*Math.PI/180;
+const cm=n=>num(n)+' см';
+const picture=()=>{
+ const f={l:[],e:[],t:[],line(x1,y1,x2,y2,dash){f.l.push([x1,y1,x2,y2,dash?1:0]);return f},
+  path(points,dash){points.forEach((p,i)=>f.line(...p,...points[(i+1)%points.length],dash));return f},
+  oval(x,y,rx,ry,dash){f.e.push([x,y,rx,ry,dash?1:0]);return f},text(x,y,v){f.t.push([x,y,String(v)]);return f}};
+ return f;
+};
+const done=f=>({l:f.l,e:f.e,t:f.t});
+const box=(a,b,scale=1)=>{const k=Math.min(180/a,110/b)*scale;return [Math.max(40,a*k),Math.max(34,b*k)]};
+const rectangle=(a,b)=>{const [w,h]=box(a,b);return picture().path([[10,20],[10+w,20],[10+w,20+h],[10,20+h]]).text(10+w/2,8,cm(a)).text(36+w,20+h/2,cm(b))};
+const cuboid=(a,b,c)=>picture().path([[20,60],[130,60],[130,130],[20,130]]).line(20,60,60,25).line(60,25,170,25).line(170,25,130,60).line(170,25,170,95).line(170,95,130,130)
+ .line(20,130,60,95,1).line(60,95,170,95,1).line(60,95,60,25,1).text(75,145,a).text(172,118,b).text(196,60,c);
+const cone=(r,h,l)=>{const f=picture().oval(100,115,60,16).line(40,115,100,12).line(160,115,100,12).line(100,12,100,115,1).line(100,115,160,115,1);if(r)f.text(130,126,r);if(h)f.text(80,75,h);if(l)f.text(158,60,l);return f};
+const pyramid=(a,h)=>picture().path([[30,125],[130,125],[175,95],[75,95]]).line(30,125,102,12).line(130,125,102,12).line(175,95,102,12).line(75,95,102,12,1).line(102,12,102,110,1).text(80,140,a).text(172,45,'h = '+h);
+// Triangle by two angles at the base; the base is 160 wide.
+const byAngles=(a,b)=>{const c=180-a-b,side=160*Math.sin(rad(b))/Math.sin(rad(c)),k=Math.min(1,115/(side*Math.sin(rad(a))));return [[15,130],[15+160*k,130],[15+side*k*Math.cos(rad(a)),130-side*k*Math.sin(rad(a))]]};
+const rightTriangle=(a,b)=>{const [w,h]=box(b,a);return {w,h,f:picture().path([[20,15],[20,15+h],[20+w,15+h]]).line(20,3+h,32,3+h).line(32,3+h,32,15+h)}};
+const between=(a,b,angle)=>{const k=130/Math.max(a,b),x=a*k,y=b*k,p=[20,130],q=[20+x,130],r=[20+y*Math.cos(rad(angle)),130-y*Math.sin(rad(angle))],shift=Math.max(0,15-r[0]);
+ for(const v of [p,q,r])v[0]+=shift;return picture().path([p,q,r]).text((p[0]+q[0])/2,144,cm(a)).text((p[0]+r[0])/2-(angle>90?24:26),(p[1]+r[1])/2-4,cm(b)).text(p[0]+(angle>90?14:angle<45?50:32),p[1]-(angle<45?10:12),angle+'°')};
+const slant=(a,b)=>{const {w,h}=rightTriangle(a,b);return picture().line(5,15+h,225,15+h).line(30,15+h,30,15).line(30,15,30+w,15+h)};
+const pictures={
+ '5|Площа та об’єм|0':([a,b])=>rectangle(a,b),
+ '5|Площа та об’єм|3':([a,b,c])=>cuboid(cm(a),cm(b),cm(c)),
+ '5|Площа та об’єм|4':([a])=>cuboid(cm(a),cm(a),cm(a)),
+ '6|Коло і круг|0':([r])=>picture().oval(70,72,60,60).line(70,72,130,72).text(70,82,'O').text(100,62,cm(r)),
+ '6|Коло і круг|1':([d])=>picture().oval(70,72,60,60).line(10,72,130,72).text(70,82,'O').text(70,60,cm(d)),
+ '6|Коло і круг|3':([r,R])=>picture().oval(70,72,60,60).oval(70,72,60*r/R,60*r/R).text(70,72,'O'),
+ '7|Суміжні й вертикальні кути|0':([a])=>picture().line(10,120,190,120).line(100,120,100+100*Math.cos(rad(a)),120-100*Math.sin(rad(a))).text(100+30*Math.cos(rad(a/2)),116-30*Math.sin(rad(a/2)),a+'°').text(100+30*Math.cos(rad(90+a/2)),116-30*Math.sin(rad(90+a/2)),'?'),
+ '7|Суміжні й вертикальні кути|3':([a])=>{const d=70/Math.tan(rad(a)),x=80;return picture().line(5,40,195,40).line(5,110,195,110).line(x-d*.4,138,x+d*1.4,12).text(x+d+26,52,a+'°').text(x+28,98,'?')},
+ '7|Кути й сторони трикутника|0':([a,b])=>{const [p,q,r]=byAngles(a,b);return picture().path([p,q,r]).text(p[0],144,a+'°').text(q[0]+4,144,b+'°').text(r[0],r[1]+24,'?')},
+ '7|Кути й сторони трикутника|1':([a])=>{const [p,q,r]=byAngles((180-a)/2,(180-a)/2);return picture().path([p,q,r]).text(r[0],r[1]+(a>100?16:26),a+'°')},
+ '7|Кути й сторони трикутника|3':([,b])=>picture().path([[30,130],[150,130],[90,15]]).text(90,144,cm(b)),
+ '7|Кути й сторони трикутника|4':([,c])=>picture().path([[20,30],[20,110],[158,110]]).line(20,98,32,98).line(32,98,32,110).text(100,56,cm(c)).text(118,100,'30°').text(6,70,'?'),
+ '8|Чотирикутники|0':([a])=>{const d=80/Math.tan(rad(a));return picture().path([[15,115],[125,115],[125+d,35],[15+d,35]]).text(42,104,a+'°')},
+ '8|Чотирикутники|2':([a,b])=>{const k=170/b,w=a*k,x=15+(170-w)*.35;return picture().path([[15,120],[185,120],[x+w,35],[x,35]]).line((15+x)/2,77.5,(185+x+w)/2,77.5,1).text(x+w/2,24,cm(a)).text(100,133,cm(b)).text(100,67,'?')},
+ '8|Чотирикутники|3':([d,e])=>{const k=Math.min(85/d,62/e)*1;const x=d*k,y=e*k;return picture().path([[100-x,70],[100,70-y],[100+x,70],[100,70+y]]).line(100-x,70,100+x,70,1).line(100,70-y,100,70+y,1).text(100,84+y,cm(d)+' і '+cm(e))},
+ '8|Чотирикутники|4':([,d])=>picture().path([[15,20],[163,20],[163,105],[15,105]]).line(15,20,163,105).line(15,105,163,20).text(62,62.5,'60°').text(188,62,cm(d)),
+ '8|Подібність трикутників|3':([am,mb,ac])=>{const t=mb/(am+mb),A=[20,125],B=[80,12],C=[180,125],M=[B[0]+(A[0]-B[0])*t,B[1]+(A[1]-B[1])*t],K=[B[0]+(C[0]-B[0])*t,M[1]];return picture().path([A,B,C]).line(...M,...K).text(10,132,'A').text(80,2,'B').text(192,132,'C').text(M[0]-12,M[1]-4,'M').text(K[0]+12,K[1]-4,'K').text(100,138,cm(ac))},
+ '8|Теорема Піфагора|0':([a,b])=>{const {w,h,f}=rightTriangle(a,b);return f.text(-4,15+h/2,cm(a)).text(20+w/2,29+h,cm(b)).text(34+w/2,8+h/2,'?')},
+ '8|Теорема Піфагора|1':([c,a])=>{const {w,h,f}=rightTriangle(a,Math.sqrt(c*c-a*a));return f.text(-4,15+h/2,cm(a)).text(44+w/2,8+h/2,cm(c)).text(20+w/2,29+h,'?')},
+ '8|Теорема Піфагора|2':([a,c])=>picture().path([[20,125],[160,125],[90,15]]).line(90,15,90,125,1).text(90,140,cm(a)).text(150,65,cm(c)).text(80,85,'?'),
+ '8|Теорема Піфагора|3':([a,b])=>{const f=rectangle(a,b),[w,h]=box(a,b);return f.line(10,20,10+w,20+h)},
+ '8|Теорема Піфагора|4':([a,b])=>{const {w,h,f}=rightTriangle(a,b);return f.text(-4,15+h/2,cm(a)).text(20+w/2,29+h,cm(b))},
+ '8|Площі фігур|0':([a,h])=>picture().path([[15,120],[180,120],[75,20]]).line(75,20,75,120,1).text(98,134,cm(a)).text(98,85,cm(h)),
+ '8|Площі фігур|1':([a,h])=>picture().path([[15,115],[140,115],[180,35],[55,35]]).line(55,35,55,115,1).text(78,129,cm(a)).text(78,78,cm(h)),
+ '8|Площі фігур|2':([a,b,h])=>{const k=165/Math.max(a,b),w=a*k,v=b*k,x=15+Math.max(0,(v-w)*.35),y=15+Math.max(0,(w-v)*.35),z=Math.max(x,y)+8;return picture().path([[y,120],[y+v,120],[x+w,35],[x,35]]).line(z,35,z,120,1).text(x+w/2,24,cm(a)).text(y+v/2,134,cm(b)).text(z+24,78,cm(h))},
+ '8|Площі фігур|3':([d,e])=>{const k=Math.min(85/d,60/e),x=d*k,y=e*k;return picture().path([[100-x,70],[100,70-y],[100+x,70],[100,70+y]]).line(100-x,70,100+x,70,1).line(100,70-y,100,70+y,1).text(100,82+y,cm(e)+' і '+cm(d))},
+ '8|Площі фігур|4':([a])=>picture().path([[25,125],[155,125],[90,12.4]]).text(90,139,cm(a)),
+ '9|Теореми синусів і косинусів|0':([a,b])=>between(a,b,60),
+ '9|Теореми синусів і косинусів|1':([a,b])=>between(a,b,120),
+ '9|Теореми синусів і косинусів|3':([a,b])=>between(a,b,30),
+ '9|Правильні многокутники|2':([r])=>{const p=Array.from({length:6},(_,i)=>[75+60*Math.cos(rad(60*i)),72+60*Math.sin(rad(60*i))]);return picture().oval(75,72,60,60).path(p).line(75,72,135,72,1).text(103,62,cm(r))},
+ '9|Правильні многокутники|3':([r,a])=>picture().oval(75,72,60,60).line(75,72,135,72).line(75,72,75+60*Math.cos(rad(a)),72-60*Math.sin(rad(a))).text(105,83,cm(r)).text(75+26*Math.cos(rad(a/2)),72-26*Math.sin(rad(a/2)),a+'°'),
+ '10|Прямі й площини в просторі|0':([a,c])=>{const w=Math.sqrt(c*c-a*a),f=slant(a,w),{w:x,h}=rightTriangle(a,w);return f.text(6,15+h/2,cm(a)).text(52+x/2,8+h/2,cm(c)).text(30+x/2,28+h,'?')},
+ '10|Прямі й площини в просторі|1':([c])=>picture().line(5,110,195,110).line(30,110,30,30).line(30,30,168,110).text(112,58,cm(c)).text(128,100,'30°').text(16,70,'?'),
+ '10|Прямі й площини в просторі|2':([a,b,c])=>cuboid(cm(a),cm(b),cm(c)).line(20,130,170,25,1),
+ '10|Прямі й площини в просторі|3':([a])=>cuboid(cm(a),cm(a),cm(a)).line(20,130,170,25,1),
+ '11|Призма і піраміда|0':([a,h])=>cuboid(cm(a),cm(a),cm(h)),
+ '11|Призма і піраміда|1':([a,h])=>pyramid(cm(a),cm(h)),
+ '11|Призма і піраміда|2':([a,h])=>pyramid(cm(a),cm(h)),
+ '11|Циліндр, конус, куля|0':([r,h])=>picture().oval(90,25,60,15).oval(90,115,60,15).line(30,25,30,115).line(150,25,150,115).line(90,25,90,115,1).line(90,115,150,115,1).text(120,106,cm(r)).text(66,72,cm(h)),
+ '11|Циліндр, конус, куля|1':([r,h])=>cone(cm(r),cm(h),'?'),
+ '11|Циліндр, конус, куля|2':([l,h])=>cone('',cm(h),cm(l)),
+ '11|Циліндр, конус, куля|3':([r])=>picture().oval(75,72,60,60).oval(75,72,60,16,1).line(75,72,135,72).text(105,62,cm(r))
+};
+const values=text=>(text.match(/\d+(?:,\d+)?/g)||[]).map(v=>Number(v.replace(',','.')));
+
+for(const t of topics){t.key=t.grade+'|'+t.title;t.hints=hints[t.key];}
+const byKey=new Map(topics.map(t=>[t.key,t]));
+// `ref` names the generator, so that a similar task can be made later.
+function one(topic,i){
+ const [text,answer]=topic.make[i]().map(String),ref=topic.key+'|'+i,hint=topic.hints[i],draw=pictures[ref];
+ return {text,answer,ref,level:Number(hint[0]),hint:hint.slice(1),topic:topic.title,...(draw?{fig:done(draw(values(text)))}:{})};
 }
-function freeArea(){
- const c=doc.getElementById('c').getBoundingClientRect(),p=panel.getBoundingClientRect();
- const area={x0:0,y0:0,x1:c.width,y1:c.height};
- if(p.width>c.width*.7)area.y1=Math.max(120,p.top-c.top);
- else area.x1=Math.max(200,p.left-c.left);
- return area;
+function seeded(source,make){const before=random;if(source)random=source;try{return make()}finally{random=before}}
+const shuffled=list=>{const a=[...list];for(let i=a.length-1;i>0;i--){const j=int(0,i);[a[i],a[j]]=[a[j],a[i]]}return a};
+// Fresh tasks of a topic, or of an exam set. A chosen level repeats its generators with other numbers.
+function generate(topic,source,level=0){
+ return seeded(source,()=>{
+  const pool=(topic.refs?topic.refs.map(k=>byKey.get(k)):[topic]).flatMap(t=>t.make.map((_,i)=>[t,i])).filter(([t,i])=>!level||Number(t.hints[i][0])===level);
+  if(!pool.length)return [];
+  const wanted=topic.refs?8:level?Math.max(4,pool.length):pool.length,out=[],seen=new Set();
+  for(let round=0;out.length<wanted&&round<12;round++)for(const [t,i] of topic.refs?shuffled(pool):pool){
+   const task=one(t,i);if(seen.has(task.text)||out.length>=wanted)continue;seen.add(task.text);out.push(task);
+  }
+  return out;
+ });
 }
-function put(task,card){
- const number=root.mbTaskBoard?.insert(task.text,freeArea());
- if(!number)return;
- card.classList.add('done');
- card.querySelector('small').textContent='✓ На дошці, № '+number;
+function similar(ref,not='',source){
+ const cut=String(ref).lastIndexOf('|'),topic=byKey.get(ref.slice(0,cut)),i=Number(ref.slice(cut+1));
+ if(!topic||!topic.make[i])return null;
+ return seeded(source,()=>{let task;for(let n=0;n<20;n++){task=one(topic,i);if(task.text!==not)break}return task});
 }
-function show(fresh=true){
- const topic=current();
- if(fresh||!tasks.length)tasks=generate(topic).map(t=>({...t}));
- for(const b of panel.querySelectorAll('[data-grade]'))b.setAttribute('aria-pressed',String(+b.dataset.grade===grade));
- const select=panel.querySelector('select');
- select.replaceChildren(...topics.filter(t=>t.grade===grade).map(t=>new Option(t.title,t.title,false,t===topic)));
- panel.querySelector('.mbtt-list').replaceChildren(...tasks.map(task=>{
-  const card=doc.createElement('button'),text=doc.createElement('span'),answer=doc.createElement('em'),state=doc.createElement('small');
-  card.type='button';card.className='mbtt-card';card.title='Поставити на дошку';
-  text.textContent=task.text.replace(/√\[4\]/g,'∜');answer.textContent='Відповідь: '+task.answer;
-  card.append(text,answer,state);card.onclick=()=>put(task,card);
-  return card;
- }));
+const plain=v=>v.toLowerCase().replace(/[’'ʼ]/g,'');
+let samples=null;
+function search(words){
+ const w=plain(words).split(/\s+/).filter(Boolean);if(!w.length)return [];
+ // Word endings change in Ukrainian, so long words are compared without the last two letters.
+ const stems=w.map(v=>v.length>5?v.slice(0,-2):v);
+ samples??=topics.flatMap(t=>t.make.map((_,i)=>{const {text}=one(t,i);return [t,i,plain(t.title+' '+text+' '+t.hints[i]),plain(text)]}));
+ return samples.filter(s=>stems.every(v=>s[2].includes(v))).map(([t,i,,text])=>({t,i,top:stems.every(v=>text.includes(v))*2+stems.every(v=>plain(t.title).includes(v))}))
+  .sort((a,b)=>b.top-a.top).slice(0,24).map(({t,i})=>one(t,i));
 }
-function build(){
- panel=doc.createElement('section');panel.id='mb-topic-tasks';panel.hidden=true;
- panel.setAttribute('aria-label','Задачі');
- panel.innerHTML='<header><strong>Задачі</strong><button type="button" data-close aria-label="Закрити задачі">×</button></header>'
-  +'<div class="mbtt-grades" role="group" aria-label="Клас">'+grades.map(g=>'<button type="button" data-grade="'+g+'" aria-label="'+g+' клас">'+g+'</button>').join('')+'</div>'
-  +'<select aria-label="Тема"></select><div class="mbtt-list"></div>'
-  +'<footer><button type="button" data-more>Інші задачі</button><label><input type="checkbox"> Відповіді</label></footer>';
- panel.querySelector('[data-close]').onclick=()=>toggle(false);
- for(const b of panel.querySelectorAll('[data-grade]'))b.onclick=()=>{grade=+b.dataset.grade;keep();show()};
- panel.querySelector('select').onchange=e=>{chosen={...chosen,[grade]:e.target.value};keep();show()};
- panel.querySelector('[data-more]').onclick=()=>show();
- panel.querySelector('input').onchange=e=>{answers=e.target.checked;panel.classList.toggle('answers',answers)};
- panel.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape')toggle(false)});
- for(const type of ['pointerdown','wheel'])panel.addEventListener(type,e=>e.stopPropagation(),{passive:true});
- doc.body.append(panel);
-}
-function toggle(open=!panel||panel.hidden){
- if(open&&!panel)build();
- if(!panel)return;
- if(open){
-  const bar=doc.getElementById('c').getBoundingClientRect();
-  panel.style.setProperty('--mbtt-top',Math.max(8,bar.top+8)+'px');
-  show(false);
-  // On a phone the drawer with this button would cover the canvas.
-  const menu=doc.querySelector('body.mb1708-mobile #mb1708-toolbar [data-menu][aria-expanded=true]');menu?.click();
- }
- panel.hidden=!open;button.setAttribute('aria-expanded',String(open));
- if(!open)button.focus({preventScroll:true});
-}
-function install(){
- const nav=doc.getElementById('mb669-menu');if(!nav)return false;
- const style=doc.createElement('style');
- style.textContent=`
-#mb-topic-tasks{position:fixed;z-index:6500;right:12px;top:var(--mbtt-top,60px);bottom:12px;width:320px;max-width:calc(100vw - 24px);box-sizing:border-box;display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);box-shadow:0 10px 34px #0003;font:14px/1.4 system-ui,sans-serif}
-#mb-topic-tasks[hidden],#mb-topic-tasks-btn[hidden]{display:none!important}
-#mb-topic-tasks header,#mb-topic-tasks footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
-#mb-topic-tasks header strong{font-size:16px}
-#mb-topic-tasks button,#mb-topic-tasks select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:9px;background:var(--bg);min-height:36px;padding:4px 10px;cursor:pointer}
-#mb-topic-tasks [data-close]{border:0;background:none;font-size:22px;line-height:1;width:36px;padding:0}
-#mb-topic-tasks .mbtt-grades{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
-#mb-topic-tasks .mbtt-grades button{padding:0}
-#mb-topic-tasks .mbtt-grades [aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:700}
-#mb-topic-tasks select{width:100%}
-#mb-topic-tasks .mbtt-list{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px;overscroll-behavior:contain}
-#mb-topic-tasks .mbtt-card{flex:none;display:grid;gap:4px;height:auto;padding:10px 12px;text-align:left;white-space:pre-line;font-weight:400}
-#mb-topic-tasks .mbtt-card:hover{border-color:var(--accent)}
-#mb-topic-tasks .mbtt-card em{display:none;font-style:normal;font-weight:600}
-#mb-topic-tasks.answers .mbtt-card em{display:block}
-#mb-topic-tasks .mbtt-card small{color:var(--accent);font-size:12px}
-#mb-topic-tasks .mbtt-card small:empty{display:none}
-#mb-topic-tasks .mbtt-card.done{border-color:var(--accent)}
-#mb-topic-tasks label{display:flex;align-items:center;gap:6px;min-height:36px;cursor:pointer}
-#mb-topic-tasks :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-@media(max-width:700px){#mb-topic-tasks{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-width:none;height:46dvh;gap:8px;padding:8px 10px 10px}#mb-topic-tasks button,#mb-topic-tasks select{min-height:40px}}
-@media(max-width:350px){html:root body.mb1708-mobile.mb669-active #mb1708-drawer .bar>.top,html:root body.mb1708-mobile.mb669-active #mb1708-drawer .bar>.top>.mb18-left-cluster{flex-wrap:wrap!important}html:root body.mb1708-mobile.mb669-active #mb1708-drawer .bar>.top>.mb18-left-cluster{flex:1 1 100%!important}}
-@media print{#mb-topic-tasks{display:none!important}}`;
- doc.head.append(style);
- button=doc.createElement('button');button.type='button';button.id='mb-topic-tasks-btn';button.className='mb18-pill-btn';
- button.textContent='Задачі';button.setAttribute('aria-expanded','false');button.setAttribute('aria-controls','mb-topic-tasks');
- button.onclick=()=>toggle();
- nav.insertBefore(button,nav.querySelector('.mb670-service'));
- const refresh=()=>{const hide=pupil();if(button.hidden!==hide)button.hidden=hide;if(hide&&panel&&!panel.hidden)toggle(false)};
- new MutationObserver(refresh).observe(doc.body,{attributes:true,attributeFilter:['class']});
- refresh();
- return true;
-}
-if(!install()){
- const wait=new MutationObserver(()=>{if(install())wait.disconnect()});
- wait.observe(doc.documentElement,{childList:true,subtree:true});
-}
+const sets=exam.map(([title,refs])=>({title,refs,grade:'НМТ',key:'НМТ|'+title}));
+const api={topics,sets,generate,similar,search};
+if(typeof module==='object'&&module.exports)module.exports=api;else root.mbTopicTasks=api;
 })(typeof window==='object'?window:globalThis);

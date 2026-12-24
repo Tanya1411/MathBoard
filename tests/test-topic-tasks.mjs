@@ -1,6 +1,5 @@
 // Answers are recomputed from the visible text, independently from the generators.
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const module={exports:{}};

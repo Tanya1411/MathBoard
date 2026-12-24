@@ -1823,6 +1823,12 @@ try:
             people=dock.locator('[data-board-row]')
             host.wait_for_function("document.querySelectorAll('#mb-livekit-panel [data-board-row]').length===2",timeout=6500)
             assert not dock.locator('[data-join]').is_visible()
+            student.locator('#mb-room-participant [data-hand]').click()
+            student.locator('#mb-room-participant [data-hand][aria-pressed=true]').wait_for(timeout=5000)
+            host.evaluate("fixtureSocket.onmessage({data:JSON.stringify({type:'policy'})})")
+            host.locator('#mb-room-hands button').click(timeout=7000)
+            host.wait_for_function("!document.querySelector('#mb-room-hands')",timeout=5000)
+            print('PASS raised hand reaches the teacher and is lowered in one click',flush=True)
             toggle_request()
             # This fixture has no WS server. Emulate only the policy invalidation.
             host.evaluate("fixtureSocket.onmessage({data:JSON.stringify({type:'policy'})})")

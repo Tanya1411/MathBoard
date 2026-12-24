@@ -27,6 +27,12 @@
 /topic-tasks.js
   Cache-Control: no-cache
 
+/task-check.js
+  Cache-Control: no-cache
+
+/task-panel.js
+  Cache-Control: no-cache
+
 /google-drive.js
   Cache-Control: no-cache
 

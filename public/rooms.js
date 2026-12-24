@@ -1150,7 +1150,7 @@ function writeFeedback(message){
 }
 function applyMyStatus(data){
  if(!session||session.role==='owner')return;
- for(const k of ['myLabel','myAlias','requested'])if(Object.hasOwn(data,k))session[k]=data[k];
+ for(const k of ['myLabel','myAlias','requested','hand'])if(Object.hasOwn(data,k))session[k]=data[k];
  paintParticipant();
 }
 function paintParticipant(){
@@ -1160,8 +1160,9 @@ function paintParticipant(){
  else{
   if(!controls){
    controls=document.createElement('div');controls.id='mb-room-participant';
-   controls.innerHTML='<button type="button" data-my-name aria-haspopup="dialog"></button><button type="button" data-ask-write aria-haspopup="dialog"></button>';
-   for(const b of controls.children)b.onclick=()=>{
+   controls.innerHTML='<button type="button" data-my-name aria-haspopup="dialog"></button><button type="button" data-ask-write aria-haspopup="dialog"></button><button type="button" data-hand title="Покликати вчителя">✋ Рука</button>';
+   controls.querySelector('[data-hand]').onclick=toggleHand;
+   for(const b of controls.querySelectorAll('[aria-haspopup]'))b.onclick=()=>{
     open();
     const input=q('[data-alias]');
     if(b.hasAttribute('data-my-name')||!input.value)input.focus();
@@ -1179,6 +1180,8 @@ function paintParticipant(){
   ask.hidden=canEdit;
   const text=session.requested?'Запит надіслано':'Попросити писати';
   if(ask.textContent!==text)ask.textContent=text;
+  const hand=controls.querySelector('[data-hand]');
+  hand.setAttribute('aria-pressed',String(!!session.hand));
  }
  if(!dialog)return;
  const box=q('[data-self]'),input=q('[data-alias]'),ask=q('[data-request-write]');
@@ -1190,6 +1193,29 @@ function paintParticipant(){
  q('[data-my-number]').textContent=session.myLabel||'Учасник';
  ask.hidden=!active||canEdit;
  ask.textContent=session.requested?'Скасувати запит':'Надіслати запит на редагування';
+}
+async function toggleHand(){
+ const target=session;if(!target||target.role==='owner')return;
+ try{
+  const d=await call('hand-set',{...auth(),raised:!target.hand});if(session!==target)return;
+  statusSeq++;modeVersion++;applyMyStatus(d);writeFeedback(d.hand?'Учитель бачить вашу руку.':'Ви опустили руку.');
+ }catch(e){if(session===target)writeFeedback(e.message||'Немає зв’язку. Спробуйте ще раз.')}
+}
+// The teacher sees who asks for help; one click answers and lowers the hand.
+function paintHands(hands){
+ let box=document.getElementById('mb-room-hands');
+ if(session?.role!=='owner'||!hands?.length){box?.remove();return}
+ const mark=JSON.stringify(hands);if(box?.dataset.mark===mark)return;
+ installParticipantStyle();
+ if(!box){box=document.createElement('div');box.id='mb-room-hands';box.setAttribute('role','status');document.body.append(box)}
+ box.dataset.mark=mark;
+ box.replaceChildren(...hands.map(h=>{
+  const b=document.createElement('button'),name=h.alias||h.label;b.type='button';b.textContent='✋ '+name;b.title='Опустити руку';
+  b.setAttribute('aria-label','Підняв руку: '+name+'. Опустити');
+  b.onclick=async()=>{const target=session;b.disabled=true;
+   try{const d=await call('hand-set',{...auth(),id:h.id,raised:false});if(session===target)paintHands(d.hands)}catch{b.disabled=false}};
+  return b;
+ }));
 }
 async function saveParticipant(ask){
  const target=session,input=q('[data-alias]'),alias=input.value.trim().replace(/ +/g,' ');
@@ -1216,7 +1242,7 @@ async function saveParticipant(ask){
  }
  else if(target.openOnApproval)await status();
 }
-function render(){paintTeacherMenuButton();installRoomVideo();installAccessButton();paintParticipant();if(!dialog)return;const invite=invitation(),configured=!!endpoint(),pending=session?.role==='pending';q('[data-unconfigured]').hidden=configured;q('[data-idle]').hidden=!configured||!!session||new URLSearchParams(location.search).has('mbOnlineRoom');q('[data-join]').hidden=!configured||!!session||!invite||new URLSearchParams(location.search).has('mbOnlineRoom');const ws=new URLSearchParams(location.search).has('mbOnlineRoom');q('[data-active]').hidden=!session&&!ws;q('[data-board-enter]').hidden=!session||ws||pending;q('[data-pending-wait]').hidden=!pending;q('[data-code-join]').hidden=!configured||!!session||!!invite||ws;q('[data-sync-tools]').hidden=!ws;q('[data-board-reload]').disabled=!session;q('[data-history-tools]').hidden=!ws||session?.role!=='owner';q('[data-owner]').hidden=session?.role!=='owner';q('[data-refresh]').hidden=!session;q('[data-leave]').hidden=!session||session.role==='owner';q('[data-role]').textContent=roleLabel(session?.role)+(session?.label?' · '+session.label:session?.kind==='individual'?' · Індивідуальне завдання':session?.kind==='group'?' · Групова кімната':'');renderRoomMode();q('[data-lock-tools]').hidden=!inWorkspace();q('[data-view-tools]').hidden=!inWorkspace()||canEdit;q('[data-follow-tools]').hidden=!inWorkspace()||roomMode!=='demo';q('[data-follow-label]').hidden=session?.role==='owner';q('[data-view-hint]').hidden=session?.role==='owner';q('[data-presenter-page]').textContent='Сторінка демонстратора: '+(presenterPage+1);q('[data-follow]').checked=followPresenter;q('[data-expiry]').textContent=session?'Діє до '+new Date(session.expires).toLocaleString('uk-UA'):'';renderRoomInvite();if(!session){q('[data-members]').replaceChildren();q('[data-members]').accessStamp=null;}for(const b of dialog.querySelectorAll('button[data-action]'))b.disabled=busy||(!session&&b.matches('[data-board-reload]'));renderTasks();renderSubmission();renderFeedback();renderRoomMenu();renderTeacherAuth();autoRoomInvite(); }
+function render(){paintTeacherMenuButton();if(session?.role!=='owner')paintHands();installRoomVideo();installAccessButton();paintParticipant();if(!dialog)return;const invite=invitation(),configured=!!endpoint(),pending=session?.role==='pending';q('[data-unconfigured]').hidden=configured;q('[data-idle]').hidden=!configured||!!session||new URLSearchParams(location.search).has('mbOnlineRoom');q('[data-join]').hidden=!configured||!!session||!invite||new URLSearchParams(location.search).has('mbOnlineRoom');const ws=new URLSearchParams(location.search).has('mbOnlineRoom');q('[data-active]').hidden=!session&&!ws;q('[data-board-enter]').hidden=!session||ws||pending;q('[data-pending-wait]').hidden=!pending;q('[data-code-join]').hidden=!configured||!!session||!!invite||ws;q('[data-sync-tools]').hidden=!ws;q('[data-board-reload]').disabled=!session;q('[data-history-tools]').hidden=!ws||session?.role!=='owner';q('[data-owner]').hidden=session?.role!=='owner';q('[data-refresh]').hidden=!session;q('[data-leave]').hidden=!session||session.role==='owner';q('[data-role]').textContent=roleLabel(session?.role)+(session?.label?' · '+session.label:session?.kind==='individual'?' · Індивідуальне завдання':session?.kind==='group'?' · Групова кімната':'');renderRoomMode();q('[data-lock-tools]').hidden=!inWorkspace();q('[data-view-tools]').hidden=!inWorkspace()||canEdit;q('[data-follow-tools]').hidden=!inWorkspace()||roomMode!=='demo';q('[data-follow-label]').hidden=session?.role==='owner';q('[data-view-hint]').hidden=session?.role==='owner';q('[data-presenter-page]').textContent='Сторінка демонстратора: '+(presenterPage+1);q('[data-follow]').checked=followPresenter;q('[data-expiry]').textContent=session?'Діє до '+new Date(session.expires).toLocaleString('uk-UA'):'';renderRoomInvite();if(!session){q('[data-members]').replaceChildren();q('[data-members]').accessStamp=null;}for(const b of dialog.querySelectorAll('button[data-action]'))b.disabled=busy||(!session&&b.matches('[data-board-reload]'));renderTasks();renderSubmission();renderFeedback();renderRoomMenu();renderTeacherAuth();autoRoomInvite(); }
 // The collaboration dock follows the room roster, independent of video admission.
 let roomDock=null;
 function toggleRoomDock(){
@@ -1811,6 +1837,8 @@ function syncDelay(live,urgent,retry,blocked=false){return retry>0?retry:urgent?
 function canWriteFirst({baseline,canEdit,mode,conflicted,lastSent,local}){return baseline!==null&&canEdit&&mode==='edit'&&!conflicted&&lastSent===null&&local!==baseline}
 let syncDue=0,roomPointers=new Set(),roomQuietUntil=0,pendingMerged=null;
 let canEdit=false,roomMode='edit',lockedIds=[],lockRenderKey='';
+// Other panels only read the confirmed right to write; the server checks every change.
+window.mbRoomAccess=()=>({role:session?.role||'',canEdit:session?.role==='owner'||canEdit});
 function roleLabel(r){return r==='pending'?'Очікує дозволу':r==='owner'?'Власник':r==='editor'||r==='guest'?'Редактор':'Спостерігач'}
 function updatePolicy(d){if(!session||!d)return;if(session.role==='owner'){
   const needsFallback=!Number.isInteger(d.pendingCount);
@@ -1818,6 +1846,7 @@ function updatePolicy(d){if(!session||!d)return;if(session.role==='owner'){
    accessFallback=needsFallback;installAccessButton();
   }
   updateWaiting(d.pendingCount,d.editRequestCount);
+  if(Array.isArray(d.hands))paintHands(d.hands);
  }
  const previousIds=lockedIds;
  const before=JSON.stringify([session.role,roomMode,canEdit,presenterPage,lockedIds,taskProgressState,confirmedModeRoom]);
@@ -1850,7 +1879,7 @@ function renderLocks(){if(!dialog||!baseline)return;const sig=revision+'|'+locke
 for(const type of ['pointerdown','mousedown','touchstart','click','dblclick','contextmenu','keydown','beforeinput','paste','drop'])window.addEventListener(type,e=>{if(!inWorkspace()||canEdit)return;
  if(confirmingReturn&&e.target?.closest?.('#mb-action-dialog'))return;
  if(roomMode==='demo'&&!followPresenter&&e.target?.closest?.('#view-controls > button'))return;
- if(e.target?.closest?.('#mb310-rooms,#mb311-sync-badge,#mb-room-participant,#mb-room-waiting,#mb-room-panel,#mb-livekit-panel,#mb-livekit-open,#mb138-room-button,.mb670-service,#mb1708-toolbar [data-menu],#mb1708-shade'))return;if(type==='keydown'&&['Tab','Escape'].includes(e.key))return;e.preventDefault();e.stopImmediatePropagation()},{capture:true,passive:false});
+ if(e.target?.closest?.('#mb310-rooms,#mb311-sync-badge,#mb-room-participant,#mb-room-waiting,#mb-room-hands,#mb-room-panel,#mb-livekit-panel,#mb-livekit-open,#mb138-room-button,.mb670-service,#mb-task-bars,#mb1708-toolbar [data-menu],#mb1708-shade'))return;if(type==='keydown'&&['Tab','Escape'].includes(e.key))return;e.preventDefault();e.stopImmediatePropagation()},{capture:true,passive:false});
 const bridge=()=>window.mb311RoomBoard;
 function inWorkspace(){const p=new URLSearchParams(location.search);return !!session&&p.get('mbOnlineRoom')===session.room&&p.get('mbWorkspace')===session.room.slice(0,32)}
 function canonical(raw){const d=JSON.parse(raw);d.pi=0;return JSON.stringify(d)}
@@ -2078,6 +2107,10 @@ function installParticipantStyle(){
  #mb-room-participant button{margin:0;padding:7px 10px;min-height:40px;min-width:0;font:650 13px system-ui;background:var(--panel,#fff);color:var(--ink,#151525);border:1px solid var(--line,#8f98a4);border-radius:9px;box-shadow:0 2px 8px #070a1c26;cursor:pointer}
  #mb-room-participant [data-my-name]{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw}
  #mb-room-participant [data-ask-write]{flex-shrink:0;background:#ffe27a;color:#211b0e;border-color:#dec150}
+ #mb-room-participant [data-hand]{flex-shrink:0}
+ #mb-room-participant [data-hand][aria-pressed=true]{background:#ffe27a;color:#211b0e;border-color:#dec150}
+ #mb-room-hands{position:fixed;left:12px;bottom:113px;z-index:1001;display:flex;flex-direction:column;align-items:flex-start;gap:5px;max-height:40vh;overflow:auto}
+ #mb-room-hands button{margin:0;padding:7px 12px;min-height:40px;max-width:46vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 14px system-ui;background:#ffe27a;color:#211b0e;border:1px solid #dec150;border-radius:9px;box-shadow:0 2px 8px #070a1c26;cursor:pointer}
  #mb-room-participant [hidden]{display:none!important}
  #mb-room-write-feedback{position:absolute;right:0;bottom:calc(100% + 7px);width:max-content;max-width:min(330px,calc(100vw - 24px));box-sizing:border-box;pointer-events:none;font:600 14px/1.4 system-ui}
  #mb-room-write-feedback:not(:empty){background:var(--panel,#fff);color:var(--ink,#151525);padding:9px 12px;border:1px solid var(--line,#8f98a4);border-left:4px solid #efc336;border-radius:9px;box-shadow:0 2px 8px #070a1c26}
