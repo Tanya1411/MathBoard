@@ -145,6 +145,7 @@ function step(){return bg==='coord'||bg==='numline'?UNIT:bg==='grid'?CELL:0}
 // v650: keep all distinct ink coordinates, omit only exact consecutive duplicates.
 function mb650AppendInk(points,p){if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))return false;const last=points[points.length-1];if(last&&last.x===p.x&&last.y===p.y)return false;points.push(p);return true}
 function pos(e,snap){var r=cv.getBoundingClientRect(),p=screenToWorld({x:e.clientX-r.left,y:e.clientY-r.top}),s=step();
+ if(snap&&tool==='arrow'){const q=mbVec.planeSnap(p);if(q)return q}
  if(snap&&snapOn.checked&&s){var ox=bg==='coord'||bg==='numline'?gridOriginX:0,oy=bg==='coord'||bg==='numline'?gridOriginY:0;p.x=ox+Math.round((p.x-ox)/s)*s;p.y=oy+Math.round((p.y-oy)/s)*s}return p}
 function drawBg(c){
  c.save();
@@ -317,6 +318,7 @@ function mb410Plan(roots){globalThis.window?.mb645Drag?.cancel();if(!mb618PageEd
    else if(targets.size>roots.length){const owner=items;return mb410Confirm(targets,roots).then(ok=>ok&&owner===items?mb410RemoveRoots(roots,onRemoved,targets):false);}
    commitText();clearTimeout(htm);commitHist();
    for(let i=items.length-1;i>=0;i--)if(targets.has(items[i]))items.splice(i,1);
+   mbVec.dropHelpers();
    if(targets.has(sel))sel=null;
    if(FACE&&targets.has(FACE.s))FACE=null;
    onRemoved?.();
@@ -490,7 +492,7 @@ cv.addEventListener('pointerdown',function(e){
  if(tool==='face'){var pf=pickFace(ip);if(pf){FACE=pf;mb80FacePreview=mb80Poly(pf.s)?pf:null;msg.textContent='Грань вибрано: усе, що ви малюєте, будується тільки в ній. «Скинути грань» — вийти з режиму.'}else{msg.textContent='Клацніть по видимій грані фігури'}draw();e.preventDefault();return}
  if(tool==='point'){var pl=planeAt(ip);if(!pl){msg.textContent='Спершу окресліть координатну площину, потім ставте точки всередині неї';e.preventDefault();return}msg.textContent='';setAP(pl);var g=pln(pl),X=(ip.x-g.ox)/UNIT*pl.sx,Y=-(ip.y-g.oy)/UNIT*pl.sy;if(snapOn.checked){X=Math.round(X/pl.sx)*pl.sx;Y=Math.round(Y/pl.sy)*pl.sy}items.push({type:'pt',pl:pl,face:pl.face,m0:pl.m0,X:r6(X),Y:r6(Y),color:color,size:size,lab:document.getElementById('lab').checked});redo=[];draw();e.preventDefault();return}
  if(tool==='formula'){openFm(pos(e,true));e.preventDefault();return}
- if(tool==='select'){if(mb18v13Down(ip,e))return;if(sel&&rszOK(sel)&&!sel.face){var cn=cornerAt(sel,ip,e.pointerType==='touch');if(cn){if(cn.textResize){clearTimeout(htm);commitHist()}rdrag=cn;cv.setPointerCapture(e.pointerId);e.preventDefault();return}}if(sel&&sel.type==='seg'&&items.indexOf(sel)>=0){var SPh2=segPts(sel);if(SPh2)for(var qi=0;qi<2;qi++)if(Math.hypot(ip.x-SPh2[qi].x,ip.y-SPh2[qi].y)<=11){edrag={s:sel,i:qi};cv.setPointerCapture(e.pointerId);e.preventDefault();return}}var pl0=activePl();if(pl0&&!mb65Locked(pl0)){var g0=pln(pl0);if(Math.hypot(ip.x-g0.ox,ip.y-g0.oy)<=10){odrag=pl0;cv.setPointerCapture(e.pointerId);e.preventDefault();return}}let picked=hit(ip);if(!picked&&v917Group?.startBox(e,ip))return;sel=picked;if(sel&&sel.type==='plane')setAP(sel);else if(sel&&sel.pl)setAP(sel.pl);if(sel&&sel.type==='text'&&window.loadTx)loadTx(sel);if(window.showInfo)showInfo(sel&&sel.type==='func'?sel:null);if(window.loadFig)loadFig(sel);drag=sel?{p:ip}:null;if(sel)cv.setPointerCapture(e.pointerId);draw();return}
+ if(tool==='select'){if(mb18v13Down(ip,e)||mbVec.down(ip,e))return;if(sel&&rszOK(sel)&&!sel.face){var cn=cornerAt(sel,ip,e.pointerType==='touch');if(cn){if(cn.textResize){clearTimeout(htm);commitHist()}rdrag=cn;cv.setPointerCapture(e.pointerId);e.preventDefault();return}}if(sel&&sel.type==='seg'&&items.indexOf(sel)>=0){var SPh2=segPts(sel);if(SPh2)for(var qi=0;qi<2;qi++)if(Math.hypot(ip.x-SPh2[qi].x,ip.y-SPh2[qi].y)<=11){edrag={s:sel,i:qi};cv.setPointerCapture(e.pointerId);e.preventDefault();return}}var pl0=activePl();if(pl0&&!mb65Locked(pl0)){var g0=pln(pl0);if(Math.hypot(ip.x-g0.ox,ip.y-g0.oy)<=10){odrag=pl0;cv.setPointerCapture(e.pointerId);e.preventDefault();return}}let picked=hit(ip);if(!picked&&v917Group?.startBox(e,ip))return;sel=picked;if(sel&&sel.type==='plane')setAP(sel);else if(sel&&sel.pl)setAP(sel.pl);if(sel&&sel.type==='text'&&window.loadTx)loadTx(sel);if(window.showInfo)showInfo(sel&&sel.type==='func'?sel:null);if(window.loadFig)loadFig(sel);drag=sel?{p:ip}:null;if(sel)cv.setPointerCapture(e.pointerId);draw();return}
  if(FACE&&mb80Poly(FACE.s)&&['pen','line','text'].includes(tool)&&!pip(ip,facePoly(FACE)||[])){msg.textContent='Почніть запис усередині вибраної грані.';e.preventDefault();return}
  if(tool==='text'){if(window.mb19?.editStickyAt?.(ip)){e.preventDefault();return}commitText();startText(pos(e,true));e.preventDefault();return}
  cv.setPointerCapture(e.pointerId);var free=tool==='pen'||tool==='eraser'||tool==='marker',p=pos(e,!free);SE=(tool==='pen'||tool==='marker'||tool==='line')?edgeAt(p):null;if(SE)p=SE.pr(p);
@@ -525,18 +527,18 @@ function mbHoverSelectionCursor(q,e){
   if(it.type==='seg'){const ps=segPts(it);if(ps&&ps.some(p=>Math.hypot(q.x-p.x,q.y-p.y)<=11))return 'move'}
   if(it.type==='angle'&&['p1','p2'].some(k=>it[k]&&near(q,it[k],11)))return 'move';
  }
- const lineCursor=mb18v13Cursor(q);if(lineCursor)return lineCursor;
+ const lineCursor=mb18v13Cursor(q);if(lineCursor)return lineCursor;if(mbVec.endAt(q,false))return 'crosshair';
  const pl=activePl();if(pl&&!mb65Locked(pl)){const g=pln(pl);if(Math.hypot(q.x-g.ox,q.y-g.oy)<=10)return 'move'}
  if(mb18v20CanEdit()&&!v917Group?.active()&&mb18v20LabelHit(e))return 'move';
  const picked=hit(q);return picked?(mb65Locked(picked)?'not-allowed':'move'):hitInst(q)?'move':'default';
 }
-cv.addEventListener('pointermove',function(e){var q=pos(e,false);if(mb18v13Motion(q,e))return;if(tool==='laser'){lzAdd(q);return}if(tool==='link'){LKq=q;mb995MotionDraw();return}if(tool==='select'&&!cur)cv.style.cursor=mbHoverSelectionCursor(q,e);if(rsizeDrag){cv.style.cursor=rulerEdgeCursor(rsizeDrag.r);rulResizeMove(q);mb995MotionDraw();return}if(kdrag){rulMove(q);mb995MotionDraw();return}if(fdrag){rotMove(q,e.shiftKey);mb995MotionDraw();return}if(adrag){adrag.it[adrag.k]={x:q.x,y:q.y};mb995MotionDraw();return}if(pdrag){protMove(q);mb995MotionDraw();return}if(rdrag){rszMove(q,e.shiftKey);mb995MotionDraw();return}if(cdrag){compMove(q);mb995MotionDraw();return}hoverProt(q,e);if(edrag){dragEnd(q,e.shiftKey);mb995MotionDraw();return}if(odrag){setOrigin(odrag,q.x,q.y);mb995MotionDraw();return}if(idrag&&inst){mb707MoveInstrument(inst,idrag,idrag,q);idrag.x=q.x;idrag.y=q.y;mb995MotionDraw();return}if(drag&&sel){const [dx,dy]=mb707DragDelta(drag,drag.p,q,drag.mb707?null:mb707ObjectAnchor(sel),sel);move(sel,dx,dy);drag.p=q;mb995MotionDraw();return}if(!cur)return;var free=!!cur.pts,p=pos(e,!free);if(SE)p=SE.pr(p);if(free){let batch=e.pointerType==='pen'&&!SE?e.getCoalescedEvents?.():null,changed=false;if(batch?.length)for(const sample of batch)if(mb650AppendInk(cur.pts,pos(sample,false)))changed=true;if(mb650AppendInk(cur.pts,p))changed=true;if(!changed)return}else{if(cur.b?.x===p.x&&cur.b?.y===p.y)return;cur.b=p}mb995MotionDraw()});
+cv.addEventListener('pointermove',function(e){var q=pos(e,false);if(mb18v13Motion(q,e)||mbVec.motion(q,e))return;if(tool==='laser'){lzAdd(q);return}if(tool==='link'){LKq=q;mb995MotionDraw();return}if(tool==='select'&&!cur)cv.style.cursor=mbHoverSelectionCursor(q,e);if(rsizeDrag){cv.style.cursor=rulerEdgeCursor(rsizeDrag.r);rulResizeMove(q);mb995MotionDraw();return}if(kdrag){rulMove(q);mb995MotionDraw();return}if(fdrag){rotMove(q,e.shiftKey);mb995MotionDraw();return}if(adrag){adrag.it[adrag.k]={x:q.x,y:q.y};mb995MotionDraw();return}if(pdrag){protMove(q);mb995MotionDraw();return}if(rdrag){rszMove(q,e.shiftKey);mb995MotionDraw();return}if(cdrag){compMove(q);mb995MotionDraw();return}hoverProt(q,e);if(edrag){dragEnd(q,e.shiftKey);mb995MotionDraw();return}if(odrag){setOrigin(odrag,q.x,q.y);mb995MotionDraw();return}if(idrag&&inst){mb707MoveInstrument(inst,idrag,idrag,q);idrag.x=q.x;idrag.y=q.y;mb995MotionDraw();return}if(drag&&sel){const [dx,dy]=mb707DragDelta(drag,drag.p,q,drag.mb707?null:mb707ObjectAnchor(sel),sel);move(sel,dx,dy);drag.p=q;mb995MotionDraw();return}if(!cur)return;var free=!!cur.pts,p=pos(e,!free);if(SE)p=SE.pr(p);if(free){let batch=e.pointerType==='pen'&&!SE?e.getCoalescedEvents?.():null,changed=false;if(batch?.length)for(const sample of batch)if(mb650AppendInk(cur.pts,pos(sample,false)))changed=true;if(mb650AppendInk(cur.pts,p))changed=true;if(!changed)return}else{if(cur.b?.x===p.x&&cur.b?.y===p.y)return;cur.b=p}mb995MotionDraw()});
 function end(){if(!cur)return;
  if(cur.type==='eraser'&&!mbRoomPrepareEraser(cur)){
   cur=null;draw();msg.textContent='Цей запис заблоковано вчителем.';return;
  }
  if(cur.infinite===true&&cur.type==='line'){if(Math.hypot(cur.b.x-cur.a.x,cur.b.y-cur.a.y)<1e-6){cur=null;draw();msg.textContent='Задайте дві різні точки прямої.';return}cur.nl=true;cur.layerName=mb18v15NextLetter(mb18v15UsedNames(),false);}if(cur.type==='arc'&&Math.abs(cur.a1-cur.a0)<.03){cur=null;draw();return}if(cur.type==='plane'){var g=pln(cur);if(g.w<80||g.h<80){cur=null;msg.textContent='Окресліть більшу область для площини';draw();return}msg.textContent='';setAP(cur)}var lattice=mb694GridVertices(cur);if(lattice)mb303Store(cur,lattice);var nw=cur;items.push(cur);if(mb18v22Segment(cur))mb18v22Ensure(cur);if(window.loadFig&&(PK[cur.type]||S3[cur.type]))loadFig(cur);cur=null;redo=[];if(nw.face&&mb80Poly(nw.face.s)&&FACE?.s===nw.face.s&&FACE.i===nw.face.i){sel=nw.face.s}else if(autoSel(nw.type)){sel=nw;setTool('select')}draw();if(nw.type==='plane')refreshStandardGraphList()}
-function up(e){if(mb18v13End(e,e.type==='pointercancel'))return;if(panDrag)return;if(rdrag?.textResize){const d=rdrag;rdrag=null;mb697Finish(d,e.type==='pointercancel')}if(e.type==='pointerup'&&Array.isArray(cur?.pts)){let p=pos(e,false);if(SE)p=SE.pr(p);mb650AppendInk(cur.pts,p)}drag=null;idrag=null;odrag=null;edrag=null;cdrag=null;rdrag=null;pdrag=null;kdrag=null;fdrag=null;adrag=null;rsizeDrag=null;SE=null;end()}cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',function(e){cur=null;up(e);draw()});
+function up(e){if(mb18v13End(e,e.type==='pointercancel')||mbVec.up(e,e.type==='pointercancel'))return;if(panDrag)return;if(rdrag?.textResize){const d=rdrag;rdrag=null;mb697Finish(d,e.type==='pointercancel')}if(e.type==='pointerup'&&Array.isArray(cur?.pts)){let p=pos(e,false);if(SE)p=SE.pr(p);mb650AppendInk(cur.pts,p)}drag=null;idrag=null;odrag=null;edrag=null;cdrag=null;rdrag=null;pdrag=null;kdrag=null;fdrag=null;adrag=null;rsizeDrag=null;SE=null;end()}cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',function(e){cur=null;up(e);draw()});
 cv.addEventListener('wheel',function(e){e.preventDefault();var r=cv.getBoundingClientRect(),sx=e.clientX-r.left,sy=e.clientY-r.top;
  var factor=mb619WheelFactor(e.deltaY,e.deltaMode);if(factor===null||mb619PointerBusy())return;
  if(e.shiftKey){var i=hitInst(pos(e,false));if(i){inst=i;i.a+=(e.deltaY>0?1:-1)*Math.PI/90;draw();return}}
@@ -1102,10 +1104,10 @@ function mb693PublishedGuideHit(it,p){
 function hit(p,includePins=false){for(var i=items.length-1;i>=0;i--){var it=items[i],q=p;if(layerHidden(it)||mbRoomLocked(it)||(tool==='select'&&!includePins&&it.groupLocked)||(tool==='select'&&(it.layerLocked||it.locked))||mb89FaceRenderMode(it)==='none')continue;
  if(it.mb693GuideOwner){const owner=it.mb693GuideOwner;if(tool==='select'&&items.includes(owner)&&!layerHidden(owner)&&!mb65Locked(owner)&&mb89FaceRenderMode(owner)!=='none'&&mb693PublishedGuideHit(it,p))return owner;continue;}
  if(it.face&&it.m0)q=toLocalF(it,p);
-  if(it.type==='line'&&it.a&&it.b){if((it.infinite===true?mb18v28VisibleDistance(it.a,it.b,q):dseg(q,it.a,it.b))<9/Math.max(.05,viewZoom))return it;continue}if(it.type==='geo-construction'){if(geoConstructionHit(it,p))return tool==='select'?(mb18v13PointAt(it,p)||it):it;continue}
+  if((it.type==='line'||it.type==='arrow')&&it.a&&it.b){if((it.infinite===true?mb18v28VisibleDistance(it.a,it.b,q):dseg(q,it.a,it.b))<9/Math.max(.05,viewZoom))return it;continue}if(it.type==='geo-construction'){if(geoConstructionHit(it,p))return tool==='select'?(mb18v13PointAt(it,p)||it):it;continue}
   if(it.type==='seg'){if(segNear2(it,p))return it;continue}
   if(it.type==='arc'){if(arcNear(it,p))return it;continue}
-  if(it.type==='angle'){if(dseg(p,it.v,it.p1)<9||dseg(p,it.v,it.p2)<9)return it;continue}
+  if(it.type==='angle'){if(dseg(p,it.v,it.p1)<9||dseg(p,it.v,it.p2)<9||mbVec.angleHit(it,p))return it;continue}
   if(it.type==='func'){if(!it.hidden&&funcNear(it,q))return it;continue}
   var b=it.type==='eraser'||it.type==='curve'?null:bbox(it);if(b&&q.x>=b[0]-8&&q.x<=b[2]+8&&q.y>=b[1]-8&&q.y<=b[3]+8)return it}return null}
 function autoSel(t){return t==='line'||t==='arrow'||t==='ellipse'||t==='circle'||t==='plane'||t==='geo-construction'||!!PK[t]||!!S3[t]}
@@ -12238,6 +12240,305 @@ function mb18v22NameOK(v){return typeof v==='string'&&/^[A-Z][0-9₀-₉′']{0,
 function mb18v22Ensure(o){if(!mb18v22Segment(o))return null;if(Array.isArray(o.mb18EndpointNames)&&o.mb18EndpointNames.length===2&&o.mb18EndpointNames.every(mb18v22NameOK))return o.mb18EndpointNames;let used=mb18v15UsedNames(),refs=mb18v22EndpointRefs(o);let names=refs.map(r=>{let n=r?.item!==o?mb18v22RefName(r)||r?.item?.layerName:null;if(mb18v22NameOK(n))return n;for(let q of items){if(q===o||!q.mb18v14Names)continue;let i=mb18v18Refs(q).findIndex(a=>mb18v18Same(a,r));if(i>=0&&mb18v22NameOK(q.mb18v14Names[i]))return q.mb18v14Names[i]}return mb18v15NextLetter(used,true)});if(names.length!==2)return null;o.mb18EndpointNames=names;return names}
 function mb18v22RefName(r){let o=r?.item;if(!mb18v22Segment(o)||!Array.isArray(o.mb18EndpointNames))return null;if(mb18v22SegmentRef(r))return o.mb18EndpointNames.join('');if(r.kind==='endpoint')return o.mb18EndpointNames[r.key==='b'?1:0];if(r.kind==='seg-point')return o.mb18EndpointNames[r.index];return null}
 var mb18v22Draw=drawItem;drawItem=function(c,o){let r=mb18v22Draw(c,o);if(!mb18v22Segment(o)||layerHidden(o)||o.face)return r;let ps=mb18v22Ends(o);if(!ps)return r;c.save();c.setLineDash([]);c.fillStyle=o.color||'#1d2433';let radius=Math.max(2.7,Math.min(5,(o.size||2)*1.3));for(let p of ps){c.beginPath();c.arc(p.x,p.y,radius,0,Math.PI*2);c.fill()}c.restore();if(mb18v17NamesVisible()&&Array.isArray(o.mb18EndpointNames)){let refs=mb18v22EndpointRefs(o);ps.forEach((p,i)=>{let q=ps[1-i],dx=p.x-q.x,dy=p.y-q.y,L=Math.hypot(dx,dy)||1;mb18v19Emit(c,o.mb18EndpointNames[i],p,{x:p.x+dx/L*14-dy/L*15,y:p.y+dy/L*14+dx/L*15},true,refs[i],null,'endpoint:'+i)})}return r};
+// Vectors: names, coordinates and length on the board, draggable ends, and actions on one or two vectors.
+// The action bar appears by itself: for the selected vector and the one selected or drawn just before it.
+const mbVec=(function(){
+ const isVec=o=>o?.type==='arrow'&&!o.face&&!o.src&&Number.isFinite(o.a?.x)&&Number.isFinite(o.a?.y)&&Number.isFinite(o.b?.x)&&Number.isFinite(o.b?.y);
+ const live=o=>isVec(o)&&items.includes(o)&&!layerHidden(o);
+ const num=v=>{const r=Math.round(v*100)/100;return String(r===0?0:r).replace('.',',').replace('-','−')};
+ const inBrackets=v=>v<0&&num(v)!=='0'?'('+num(v)+')':num(v);
+ const add=(p,q,k=1)=>({x:p.x+q.x*k,y:p.y+q.y*k}),delta=o=>add(o.b,o.a,-1);
+
+ /* Units: the coordinate plane under the vector, else the page background; one squared cell is one unit. */
+ function units(o){
+  const p=planeAt(o.a);
+  if(p&&planeAt(o.b)===p)return {x:p.sx/UNIT,y:p.sy/UNIT};
+  return step()===UNIT?{x:SX/UNIT,y:SY/UNIT}:{x:1/CELL,y:1/CELL};
+ }
+ function coords(o,u=units(o)){const d=delta(o);return [Math.round(d.x*u.x*1e6)/1e6,Math.round(-d.y*u.y*1e6)/1e6]}
+ function lengthText(o){
+  const [x,y]=coords(o),square=x*x+y*y,length=Math.sqrt(square);
+  return Number.isInteger(x)&&Number.isInteger(y)&&!Number.isInteger(length)?'√'+square+' ≈ '+num(length):num(length);
+ }
+ const dot=(A,B)=>{const u=units(A),p=coords(A,u),q=coords(B,u);return p[0]*q[0]+p[1]*q[1]};
+ function dotText(A,B,names){
+  const u=units(A),p=coords(A,u),q=coords(B,u);
+  return names[0]+' · '+names[1]+' = '+num(p[0])+' · '+inBrackets(q[0])+' + '+inBrackets(p[1])+' · '+inBrackets(q[1])+' = '+num(dot(A,B));
+ }
+ function angle(A,B){const p=delta(A),q=delta(B);return Math.abs(Math.atan2(p.x*q.y-p.y*q.x,p.x*q.x+p.y*q.y))*180/Math.PI}
+
+ /* Names: a saved name, or the next free letter in the order the vectors were drawn. */
+ function names(){
+  const used=mb18v15UsedNames(),out=new Map(),vectors=items.filter(isVec);
+  for(const o of vectors)if(o.vecName){used.add(o.vecName);out.set(o,o.vecName)}
+  for(const o of vectors)if(!o.vecName&&!o.vecHelper)out.set(o,mb18v15NextLetter(used,false));
+  return out;
+ }
+ const operand=name=>/^[a-z]\d*$/.test(name)?name:'('+name+')';
+ function resultName(text){return text.length<=18?text:mb18v15NextLetter(new Set([...mb18v15UsedNames(),...names().values()]),false)}
+
+ /* Text in which every vector letter carries an arrow. */
+ const parts=text=>text.split(/([a-z]\d*)/).filter(Boolean);
+ function drawText(c,text,x,y,size,color,family='Georgia,"Times New Roman",serif'){
+  c.save();c.setLineDash([]);c.textAlign='left';c.textBaseline='middle';c.lineCap=c.lineJoin='round';
+  const fonts=parts(text).map(t=>[t,(/^[a-z]/.test(t)?'italic 600 ':'500 ')+size+'px '+family]);
+  let at=x;
+  for(const [t,font] of fonts){
+   c.font=font;const w=c.measureText(t).width;
+   c.strokeStyle='#fdfdfb';c.lineWidth=size*.28;c.strokeText(t,at,y);c.fillStyle=color;c.fillText(t,at,y);
+   if(/^[a-z]/.test(t)){
+    const top=y-size*(/[bdfhklt]/.test(t)?.62:.44),h=size*.13,end=at+Math.max(w,size*.5)+size*.04;
+    c.strokeStyle=color;c.lineWidth=Math.max(1,size*.07);c.beginPath();c.moveTo(at,top);c.lineTo(end,top);c.moveTo(end-h,top-h);c.lineTo(end,top);c.lineTo(end-h,top+h);c.stroke();
+   }
+   at+=w;
+  }
+  c.restore();return at-x;
+ }
+ function textWidth(c,text,size){
+  c.save();let w=0;
+  for(const t of parts(text)){c.font=(/^[a-z]/.test(t)?'italic 600 ':'500 ')+size+'px Georgia,"Times New Roman",serif';w+=c.measureText(t).width}
+  c.restore();return w;
+ }
+ function html(node,text){
+  node.replaceChildren(...parts(text).map(t=>{if(!/^[a-z]/.test(t))return document.createTextNode(t);const i=document.createElement('i');i.textContent=t;return i}));
+  return node;
+ }
+ function drawLabel(c,o,name){
+  const lines=[];
+  if(name)lines.push(name+(o.vecXY?' ('+coords(o).map(num).join('; ')+')':''));
+  if(name&&o.vecLen)lines.push('|'+name+'| = '+lengthText(o));
+  if(!lines.length)return;
+  const d=delta(o),L=Math.hypot(d.x,d.y);if(L<1)return;
+  const size=17,row=25,w=Math.max(...lines.map(t=>textWidth(c,t,size))),h=lines.length*row;
+  let n={x:d.y/L,y:-d.x/L};if(n.y>0||n.y===0&&n.x<0)n={x:-n.x,y:-n.y};
+  const away=7+Math.abs(n.x)*w/2+Math.abs(n.y)*h/2,x=(o.a.x+o.b.x)/2+n.x*away-w/2,y=(o.a.y+o.b.y)/2+n.y*away-h/2+row/2+2;
+  lines.forEach((t,i)=>drawText(c,t,x,y+i*row,size,o.color||'#1d2433'));
+ }
+ const priorItem=drawItem;
+ drawItem=function(c,o){
+  if(o?.type==='text'&&o.vecText&&o.vecText===o.text&&!layerHidden(o)){
+   const b=bbox(o);if(b?.every(Number.isFinite)){drawText(c,o.text,b[0],(b[1]+b[3])/2,o.fs||22,o.color||'#1d2433');return}
+  }
+  const r=priorItem(c,o);
+  if(isVec(o)&&o.vecName&&!layerHidden(o))drawLabel(c,o,o.vecName);
+  return r;
+ };
+
+ /* Results follow their vectors: the change is added, so a result that was moved by hand keeps its place. */
+ function place(op,A,B,k,off){
+  const p=delta(A),q=B&&delta(B);
+  if(op==='sum')return {a:A.a,b:add(A.b,q)};
+  if(op==='diff')return {a:add(A.a,q),b:A.b};
+  if(op==='scale'){const a=add(A.a,off);return {a,b:add(a,p,k)}}
+  if(op==='tip')return {a:A.b,b:add(A.b,q)};
+  if(op==='tail')return {a:A.a,b:add(A.a,q)};
+  if(op==='angle')return {v:A.a,p1:A.b,p2:add(A.a,q)};
+  return {};
+ }
+ const stamp=(A,B)=>[A,B].flatMap(o=>o?[o.a.x,o.a.y,o.b.x,o.b.y]:[]);
+ function follow(){
+  if(!items.some(o=>o.vecLink))return;
+  const byId=new Map(items.map(o=>[o._id,o]));
+  for(let pass=0;pass<8;pass++){
+   let changed=false;
+   for(const o of items){
+    const l=o.vecLink;if(!l||!Array.isArray(l.from)||!Array.isArray(l.at))continue;
+    if(l.self!==o._id){delete o.vecLink;continue} // a copy lives on its own
+    const [A,B]=l.from.map(id=>byId.get(id));
+    if(!isVec(A)||l.from.length>1&&!isVec(B)||mbRoomLocked(o))continue;
+    const now=stamp(A,B);if(now.every((v,i)=>v===l.at[i]))continue;
+    const v=l.at,old=[A,B].map((q,i)=>q&&{a:{x:v[4*i],y:v[4*i+1]},b:{x:v[4*i+2],y:v[4*i+3]}});
+    if(l.op==='dot'){if(o.text===o.vecText)o.text=o.vecText=dotText(A,B,l.names)}
+    else{
+     const was=place(l.op,old[0],old[1],l.k,l.off),next=place(l.op,A,B,l.k,l.off);
+     for(const key in next)o[key]=add(add(o[key],next[key]),was[key],-1);
+    }
+    o.vecLink={...l,at:now};changed=true;
+   }
+   if(!changed)break;
+  }
+ }
+
+ /* Actions */
+ let last=null,before=null;
+ const canEdit=()=>!NOUI&&tool==='select'&&!handMode&&!cur&&mb18v20CanEdit();
+ function pair(){
+  if(!canEdit())return [];
+  if(v917Group?.active()){const g=v917Group.selection();return g.length===2&&g.every(o=>live(o)&&!mb65Locked(o))?g:[]}
+  if(!live(sel)||mb65Locked(sel))return [];
+  return before&&before!==sel&&live(before)&&!before.vecHelper&&!sel.vecHelper?[before,sel]:[sel];
+ }
+ function remember(){
+  if(cur||tool!=='select'||v917Group?.active())return;
+  if(sel===last)return;
+  before=isVec(sel)&&isVec(last)&&items.includes(last)?last:null;last=sel;
+ }
+ function edit(fn){
+  if(!mb18v20CanEdit())return;
+  commitText();clearTimeout(htm);commitHist();
+  const result=fn();
+  if(v917Group?.active())v917Group.clear();
+  if(result){sel=result;last=result;before=null}
+  mb86Finish();
+ }
+ const saveNames=(list,all)=>list.forEach(o=>{if(!o.vecName&&all.get(o))o.vecName=all.get(o)});
+ function make(props,op,from,extra={}){
+  const o={size:from[0].size,dash:false,color:'#7c3aed',_id:mbRoomNextId(),...props};
+  o.vecLink={op,from:from.map(q=>q._id),at:stamp(...from),self:o._id,...extra};
+  // Own copies of the points: moving the result must not move its sources.
+  for(const [key,p] of Object.entries(place(op,from[0],from[1],extra.k,extra.off)))o[key]={x:p.x,y:p.y};
+  // The angle lies under its vectors, so they can still be picked.
+  if(op==='angle')items.splice(Math.min(...from.map(q=>items.indexOf(q))),0,o);else items.push(o);
+  return o;
+ }
+ const found=(op,from,k)=>items.find(o=>o.vecLink?.op===op&&o.vecLink.k===k&&o.vecLink.self===o._id&&from.every((q,i)=>q._id===o.vecLink.from[i]));
+ const near=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y)<2;
+ function helper(op,A,B,owner){
+  const old=found(op,[A,B]);
+  if(old)old.vecLink={...old.vecLink,owners:[...(old.vecLink.owners||[]),owner]};
+  else make({type:'arrow',color:B.color,dash:true,vecHelper:true},op,[A,B],{owners:[owner]});
+ }
+ function run(op,list,k){
+  const [A,B]=list,all=names();
+  const same=found(op,list,k);
+  if(same){if(v917Group?.active())v917Group.clear();sel=last=same;before=null;draw();return}
+  edit(()=>{
+   for(const o of list)if(!o._id)o._id=mbRoomNextId();
+   saveNames(list,all);
+   const an=all.get(A)||'a',bn=B&&(all.get(B)||'b'),_id=mbRoomNextId();
+   if(op==='scale'){
+    const d=delta(A),g=step()||CELL,off={x:0,y:0},key=Math.abs(d.x)>=Math.abs(d.y)?'y':'x';
+    do off[key]+=g;while(off[key]<g*12&&items.some(o=>isVec(o)&&near(o.a,add(A.a,off))));
+    return make({_id,type:'arrow',vecName:resultName((k===-1?'−':num(k))+operand(an))},op,[A],{k,off});
+   }
+   if(op==='sum'){
+    // From one point: the parallelogram rule. Otherwise the second vector is carried to the end of the first.
+    if(near(A.a,B.a)){helper('tip',A,B,_id);helper('tip',B,A,_id)}else if(!near(A.b,B.a))helper('tip',A,B,_id);
+    return make({_id,type:'arrow',vecName:resultName(an+' + '+(/^[−\d]/.test(bn)?operand(bn):bn))},op,list);
+   }
+   if(op==='diff'){
+    if(!near(A.a,B.a))helper('tail',A,B,_id);
+    return make({_id,type:'arrow',vecName:resultName(an+' − '+operand(bn))},op,list);
+   }
+   if(op==='angle'){
+    if(!near(A.a,B.a))helper('tail',A,B,_id);
+    return make({_id,type:'angle',color:A.color,size:1},op,list);
+   }
+   const names2=[operand(an),operand(bn)],text=dotText(A,B,names2),b=[bbox(A),bbox(B)];
+   return make({_id,type:'text',a:{x:Math.min(b[0][0],b[1][0]),y:Math.max(b[0][3],b[1][3])+40},text,vecText:text,color:'#1d2433',size:2,fs:22,b:0,i:0,u:0,s:0,ff:'px Georgia,"Times New Roman",serif'},op,list,{names:names2});
+  });
+ }
+ function toggle(o,key){const all=names();edit(()=>{saveNames([o],all);o[key]=!o[key];return v917Group?.active()?null:o})}
+
+ /* Action bar */
+ const bar=document.createElement('div');bar.id='mb-vector-bar';bar.hidden=true;bar.setAttribute('role','toolbar');bar.setAttribute('aria-label','Дії з векторами');wrap.appendChild(bar);
+ for(const type of ['pointerdown','dblclick','contextmenu'])bar.addEventListener(type,e=>e.stopPropagation());
+ let shown='',factor='2';
+ function button(row,key,text,title,fn,on){
+  const b=document.createElement('button');b.type='button';b.dataset.vec=key;b.title=title;b.setAttribute('aria-label',title);
+  if(on!==undefined)b.setAttribute('aria-pressed',String(!!on));
+  html(b,text).onclick=fn;row.append(b);
+ }
+ function build(list,all){
+  bar.replaceChildren();
+  if(list.length===2){
+   const row=document.createElement('div'),[A,B]=list,a=all.get(A),b=all.get(B),zero=[A,B].some(o=>Math.hypot(delta(o).x,delta(o).y)<1);
+   button(row,'sum',a+' + '+operand(b),'Сума векторів',()=>run('sum',list));
+   button(row,'diff',a+' − '+operand(b),'Різниця векторів',()=>run('diff',list));
+   button(row,'dot',operand(a)+' · '+operand(b)+' = '+num(dot(A,B)),'Скалярний добуток: записати на дошці',()=>run('dot',list));
+   if(!zero)button(row,'angle','∠ '+num(angle(A,B))+'°','Кут між векторами: позначити на дошці',()=>run('angle',list));
+   bar.append(row);
+  }
+  const o=list[list.length-1],name=all.get(o)||'a',row=document.createElement('div');
+  if(!v917Group?.active()&&!o.vecHelper){
+   button(row,'coords',name+' ('+coords(o).map(num).join('; ')+')','Координати вектора на дошці',()=>toggle(o,'vecXY'),o.vecXY);
+   button(row,'length','|'+name+'| = '+lengthText(o),'Довжина вектора на дошці',()=>toggle(o,'vecLen'),o.vecLen);
+   button(row,'opposite','−'+operand(name),'Протилежний вектор',()=>run('scale',[o],-1));
+   const k=document.createElement('input');k.type='text';k.inputMode='text';k.value=factor;k.size=3;k.maxLength=6;k.setAttribute('aria-label','Число, на яке множимо вектор');
+   const multiply=()=>{
+    const v=Number(k.value.trim().replace(',','.').replace('−','-'));
+    if(!k.value.trim()||!Number.isFinite(v)||v===0||Math.abs(v)>20){k.setAttribute('aria-invalid','true');k.focus();msg.textContent='Введіть число від −20 до 20, крім нуля.';return}
+    run('scale',[o],v);
+   };
+   k.oninput=()=>{factor=k.value;k.removeAttribute('aria-invalid')};
+   k.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();multiply()}else if(e.key==='Escape')k.blur()};
+   const group=document.createElement('span');group.append(k);button(group,'scale','· '+operand(name),'Помножити вектор на число',multiply);row.append(group);
+   bar.append(row);
+  }
+ }
+ function sync(){
+  remember();
+  const list=pair();
+  if(!list.length){if(!bar.hidden){bar.hidden=true;shown=''}return}
+  const all=names(),key=JSON.stringify([list.map(o=>[items.indexOf(o),all.get(o),stamp(o),units(o),!!o.vecXY,!!o.vecLen]),v917Group?.active()]);
+  if(key!==shown){
+   // Keep the number field while the user is typing in it.
+   if(bar.contains(document.activeElement)&&document.activeElement.tagName==='INPUT'&&!bar.hidden)document.activeElement.blur();
+   shown=key;build(list,all);
+  }
+  if(!bar.childElementCount){bar.hidden=true;return}
+  bar.hidden=false;
+  // Leave the vectors a result was built from uncovered.
+  const shownWith=new Set(list.flatMap(o=>[o._id,...(o.vecLink?.from||[])])),boxes=[...list,...items.filter(o=>isVec(o)&&shownWith.has(o._id))].map(bbox),p=worldToScreen({x:Math.min(...boxes.map(b=>b[0])),y:Math.min(...boxes.map(b=>b[1]))}),q=worldToScreen({x:Math.max(...boxes.map(b=>b[2])),y:Math.max(...boxes.map(b=>b[3]))}),w=bar.offsetWidth,h=bar.offsetHeight;
+  let top=q.y+16;if(top+h>H-70)top=p.y-h-44;if(top<8)top=Math.max(8,H-h-70);
+  bar.style.left=Math.round(Math.max(8,Math.min(W-w-8,(p.x+q.x-w)/2)))+'px';bar.style.top=Math.round(top)+'px';
+  ctx.save();ctx.setTransform(dpr*viewZoom,0,0,dpr*viewZoom,dpr*viewPanX,dpr*viewPanY);
+  for(const o of list)if(!o.vecName&&all.get(o))drawLabel(ctx,o,all.get(o));
+  if(endsOf(sel)){ctx.setLineDash([]);ctx.lineWidth=2/viewZoom;ctx.strokeStyle='#2563eb';ctx.fillStyle='#fff';for(const k of ['a','b']){ctx.beginPath();ctx.arc(sel[k].x,sel[k].y,5/viewZoom,0,7);ctx.fill();ctx.stroke()}}
+  ctx.restore();
+ }
+ const priorDraw=draw;
+ draw=function(){if(!NOUI)follow();const r=priorDraw.apply(this,arguments);if(!NOUI)sync();return r};
+
+ /* Ends */
+ let end=null;
+ const endsOf=o=>live(o)&&!mb65Locked(o)&&!o.boardGroup&&!o.vecHelper&&!v917Group?.active()&&canEdit();
+ function endAt(p,touch){
+  if(!endsOf(sel))return null;
+  const r=(touch?20:10)/viewZoom,d=k=>Math.hypot(p.x-sel[k].x,p.y-sel[k].y),k=d('b')<=d('a')?'b':'a';
+  // On a short vector the middle still moves the whole vector.
+  return d(k)<=Math.min(r,Math.hypot(sel.b.x-sel.a.x,sel.b.y-sel.a.y)*.35)?k:null;
+ }
+ function down(p,e){
+  const key=e.button===0?endAt(p,e.pointerType==='touch'):null;if(!key)return false;
+  clearTimeout(htm);commitHist();end={o:sel,key,page:items,id:e.pointerId,start:{...sel[key]},from:p,moved:false};
+  try{cv.setPointerCapture(e.pointerId)}catch{}
+  e.preventDefault();return true;
+ }
+ function motion(p,e){
+  if(!end||e.pointerId!==end.id)return false;
+  if(end.page!==items||!items.includes(end.o)){end=null;return true}
+  if(!end.moved&&Math.hypot(p.x-end.from.x,p.y-end.from.y)*viewZoom<4)return true;
+  const q=planeSnap(p)||pos(e,true),other=end.o[end.key==='a'?'b':'a'];
+  if(Math.hypot(q.x-other.x,q.y-other.y)>=6){end.moved=true;end.o[end.key]={x:q.x,y:q.y};mb995MotionDraw()}
+  return true;
+ }
+ function up(e,cancel){
+  if(!end||e.pointerId!==end.id)return false;
+  const d=end;end=null;
+  if(d.moved&&d.page===items&&items.includes(d.o)){if(cancel){d.o[d.key]=d.start;draw()}else mb86Finish()}
+  return true;
+ }
+ // Inside a coordinate plane the lattice is the plane's own, not the squared page.
+ function planeSnap(p){
+  if(!snapOn.checked)return null;
+  const plane=planeAt(p);if(!plane)return null;
+  const g=pln(plane);return {x:g.ox+Math.round((p.x-g.ox)/UNIT)*UNIT,y:g.oy+Math.round((p.y-g.oy)/UNIT)*UNIT};
+ }
+ // Dashed helpers are deleted together with the last result they were drawn for.
+ function dropHelpers(){
+  const ids=new Set(items.map(o=>o._id));
+  for(let i=items.length-1;i>=0;i--){const o=items[i],l=o.vecLink;if(l?.self===o._id&&Array.isArray(l.owners)&&!l.owners.some(id=>ids.has(id))&&!mb65Locked(o))items.splice(i,1)}
+ }
+ // The marked angle is also picked by its inside, where the arc and the degrees are.
+ function angleHit(o,p){
+  if(o.vecLink?.op!=='angle'||Math.hypot(p.x-o.v.x,p.y-o.v.y)>60/viewZoom)return false;
+  const at=q=>Math.atan2(q.y-o.v.y,q.x-o.v.x),turn=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b))),whole=turn(at(o.p1),at(o.p2));
+  return turn(at(p),at(o.p1))<=whole&&turn(at(p),at(o.p2))<=whole;
+ }
+ return {down,motion,up,endAt,angleHit,dropHelpers,planeSnap};
+})();
+
 // Reuse names from a previously unnamed segment when it becomes part of a construction.
 // New native segments are named at creation; old unnamed segments are named on first dependent use.
 
