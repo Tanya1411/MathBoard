@@ -3050,17 +3050,8 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
       if (lbl === 'Налаштування учня') studentConfig = b;
     });
 
-    const secSpace = document.createElement('div');
-    secSpace.className = 'mb18-pop-sec';
-    secSpace.innerHTML = '<span class="mb18-pop-title">Робочий простір</span>';
-    const wsSettings = $('mb141-settings');
-    if (wsSettings) {
-      const pageToggle = qa('button',wsSettings).find(b => b.textContent.trim()==='Сторінки');
-      if (pageToggle) pageToggle.hidden = true;
-      const pinsToggle = qa('button',wsSettings).find(b => b.textContent.trim()==='Обране');
-      if (pinsToggle) pinsToggle.textContent = 'Обране';
-      secSpace.appendChild(wsSettings);
-    }
+    /* Page thumbnails and pinned tools have no panel in the standard layout, so their switches are not shown. */
+    if ($('mb141-settings')) $('mb141-settings').hidden = true;
 
     const secRun = document.createElement('div');
     secRun.className = 'mb18-pop-sec';
@@ -3097,14 +3088,12 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
       q('.mb18-pop-grid',viewQuick).appendChild(b);
     });
     secCanvas.querySelector('.mb18-pop-title')?.remove();
-    secSpace.querySelector('.mb18-pop-title')?.remove();
-    secSpace.classList.add('mb706-view-space');
     const advanced = document.createElement('details');
     advanced.className = 'mb706-view-advanced';
     const summary = document.createElement('summary');
     summary.textContent = 'Додаткові налаштування';
     advanced.append(summary, uiGrid, secModes);
-    viewPop.append(secCanvas, viewQuick, advanced, secSpace);
+    viewPop.append(secCanvas, viewQuick, advanced);
     viewMenuBtn.addEventListener('click', () => { if (viewPop.hidden) advanced.open = false; });
 
     const studentToolbar = $('mb128-student');

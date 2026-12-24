@@ -63,6 +63,16 @@ try:
 
         # Header menus hold no copies of toolbar buttons, and colour and duplicate take one click.
         assert page.locator("#mb669-menu > button").all_inner_texts() == ["Вигляд", "Математика", "Урок", "Спільна робота"]
+        # Only the standard layout is left, also for a browser that saved another one.
+        page.evaluate("localStorage.setItem('mb141-workspace', JSON.stringify({profile:'focus',last:'compact'}))")
+        page.reload()
+        page.wait_for_function("typeof window.mb311RoomBoard?.read==='function' && typeof window.mb19?.selectTool==='function' && !!window.mbRelease112")
+        page.wait_for_timeout(2000)
+        assert page.evaluate("document.body.dataset.mb141Layout") == "standard"
+        page.click("#mb674-view-btn")
+        assert page.locator("#mb674-view-pop select:visible").count() == 2
+        assert not page.locator("#mb141-settings").is_visible()
+        page.click("#mb674-view-btn")
         page.click("#mb-quick-colors button:nth-child(2)")
         assert page.locator("#colors .sw.on").get_attribute("data-c") == "#d92d20"
         assert page.locator("#mb-quick-colors [aria-pressed=true]").count() == 1
@@ -140,6 +150,105 @@ try:
         assert not errors, errors
         ctx.close()
 
+        # Neat writing keeps aligning new text of any size, wherever it is written on the page.
+        ctx, page, errors = open_board(browser, viewport={"width": 1440, "height": 900})
+        page.click('.mb669-tool[aria-label="Охайне письмо"]')
+        cell = 30
+        wobble = [6, -7, 5, -6, 7, -5]
+
+        def write(x, y, height, slope=0, pause=0):
+            """Six uneven box-shaped signs; returns nothing, the board keeps the strokes."""
+            for i, dy in enumerate(wobble):
+                left, bottom = x + i * height, y + dy * height / 60 + slope * i * height
+                tall, wide = height * (1 + (i % 3) * .06), height * .5
+                corners = [(left, bottom - tall), (left, bottom), (left + wide, bottom), (left + wide, bottom - tall), (left, bottom - tall)]
+                page.mouse.move(*corners[0])
+                page.mouse.down()
+                for corner in corners[1:]:
+                    page.mouse.move(*corner, steps=6)
+                page.mouse.up()
+                if pause:
+                    page.wait_for_timeout(pause)
+            page.wait_for_timeout(1500)
+
+        def last_line():
+            boxes = page.evaluate("""()=>JSON.parse(window.mb311RoomBoard.read()).pages.flat().slice(-6).map(o=>{
+              const y=o.pts.map(p=>p.y);const x=o.pts.map(p=>p.x);return [Math.max(...y),Math.max(...y)-Math.min(...y),(Math.max(...x)+Math.min(...x))/2]})""")
+            return [b[0] for b in boxes], [b[1] for b in boxes], [b[2] for b in boxes]
+
+        for x, y, height, slope, pause in ((60, 250, 40, 0, 0), (60, 420, 80, 0, 0), (800, 260, 45, 0, 0), (800, 420, 60, 0, 1300), (60, 640, 45, -.08, 0)):
+            write(x, y, height, slope, pause)
+            bottoms, heights, centres = last_line()
+            assert max(bottoms) - min(bottoms) < 2, ((x, y, height, slope), bottoms)
+            offset = min(bottoms) % cell
+            assert min(offset, cell - offset) < 2, ((x, y, height, slope), bottoms)
+            assert max(heights) - min(heights) < height * .06, ((x, y, height, slope), heights)
+            # One sign per squared cell; large writing takes a block of whole cells.
+            block = cell * max(1, round(max(heights) / (cell * .9)))
+            assert abs(max(heights) - block * .9) < 3, ((x, y, height, slope), heights)
+            steps = [b - a for a, b in zip(centres, centres[1:])]
+            assert all(abs(step / block - round(step / block)) < .05 and step > block * .9 for step in steps), ((x, y, height, slope), centres)
+            assert abs((centres[0] - block / 2 + 1) % cell - 1) < 1, ((x, y, height, slope), centres)
+
+        # A 5 with a separate top bar stays one sign, a power stands beside its base and
+        # plus, minus and equals stand at half the height of the digits.
+        page.evaluate("window.mb19.selectTool('pen')")
+        page.click('.mb669-tool[aria-label="Охайне письмо"]')
+
+        def ink(*strokes):
+            for stroke in strokes:
+                page.mouse.move(*stroke[0])
+                page.mouse.down()
+                for spot in stroke[1:]:
+                    page.mouse.move(*spot, steps=6)
+                page.mouse.up()
+
+        def boxes(count):
+            return page.evaluate("""n=>JSON.parse(window.mb311RoomBoard.read()).pages.flat().slice(-n).map(o=>{
+              const x=o.pts.map(p=>p.x),y=o.pts.map(p=>p.y);return {x:Math.min(...x),X:Math.max(...x),y:Math.min(...y),Y:Math.max(...y)}})""", count)
+
+        def digit(x, y, h):
+            return [(x, y - h), (x, y), (x + h * .5, y), (x + h * .5, y - h), (x, y - h)]
+
+        x, y = 800, 560
+        five = [(x + 40, y - 36), (x + 38, y - 20), (x + 54, y - 14), (x + 50, y), (x + 36, y - 2)]
+        ink(digit(x, y, 38), five, [(x + 56, y - 38), (x + 70, y - 40)], digit(x + 78, y, 38))
+        page.wait_for_timeout(1500)
+        first, body, bar, last = boxes(4)
+        assert bar["x"] - body["X"] < 5 and bar["Y"] < body["y"] + 5, (body, bar)
+        assert bar["X"] < last["x"], (bar, last)
+
+        x, y = 60, 780
+        minus, upper, lower = [(x + 34, y - 8), (x + 52, y - 8)], [(x + 100, y - 14), (x + 118, y - 14)], [(x + 100, y - 6), (x + 118, y - 6)]
+        plus = [(x + 164, y - 10), (x + 182, y - 10)], [(x + 173, y - 20), (x + 173, y - 1)]
+        ink(digit(x, y, 36), minus, digit(x + 66, y, 36), upper, lower, digit(x + 132, y, 36), *plus, digit(x + 196, y, 36))
+        page.wait_for_timeout(1500)
+        one, minus, two, upper, lower, three, across, down, four = boxes(9)
+        middle = (one["y"] + one["Y"]) / 2
+        for sign in ([minus], [upper, lower], [across, down]):
+            centre = (min(s["y"] for s in sign) + max(s["Y"] for s in sign)) / 2
+            assert abs(centre - middle) < 2, (sign, one)
+
+        # Division: the two dots of a colon stay one above the other between the digits.
+        x, y = 860, 780
+        ink(digit(x, y, 36), [(x + 34, y - 25), (x + 35, y - 24)], [(x + 37, y - 4), (x + 38, y - 3)], digit(x + 54, y, 36))
+        page.wait_for_timeout(1500)
+        left, top, bottom, right = boxes(4)
+        assert abs(top["x"] - bottom["x"]) < 5 and top["Y"] < bottom["y"] - 8, (top, bottom)
+        assert left["X"] < top["x"] - 3 and bottom["X"] < right["x"] - 3, (left, top, bottom, right)
+        assert abs((top["y"] + bottom["Y"]) / 2 - (left["y"] + left["Y"]) / 2) < 2, (left, top, bottom)
+
+        # The power is written after a pause, against the aligned digit.
+        area = page.locator("#wrap canvas").first.bounding_box()
+        x, y = area["x"] + four["X"] + 14, area["y"] + four["y"] + 8
+        ink(digit(x, y, 18))
+        page.wait_for_timeout(1500)
+        power, = boxes(1)
+        assert 0 < power["x"] - four["X"] < 9, (four, power)
+        assert power["Y"] < (four["y"] + four["Y"]) / 2 + 2, (four, power)
+        assert not errors, errors
+        ctx.close()
+
         # On a phone Clear stays in the board menu instead of the toolbar.
         ctx, page, errors = open_board(browser, viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
         page.click('[aria-label="Усі інструменти"]:visible')
@@ -159,6 +268,6 @@ try:
         assert not errors, errors
         ctx.close()
         browser.close()
-        print("PASS: header menus, tool search, model dialogs, transfers and landscape palette")
+        print("PASS: header menus, tool search, model dialogs, transfers, neat writing and landscape palette")
 finally:
     server.shutdown()
