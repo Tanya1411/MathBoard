@@ -392,6 +392,7 @@ window.addEventListener('beforeunload',e=>{if(binding&&binding.latest!==binding.
 function adoptSession(value,expiry){
  if(token!==value){allReset();mb709CloudTabs.clear();if(binding)detach('Сеанс Google оновлено. Відкрийте файл повторно для автозбереження.');lessons=[];nextPage='';listed=false;if(dialog){for(const [selector,value] of [['[data-name]','MathBoard — урок'],['[data-search]',''],['[data-sort]','new']]){const field=dialog.querySelector(selector);if(field)field.value=value;}const star=dialog.querySelector('[data-starred]');if(star)star.checked=false;}}
  token=value;expires=expiry;if(dialog)renderList();if(authOK())allKick(100);
+ window.mbStudents?.driveChanged();
 }
 let profile=null;
 async function showProfile(){const account=token,host=dialog;const data=await(await request('https://www.googleapis.com/drive/v3/about?fields=user(displayName,emailAddress)')).json();if(token!==account||!authOK()||dialog!==host||!host?.open)throw Error('Сеанс Google змінився.');if(!data?.user||typeof data.user.displayName!=='string'&&typeof data.user.emailAddress!=='string')throw Error('Профіль Drive недоступний.');profile={account,label:[data.user.displayName,data.user.emailAddress].filter(v=>typeof v==='string'&&v).join(' · ')};refresh();}
@@ -479,6 +480,27 @@ async function archiveRooms(entries,progress=()=>{}){
  }catch(e){throw Error('Підтверджено '+count+' із '+entries.length+' файлів. '+(folder?'Перевірте папку «'+(folder.name||name)+'». ':'Перевірте Google Drive на наявність нової папки. ')+e.message+' Не повторюйте без перевірки: можуть залишитися часткові копії.');}finally{archiving=false;refresh();}
 }
 window.mb316Drive={ready:archiveReady,archive:archiveRooms};
+// The teacher's private students, lessons and payments: one owned file with its own type tag, never listed among lessons.
+const studentsTag='students-v1',studentsMax=5*1024*1024;
+async function studentsSession(){
+ const own=token,id=await allIdentity();
+ const ensure=()=>{if(token!==own||!authOK())throw Error('Сеанс Google змінився.');};
+ ensure();
+ return {account:id,
+  async load(){
+   const p=new URLSearchParams({q:"trashed = false and 'me' in owners and appProperties has { key='mmcoMathBoard' and value='"+studentsTag+"' }",fields:'files(id,name)',orderBy:'createdTime',pageSize:'20'});
+   ensure();const found=readListing(await(await request(base+'?'+p)).json()).files,out=[];
+   for(const f of found){ensure();out.push({id:f.id,raw:await(await bounded(await request(base+'/'+encodeURIComponent(f.id)+'?alt=media'),studentsMax)).text()});}
+   ensure();return out;
+  },
+  async save(fileId,raw){
+   ensure();
+   if(fileId){await request('https://www.googleapis.com/upload/drive/v3/files/'+encodeURIComponent(fileId)+'?uploadType=media&fields=id',{method:'PATCH',headers:{'Content-Type':'application/json; charset=UTF-8'},body:raw});ensure();return;}
+   const payload=thumbnailUpload(raw,{name:'MathBoard — учні, розклад і оплати.json',mimeType:'application/json',appProperties:{mmcoMathBoard:studentsTag}});
+   await request('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id&ignoreDefaultVisibility=true',{method:'POST',headers:{'Content-Type':payload.type},body:payload.body});ensure();
+  }};
+}
+window.mbStudentsDrive={ready:authOK,session:studentsSession};
 // v322: template files use a separate type tag and never acquire a lesson autosave binding.
 const templateTag='template-v1',templateMax=4*1024*1024+4096;
 function readListing(data){

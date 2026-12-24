@@ -51,7 +51,7 @@ jobs:
         run: |
           set -euo pipefail
           core=$(node -e 'const s=require("node:fs").readFileSync("public/board.html","utf8"); const m=s.match(/src="\.\/(board-core-v\d+\.js)"/); if(!m) process.exit(1); console.log(m[1]);')
-          for file in "$core" rooms.js rooms-config.js livekit-video.js realtime-peer.js action-dialogs.js google-config.js google-drive.js google-workspace.js site.js sw.js; do
+          for file in "$core" rooms.js students.js rooms-config.js livekit-video.js realtime-peer.js action-dialogs.js google-config.js google-drive.js google-workspace.js site.js sw.js; do
             node --check "public/$file"
           done
       - run: node --check room-worker/worker.mjs
@@ -101,6 +101,7 @@ jobs:
       - run: python tests/browser-room-permissions.py
       - run: python tests/browser-tools.py
       - run: python tests/browser-vectors.py
+      - run: python tests/browser-students.py
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
