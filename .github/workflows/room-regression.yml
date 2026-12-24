@@ -20,6 +20,7 @@ on:
       - 'public/board-layout-*.css'
       - 'tests/test-room*.mjs'
       - 'tests/browser-room-permissions.py'
+      - 'tests/browser-tools.py'
       - 'tests/browser-performance-baseline.py'
       - 'tests/browser-board-workload.py'
       - 'tests/browser-large-workload.py'
@@ -97,6 +98,7 @@ jobs:
       - run: pip install '${{ matrix.playwright }}'
       - run: python -m playwright install chromium --with-deps
       - run: python tests/browser-room-permissions.py
+      - run: python tests/browser-tools.py
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
