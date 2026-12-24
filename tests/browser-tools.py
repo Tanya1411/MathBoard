@@ -63,6 +63,16 @@ try:
 
         # Header menus hold no copies of toolbar buttons, and colour and duplicate take one click.
         assert page.locator("#mb669-menu > button").all_inner_texts() == ["Вигляд", "Математика", "Урок", "Спільна робота"]
+        # Only the standard layout is left, also for a browser that saved another one.
+        page.evaluate("localStorage.setItem('mb141-workspace', JSON.stringify({profile:'focus',last:'compact'}))")
+        page.reload()
+        page.wait_for_function("typeof window.mb311RoomBoard?.read==='function' && typeof window.mb19?.selectTool==='function' && !!window.mbRelease112")
+        page.wait_for_timeout(2000)
+        assert page.evaluate("document.body.dataset.mb141Layout") == "standard"
+        page.click("#mb674-view-btn")
+        assert page.locator("#mb674-view-pop select:visible").count() == 2
+        assert not page.locator("#mb141-settings").is_visible()
+        page.click("#mb674-view-btn")
         page.click("#mb-quick-colors button:nth-child(2)")
         assert page.locator("#colors .sw.on").get_attribute("data-c") == "#d92d20"
         assert page.locator("#mb-quick-colors [aria-pressed=true]").count() == 1
