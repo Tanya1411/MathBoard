@@ -76,6 +76,7 @@ try:
             # Native loopback sockets are untouched; reject any other WebSocket before it connects.
             page.route_web_socket(re.compile(r'^(?!ws://127\.0\.0\.1:7880/).*'),lambda ws:ws.close(code=1008,reason='Loopback only'))
             page.goto(origin)
+            page.add_script_tag(path=str(ROOT/'tests/synthetic-screen.js'))
             page.add_script_tag(path=str(ROOT/'public/vendor/livekit-client.umd.js'))
             page.expose_function('fixtureRequest',lambda action,fields=None,role=role:request(role,action,fields))
             page.evaluate("""()=>{
@@ -125,27 +126,28 @@ try:
         panels[1].locator('[data-camera]').click()
         expect(panels[1].locator('[data-camera]')).to_have_attribute('aria-pressed','true',timeout=15000)
         owner.wait_for_function("""()=>[...document.querySelectorAll('#mb-livekit-panel video')].some(v=>!v.muted&&v.readyState>=2&&v.videoWidth>0)""",timeout=25000)
-        # A synthetic canvas replaces the browser chooser. The SDK publishes the
-        # real screen-share source to the local SFU alongside the synthetic camera.
-        owner.evaluate("""()=>{
-          Object.defineProperty(navigator.mediaDevices,'getDisplayMedia',{value:async()=>{
-            const canvas=document.createElement('canvas');canvas.width=640;canvas.height=360;
-            const ctx=canvas.getContext('2d');
-            window.frame=0;
-            window.paint=setInterval(()=>{ctx.fillStyle=++frame%2?'#3955cc':'#309575';ctx.fillRect(0,0,640,360)},100);
-            return canvas.captureStream(10);
-          }});
-        }""")
+        # Check actual decoded screen content, not merely a video element.
+        assert owner.evaluate('mbScreenCheck.calls()')==guest.evaluate('mbScreenCheck.calls()')==0
         expect(panels[1].locator('[data-share]')).to_be_hidden()
         panels[0].locator('[data-share]').click()
         expect(panels[0].locator('[data-share]')).to_have_attribute('aria-pressed','true',timeout=15000)
-        guest.wait_for_function("""()=>document.querySelector('#mb-livekit-panel [data-screen] video')?.videoWidth>0""",timeout=25000)
+        guest.wait_for_function("()=>mbScreenCheck.frame()===1",timeout=15000)
+        guest.wait_for_function("()=>mbScreenCheck.frame()===-1",timeout=8000)
         expect(panels[1].locator('[data-tiles] video')).to_have_count(2,timeout=15000)
-        panels[0].locator('[data-share]').click()
-        expect(panels[1].locator('[data-screen] video')).to_have_count(0,timeout=15000)
-        owner.evaluate('clearInterval(window.paint)')
+        expect(panels[1].locator('audio')).to_have_count(1)
+        assert owner.evaluate('mbScreenCheck.calls()')==1 and guest.evaluate('mbScreenCheck.calls()')==0
+        panels[0].locator('[data-collapse]').click()
+        expect(panels[0].locator('.mb-lk-body')).to_be_hidden()
+        panels[0].locator('[data-stop-share]').click()
+        owner.wait_for_function("()=>mbScreenCheck.stopped()",timeout=8000)
+        expect(panels[1].locator('[data-screen] video')).to_have_count(0,timeout=12000)
+        expect(panels[0].locator('[data-stop-share]')).to_be_hidden()
+        owner.evaluate('mbScreenCheck.clear()')
+        panels[0].locator('[data-collapse]').click()
         expect(panels[0].locator('[data-camera]')).to_have_attribute('aria-pressed','true')
-        print('PASS synthetic screen decoded alongside camera on isolated LiveKit',flush=True)
+        expect(panels[0].locator('[data-mic]')).to_have_attribute('aria-pressed','true')
+        expect(panels[1].locator('[data-tiles] video')).to_have_count(2)
+        print('PASS guest decoded two screen patterns; host stopped capture from collapsed panel; camera and mic stayed on',flush=True)
         panels[0].locator('[data-camera]').click()
         expect(panels[0].locator('[data-camera]')).to_have_attribute('aria-pressed','false',timeout=15000)
         panels[0].locator('[data-mic]').click()

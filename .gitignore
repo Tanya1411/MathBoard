@@ -10,6 +10,8 @@ browser-results*/
 reports/test-results.json
 room-worker/wrangler.livekit-preview.generated.toml
 room-worker/wrangler.realtime-preview.generated.toml
+public/vendor/livekit-client.umd.js
+public/vendor/livekit-client.LICENSE
 
 public/vendor/pdfjs-*/
 public/vendor/ocr-*/

@@ -13,3 +13,7 @@ cp "$tmp/livekit-client.umd.js" public/vendor/livekit-client.umd.js
 tar -xOf "$tmp/livekit-client-2.25.0.tgz" package/LICENSE > public/vendor/livekit-client.LICENSE
 node --check public/vendor/livekit-client.umd.js
 sh scripts/build-pdf.sh
+# Use the branch's own Worker for the stable preview URL only.
+if [ "${WORKERS_CI_BRANCH:-}" = "test/livekit-cloud-build" ]; then
+  node --input-type=module -e 'import {buildPreview} from "./scripts/board-preview.mjs"; buildPreview(process.env.WORKERS_CI_BRANCH, new URL("./public/",import.meta.url));'
+fi
