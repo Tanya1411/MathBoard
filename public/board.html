@@ -2863,7 +2863,8 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
     const gridExp = q('.mb18-pop-grid', secExp);
     [
       ['Експорт PNG', () => $('save')?.click()],
-      ['Експорт PDF', () => findMenuBtn('Експорт PDF')?.click()]
+      ['Експорт PDF', () => findMenuBtn('Експорт PDF')?.click()],
+      ['Очистити дошку', () => $('clear')?.click(), true]
     ].forEach(([lbl, fn, danger]) => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -3073,7 +3074,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
     const lessonMore = document.createElement('details');
     lessonMore.className = 'mb18-pop-sec mb-m-menu-lesson-more';
     lessonMore.innerHTML = '<summary>Завдання та дослідження</summary><div id="mb-m-lesson-tools" class="mb18-pop-grid"></div>';
-    lessonPop.append(secPrep, secRun, lessonMore);
+    lessonPop.append(secRun, secPrep, lessonMore);
     lessonMenuBtn.addEventListener('click', () => { if (lessonPop.hidden) lessonMore.open = false; });
     
     const viewMenuBtn = document.createElement('button');
@@ -3084,7 +3085,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
     viewMenuBtn.setAttribute('aria-label','Вигляд');
     const viewPop = makeHeaderPopover('mb674-view-pop', viewMenuBtn, 280, syncModeProxies);
     const viewQuick = document.createElement('div');
-    viewQuick.className = 'mb18-pop-sec';
+    viewQuick.className = 'mb18-pop-sec mb-view-quick';
     viewQuick.innerHTML = '<div class="mb18-pop-grid"></div>';
     [
       ['Панель інструментів', () => $('mb18-ribbon-toggle')?.click()],
@@ -7054,11 +7055,11 @@ function init(){
  left.append(nav);top.append(ribbon);
  const menu=(name,items)=>{
  const trigger=document.createElement('button'),list=document.createElement('section');trigger.type='button';trigger.textContent=name;trigger.setAttribute('aria-label',name);trigger.setAttribute('aria-haspopup','true');trigger.setAttribute('aria-expanded','false');
- list.id=name==='Редагування'?'mb677-edit-pop':'mb677-help-pop';list.className='mb18-popover mb677-app-pop';list.hidden=true;list._trigger=trigger;trigger.setAttribute('aria-controls',list.id);
+ list.id='mb677-help-pop';list.className='mb18-popover mb677-app-pop';list.hidden=true;list._trigger=trigger;trigger.setAttribute('aria-controls',list.id);
  function hide(){list.hidden=true;trigger.setAttribute('aria-expanded','false');window.mb621Menus.release(list)}
  function place(){if(!list.hidden&&!window.mb621Menus.anchored(list,trigger,{width:278,height:Math.min(530,window.visualViewport?.height||window.innerHeight),gap:6}))hide()}
  const entries=[];
- for(const [label,action,target] of items){const b=document.createElement('button');b.type='button';b.textContent=label;if(label==='Очистити дошку')b.classList.add('mb18-danger');b.onclick=()=>{hide();if(name==='Математика')body.classList.remove('mb1708-open');action()};list.append(b);entries.push({b,target})}
+ for(const [label,action,target] of items){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{hide();if(name==='Математика')body.classList.remove('mb1708-open');action()};list.append(b);entries.push({b,target})}
  trigger.onclick=e=>{e.stopPropagation();if(name==='Математика'&&body.classList.contains('mb1708-mobile')&&!body.classList.contains('mb669-active'))body.classList.remove('mb1708-open');if(!list.hidden){hide();return}for(const p of document.querySelectorAll('.mb18-popover:not([hidden])')){p.hidden=true;p._trigger?.setAttribute('aria-expanded','false');window.mb621Menus.release(p)}for(const {b,target} of entries){const t=target?.();b.disabled=!!target&&(!t||t.disabled)}list.hidden=false;trigger.setAttribute('aria-expanded','true');place();requestAnimationFrame(place)};
  document.addEventListener('pointerdown',e=>{if(!list.hidden&&!list.contains(e.target)&&!trigger.contains(e.target))hide()},true);document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!list.hidden){hide();trigger.focus()}},true);
  window.addEventListener('resize',place);window.visualViewport?.addEventListener('resize',place);window.visualViewport?.addEventListener('scroll',place);
@@ -7066,12 +7067,11 @@ function init(){
  document.body.append(list);nav.append(trigger)
  };
  const click=id=>$(id)?.click();
- menu('Редагування',[['Скасувати дію',()=>click('undo'),()=>$('undo')],['Повернути дію',()=>click('redo'),()=>$('redo')],['Дублювати об’єкт',()=>document.querySelector('#object-inspector [data-action="duplicate"]')?.click(),()=>document.querySelector('#object-inspector [data-action="duplicate"]')],['Видалити вибране',()=>document.querySelector('#object-inspector [data-action="delete"]')?.click(),()=>document.querySelector('#object-inspector [data-action="delete"]')],['Очистити дошку',()=>click('clear'),()=>$('clear')]]);
  const moves=[];function move(node,parent,cls){if(!node)return;const mark=document.createComment('mb669-original');node.before(mark);moves.push({node,mark,parent,cls})}
  const view=$('mb674-view-btn');move(view,nav);
  const lesson=$('mb18-lesson-btn');move(lesson,nav);
  const helpMark=document.createComment('mb674-help-position');nav.append(helpMark);
- menu('Математика',[['Практика побудов',()=>document.querySelector('[data-mb278]')?.click()],['LaTeX / розв’язання',()=>click('mb133-button')],['Покрокова алгебра',()=>click('mb156-button')],['Майстерня формул',()=>click('mb164-button')],['Математичні інструменти',()=>click('mbRelease112-tools')],['Пошук інструментів',()=>click('mb18-search-btn')]]);
+ menu('Математика',[['Практика побудов',()=>document.querySelector('[data-mb278]')?.click()],['LaTeX / розв’язання',()=>click('mb133-button')],['Покрокова алгебра',()=>click('mb156-button')],['Майстерня формул',()=>click('mb164-button')],['Математичні інструменти',()=>click('mbRelease112-tools')]]);
  const helpMenu=nav.lastElementChild;
  const serviceButton=document.createElement('button');
  serviceButton.type='button';serviceButton.className='mb670-service';serviceButton.textContent='Спільна робота';
@@ -7085,7 +7085,7 @@ function init(){
  const category=(name)=>Array.from(tabs.querySelectorAll('[role=tab]')).find(b=>b.textContent.trim()===name);
  function button(g,label,icon,target,isCategory=false){const b=document.createElement('button');b.type='button';b.className='mb669-tool';if(isCategory)b.classList.add('mb671-category');b.setAttribute('aria-label',label);b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[icon]+'"/></svg>';b.onclick=()=>{const t=target();if(!t||t.disabled)return;if(label==='Точка'){window.mbPointTool?.start();body.classList.remove('mb669-extra');sync();window.dispatchEvent(new Event('resize'));return;}window.mbPointTool?.cancel();if(label==='Моделі'){body.classList.remove('mb669-extra');body.classList.remove('mb1708-open');document.querySelector('.panel[data-k="6"] .v3-primary')?.click();sync();return}if(isCategory){const same=body.classList.contains('mb669-extra')&&t.classList.contains('on');if(same){body.classList.remove('mb669-extra')}else{t.click();body.classList.add('mb669-extra')}}else{t.click();body.classList.remove('mb669-extra')}sync();window.dispatchEvent(new Event('resize'))};g.append(b);refs.push({b,target,isCategory});return b}
  let g=group();button(g,'Вибір','select',()=>tool('select'));button(g,'Рука','hand',()=>bar.querySelector('.view-hand-btn'));button(g,'Скасувати','undo',()=>$('undo'));button(g,'Повторити','redo',()=>$('redo'));
- g=group();paths.neat='M4 15l9-9 4 4-9 9-5 1 1-5M12 7l4 4M17 3l4 4M13 20h8M16 16h5';paths.arrow='M4 20L20 4M10 4h10v10';button(g,'Олівець','pen',()=>tool('pen'));button(g,'Охайне письмо','neat',()=>$('mb27-write-btn'));button(g,'Маркер','marker',()=>tool('marker'));button(g,'Гумка','eraser',()=>tool('eraser'));paths.delete='M3 6h18M8 6V3h8v3M5 6l1 15h12l1-15M10 10v7M14 10v7';button(g,'Видалити','delete',()=>document.querySelector('#mb141-focus button[aria-label="Видалити вибраний об’єкт"]'));button(g,'Текст','text',()=>tool('text'));button(g,'Формула','formula',()=>tool('formula'));
+ g=group();paths.neat='M4 15l9-9 4 4-9 9-5 1 1-5M12 7l4 4M17 3l4 4M13 20h8M16 16h5';paths.arrow='M4 20L20 4M10 4h10v10';button(g,'Олівець','pen',()=>tool('pen'));button(g,'Охайне письмо','neat',()=>$('mb27-write-btn'));button(g,'Маркер','marker',()=>tool('marker'));button(g,'Гумка','eraser',()=>tool('eraser'));paths.delete='M3 6h18M8 6V3h8v3M5 6l1 15h12l1-15M10 10v7M14 10v7';button(g,'Видалити','delete',()=>document.querySelector('#mb141-focus button[aria-label="Видалити вибраний об’єкт"]'));paths.duplicate='M9 9h12v12H9zM5 15H3V3h12v2';button(g,'Дублювати','duplicate',()=>document.querySelector('#object-inspector [data-action="duplicate"]'));paths.clear='M14 3l-3 8M7 10l9 3-2 8H4c2-3 3-6 3-11zM9 21l1-4M17 17h4M18 21h3';button(g,'Очистити дошку','clear',()=>$('clear')).title='Очистити дошку';button(g,'Текст','text',()=>tool('text'));button(g,'Формула','formula',()=>tool('formula'));
  g=group();paths.point='M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6';button(g,'Точка','point',()=>$('mb947-free-point'));button(g,'Відрізок','line',()=>tool('line'));button(g,'Пряма','straight',()=>tool('straight-line'));button(g,'Вектор','arrow',()=>tool('arrow'));button(g,'Фігури','model',()=>category('Фігури'),true);button(g,'Побудови','build',()=>category('Побудови'),true);
  g=group();button(g,'Функції','func',()=>category('Функції'),true);button(g,'Моделі','shapes',()=>category('Математичні моделі'),true);move($('mb18-style-btn'),ribbon.querySelectorAll('.mb669-group')[1],'mb669-style');
  let queued=false;function sync(){const enabled=!body.matches('.lesson-presenting,.mb939-classroom,.mb128-student-mode')&&(body.classList.contains('mb1708-mobile')||!body.matches('[data-mb141-layout="focus"],[data-mb141-layout="compact"]'));body.classList.toggle('mb669-active',enabled);
@@ -7176,12 +7176,27 @@ const $=id=>document.getElementById(id);
 const labels={pen:'Олівець',smartwrite:'Охайне письмо',marker:'Маркер',eraser:'Гумка',line:'Відрізок','straight-line':'Пряма',arrow:'Вектор',rect:'Прямокутник',tri:'Трикутник',rtri:'Прямокутний трикутник',ellipse:'Еліпс',circle:'Коло'};
 const brush=new Set(['pen','smartwrite','marker','eraser']);
 const effective=(t,n)=>t==='eraser'?n*4:t==='marker'?n*3+10:n;
+// One-click colours beside the pen. They press the original swatches, so there is one colour state.
+function quickColors(after){
+ const source=$('colors');if(!source||$('mb-quick-colors'))return;
+ const row=document.createElement('div');row.id='mb-quick-colors';row.setAttribute('role','group');row.setAttribute('aria-label','Швидкий вибір кольору');
+ const pairs=[...source.querySelectorAll('.sw')].map(original=>{
+  const b=document.createElement('button');b.type='button';
+  b.title=b.ariaLabel=original.getAttribute('aria-label')||original.title||'Колір';
+  b.style.setProperty('--c',original.dataset.c||original.style.background);
+  b.onclick=()=>original.click();row.append(b);return [b,original];
+ });
+ const sync=()=>{for(const [b,original] of pairs)b.setAttribute('aria-pressed',String(original.classList.contains('on')))};
+ new MutationObserver(sync).observe(source,{subtree:true,attributes:true,attributeFilter:['class']});
+ after.after(row);sync();
+}
 function boot(){
  const canvas=$('c'),wrap=$('wrap'),ribbon=$('mb669-ribbon'),api=window.mb19;
  if(!canvas||!wrap||!ribbon||!api)return false;
  if($('mb673-size'))return true;
  const host=ribbon.querySelectorAll('.mb669-group')[1];if(!host)return false;
  const control=document.createElement('div');control.id='mb673-size';control.innerHTML='<span class="mb673-sample" id="mb682-color-slot"></span><input type="range" min="1" max="30" step="1" aria-label="Розмір інструмента"><output></output>';host.append(control);const colorButton=$('mb18-style-btn');if(colorButton){$('mb682-color-slot').append(colorButton);colorButton.setAttribute('aria-label','Колір і стиль');}
+ quickColors(control);
  const slider=control.querySelector('input'),output=control.querySelector('output');
  const tip=document.createElement('div');tip.id='mb673-tip';tip.hidden=true;tip.setAttribute('aria-hidden','true');wrap.append(tip);
  let point=null,touchId=null,paintFrame=0;
@@ -7386,6 +7401,24 @@ html body.mb669-active #mb673-size #mb18-color-dot{display:block!important;width
  body.mb669-active:not(.mb1708-mobile) #mb669-ribbon .mb669-tool svg{width:clamp(19px,2.6vw,25px);height:clamp(19px,2.6vw,25px)}
  body.mb669-active:not(.mb1708-mobile) #mb669-ribbon #mb673-size{flex:none;gap:3px;padding:2px}
 }
+#mb-quick-colors{display:none}
+@media (min-width:1360px){
+ body.mb669-active:not(.mb1708-mobile) #mb-quick-colors{display:flex;align-items:center;gap:2px;padding:0 4px}
+ body.mb669-active:not(.mb1708-mobile) #mb-quick-colors button{flex:none;width:26px;height:34px;min-width:0;min-height:0;padding:0;border:0!important;background:none!important;cursor:pointer;display:grid;place-items:center}
+ #mb-quick-colors button::before{content:"";width:18px;height:18px;border-radius:50%;background:var(--c);box-shadow:0 0 0 1px var(--line)}
+ #mb-quick-colors button[aria-pressed=true]::before{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--accent)}
+ #mb-quick-colors button:focus-visible{outline:2px solid var(--accent);outline-offset:-1px;border-radius:6px}
+}
+/* Keep the toolbar and the palette in one row on 1366 px laptops. */
+@media (min-width:1360px) and (max-width:1439px){
+ html body.mb669-active:not(.mb1708-mobile) #mb669-ribbon .mb669-tool{min-width:40px!important}
+ body.mb669-active:not(.mb1708-mobile) #mb-quick-colors button{width:23px}
+}
+/* The toolbar already has these two actions on a computer. */
+body:not(.mb1708-mobile).mb669-active #mb674-view-pop .mb-view-quick{display:none!important}
+/* Clear is a toolbar button on a computer and a board menu item on a phone. */
+body:not(.mb1708-mobile).mb669-active #mb18-board-pop .mb18-danger,
+body.mb1708-mobile #mb669-ribbon .mb669-tool[aria-label="Очистити дошку"]{display:none!important}
 @media (min-width:701px) and (max-width:899px){
  body.mb669-active:not(.mb1708-mobile) #mb669-ribbon #mb673-size:has(input:not([hidden])){display:grid;grid-template-rows:15px 29px;gap:0 3px}
  body.mb669-active:not(.mb1708-mobile) #mb669-ribbon #mb673-size #mb682-color-slot{grid-column:1;grid-row:1/3}
