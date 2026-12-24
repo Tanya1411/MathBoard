@@ -1282,15 +1282,15 @@ try:
         verify_canvas(g)
         assert access_state['before_approval']==0 and access_state['joins']==1
         g.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.startsWith('Демонстрація')",timeout=7000)
-        quick.locator('[data-set-mode=together]').click(timeout=6000)
-        verify_mode('together')
+        quick.locator('[data-set-mode=practice]').click(timeout=6000)
+        verify_mode('practice')
         assert 'усі учні' in quick.locator('[data-mode-hint]').inner_text()
         g.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.startsWith('Спільне редагування')",timeout=7000)
         assert access_state['role']=='editor'
         quick.locator('[data-set-mode=explain]').click(timeout=6000)
         verify_mode('explain')
         assert access_state['modes']==['edit','demo']
-        print('PASS current mode, on-board indication, joint work lets the admitted pupil write',flush=True)
+        print('PASS current mode, on-board indication, practice lets the admitted pupil write',flush=True)
         assert not access_state['allowed'] and set(access_state['media'])=={'video-state'}
         quick.locator('[data-video-grant=true]').click(timeout=6000)
         quick.locator('[data-video-grant=false]').wait_for(timeout=6000)
@@ -1423,7 +1423,7 @@ try:
             assert 'Сокіл' in row.inner_text() and 'Учасник 1' in row.inner_text()
             row.locator('[data-grant=editor]').click(timeout=5000)
             panel.locator('[data-waiting]').wait_for(state='detached',timeout=6000)
-            assert panel.locator('[data-set-mode=student]').get_attribute('aria-pressed')=='true'
+            assert panel.locator('[data-set-mode=explain]').get_attribute('aria-pressed')=='true'
             host.keyboard.press('Escape')
             assert not waiting.count()
             student.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.includes('Можна писати')",timeout=8000)
@@ -1526,32 +1526,31 @@ try:
             # One tap changes who writes; the actual Worker confirms every permission.
             def writers():
                 return [m['label'] for m in checked_call(action='status',**auth)['members'] if m['role']!='owner' and m['canEdit']]
-            def lesson(mode,expected,choice=None):
+            def lesson(mode,expected,hint):
                 roster.locator('[data-set-mode='+mode+']').click(timeout=5000)
-                if choice:roster.locator('[data-pick-student]').filter(has_text=choice).click(timeout=5000)
                 roster.locator('[data-set-mode='+mode+'][aria-pressed=true]').wait_for(timeout=6000)
-                host.wait_for_function("() => !document.querySelector('#mb-room-panel [data-message]').textContent",timeout=6000)
+                host.wait_for_function("text=>document.querySelector('#mb-room-panel [data-mode-hint]').textContent.includes(text)&&!document.querySelector('#mb-room-panel [data-message]').textContent",arg=hint,timeout=6500)
                 assert writers()==expected,(mode,writers())
                 assert roster.locator('[data-set-mode][aria-pressed=true]').count()==1
-                assert not roster.locator('[data-lesson-pick]').is_visible()
                 check_room_space()
-            assert roster.locator('[data-set-mode=student]').get_attribute('aria-pressed')=='true'
-            lesson('explain',[])
+            assert roster.locator('[data-set-mode]').all_inner_texts()[1]=='Практика'
+            host.wait_for_function("document.querySelector('#mb-room-panel [data-mode-hint]').textContent.includes('учні: 1')",timeout=6500)
+            # Repeating the current mode withdraws an individual grant.
+            lesson('explain',[],'лише ви')
             assert checked_call(action='status',**auth)['mode']=='demo'
             feedback('Редагування завершено')
-            checked_call(action='board-read',room=rid,token=second['token'])
-            lesson('student',['Учасник 2'],'Учасник 2')
-            checked_call(action='board-read',room=rid,token=second['token'])
-            lesson('student',['Учасник 1'],'Сокіл')
+            lesson('practice',['Учасник 1','Учасник 2'],'усі учні')
             feedback('Тепер ви можете писати')
-            lesson('together',['Учасник 1','Учасник 2'])
-            assert 'усі учні' in roster.locator('[data-mode-hint]').inner_text()
             assert checked_call(action='board-read',room=rid,token=second['token'])['canEdit']
-            checked_call(action='role-set',**auth,id=[m['id'] for m in checked_call(action='status',**auth)['members'] if m['label']=='Учасник 2'][0],role='viewer')
+            pupil=next(m['id'] for m in checked_call(action='status',**auth)['members'] if m['label']=='Учасник 2')
+            checked_call(action='role-set',**auth,id=pupil,role='viewer')
             host.wait_for_function("document.querySelector('#mb-room-panel [data-mode-hint]').textContent.includes('1 з 2')",timeout=6500)
-            lesson('together',['Учасник 1','Учасник 2'])
-            lesson('student',['Учасник 1'],'Сокіл')
-            print('PASS one-tap lesson modes: explain, chosen pupil, switch pupil, everyone together',flush=True)
+            lesson('practice',['Учасник 1','Учасник 2'],'усі учні')
+            lesson('explain',[],'лише ви')
+            member.locator('[data-grant=editor]').click(timeout=5000)
+            feedback('Тепер ви можете писати')
+            assert writers()==['Учасник 1']
+            print('PASS one-tap lesson modes: explain, practice for everyone and an individual grant',flush=True)
             student.locator('#mb669-menu .mb670-service').click()
             student.locator('#mb-room-panel [data-member]').first.wait_for(timeout=6500)
             assert not student.locator('#mb-room-panel [data-lesson]').is_visible()
