@@ -163,16 +163,22 @@ try:
 
         def last_line():
             boxes = page.evaluate("""()=>JSON.parse(window.mb311RoomBoard.read()).pages.flat().slice(-6).map(o=>{
-              const y=o.pts.map(p=>p.y);return [Math.max(...y),Math.max(...y)-Math.min(...y)]})""")
-            return [b[0] for b in boxes], [b[1] for b in boxes]
+              const y=o.pts.map(p=>p.y);const x=o.pts.map(p=>p.x);return [Math.max(...y),Math.max(...y)-Math.min(...y),(Math.max(...x)+Math.min(...x))/2]})""")
+            return [b[0] for b in boxes], [b[1] for b in boxes], [b[2] for b in boxes]
 
         for x, y, height, slope, pause in ((60, 250, 40, 0, 0), (60, 420, 80, 0, 0), (800, 260, 45, 0, 0), (800, 420, 60, 0, 1300), (60, 640, 45, -.08, 0)):
             write(x, y, height, slope, pause)
-            bottoms, heights = last_line()
+            bottoms, heights, centres = last_line()
             assert max(bottoms) - min(bottoms) < 2, ((x, y, height, slope), bottoms)
             offset = min(bottoms) % cell
             assert min(offset, cell - offset) < 2, ((x, y, height, slope), bottoms)
             assert max(heights) - min(heights) < height * .06, ((x, y, height, slope), heights)
+            # One sign per squared cell; large writing takes a block of whole cells.
+            block = cell * max(1, round(max(heights) / (cell * .9)))
+            assert abs(max(heights) - block * .9) < 3, ((x, y, height, slope), heights)
+            steps = [b - a for a, b in zip(centres, centres[1:])]
+            assert all(abs(step / block - round(step / block)) < .05 and step > block * .9 for step in steps), ((x, y, height, slope), centres)
+            assert abs((centres[0] - block / 2 + 1) % cell - 1) < 1, ((x, y, height, slope), centres)
         assert not errors, errors
         ctx.close()
 
