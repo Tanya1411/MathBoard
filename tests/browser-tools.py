@@ -79,11 +79,17 @@ try:
         page.wait_for_timeout(300)
         duplicate.click()
         page.wait_for_function("JSON.parse(window.mb311RoomBoard.read()).pages.flat().length===2")
-        page.click("#mb18-board-btn")
-        page.locator("#mb18-board-pop").get_by_role("button", name="Очистити дошку").click()
+        assert page.locator("#mb18-board-pop .mb18-danger").evaluate("b=>getComputedStyle(b).display") == "none"
+        page.click('.mb669-tool[aria-label="Очистити дошку"]')
         page.locator("dialog[open]").get_by_role("button", name="Підтвердити").click()
         page.wait_for_function("JSON.parse(window.mb311RoomBoard.read()).pages.flat().length===0")
         page.click("#mb-quick-colors button:nth-child(1)")
+        # The toolbar with the palette and pen size stays in one row on a laptop.
+        page.click('.mb669-tool[aria-label="Олівець"]')
+        for width in (1360, 1366, 1440):
+            page.set_viewport_size({"width": width, "height": 900})
+            page.wait_for_timeout(300)
+            assert page.locator("#mb669-ribbon").bounding_box()["height"] < 60, width
 
         # Formula and intersection models reach the canvas.
         for name, insert in (("Формули", "Вставити формулу"), ("Перетини", "Вставити модель")):
@@ -131,6 +137,16 @@ try:
         assert objects(page) == before + 1
         audit = page.evaluate("window.mb408Audit(JSON.parse(window.mb408Lesson.read()))")
         assert audit["total"] == before + 1 and audit["removed"] == 0, audit
+        assert not errors, errors
+        ctx.close()
+
+        # On a phone Clear stays in the board menu instead of the toolbar.
+        ctx, page, errors = open_board(browser, viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+        page.click('[aria-label="Усі інструменти"]:visible')
+        assert page.locator('.mb669-tool[aria-label="Дублювати"]').is_visible()
+        assert not page.locator('.mb669-tool[aria-label="Очистити дошку"]').is_visible()
+        page.click("#mb18-board-btn")
+        assert page.locator("#mb18-board-pop .mb18-danger").is_visible()
         assert not errors, errors
         ctx.close()
 
