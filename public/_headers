@@ -42,6 +42,8 @@
   Cache-Control: no-cache
 /homework.html
   Cache-Control: no-cache
+/students.js
+  Cache-Control: no-cache
 
 /google-drive.js
   Cache-Control: no-cache
