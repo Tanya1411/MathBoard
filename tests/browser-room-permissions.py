@@ -1523,9 +1523,159 @@ try:
             feedback('Тепер ви можете писати')
             assert not checked_call(action='board-read',room=rid,token=second['token'])['canEdit']
             assert not checked_call(action='status',**auth)['meetingActive']
+            # Quick lesson modes reuse the actual Worker's demo/edit and per-member grants.
+            mode_group=roster.locator('[data-lesson-modes]')
+            assert 'завжди можете редагувати' in mode_group.locator('[data-teacher-edit-note]').inner_text()
+            def active_mode(mode):
+                mode_group.locator('[data-lesson-mode="'+mode+'"][aria-pressed=true]').wait_for(timeout=8500)
+                assert mode_group.locator('[data-lesson-mode][aria-pressed=true]').count()==1
+                owner_policy=checked_call(action='board-read',**auth)
+                assert owner_policy['role']=='owner' and owner_policy['canEdit'] and owner_policy['editScope'] is None
+            def choose_pupil(label):
+                mode_group.locator('[data-lesson-mode=student]').click(timeout=5000)
+                mode_group.locator('[data-lesson-student]').select_option(label=label)
+                mode_group.locator('[data-lesson-apply]').click(timeout=5000)
+                active_mode('student')
+            def can_write(token):
+                return checked_call(action='board-read',room=rid,token=token)['canEdit']
+            first_label=next(m['label'] for m in checked_call(action='status',**auth)['members'] if m.get('alias')=='Сокіл')
+            second_label=next(m['label'] for m in checked_call(action='status',**auth)['members'] if m['role']!='owner' and m['label']!=first_label)
+            first_token=json.loads(student.evaluate("sessionStorage.getItem('mb310-room-session')"))['token']
+            active_mode('student')
+            mode_group.locator('[data-lesson-mode=explain]').click(timeout=5000)
+            active_mode('explain')
+            assert not can_write(first_token) and not can_write(second['token'])
+            choose_pupil(second_label)
+            assert not can_write(first_token) and can_write(second['token'])
+            mode_group.locator('[data-lesson-mode=together]').click(timeout=5000)
+            active_mode('together')
+            assert can_write(first_token) and can_write(second['token'])
+            choose_pupil(first_label)
+            assert can_write(first_token) and not can_write(second['token'])
+            # Restore the second pupil's original viewer role for remaining scenarios.
+            second_id=next(m['id'] for m in checked_call(action='status',**auth)['members'] if m['label']==second_label)
+            checked_call(action='role-set',**auth,id=second_id,role='viewer')
+            print('PASS three compact lesson modes: explain, exclusive pupil, together',flush=True)
+            # Scope controls are shown only by a supporting Worker and only to the teacher.
+            def pupil_policy():return checked_call(action='status',room=rid,token=first_token)
+            def open_scope():member.locator('[data-scope-menu]').click(timeout=6000)
+            open_scope()
+            member.locator('[data-scope-page]').click(timeout=6000)
+            member.locator('[data-scope-summary]').filter(has_text='Сторінка').wait_for(timeout=9000)
+            assert pupil_policy()['editScope']['kind']=='page' and pupil_policy()['canEdit']
+            student.locator('#mb-edit-scope-overlay').wait_for(state='visible',timeout=9000)
+            open_scope()
+            member.locator('[data-scope-zone]').click(timeout=6000)
+            overlay=host.locator('#mb-room-zone-select')
+            overlay.wait_for(state='visible',timeout=5000)
+            box=overlay.bounding_box()
+            host.mouse.move(box['x']+box['width']*.25,box['y']+box['height']*.25)
+            host.mouse.down()
+            host.mouse.move(box['x']+box['width']*.70,box['y']+box['height']*.70,steps=9)
+            host.mouse.up()
+            member.locator('[data-scope-summary]').filter(has_text='Зона').wait_for(timeout=9000)
+            scope=pupil_policy()['editScope']
+            assert scope['kind']=='zone' and scope['rect']['w']>10 and scope['rect']['h']>10
+            assert not can_write(second['token'])
+            # The teacher can still draw even outside the pupil's rectangle.
+            assert can_write(auth['token'])
+            assert host.evaluate("mb314RoomLocks.size")==0
+            assert not host.locator('#mb-edit-scope-overlay').is_visible()
+            before=host.evaluate(items)
+            host.evaluate("mb19.selectTool('pen')")
+            canvas_box=host.locator('#c').bounding_box()
+            x=canvas_box['x']+canvas_box['width']*.85
+            y=canvas_box['y']+canvas_box['height']*.18
+            host.mouse.move(x,y)
+            host.mouse.down()
+            host.mouse.move(x+28,y+24,steps=6)
+            host.mouse.up()
+            host.wait_for_function(items+'=='+str(before+1),timeout=5000)
+            student.wait_for_function(items+'=='+str(before+1),timeout=12000)
+            assert len([o for page in json.loads(checked_call(action='board-read',**auth)['raw'])['pages'] for o in page])==before+1
+            host.keyboard.press('Control+z')
+            host.wait_for_function(items+'=='+str(before),timeout=5000)
+            student.wait_for_function(items+'=='+str(before),timeout=12000)
+            print('PASS teacher keeps working outside assigned pupil zone',flush=True)
+            open_scope()
+            member.locator('[data-scope-full]').click(timeout=6000)
+            member.locator('[data-scope-summary]').wait_for(state='detached',timeout=9000)
+            assert pupil_policy()['editScope'] is None and pupil_policy()['canEdit']
+            student.locator('#mb-edit-scope-overlay').wait_for(state='hidden',timeout=9000)
+            print('PASS page and drawn-zone permission controls, pupil overlay, explicit full-board restore',flush=True)
+            # Saved task zones are created once, then assigned from the same roster.
+            tasks=roster.locator('[data-zone-tasks]')
+            tasks.locator('summary').click(timeout=5000)
+            tasks.locator('[data-zone-title]').fill('Рівняння № 1')
+            tasks.locator('[data-zone-create]').click(timeout=5000)
+            overlay.wait_for(state='visible',timeout=5000)
+            box=overlay.bounding_box()
+            host.mouse.move(box['x']+box['width']*.25,box['y']+box['height']*.25)
+            host.mouse.down()
+            host.mouse.move(box['x']+box['width']*.70,box['y']+box['height']*.70,steps=9)
+            host.mouse.up()
+            task_row=tasks.locator('[data-task-zone]').filter(has_text='Рівняння № 1')
+            task_row.wait_for(timeout=9000)
+            task_id=task_row.get_attribute('data-task-zone')
+            task_row.locator('[data-zone-show]').click(timeout=5000)
+            host.locator('#mb-edit-scope-overlay').filter(has_text='Рівняння № 1').wait_for(state='visible',timeout=5000)
+            open_scope()
+            member.locator('[data-zone-assign="'+task_id+'"]').click(timeout=6000)
+            member.locator('[data-scope-summary]').filter(has_text='Рівняння № 1').wait_for(timeout=9000)
+            assert pupil_policy()['editScope']['taskId']==task_id
+            student.locator('#mb-edit-scope-overlay').filter(has_text='Рівняння № 1').wait_for(state='visible',timeout=9000)
+            # Ordinary vector must be writable inside the named rectangle, via real canvas events.
+            assert pupil_policy()['scopeGeometrySupport']
+            before=student.evaluate(items)
+            student.evaluate("mb19.selectTool('arrow')")
+            zone_box=student.locator('#mb-edit-scope-overlay>div').bounding_box()
+            canvas_box=student.locator('#c').bounding_box()
+            left=max(zone_box['x'],canvas_box['x']);right=min(zone_box['x']+zone_box['width'],canvas_box['x']+canvas_box['width'])
+            top=max(zone_box['y'],canvas_box['y']);bottom=min(zone_box['y']+zone_box['height'],canvas_box['y']+canvas_box['height'])
+            assert right-left>70 and bottom-top>70
+            x=left+(right-left)*.43;y=top+(bottom-top)*.43
+            student.mouse.move(x,y);student.mouse.down()
+            student.mouse.move(x+min(35,(right-left)*.13),y+min(25,(bottom-top)*.13),steps=6);student.mouse.up()
+            student.wait_for_function(items+'=='+str(before+1),timeout=5000)
+            host.wait_for_function(items+'=='+str(before+1),timeout=12000)
+            assert student.evaluate("JSON.parse(mb311RoomBoard.read()).pages.flat().some(o=>o.type==='arrow')")
+            assert 'arrow' in [o['type'] for page in json.loads(checked_call(action='board-read',**auth)['raw'])['pages'] for o in page]
+            done=student.locator('[data-zone-done]')
+            done.click(timeout=6000)
+            try:
+                student.wait_for_function("document.querySelector('[data-zone-done]')?.textContent.includes('Готово ✓')",timeout=8500)
+            except Exception:
+                print('TASK COMPLETION DEBUG',student.locator('#mb-room-write-feedback').text_content(),pupil_policy(),flush=True)
+                raise
+            member.locator('[data-zone-return]').wait_for(timeout=9000)
+            assert pupil_policy()['editScope']['taskDone']
+            member.locator('[data-zone-return]').click(timeout=6000)
+            member.locator('[data-zone-return]').wait_for(state='detached',timeout=9000)
+            assert not pupil_policy()['editScope']['taskDone']
+            student.evaluate("mb19.selectTool('select')")
+            student.locator('#c').focus()
+            student.keyboard.press('Control+z')
+            student.wait_for_function(items+'=='+str(before),timeout=5000)
+            host.wait_for_function(items+'=='+str(before),timeout=12000)
+            task_row.locator('[data-zone-delete]').click(timeout=6000)
+            remove_dialog=host.get_by_role('dialog',name='Підтвердження видалення')
+            assert 'Рівняння № 1' in remove_dialog.inner_text(timeout=5000)
+            remove_dialog.get_by_role('button',name='Скасувати',exact=True).click(timeout=5000)
+            assert task_row.is_visible() and pupil_policy()['editScope']['taskId']==task_id
+            task_row.locator('[data-zone-delete]').click(timeout=6000)
+            remove_dialog.get_by_role('button',name='Підтвердити',exact=True).click(timeout=5000)
+            task_row.wait_for(state='detached',timeout=9000)
+            assert not pupil_policy()['canEdit'] and pupil_policy()['editScope']['invalid']
+            open_scope()
+            member.locator('[data-scope-full]').click(timeout=6000)
+            member.locator('[data-scope-summary]').wait_for(state='detached',timeout=9000)
+            student.locator('#mb-edit-scope-overlay').wait_for(state='hidden',timeout=9000)
+            tasks.locator('summary').click(timeout=5000)
+            print('PASS saved named exercise zone, assignment, completion, return and revocation',flush=True)
             student.locator('#mb669-menu .mb670-service').click()
             student.locator('#mb-room-panel [data-member]').first.wait_for(timeout=6500)
             assert not student.locator('#mb-room-panel [data-grant]').count()
+            assert not student.locator('#mb-room-panel [data-lesson-modes]').is_visible()
             student.locator('#mb-room-panel [data-close]').click()
             host.set_viewport_size(dict(width=390,height=844))
             host.wait_for_function("document.body.classList.contains('mb1708-mobile')")

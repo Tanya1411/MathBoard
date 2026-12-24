@@ -3,6 +3,7 @@ const valid=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 const endpoint=()=>{try{const u=new URL(window.MB_ROOMS_CONFIG?.endpoint||'');return u.protocol==='https:'&&u.origin===u.href.replace(/\/$/,'')&&!u.username&&!u.password?u.origin:''}catch{return ''}};
 const legacy=()=>window.MMCoMathBoard?.openCollaboration?.();
 let dialog,session=null,busy=false,timer=null,confirmingReturn=false;
+let myEditScope=null,scopeJump=false,scopeOverlay=null,scopeFrame=0,scopeInkPointer=null,scopeShapeStart=null,teacherTaskPreview=null,zoneSubmitting=false,scopeGeometrySupport=false;
 let waitingCount=0,editCount=0,accessPoll=null,statusSeq=0,joiningLink=false,accessFallback=false;
 let syncTimer=null,syncBusy=false,baseline=null,revision=0,conflicted=false,stopped=false,badge=null,syncMessage="",lastSent=null;
 const key='mb310-room-session', taskKey='mb315-owner-rooms';
@@ -500,7 +501,7 @@ async function copyTask(){await copyRoomInvite(selectedTask(),q('[data-task-link
 async function closeTask(){const d=selectedTask();if(!await window.mbDialogs.confirm('Закрити '+d.label+'? Серверну копію та історію буде видалено. Спочатку збережіть потрібний JSON.'))return;try{await call('close',{room:d.room,token:d.token})}catch(e){if(e.code!==410)throw e}writeTasks(taskList().filter(x=>x.room!==d.room));if(session?.room===d.room)save(null);roomOverview.delete(d.room);roomPreviews.delete(d.room);invalidateReview();persistReviewCache();note('Кімнату закрито.');}
 
 function restore(){if(!endpoint())return;try{const d=JSON.parse(sessionStorage.getItem(key));if(d?.endpoint===endpoint()&&valid(d.room)&&valid(d.token)&&['owner','guest','editor','viewer','pending'].includes(d.role)&&d.expires>Date.now())session=d;else sessionStorage.removeItem(key)}catch{}}
-function save(d){if(session?.room!==d?.room){roomDock?.close();waitingCount=0;editCount=0;accessFallback=false;confirmedModeRoom='';modeVersion++;statusSeq++;window.mbLivekitPanel?.close?.();document.getElementById('mb-livekit-open')?.remove();pendingMerged=null;resetFeedback();presenterPage=0;followPresenter=true;resetPresentation();taskProgressState=null;}if(!d){window.mb314RoomLocks=new Set();lockedIds=[];drawLockMarkers();stopLive();stopped=true;clearTimeout(syncTimer);syncDue=0;paintSync('Кімната від’єднана. Локальна копія залишилася.');}session=d;try{if(d){sessionStorage.setItem(key,JSON.stringify(d));if(d.role==='owner')rememberOwner(d)}else sessionStorage.removeItem(key)}catch{}}
+function save(d){if(session?.room!==d?.room){roomDock?.close();canEdit=false;myEditScope=null;teacherTaskPreview=null;scopeJump=false;scopeInkPointer=null;scopeShapeStart=null;scopeGeometrySupport=false;scopeOverlay?.remove();scopeOverlay=null;waitingCount=0;editCount=0;accessFallback=false;confirmedModeRoom='';modeVersion++;statusSeq++;window.mbLivekitPanel?.close?.();document.getElementById('mb-livekit-open')?.remove();pendingMerged=null;resetFeedback();presenterPage=0;followPresenter=true;resetPresentation();taskProgressState=null;}if(!d){window.mb314RoomLocks=new Set();lockedIds=[];drawLockMarkers();stopLive();stopped=true;clearTimeout(syncTimer);syncDue=0;paintSync('Кімната від’єднана. Локальна копія залишилася.');}session=d;try{if(d){sessionStorage.setItem(key,JSON.stringify(d));if(d.role==='owner')rememberOwner(d)}else sessionStorage.removeItem(key)}catch{}}
 function invitation(){const m=location.hash.match(/^#mbroom=([a-f0-9]{64})\.([a-f0-9]{64})$/);return m?{room:m[1],token:m[2]}:null}
 function clearInvite(){if(invitation()||codeLink())history.replaceState(null,'',location.pathname+location.search)}
 // Only the server can approve a request. The URL carries the room ID, never the participant credential.
@@ -800,7 +801,7 @@ function renderTeacherAuth(){
  }).catch(e=>{teacherGsiHost=null;teacherGsiError=e.message;renderTeacherAuth()});
 }
 
-async function call(action,extra={}){const ep=endpoint();if(!ep)throw Error('Онлайн-кімнати ще не налаштовано.');let r;try{r=await fetch(ep+'/api/rooms',{method:'POST',headers:{'Content-Type':'application/json',...(['google-login','account-delete'].includes(action)?{'X-Requested-With':'MathBoard'}:{})},body:JSON.stringify({...extra,action}),cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(action==='account-delete'?30000:15000)})}catch(e){if(action!=='teacher-login')throw e;throw Error(navigator.onLine===false?'Немає інтернет-з’єднання.':e.name==='TimeoutError'||e.name==='AbortError'?'Сервер входу не відповів вчасно. Повторіть спробу.':'Не вдалося з’єднатися із сервером входу MathBoard. Перевірте мережу або налаштування сервера.')} let d;try{d=await r.json()}catch{if(r.ok)throw Error('Сервер кімнат повернув некоректну відповідь.');d={};}if(!d||typeof d!=='object'||Array.isArray(d)){if(r.ok)throw Error('Сервер кімнат повернув некоректну відповідь.');d={};}if(!r.ok){const loginReason=action==='google-login'?({invalid_grant:'Google відхилив код входу. Повторіть вхід.',invalid_client:'Google не підтвердив налаштування OAuth-клієнта.',redirect_uri_mismatch:'Google відхилив адресу повернення до MathBoard.',unauthorized_client:'Google не дозволив цьому застосунку авторизацію.',invalid_scope:'Google відхилив запит дозволів.',access_denied:'Google не надав доступ.',invalid_request:'Google відхилив запит входу.',drive_scope_missing:'Не надано дозвіл Google Drive. Повторіть вхід і підтвердьте доступ.',identity_missing:'Google не повернув підтвердження особи.',identity_invalid:'Сервер не зміг перевірити особу Google.',identity_unavailable:'Перевірка особи Google тимчасово недоступна.',google_timeout:'Google не відповів вчасно.',google_network:'Не вдалося з’єднатися з Google.',google_redirect:'Google повернув неочікуване перенаправлення.',token_missing_access:'Google не повернув дозвіл доступу.',authorization_failed:'Сервер не завершив авторизацію.'})[d.reason]:null;const e=Error(loginReason?(loginReason+' ('+d.reason+')'):(({401:'Потрібно підтвердити Google-вхід. Увійдіть ще раз.',403:'Доступ відхилено. Перевірте запрошення.',410:'Кімнату закрито або термін минув.',409:'Конфлікт ревізій або дія недоступна.',423:d.error==='Locked object'?'Об’єкт або його залежність заблоковано власником.':'Редагування заборонено власником.',413:'Урок перевищує 512 КіБ.',429:d.error==='LiveKit limit reached'?'Досягнуто ліміту LiveKit. Перевірте Usage або скористайтеся Google Meet.':d.error==='Teacher creation limit'?'Досягнуто погодинного ліміту створення кімнат.':'Забагато запитів. Синхронізація повториться з паузою.',503:d.error==='Teacher sign-in not configured'?'Google-вхід викладача ще не налаштовано на сервері.':d.error==='Google verification unavailable'?'Google тимчасово недоступний. Повторіть вхід.':'Сервер тимчасово недоступний. Перевірте розгортання Worker.'})[r.status]||'Не вдалося виконати дію.'));e.code=r.status;if(r.status===401&&['create','create-task'].includes(action)){clearTeacherLogin();teacherGsiHost=null;renderTeacherAuth()}throw e}return d}
+async function call(action,extra={}){const ep=endpoint();if(!ep)throw Error('Онлайн-кімнати ще не налаштовано.');let r;try{r=await fetch(ep+'/api/rooms',{method:'POST',headers:{'Content-Type':'application/json',...(['google-login','account-delete'].includes(action)?{'X-Requested-With':'MathBoard'}:{})},body:JSON.stringify({...extra,action}),cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(action==='account-delete'?30000:15000)})}catch(e){if(action!=='teacher-login')throw e;throw Error(navigator.onLine===false?'Немає інтернет-з’єднання.':e.name==='TimeoutError'||e.name==='AbortError'?'Сервер входу не відповів вчасно. Повторіть спробу.':'Не вдалося з’єднатися із сервером входу MathBoard. Перевірте мережу або налаштування сервера.')} let d;try{d=await r.json()}catch{if(r.ok)throw Error('Сервер кімнат повернув некоректну відповідь.');d={};}if(!d||typeof d!=='object'||Array.isArray(d)){if(r.ok)throw Error('Сервер кімнат повернув некоректну відповідь.');d={};}if(!r.ok){const loginReason=action==='google-login'?({invalid_grant:'Google відхилив код входу. Повторіть вхід.',invalid_client:'Google не підтвердив налаштування OAuth-клієнта.',redirect_uri_mismatch:'Google відхилив адресу повернення до MathBoard.',unauthorized_client:'Google не дозволив цьому застосунку авторизацію.',invalid_scope:'Google відхилив запит дозволів.',access_denied:'Google не надав доступ.',invalid_request:'Google відхилив запит входу.',drive_scope_missing:'Не надано дозвіл Google Drive. Повторіть вхід і підтвердьте доступ.',identity_missing:'Google не повернув підтвердження особи.',identity_invalid:'Сервер не зміг перевірити особу Google.',identity_unavailable:'Перевірка особи Google тимчасово недоступна.',google_timeout:'Google не відповів вчасно.',google_network:'Не вдалося з’єднатися з Google.',google_redirect:'Google повернув неочікуване перенаправлення.',token_missing_access:'Google не повернув дозвіл доступу.',authorization_failed:'Сервер не завершив авторизацію.'})[d.reason]:null;const e=Error(loginReason?(loginReason+' ('+d.reason+')'):(({401:'Потрібно підтвердити Google-вхід. Увійдіть ще раз.',403:'Доступ відхилено. Перевірте запрошення.',410:'Кімнату закрито або термін минув.',409:'Конфлікт ревізій або дія недоступна.',423:d.error==='Locked object'?'Об’єкт або його залежність заблоковано власником.':d.error==='Edit scope violation'?'Зміна виходить за дозволену область або зачіпає захищені матеріали.':d.error==='Edit scope object limit'?'Досягнуто ліміту об’єктів в області.':'Редагування заборонено власником.',413:'Урок перевищує 512 КіБ.',429:d.error==='LiveKit limit reached'?'Досягнуто ліміту LiveKit. Перевірте Usage або скористайтеся Google Meet.':d.error==='Teacher creation limit'?'Досягнуто погодинного ліміту створення кімнат.':'Забагато запитів. Синхронізація повториться з паузою.',503:d.error==='Teacher sign-in not configured'?'Google-вхід викладача ще не налаштовано на сервері.':d.error==='Google verification unavailable'?'Google тимчасово недоступний. Повторіть вхід.':'Сервер тимчасово недоступний. Перевірте розгортання Worker.'})[r.status]||'Не вдалося виконати дію.'));e.code=r.status;if(r.status===401&&['create','create-task'].includes(action)){clearTeacherLogin();teacherGsiHost=null;renderTeacherAuth()}throw e}return d}
 const auth=()=>({room:session.room,token:session.token});
 // Video receives only room-scoped results; the board access token remains in this closure.
 async function confirmRoomExit(message){
@@ -1058,7 +1059,7 @@ function renderRoomMode(){
  }
  const demo=roomMode==='demo';
  const description=!confirmed?'Перевіряємо режим дошки…':owner?
-  (demo?'Ви показуєте дошку. Писати можуть лише ті, кому ви дозволили.':'Писати можуть учасники, яким ви дозволили редагування.'):
+  (demo?'Ви завжди можете редагувати дошку. З учнів писати можуть лише ті, кому ви дозволили.':'Ви завжди можете редагувати дошку разом з учасниками, яким ви дозволили редагування.'):
   (demo?(canEdit?'Ви можете писати під час демонстрації.':'Ви бачите дошку вчителя. Щоб писати, надішліть запит.'):
    canEdit?'Спільне редагування ввімкнено. Ви можете писати на дошці.':'Спільне редагування ввімкнено. У вас є доступ лише до перегляду.');
  if(hint.textContent!==description)hint.textContent=description;
@@ -1078,7 +1079,7 @@ async function chooseRoomMode(mode){
 function participantLabel(m){return m.alias?m.alias+' · '+m.label:m.label}
 function needsAttention(m){return m.role==='pending'||m.requested===true}
 function memberPermission(m,demo){
- if(m.role==='owner')return 'Власник';
+ if(m.role==='owner')return 'Учитель · повний доступ';
  if(m.role==='pending')return 'очікує на вхід';
  if(m.requested)return 'просить дозволу писати';
  if(m.canEdit===true||m.canEdit===undefined&&!demo&&m.role==='editor')return 'може писати';
@@ -1111,6 +1112,7 @@ function paintParticipant(){
     if(b.hasAttribute('data-my-name')||!input.value)input.focus();
     else q('[data-request-write]').focus();
    };
+   const done=document.createElement('button');done.type='button';done.dataset.zoneDone='';done.hidden=true;done.onclick=submitZoneTask;controls.append(done);
    const feedback=document.createElement('div');feedback.id='mb-room-write-feedback';
    feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');
    controls.append(feedback);
@@ -1123,6 +1125,11 @@ function paintParticipant(){
   ask.hidden=canEdit;
   const text=session.requested?'Запит надіслано':'Попросити писати';
   if(ask.textContent!==text)ask.textContent=text;
+  const done=controls.querySelector('[data-zone-done]'),scope=myEditScope;
+  done.hidden=!scope?.taskId||scope.invalid||(!canEdit&&!scope.taskDone);
+  done.disabled=zoneSubmitting||!canEdit||!!scope?.taskDone;
+  done.textContent=scope?.taskDone?'Готово ✓':'Завдання готове';
+  done.title=scope?.taskTitle||'';
  }
  if(!dialog)return;
  const box=q('[data-self]'),input=q('[data-alias]'),ask=q('[data-request-write]');
@@ -1134,6 +1141,24 @@ function paintParticipant(){
  q('[data-my-number]').textContent=session.myLabel||'Учасник';
  ask.hidden=!active||canEdit;
  ask.textContent=session.requested?'Скасувати запит':'Надіслати запит на редагування';
+}
+async function submitZoneTask(){
+ const target=session,scope=myEditScope;
+ if(zoneSubmitting||target?.role==='owner'||!canEdit||!scope?.taskId||scope.invalid||scope.taskDone)return;
+ if(!baseline||conflicted||canonical(bridge().read())!==baseline){writeFeedback('Спочатку дочекайтеся збереження роботи.');requestSync();return;}
+ zoneSubmitting=true;paintParticipant();
+ try{
+  const base=revision,until=performance.now()+4000;
+  // Clicking this button itself briefly makes the board non-idle. Wait for that
+  // pointer event and any in-flight synchronization instead of losing the request.
+  while((syncBusy||!roomIdle())&&target===session&&performance.now()<until)await new Promise(resolve=>setTimeout(resolve,70));
+  if(target!==session)return;
+  if(syncBusy||!roomIdle()||conflicted||revision!==base||canonical(bridge().read())!==baseline||myEditScope?.taskId!==scope.taskId||!canEdit)throw Error('Дошка змінилася. Спробуйте ще раз.');
+  const result=await call('task-zone-submit',{...auth(),taskId:scope.taskId,base});
+  if(target!==session)return;
+  modeVersion++;statusSeq++;updatePolicy(result);writeFeedback('Завдання позначено готовим.');requestSync();
+ }catch(e){if(target===session)writeFeedback(e.message||'Не вдалося позначити завдання.')}
+ finally{zoneSubmitting=false;paintParticipant()}
 }
 async function saveParticipant(ask){
  const target=session,input=q('[data-alias]'),alias=input.value.trim().replace(/ +/g,' ');
@@ -1179,6 +1204,26 @@ function toggleRoomDock(){
   </header>
   <div id="mb-room-list">
    <div data-tools></div>
+   <div data-lesson-modes hidden role="group" aria-label="Режим уроку">
+    <strong>Режим уроку</strong><span data-teacher-edit-note>Ви завжди можете редагувати дошку</span>
+    <button type="button" data-lesson-mode="explain" aria-pressed="false" disabled>Пояснення</button>
+    <button type="button" data-lesson-mode="student" aria-pressed="false" disabled>Учень працює</button>
+    <button type="button" data-lesson-mode="together" aria-pressed="false" disabled>Працюємо разом</button>
+    <div data-lesson-pick hidden>
+     <label for="mb-room-lesson-student">Хто працює?</label>
+     <select id="mb-room-lesson-student" data-lesson-student><option value="">Оберіть учня</option></select>
+     <button type="button" data-lesson-apply disabled>Дозволити писати</button>
+    </div>
+    <span data-lesson-mode-note hidden>Кілька учнів можуть писати</span>
+   </div>
+   <details data-zone-tasks hidden>
+    <summary>Завдання</summary>
+    <div data-zone-create-box>
+     <label>Назва завдання <input data-zone-title maxlength="64" placeholder="Наприклад, № 1" /></label>
+     <button type="button" data-zone-create>Виділити область</button>
+    </div>
+    <div data-zone-task-list></div>
+   </details>
    <div data-count></div>
    <div data-message role="status"></div>
    <ul aria-label="Учасники"></ul>
@@ -1186,9 +1231,79 @@ function toggleRoomDock(){
   <button type="button" data-manage>Налаштування</button>`;
  const el=selector=>panel.querySelector(selector),list=el('ul'),message=el('[data-message]'),toggle=el('[data-collapse]');
  let collapsed=false,loading=false,saving=false,stamp='',timer,observer,version=0;
+ let rosterData=null,pickingStudent=false,studentOptionsKey='',scopeChooserId='',scopeSelection=null,taskZonesKey='';
  const current=()=>panel.isConnected&&session===target;
+ const modes=el('[data-lesson-modes]'),picker=el('[data-lesson-pick]'),studentSelect=el('[data-lesson-student]'),studentApply=el('[data-lesson-apply]');
+ const modeButton=mode=>modes.querySelector('[data-lesson-mode="'+mode+'"]');
+ function lessonCandidates(data){
+  return (data?.members||[]).filter(m=>!m.me&&m.role!=='owner'&&m.role!=='pending'&&m.online&&valid(m.id));
+ }
+ function renderLessonModes(data){
+  rosterData=data;
+  modes.hidden=!owner||!inWorkspace();
+  if(modes.hidden)return;
+  const confirmed=data?.role==='owner'&&['edit','demo'].includes(data.mode);
+  const candidates=confirmed?lessonCandidates(data):[];
+  const writers=confirmed?data.members.filter(m=>!m.me&&m.role!=='owner'&&m.role!=='pending'&&(m.canEdit??(data.mode==='edit'&&m.role==='editor'))):[];
+  const active=!confirmed?'':data.mode==='edit'?'together':writers.length===0?'explain':writers.length===1?'student':'';
+  for(const b of modes.querySelectorAll('[data-lesson-mode]')){
+   b.setAttribute('aria-pressed',String(b.dataset.lessonMode===active));
+   b.disabled=!confirmed||saving||(b.dataset.lessonMode==='student'&&!candidates.length);
+  }
+  el('[data-lesson-mode-note]').hidden=!confirmed||data.mode!=='demo'||writers.length<=1;
+  // Public participant labels only: aliases may be hidden when sharing the screen.
+  const optionsKey=JSON.stringify(candidates.map(m=>[m.id,m.label]));
+  if(optionsKey!==studentOptionsKey){
+   studentOptionsKey=optionsKey;
+   const previous=studentSelect.value,placeholder=document.createElement('option');
+   placeholder.value='';placeholder.textContent='Оберіть учня';studentSelect.replaceChildren(placeholder);
+   for(const m of candidates){const option=document.createElement('option');option.value=m.id;option.textContent=m.label;studentSelect.append(option)}
+   studentSelect.value=candidates.some(m=>m.id===previous)?previous:
+    candidates.some(m=>m.id===writers[0]?.id)&&writers.length===1?writers[0].id:candidates.length===1?candidates[0].id:'';
+  }
+  if(!candidates.length)pickingStudent=false;
+  picker.hidden=!pickingStudent;
+  studentSelect.disabled=!confirmed||saving;
+  studentApply.disabled=!confirmed||saving||!candidates.some(m=>m.id===studentSelect.value);
+ }
+ async function setLessonMode(mode,id){
+  if(saving||!current()||!owner||stopped||!inWorkspace()||rosterData?.role!=='owner'||!['explain','student','together'].includes(mode))return;
+  if(mode==='student'&&!lessonCandidates(rosterData).some(m=>m.id===id))return;
+  if(mode!=='student'&&modeButton(mode).getAttribute('aria-pressed')==='true')return;
+  saving=true;version++;list.inert=true;renderLessonModes(rosterData);
+  let paused=false;
+  try{
+   message.textContent='Змінюємо режим уроку…';
+   const serverMode=mode==='together'?'edit':'demo';
+   // Reset earlier exceptions before granting exactly one pupil access.
+   // If the second request fails, keep the safe, read-only demonstration mode.
+   statusSeq++;
+   const policy=await call('mode-set',{...auth(),mode:serverMode});
+   if(!current()||stopped||!inWorkspace())return;
+   if(policy.mode!==serverMode)throw Error('Сервер не підтвердив режим дошки.');
+   paused=serverMode==='demo';statusSeq++;modeVersion++;
+   updatePolicy(policy);paintSync(syncMessage);requestSync();
+   if(mode==='student'){
+    await changeWriting(id,true);
+    if(!current()||stopped||!inWorkspace())return;
+   }
+   window.mbLivekitPanel?.refreshAccess?.();
+   pickingStudent=false;message.textContent='';
+  }catch(e){
+   if(current())message.textContent=(paused&&mode==='student'?'Демонстрацію ввімкнено, але доступ учня не підтверджено. ':'')+(e.message||'Не вдалося змінити режим.');
+  }finally{
+   saving=false;list.inert=false;
+   if(current()){renderLessonModes(null);refresh()}
+  }
+ }
+ modeButton('explain').onclick=()=>setLessonMode('explain');
+ modeButton('together').onclick=()=>setLessonMode('together');
+ modeButton('student').onclick=()=>{if(saving||!rosterData)return;pickingStudent=!pickingStudent;renderLessonModes(rosterData);if(pickingStudent)studentSelect.focus()};
+ studentSelect.onchange=()=>renderLessonModes(rosterData);
+ studentApply.onclick=()=>setLessonMode('student',studentSelect.value);
  function position(){
   const bounds=document.getElementById('wrap')?.getBoundingClientRect();if(!bounds||!current())return;
+  if(scopeSelection){const v=bridge()?.cursorView(),r=scopeSelection.overlay.getBoundingClientRect();if(!v||Math.abs(v.left-r.left)>1||Math.abs(v.top-r.top)>1||Math.abs(v.width-r.width)>1||Math.abs(v.height-r.height)>1){cancelScopeSelection();message.textContent='Розмір полотна змінився. Виділіть зону повторно.'}}
   const top=Math.max(0,Math.ceil(bounds.top)),bottom=Math.min(innerHeight,Math.floor(bounds.bottom));
   panel.style.top=top+'px';panel.style.height=Math.max(0,bottom-top)+'px';
   const body=document.body;
@@ -1200,6 +1315,7 @@ function toggleRoomDock(){
   if(badge)body.style.setProperty('--rm-sync',Math.ceil(badge.getBoundingClientRect().height)+'px');
  }
  function close(){
+  cancelScopeSelection();teacherTaskPreview=null;drawScopeOverlay();
   clearInterval(timer);observer?.disconnect();window.removeEventListener('resize',position);
   document.body.classList.remove('mb-rm-docked','mb-rm-mini','mb-rm-tight','mb-rm-small');
   document.body.style.removeProperty('--rm-sync');document.body.style.removeProperty('--rm-bottom');
@@ -1228,9 +1344,113 @@ function toggleRoomDock(){
   }catch(e){message.textContent=e.message||'Не вдалося змінити доступ.'}
   finally{saving=false;list.inert=false;refresh()}
  }
+ function cancelScopeSelection(){
+  if(!scopeSelection)return;
+  const {overlay,escape}=scopeSelection;scopeSelection=null;overlay.remove();window.removeEventListener('keydown',escape,true);
+ }
+ async function grantScope(m,scope,taskId){
+  if(saving||!current()||!owner||session.role!=='owner'||!rosterData?.scopeSupport||!valid(m.id)||!inWorkspace())return;
+  cancelScopeSelection();
+  if(!baseline||conflicted||canonical(bridge().read())!==baseline){
+   message.textContent='Спочатку дочекайтеся збереження дошки.';requestSync();return;
+  }
+  saving=true;version++;list.inert=true;
+  try{
+   message.textContent='Надаємо доступ до завдання…';
+   const base=revision,until=performance.now()+4000;
+   while(syncBusy&&current()&&performance.now()<until)await new Promise(resolve=>setTimeout(resolve,70));
+   if(!current()||stopped||!inWorkspace())return;
+   if(syncBusy||revision!==base||conflicted||canonical(bridge().read())!==baseline)throw Error('Дошка змінилася. Виберіть область повторно.');
+   const reply=await call('scope-set',{...auth(),id:m.id,...(taskId?{taskId}:{scope}),base});
+   if(!current())return;
+   if(reply.scopeSupport!==true)throw Error('Сервер не підтвердив підтримку області.');
+   statusSeq++;modeVersion++;updatePolicy(reply);requestSync();
+   scopeChooserId='';stamp='';message.textContent='';
+  }catch(e){if(current())message.textContent=e.message||'Не вдалося зберегти область.'}
+  finally{saving=false;list.inert=false;refresh()}
+ }
+ function selectScopeZone(onSelect){
+  if(!current()||saving||!inWorkspace()||!rosterData?.scopeSupport)return;
+  cancelScopeSelection();teacherTaskPreview=null;drawScopeOverlay();
+  const canvas=document.getElementById('c'),view=bridge()?.cursorView(),drawRevision=revision;
+  if(!canvas||!view||view.width<10||view.height<10)return;
+  const overlay=document.createElement('div'),outline=document.createElement('div');
+  overlay.id='mb-room-zone-select';overlay.setAttribute('aria-label','Виділіть область завдання');outline.className='mb-room-zone-outline';outline.hidden=true;
+  Object.assign(overlay.style,{left:view.left+'px',top:view.top+'px',width:view.width+'px',height:view.height+'px'});
+  overlay.append(outline);document.body.append(overlay);
+  message.textContent='Обведіть область на полотні. Escape — скасувати.';
+  let start=null,pointer=null;
+  const point=e=>bridge()?.cursorAt({target:canvas,clientX:e.clientX,clientY:e.clientY});
+  const escape=e=>{if(e.key==='Escape'&&scopeSelection){e.preventDefault();e.stopImmediatePropagation();cancelScopeSelection();message.textContent='Виділення скасовано.'}};
+  scopeSelection={overlay,escape};window.addEventListener('keydown',escape,true);
+  overlay.addEventListener('pointerdown',e=>{
+   if(e.button!==0||pointer!==null)return;e.preventDefault();start=point(e);if(!start||start.page!==view.page)return;
+   pointer=e.pointerId;overlay.setPointerCapture(pointer);outline.hidden=false;
+  });
+  overlay.addEventListener('pointermove',e=>{
+   if(pointer!==e.pointerId||!start)return;const end=point(e);if(!end)return;
+   const a=bridge().cursorProject(start),b=bridge().cursorProject(end);if(!a||!b)return;
+   Object.assign(outline.style,{left:Math.min(a.x,b.x)+'px',top:Math.min(a.y,b.y)+'px',width:Math.abs(a.x-b.x)+'px',height:Math.abs(a.y-b.y)+'px'});
+  });
+  overlay.addEventListener('pointerup',e=>{
+   if(pointer!==e.pointerId||!start)return;const end=point(e);
+   cancelScopeSelection();
+   if(!end||end.page!==start.page||Math.abs(end.x-start.x)<10||Math.abs(end.y-start.y)<10){message.textContent='Виділіть більшу область на одній сторінці.';return}
+   if(revision!==drawRevision||conflicted){message.textContent='Дошка змінилася. Виділіть область повторно.';return}
+   onSelect({kind:'zone',page:start.page,rect:{x:Math.min(start.x,end.x),y:Math.min(start.y,end.y),w:Math.abs(end.x-start.x),h:Math.abs(end.y-start.y)}});
+  });
+  overlay.addEventListener('pointercancel',()=>{cancelScopeSelection();message.textContent='Виділення скасовано.'});
+ }
+ async function changeZoneTask(action,fields){
+  if(saving||!current()||!owner||!inWorkspace()||!rosterData?.taskZoneSupport)return;
+  if(!baseline||conflicted||canonical(bridge().read())!==baseline){message.textContent='Дочекайтеся збереження дошки.';requestSync();return;}
+  saving=true;version++;el('[data-zone-tasks]').inert=true;list.inert=true;
+  try{
+   const base=revision,until=performance.now()+4000;
+   while(syncBusy&&current()&&performance.now()<until)await new Promise(resolve=>setTimeout(resolve,70));
+   if(!current())return;
+   if(syncBusy||revision!==base||conflicted||canonical(bridge().read())!==baseline)throw Error('Дошка змінилася. Спробуйте ще раз.');
+   const result=await call(action,{...auth(),...fields,base});
+   if(!current())return;
+   if(!result.taskZoneSupport)throw Error('Сервер не підтвердив завдання.');
+   statusSeq++;modeVersion++;updatePolicy(result);requestSync();
+   if(action==='task-zone-create')el('[data-zone-title]').value='';
+   if(action==='task-zone-delete'&&teacherTaskPreview?.taskId===fields.taskId){teacherTaskPreview=null;drawScopeOverlay();}
+   message.textContent='';stamp='';taskZonesKey='';
+  }catch(e){if(current())message.textContent=e.message||'Не вдалося зберегти завдання.'}
+  finally{saving=false;el('[data-zone-tasks]').inert=false;list.inert=false;refresh()}
+ }
+ el('[data-zone-create]').onclick=()=>{
+  if(!rosterData?.taskZoneSupport||saving)return;
+  const title=el('[data-zone-title]').value.trim();
+  if(!title){el('[data-zone-title]').focus();return}
+  selectScopeZone(scope=>changeZoneTask('task-zone-create',{title,scope}));
+ };
+ function renderTaskZones(data){
+  const section=el('[data-zone-tasks]'),tasks=data.taskZones||[];
+  section.hidden=!owner||!inWorkspace()||!data.taskZoneSupport;
+  if(section.hidden)return;
+  if(teacherTaskPreview&&!tasks.some(t=>t.id===teacherTaskPreview.taskId&&!t.invalid)){teacherTaskPreview=null;drawScopeOverlay();}
+  const key=JSON.stringify(tasks);
+  if(taskZonesKey===key)return;
+  taskZonesKey=key;const wrap=el('[data-zone-task-list]');wrap.replaceChildren();
+  for(const task of tasks){
+   const row=document.createElement('div'),label=document.createElement('strong');row.dataset.taskZone=task.id;
+   label.textContent=task.title+(task.invalid?' · неактивне':' · стор. '+(task.scope.page+1));row.append(label);wrap.append(row);
+   const show=button(row,'Показати',()=>{
+    if(!current()||task.invalid||saving)return;
+    teacherTaskPreview={...task.scope,taskId:task.id,taskTitle:task.title};bridge()?.goPage(task.scope.page);drawScopeOverlay();
+   });show.disabled=!!task.invalid;show.dataset.zoneShow='';
+   button(row,'Видалити',async()=>{
+    if(!current()||saving||!await window.mbDialogs.confirm('Видалити область завдання «'+task.title+'»? Роботи залишаться на полотні, а доступ до цієї області буде припинено.'))return;
+    await changeZoneTask('task-zone-delete',{taskId:task.id});
+   }).dataset.zoneDelete='';
+  }
+ }
  function renderMembers(data){
+  renderLessonModes(data);renderTaskZones(data);
   const members=data.members.filter(m=>!m.me).sort((a,b)=>Number(needsAttention(b))-Number(needsAttention(a))||Number(b.online)-Number(a.online));
-  const key=JSON.stringify([members,data.mode,data.role]);
+  const key=JSON.stringify([members,data.mode,data.role,data.scopeSupport,data.taskZoneSupport,data.taskZones,scopeChooserId]);
   if(stamp===key)return;
   stamp=key;list.replaceChildren();
   el('[data-count]').textContent=members.length?'У мережі '+members.filter(m=>m.online).length+' з '+members.length:'Інших учасників поки немає';
@@ -1252,10 +1472,31 @@ function toggleRoomDock(){
    if(!writing)action('Дозволити писати','editor');
    if(writing||needsAttention(m)||m.role==='editor')action('Лише перегляд','viewer');
    if(m.role==='pending')action('Відхилити','reject');
+   else if(data.scopeSupport===true&&inWorkspace()){
+    if(m.editScope){
+     const scopeText=document.createElement('span');scopeText.dataset.scopeSummary='';
+     scopeText.textContent=m.editScope.invalid?'Область більше не активна':(m.editScope.kind==='zone'?'Зона':'Сторінка')+' · стор. '+(m.editScope.page+1);
+     if(m.editScope.taskTitle&&!m.editScope.invalid)scopeText.textContent+=' · '+m.editScope.taskTitle+(m.editScope.taskDone?' · Готово ✓':' · У роботі');
+     row.append(scopeText);
+     if(m.editScope.taskDone&&!m.editScope.invalid&&data.taskZoneSupport)button(row,'На доопрацювання',()=>changeZoneTask('task-zone-return',{id:m.id,taskId:m.editScope.taskId})).dataset.zoneReturn='';
+    }
+    const openScope=button(row,'Область доступу',()=>{scopeChooserId=scopeChooserId===m.id?'':m.id;stamp='';cancelScopeSelection();renderMembers(data)});
+    openScope.dataset.scopeMenu='';openScope.setAttribute('aria-expanded',String(scopeChooserId===m.id));
+    if(scopeChooserId===m.id){
+     const choices=document.createElement('div');choices.dataset.scopeChoices='';row.append(choices);
+     button(choices,'Уся дошка',()=>grantScope(m,null)).dataset.scopeFull='';
+     button(choices,'Ця сторінка',()=>grantScope(m,{kind:'page',page:bridge().cursorView().page})).dataset.scopePage='';
+     button(choices,'Виділити зону',()=>selectScopeZone(scope=>grantScope(m,scope))).dataset.scopeZone='';
+     for(const task of data.taskZones||[])if(!task.invalid&&data.taskZoneSupport){
+      const assign=button(choices,task.title,()=>grantScope(m,undefined,task.id));assign.dataset.zoneAssign=task.id;assign.title='Призначити завдання '+task.title;
+     }
+     const help=document.createElement('span');help.textContent=data.scopeGeometrySupport?'Зона: письмо та прості фігури. Умова захищена.':'Зона: олівець і маркер. Умова захищена.';choices.append(help);
+    }
+   }
   }
  }
  async function refresh(){
-  if(!target||!current()||collapsed||document.hidden||dialog?.open||busy||saving||loading)return;
+  if(!target||!current()||collapsed||scopeSelection||document.hidden||dialog?.open||busy||saving||loading)return;
   const seq=version;loading=true;
   try{
    const data=await call('status',auth());
@@ -1265,12 +1506,12 @@ function toggleRoomDock(){
    renderMembers(data);
   }catch(e){
    if(!current()||seq!==version)return;
-   stamp='';list.replaceChildren();el('[data-count]').textContent='';
+   stamp='';list.replaceChildren();el('[data-count]').textContent='';renderLessonModes(null);
    message.dataset.retry='';message.textContent=e.message||'Не вдалося оновити учасників.';
   }finally{loading=false;if(current()&&seq!==version)refresh()}
  }
  toggle.onclick=()=>{
-  collapsed=!collapsed;document.body.classList.toggle('mb-rm-mini',collapsed);
+  collapsed=!collapsed;if(collapsed)cancelScopeSelection();document.body.classList.toggle('mb-rm-mini',collapsed);
   toggle.setAttribute('aria-expanded',String(!collapsed));toggle.textContent=collapsed?'›':'‹';
   toggle.setAttribute('aria-label',collapsed?'Розгорнути панель':'Згорнути панель');
   position();if(!collapsed)refresh();
@@ -1302,6 +1543,7 @@ function toggleRoomDock(){
   el('[data-count]').textContent='Завантажуємо учасників…';
  }
  document.body.append(panel);document.body.classList.add('mb-rm-docked');
+ renderLessonModes(null);
  launcher?.setAttribute('aria-controls',panel.id);launcher?.setAttribute('aria-expanded','true');
  roomDock={close,refresh,updateLocks};
  position();window.addEventListener('resize',position);
@@ -1744,6 +1986,91 @@ function syncDelay(live,urgent,retry,blocked=false){return retry>0?retry:urgent?
 function canWriteFirst({baseline,canEdit,mode,conflicted,lastSent,local}){return baseline!==null&&canEdit&&mode==='edit'&&!conflicted&&lastSent===null&&local!==baseline}
 let syncDue=0,roomPointers=new Set(),roomQuietUntil=0,pendingMerged=null;
 let canEdit=false,roomMode='edit',lockedIds=[],lockRenderKey='';
+function applyScopedLocks(){
+ const old=window.mb314RoomLocks,next=new Set(inWorkspace()&&session?.role!=='owner'?lockedIds:[]);
+ if(myEditScope&&!myEditScope.invalid&&session?.role!=='owner'&&inWorkspace()&&baseline){
+  const owned=new Set(myEditScope.owned||[]);
+  for(const page of JSON.parse(baseline).pages)for(const it of page)if(!owned.has(it._id))next.add(it._id);
+ }
+ window.mb314RoomLocks=next;
+ if(next.size!==(old?.size||0)||[...next].some(id=>!old.has(id)))bridge()?.locksChanged?.();
+}
+function setMyEditScope(data){
+ // The authenticated owner is never subject to pupil edit scopes.
+ if(session?.role==='owner'){myEditScope=null;scopeJump=false;scopeInkPointer=null;applyScopedLocks();drawScopeOverlay();return}
+ if(!Object.hasOwn(data,'editScope'))return;
+ const prev=myEditScope;myEditScope=data.editScope||null;
+ if(myEditScope&&!myEditScope.invalid&&(!prev||prev.page!==myEditScope.page||JSON.stringify(prev.rect)!==JSON.stringify(myEditScope.rect)))scopeJump=true;
+ if(!myEditScope||myEditScope.invalid)scopeJump=false;
+ applyScopedLocks();drawScopeOverlay();paintParticipant();
+}
+function drawScopeOverlay(){
+ if(!myEditScope&&!teacherTaskPreview&&!scopeOverlay)return;
+ if(scopeFrame)return;
+ scopeFrame=requestAnimationFrame(()=>{
+  scopeFrame=0;
+  const scope=session?.role==='owner'?teacherTaskPreview:myEditScope,v=bridge()?.cursorView();
+  if(!scope||scope.invalid||!inWorkspace()||!v||v.page!==scope.page){if(scopeOverlay)scopeOverlay.hidden=true;return}
+  if(!scopeOverlay){scopeOverlay=document.createElement('div');scopeOverlay.id='mb-edit-scope-overlay';scopeOverlay.innerHTML='<div><span>Ваша область роботи</span></div>';document.body.append(scopeOverlay)}
+  const box=scopeOverlay.firstElementChild;box.firstElementChild.textContent=scope.taskTitle||(session?.role==='owner'?'Область завдання':'Ваша область роботи');
+  Object.assign(scopeOverlay.style,{left:v.left+'px',top:v.top+'px',width:v.width+'px',height:v.height+'px'});
+  const r=scope.rect;
+  const a=r?bridge().cursorProject({page:v.page,x:r.x,y:r.y}):{x:1,y:1},b=r?bridge().cursorProject({page:v.page,x:r.x+r.w,y:r.y+r.h}):{x:v.width-1,y:v.height-1};
+  if(!a||!b){scopeOverlay.hidden=true;return}
+  Object.assign(box.style,{left:a.x+'px',top:a.y+'px',width:Math.max(0,b.x-a.x)+'px',height:Math.max(0,b.y-a.y)+'px'});
+  scopeOverlay.hidden=false;
+ });
+}
+const zoneShapeTools=new Set(['line','arrow','circle','disc','ellipse','rect','sq','tri','eq','scal','rtri','par','rhomb','trap','rtrap','kite','pent','hex','oct','ngon']);
+function scopeShapeFits(a,b,r){
+ if(!b||!r||a.page!==b.page)return false;
+ const pad=a.size/2+2;
+ let box=[Math.min(a.x,b.x),Math.min(a.y,b.y),Math.max(a.x,b.x),Math.max(a.y,b.y)];
+ if(a.tool==='circle'||a.tool==='disc'){
+  const radius=Math.max(Math.hypot(b.x-a.x,b.y-a.y),a.size+1.5);
+  box=[a.x-radius,a.y-radius,a.x+radius,a.y+radius];
+ }else if(a.tool==='arrow'){
+  const head=Math.min(10+a.size*2,Math.hypot(b.x-a.x,b.y-a.y)*.28);
+  box=[Math.min(a.x,b.x-head),Math.min(a.y,b.y-head),Math.max(a.x,b.x+head),Math.max(a.y,b.y+head)];
+ }
+ return box[0]>=r.x+pad&&box[1]>=r.y+pad&&box[2]<=r.x+r.w-pad&&box[3]<=r.y+r.h-pad;
+}
+function scopePointerAllowed(e){
+ const scope=myEditScope,p=bridge()?.cursorAt(e);
+ if(!scope||scope.invalid||!p)return false;
+ if(p.page!==scope.page)return false;
+ if(scope.kind!=='zone')return true;
+ const r=scope.rect,state=window.mb19?.getState?.();
+ const pad=(state?.tool==='marker'?(state.size||1)*3+10:(state?.size||1))/2+2;
+ return p.x>=r.x+pad&&p.x<=r.x+r.w-pad&&p.y>=r.y+pad&&p.y<=r.y+r.h-pad;
+}
+window.addEventListener('pointerdown',e=>{
+ if(session?.role==='owner'||!myEditScope||!canEdit||!inWorkspace()||e.target!==document.getElementById('c')||e.button!==0)return;
+ const state=window.mb19?.getState?.();
+ if(state?.handMode||state?.tool==='laser')return;
+ const zone=myEditScope.kind==='zone',allowedTool=!zone||['pen','marker','select'].includes(state?.tool)||(scopeGeometrySupport&&zoneShapeTools.has(state?.tool));
+ if(!scopePointerAllowed(e)||!allowedTool){
+  e.preventDefault();e.stopImmediatePropagation();writeFeedback(!allowedTool?(scopeGeometrySupport?'У зоні доступні письмо та прості фігури.':'У зоні доступні олівець, маркер та вибір.'):'Працюйте у визначеній області завдання.');return;
+ }
+ if(zone&&(['pen','marker'].includes(state?.tool)||(scopeGeometrySupport&&zoneShapeTools.has(state?.tool)))){
+  scopeInkPointer=e.pointerId;
+  scopeShapeStart=zoneShapeTools.has(state?.tool)?{...bridge().cursorAt(e),tool:state.tool,size:state.size||1}:null;
+ }
+},{capture:true,passive:false});
+for(const type of ['pointermove','pointerup'])window.addEventListener(type,e=>{
+ drawScopeOverlay();
+ if(scopeInkPointer!==e.pointerId)return;
+ const pointer={target:document.getElementById('c'),clientX:e.clientX,clientY:e.clientY};
+ if(!scopePointerAllowed(pointer)||scopeShapeStart&&!scopeShapeFits(scopeShapeStart,bridge()?.cursorAt(pointer),myEditScope?.rect)){
+  scopeInkPointer=null;scopeShapeStart=null;e.preventDefault();e.stopImmediatePropagation();
+  document.getElementById('c')?.dispatchEvent(new PointerEvent('pointercancel',{bubbles:true,pointerId:e.pointerId,pointerType:e.pointerType,clientX:e.clientX,clientY:e.clientY}));
+  writeFeedback('Запис або фігуру за межами зони скасовано.');return;
+ }
+ if(type==='pointerup'){scopeInkPointer=null;scopeShapeStart=null;}
+},{capture:true,passive:false});
+window.addEventListener('pointercancel',e=>{if(scopeInkPointer===e.pointerId){scopeInkPointer=null;scopeShapeStart=null}},true);
+window.addEventListener('resize',drawScopeOverlay);
+window.addEventListener('wheel',()=>{if(myEditScope||teacherTaskPreview)drawScopeOverlay()},{passive:true});
 function roleLabel(r){return r==='pending'?'Очікує дозволу':r==='owner'?'Власник':r==='editor'||r==='guest'?'Редактор':'Спостерігач'}
 function updatePolicy(d){if(!session||!d)return;if(session.role==='owner'){
   const needsFallback=!Number.isInteger(d.pendingCount);
@@ -1756,7 +2083,8 @@ function updatePolicy(d){if(!session||!d)return;if(session.role==='owner'){
  const before=JSON.stringify([session.role,roomMode,canEdit,presenterPage,lockedIds,taskProgressState,confirmedModeRoom]);
  const known=confirmedModeRoom===session.room,wasEditing=canEdit,hadRequest=session.requested;
  if(d.mode==='demo'||d.mode==='edit'){confirmedModeRoom=session.room;roomMode=d.mode}
- if(Object.hasOwn(d,'progress'))taskProgressState=d.progress;if(['owner','guest','editor','viewer','pending'].includes(d.role))session.role=d.role;canEdit=d.canEdit===true;applyMyStatus(d);
+ if(Object.hasOwn(d,'scopeGeometrySupport'))scopeGeometrySupport=d.scopeGeometrySupport===true;
+ if(Object.hasOwn(d,'progress'))taskProgressState=d.progress;if(['owner','guest','editor','viewer','pending'].includes(d.role))session.role=d.role;canEdit=session.role==='owner'||d.canEdit===true;applyMyStatus(d);
  if(known&&session.role!=='owner'&&typeof d.canEdit==='boolean'){
   if(wasEditing!==canEdit)writeFeedback(canEdit?'Тепер ви можете писати на дошці.':'Редагування завершено. Ви можете переглядати дошку.');
   else if(!canEdit&&hadRequest&&d.requested===false&&changingRequest!==session)writeFeedback('Учитель залишив лише перегляд.');
@@ -1767,10 +2095,7 @@ function updatePolicy(d){if(!session||!d)return;if(session.role==='owner'){
   presenterView=d.presenterView;
  }
  if(Number.isInteger(d.presenterPage)&&d.presenterPage>=0&&d.presenterPage<100)presenterPage=d.presenterPage;lockedIds=Array.isArray(d.locks)?d.locks.filter(Number.isSafeInteger):[];
- const previousLocks=window.mb314RoomLocks;
- const nextLocks=new Set(inWorkspace()&&session.role!=='owner'?lockedIds:[]);
- window.mb314RoomLocks=nextLocks;
- if(nextLocks.size!==(previousLocks?.size||0)||[...nextLocks].some(id=>!previousLocks.has(id)))bridge()?.locksChanged?.();
+ setMyEditScope(d);applyScopedLocks();
  const changed=before!==JSON.stringify([session.role,roomMode,canEdit,presenterPage,lockedIds,taskProgressState,confirmedModeRoom]);if(changed){
   if(previousIds.length!==lockedIds.length||previousIds.some((id,i)=>id!==lockedIds[i])){
    roomDock?.updateLocks();window.mb142?.refresh();
@@ -1788,8 +2113,8 @@ const bridge=()=>window.mb311RoomBoard;
 function inWorkspace(){const p=new URLSearchParams(location.search);return !!session&&p.get('mbOnlineRoom')===session.room&&p.get('mbWorkspace')===session.room.slice(0,32)}
 function canonical(raw){const d=JSON.parse(raw);d.pi=0;return JSON.stringify(d)}
 function checked(raw){window.mb78CloudBoard.validate(raw);const out=canonical(raw);if(new Blob([out]).size>maxBoard)throw Error('Урок перевищує 512 КіБ. Збережіть JSON локально.');return out}
-function paintSync(message){syncMessage=message||'';if(dialog&&session&&q('[data-feedback]').open)renderFeedback();drawFeedbackMarkers();if(dialog?.querySelector('[data-board-status]'))q('[data-board-status]').textContent=syncMessage;if(badge){const modeLabel=!session||confirmedModeRoom!==session.room?'Дошка':roomMode==='demo'?(session.role==='owner'?'Демонстрація':canEdit?'Демонстрація · Можна писати':'Демонстрація · Перегляд'):canEdit?'Спільне редагування':'Перегляд';
- badge.textContent=modeLabel+' · '+(conflicted?'Конфлікт':stopped?'Зупинено':baseline===null?(message.startsWith('Очікуємо')?'Очікуємо на дошку вчителя':'Підключення'):message.startsWith('Синхронізовано')||message.startsWith('Серверна версія')||message.startsWith('Прийнято')?'Збережено':message.startsWith('Передавання')?'Передавання…':message.startsWith('Очікують')?'Є зміни':message.startsWith('Немає мережі')?'Офлайн':'Перевірте стан');badge.title=syncMessage;badge.setAttribute('aria-label',badge.textContent+'. '+syncMessage)}}
+function paintSync(message){drawScopeOverlay();syncMessage=message||'';if(dialog&&session&&q('[data-feedback]').open)renderFeedback();drawFeedbackMarkers();if(dialog?.querySelector('[data-board-status]'))q('[data-board-status]').textContent=syncMessage;if(badge){const modeLabel=!session||confirmedModeRoom!==session.room?'Дошка':roomMode==='demo'?(session.role==='owner'?'Демонстрація':canEdit?'Демонстрація · Можна писати':'Демонстрація · Перегляд'):canEdit?'Спільне редагування':'Перегляд';
+ badge.textContent=(myEditScope&&!myEditScope.invalid&&canEdit?(myEditScope.kind==='zone'?'Зона':'Сторінка')+' '+(myEditScope.page+1):modeLabel)+' · '+(conflicted?'Конфлікт':stopped?'Зупинено':baseline===null?(message.startsWith('Очікуємо')?'Очікуємо на дошку вчителя':'Підключення'):message.startsWith('Синхронізовано')||message.startsWith('Серверна версія')||message.startsWith('Прийнято')?'Збережено':message.startsWith('Передавання')?'Передавання…':message.startsWith('Очікують')?'Є зміни':message.startsWith('Немає мережі')?'Офлайн':'Перевірте стан');badge.title=syncMessage;badge.setAttribute('aria-label',badge.textContent+'. '+syncMessage)}}
 function scheduleSync(ms=delay){if(stopped||!inWorkspace()){clearTimeout(syncTimer);syncDue=0;return;}const now=Date.now(),due=now+Math.max(0,ms,(tick.retryAt||0)-now);if(syncDue>0&&syncDue<=due)return;clearTimeout(syncTimer);syncDue=due;syncTimer=setTimeout(()=>{syncDue=0;syncTimer=null;tick()},Math.max(0,due-Date.now()));}
 function downloadLocal(){const raw=bridge().read();const a=document.createElement('a'),u=URL.createObjectURL(new Blob([raw],{type:'application/json'}));a.href=u;a.download='MathBoard-room-local.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 async function enterBoard(){if(!session||session.role==='pending'||!bridge())throw Error('Полотно недоступне.');const old=session;let state=await call('board-read',auth());if(old!==session)return;if(state.revision===0){if(session.role!=='owner')throw Error('Власник ще не опублікував урок.');if(!await window.mbDialogs.confirm('Опублікувати поточний урок для всіх учасників кімнати? Запрошені зможуть переглядати й завантажувати копію; редагування надає власник. Не публікуйте особисті дані.'))return;const raw=checked(window.mb78CloudBoard.snapshot());
@@ -1823,7 +2148,7 @@ async function mayRestoreSnapshot(room,local,remoteRevision){
  }catch{return false}
 }
 function roomIdle(){return roomPointers.size===0&&performance.now()>=roomQuietUntil&&bridge()?.idle()===true;}
-function accept(raw,rev){if(!roomIdle())return false;const checkedRaw=checked(raw);if(!bridge().apply(checkedRaw))return false;baseline=canonical(bridge().read());revision=rev;lastSent=null;conflicted=false;paintSync('Серверна версія '+rev+' · синхронізовано');return true}
+function accept(raw,rev){if(!roomIdle())return false;const checkedRaw=checked(raw);if(!bridge().apply(checkedRaw))return false;baseline=canonical(bridge().read());revision=rev;lastSent=null;conflicted=false;applyScopedLocks();paintSync('Серверна версія '+rev+' · синхронізовано');return true}
 async function reloadServer(){if(!inWorkspace()||syncBusy)throw Error('Синхронізація зайнята або кімната недоступна.');if(!await window.mbDialogs.confirm('Замінити локальний вміст кімнати серверною версією? Якщо потрібні ваші зміни, скасуйте та завантажте локальний JSON.'))return;const old=session,local=canonical(bridge().read());syncBusy=true;try{const d=await call('board-read',auth());if(old!==session||!inWorkspace())return;updatePolicy(d);if(!bridge().idle()||canonical(bridge().read())!==local)throw Error('Під час завантаження виникли нові локальні зміни. Їх не замінено.');if(!d.raw||!accept(d.raw,d.revision))throw Error('Завершіть редагування та повторіть.');pendingMerged=null;stopped=false;paintSync('Прийнято серверну версію '+revision);}finally{syncBusy=false;scheduleSync()}}
 let historyRevision=null,lockOverlay=null,lockFrame=0;
 async function loadHistory(){if(!inWorkspace()||session.role!=='owner')throw Error('Історія доступна лише власнику.');const d=await call('history-list',auth());historyRevision=d.revision;const select=q('[data-history-version]');select.replaceChildren();for(const entry of d.entries){const o=document.createElement('option');o.value=entry.revision;o.disabled=entry.revision===d.revision;o.textContent='v'+entry.revision+' · '+entry.by+(entry.at?' · '+new Date(entry.at).toLocaleTimeString('uk-UA'):'')+(entry.kind==='restore'?' · відновлення':entry.kind==='merge'?' · злиття':'')+(o.disabled?' · поточна':'');select.append(o)}const first=[...select.options].find(o=>!o.disabled);if(first)select.value=first.value;note(first?'Оберіть попередню версію.':'Попередніх версій ще немає.');}
@@ -1874,7 +2199,7 @@ function finishMerged(raw,remote,rev){
  baseline=server;revision=rev;lastSent=null;conflicted=false;pushPending=true;
  paintSync('Очікують збереження локальні зміни.');return true;
 }
-async function writeLocal(local,old){const raw=checked(local);lastSent=raw;paintSync('Передавання змін…');const sent=await call('board-write',{...auth(),base:revision,raw,merge:true});if(old!==session||!inWorkspace())return false;if(!Number.isSafeInteger(sent.revision)||sent.revision<revision||(sent.merged===true&&typeof sent.raw!=='string'))throw Error('Сервер не підтвердив ревізію.');if(sent.merged){if(!roomIdle()){pendingMerged={raw,remote:sent.raw,revision:sent.revision,room:session.room};pushPending=true;return false;}if(!finishMerged(raw,sent.raw,sent.revision)){conflict('Незалежні зміни об’єднано на сервері, але локальний стан змінився.');return false;}if(canonical(bridge().read())===baseline)paintSync('Синхронізовано · незалежні зміни об’єднано · версія '+revision);renderLocks();return false;}revision=sent.revision;baseline=raw;lastSent=null;return true;}
+async function writeLocal(local,old){const raw=checked(local);lastSent=raw;paintSync('Передавання змін…');const sent=await call('board-write',{...auth(),base:revision,raw,merge:true});if(old!==session||!inWorkspace())return false;if(!Number.isSafeInteger(sent.revision)||sent.revision<revision||(sent.merged===true&&typeof sent.raw!=='string'))throw Error('Сервер не підтвердив ревізію.');setMyEditScope(sent);if(sent.merged){if(!roomIdle()){pendingMerged={raw,remote:sent.raw,revision:sent.revision,room:session.room};pushPending=true;return false;}if(!finishMerged(raw,sent.raw,sent.revision)){conflict('Незалежні зміни об’єднано на сервері, але локальний стан змінився.');return false;}if(canonical(bridge().read())===baseline)paintSync('Синхронізовано · незалежні зміни об’єднано · версія '+revision);renderLocks();return false;}revision=sent.revision;baseline=raw;lastSent=null;applyScopedLocks();return true;}
 async function tick(){if(syncBusy||stopped||!inWorkspace())return;syncBusy=true;const old=session;let retry=false,blocked=false;try{
  if(navigator.onLine===false){paintSync('Немає мережі · локальні зміни залишаються на дошці.');return;}
  if(document.visibilityState==='hidden'||!bridge())return;
@@ -1900,6 +2225,7 @@ async function tick(){if(syncBusy||stopped||!inWorkspace())return;syncBusy=true;
   }
  }
  if(conflicted)return;
+ if(myEditScope&&canEdit&&!myEditScope.invalid&&scopeJump){scopeJump=false;bridge()?.goPage(myEditScope.page);drawScopeOverlay()}
  let local=canonical(bridge().read());
  if(d.revision!==revision){if(!d.raw)throw Error('Не отримано серверну версію.');const remote=checked(d.raw);if(local===remote){revision=d.revision;baseline=local;lastSent=null;}else if(lastSent&&remote===lastSent){revision=d.revision;baseline=lastSent;lastSent=null;}else if(local!==baseline){/* keep original base; server may merge independent changes */}else{if(!accept(remote,d.revision))return;local=baseline;}}
  if(local!==baseline&&!canEdit){conflict('Редагування вимкнено. Локальні зміни збережено.');return;}
@@ -1912,7 +2238,7 @@ async function tick(){if(syncBusy||stopped||!inWorkspace())return;syncBusy=true;
     try{const p=await call('page-set',{...auth(),base:revision,page,view:view||undefined});if(old===session)updatePolicy(p);}
     catch(e){if(e.code!==409)throw e;pushPending=true;}
    }
-  }else if(followPresenter){
+  }else if(followPresenter&&!(myEditScope&&!myEditScope.invalid&&canEdit)){
    if(page!==presenterPage)bridge().goPage(presenterPage);
    const moving=liveView&&liveView.page===presenterPage&&liveView.revision===revision&&performance.now()<liveView.until;
    const view=moving?liveView.view:presenterView;
@@ -1971,6 +2297,32 @@ function installParticipantStyle(){
  #mb-room-panel header button{flex:0 0 32px;width:32px;padding:0;font-size:22px}
  #mb-room-panel :is([data-grant="editor"],[data-tools]>button:first-child){color:#211c0e;background:#ffe27a;border-color:#ffe27a}
  #mb-room-panel [data-grant="reject"]{color:#ffbcbf}
+ #mb-room-panel [data-scope-choices]{display:grid;gap:4px;padding:4px;border-left:2px solid #ffe27a}
+ #mb-room-panel [data-scope-summary]{color:#9cdec1}
+ #mb-room-panel [data-zone-tasks]{padding:5px 0;border-bottom:1px solid #383f4b}
+ #mb-room-panel [data-zone-tasks][hidden]{display:none!important}
+ #mb-room-panel [data-zone-tasks] summary{cursor:pointer;font-weight:650}
+ #mb-room-panel [data-zone-create-box],#mb-room-panel [data-task-zone]{display:grid;gap:5px;padding:6px 0;min-width:0}
+ #mb-room-panel [data-zone-title]{box-sizing:border-box;width:100%;min-width:0;background:#222731;color:#f5f6fb;border:1px solid #444c59;border-radius:7px;padding:6px;font:inherit}
+ #mb-room-panel [data-task-zone]{border-top:1px solid #383f4b}
+ #mb-room-panel [data-task-zone] strong{font-size:12px;overflow-wrap:anywhere}
+ #mb-room-panel [data-zone-delete]{color:#ffbcbf}
+ #mb-room-participant [data-zone-done]{background:#d6fae4;color:#164b31;white-space:normal}
+ #mb-room-zone-select{position:fixed;z-index:1000;cursor:crosshair;touch-action:none;background:#4ade8010;border:1px dashed #16a34a;box-sizing:border-box;overflow:hidden}
+ .mb-room-zone-outline{position:absolute;pointer-events:none;border:2px dashed #16a34a;background:#22c55e18;box-sizing:border-box}
+ #mb-edit-scope-overlay{position:fixed;pointer-events:none;overflow:hidden;z-index:3}
+ #mb-edit-scope-overlay[hidden]{display:none!important}
+ #mb-edit-scope-overlay>div{position:absolute;box-sizing:border-box;border:2px dashed #16a34a;border-radius:4px}
+ #mb-edit-scope-overlay span{position:absolute;top:0;left:0;background:#166534;color:#fff;padding:3px 6px;font:600 12px system-ui;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+ #mb-room-panel [data-lesson-modes]{display:grid;gap:4px;padding:7px 0;border-bottom:1px solid #383f4b}
+ #mb-room-panel [data-lesson-modes] strong{font-size:12px;color:#cbd1dc}
+ #mb-room-panel [data-teacher-edit-note]{font-size:12px;color:#9cdec1;line-height:1.3}
+ #mb-room-panel [data-lesson-modes] button[aria-pressed="true"]{background:#ffe27a;color:#211c0e;border-color:#ffe27a}
+ #mb-room-panel [data-lesson-modes] button:disabled{opacity:.55;cursor:default}
+ #mb-room-panel [data-lesson-pick]{display:grid;gap:4px;min-width:0}
+ #mb-room-panel [data-lesson-pick] label{font-size:12px;color:#cbd1dc}
+ #mb-room-panel [data-lesson-pick] select{box-sizing:border-box;width:100%;min-width:0;max-width:100%;padding:6px 4px;background:#222731;color:#f5f6fb;border:1px solid #444c59;border-radius:8px;font:500 13px system-ui}
+ #mb-room-panel :is([data-lesson-modes],[data-lesson-pick],[data-lesson-mode-note])[hidden]{display:none!important}
  #mb-room-panel [data-protected-layers][hidden]{display:none}
  #mb-room-panel button:hover{filter:brightness(1.13)}
  #mb-room-panel button:focus-visible{outline:2px solid #83d9ff;outline-offset:-2px}
