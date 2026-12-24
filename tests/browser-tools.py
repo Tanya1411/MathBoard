@@ -62,7 +62,7 @@ try:
         page.evaluate("document.querySelector('#mb139-lab').close()")
 
         # Header menus hold no copies of toolbar buttons, and colour and duplicate take one click.
-        assert page.locator("#mb669-menu > button").all_inner_texts() == ["Вигляд", "Математика", "Урок", "Спільна робота"]
+        assert page.locator("#mb669-menu > button").all_inner_texts() == ["Вигляд", "Математика", "Урок", "Задачі", "Спільна робота"]
         # Only the standard layout is left, also for a browser that saved another one.
         page.evaluate("localStorage.setItem('mb141-workspace', JSON.stringify({profile:'focus',last:'compact'}))")
         page.reload()
@@ -258,6 +258,38 @@ try:
         assert page.locator("#mb18-board-pop .mb18-danger").is_visible()
         assert not errors, errors
         ctx.close()
+
+        # A task from a topic goes on the board in one click, below earlier work, as one undo step.
+        for size in ({"width": 1366, "height": 850}, {"width": 390, "height": 844}):
+            phone = size["width"] < 700
+            ctx, page, errors = open_board(browser, viewport=size, has_touch=phone, is_mobile=phone)
+            if phone:
+                page.click("#mb1708-toolbar [data-menu]")
+            page.click("#mb-topic-tasks-btn")
+            page.click('#mb-topic-tasks [data-grade="8"]')
+            page.select_option("#mb-topic-tasks select", label="Квадратні рівняння")
+            cards = page.locator(".mbtt-card")
+            assert not cards.first.locator("em").is_visible()
+            before = objects(page)
+            for i in range(3):
+                text = cards.nth(i).locator("span").inner_text()
+                cards.nth(i).click()
+                placed = page.evaluate("JSON.parse(mb408Lesson.read()).pages[0].filter(o=>o.mbTask)")
+                assert placed[-1]["text"] == f"{i + 1}. {text}", placed
+            tops = [o["a"]["y"] for o in placed]
+            assert objects(page) == before + 3 and all(b - a > 170 for a, b in zip(tops, tops[1:])), tops
+            assert cards.nth(2).locator("small").inner_text() == "✓ На дошці, № 3"
+            page.click("#mb-topic-tasks footer label")
+            assert cards.first.locator("em").is_visible()
+            page.click("#mb-topic-tasks [data-close]")
+            page.evaluate("document.activeElement.blur()")
+            page.keyboard.press("Control+z")
+            assert objects(page) == before + 2
+            page.evaluate("document.body.classList.add('mb128-student-mode')")
+            page.wait_for_timeout(50)
+            assert page.locator("#mb-topic-tasks-btn").is_hidden()
+            assert not errors, errors
+            ctx.close()
 
         # Landscape phone: the pen palette stays one row high and leaves room to draw.
         ctx, page, errors = open_board(browser, viewport={"width": 844, "height": 390}, has_touch=True, is_mobile=True)

@@ -5973,6 +5973,27 @@ window.mb86TransferSystem=function({rows,range:R,point,ends,eq,colors}){
 };
 // Read-only bridges for the lesson audit and the docked panels in board.html.
 window.mb408Lesson={read:()=>full(),validate:raw=>mbValidateLesson(raw)};
+// Places a ready task on the current page: numbered, below earlier work, with room to solve it.
+// `free` is the part of the canvas that no panel covers, in canvas pixels.
+window.mbTaskBoard={insert(text,free){
+ if(NOUI||mb619PointerBusy())return null;
+ commitText();
+ const z=viewZoom,pad=24/z,room=170/z,area=free||{x0:0,y0:0,x1:W,y1:H};
+ const from=screenToWorld({x:area.x0,y:area.y0}),to=screenToWorld({x:area.x1,y:area.y1}),left=from.x+pad;
+ const number=items.reduce((n,it)=>Math.max(n,it.mbTask||0),0)+1;
+ const task={type:'text',a:{x:left,y:from.y+pad},text:number+'. '+text,color:'#172033',size:2,b:0,i:0,u:0,s:0,fs:Math.max(6,Math.round(20/z)),ff:'px "Segoe UI",sans-serif',mbTask:number,mb698Width:Math.max(180/z,Math.min(640/z,to.x-from.x-2*pad)),layerName:'Задача '+number};
+ const box=bbox(task),right=left+box[2]-box[0],height=box[3]-box[1];
+ // Work that is taller than several screens, such as a coordinate plane, does not push tasks away.
+ const taken=items.filter(it=>!layerHidden(it)).map(it=>[it,bbox(it)]).filter(([,b])=>b?.every(Number.isFinite)&&b[3]-b[1]<3*H/z&&b[0]<right&&b[2]>left)
+  .map(([it,b])=>({top:b[1],bottom:b[3]+(it.mbTask?room:pad)})).sort((a,b)=>a.top-b.top);
+ let top=from.y+pad;
+ for(const o of taken)if(o.top<top+height+pad&&o.bottom>top)top=o.bottom;
+ task.a={x:task.a.x+left-box[0],y:task.a.y+top-box[1]};
+ commitHist();items.push(task);redo=[];sel=null;
+ if(top+height+pad>to.y)mb619ApplyView({z,x:viewPanX,y:viewPanY-(top-from.y-(to.y-from.y)/4)*z});else draw();
+ commitHist();window.mathboardRefreshInspector?.();window.mathboardRefreshPageStrip?.();
+ return number;
+}};
 window.mb18SelectionBox=function(){
  if(!sel)return null;const q=bbox(sel);if(!Array.isArray(q)||q.length!==4||!q.every(Number.isFinite)||q[0]>q[2]||q[1]>q[3])return null;
  const a=worldToScreen({x:q[0],y:q[1]}),b=worldToScreen({x:q[2],y:q[3]});return [a.x,a.y,b.x,b.y];

@@ -50,7 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           core=$(node -e 'const s=require("node:fs").readFileSync("public/board.html","utf8"); const m=s.match(/src="\.\/(board-core-v\d+\.js)"/); if(!m) process.exit(1); console.log(m[1]);')
-          for file in "$core" rooms.js rooms-config.js livekit-video.js realtime-peer.js action-dialogs.js google-config.js google-drive.js google-workspace.js site.js sw.js; do
+          for file in "$core" topic-tasks.js rooms.js rooms-config.js livekit-video.js realtime-peer.js action-dialogs.js google-config.js google-drive.js google-workspace.js site.js sw.js; do
             node --check "public/$file"
           done
       - run: node --check room-worker/worker.mjs
@@ -63,7 +63,7 @@ jobs:
         run: sh scripts/build-livekit.sh
       - run: |
           set -euo pipefail
-          for test in room-worker/test*.mjs tests/test-room*.mjs tests/test-lesson-error-review.mjs; do
+          for test in room-worker/test*.mjs tests/test-room*.mjs tests/test-lesson-error-review.mjs tests/test-topic-tasks.mjs; do
             echo "::group::$test"
             node "$test"
             echo "::endgroup::"
