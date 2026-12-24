@@ -56,6 +56,15 @@ const peer=await call({action:'status',...second});
 eq(JSON.stringify(peer).includes('Сокіл'),false,'alias private to owner and self');
 eq('editRequestCount' in peer,false,'requests private to owner');
 eq((await call({action:'board-read',...first})).canEdit,false,'raising hand gives no access');
+// Raised hand: visible to the teacher only, needs no right to write, lowered by the pupil or the teacher.
+eq((await call({action:'hand-set',...first,raised:true})).hand,true,'hand raised');
+await call({action:'hand-set',...first,raised:'yes'},400);
+await call({action:'hand-set',...second,id:student.id,raised:false});
+eq((await call({action:'status',...host})).hands.map(h=>h.alias).join(),'Сокіл','another pupil cannot lower it');
+eq('hands' in await call({action:'status',...second}),false,'hands private to owner');
+await call({action:'hand-set',...host,id:student.id,raised:true},403);
+eq((await call({action:'hand-set',...host,id:student.id,raised:false})).hands.length,0,'teacher lowers the hand');
+eq((await call({action:'status',...first})).hand,false,'pupil sees it lowered');
 await call({action:'role-set',...first,id:student.id,role:'editor',writeNow:true},403);
 const grant={action:'role-set',...host,id:student.id,role:'editor',writeNow:true};
 await call(grant);

@@ -664,7 +664,7 @@ function mb698Format(k,v,fonts){const [a,b]=mb698ReadRange();if(!mb698Draft||a==
 function mb698SelectedStyle(){const [a,b]=mb698ReadRange();return a!==b?mb698Draft?.styles[a]||{}:{};}
 
 function mb695TextSpec(it){
- if(it&&(it.face||it.mb306Metric||it.mb18v14Label))return null;
+ if(it&&(it.face||it.mb306Metric||it.mb18v14Label||it.mbFigureLabel))return null;
  if(!snapOn.checked)return null;
  if(bg==='lines')return {g:36,ox:60,oy:40,onlyY:true};
  return mb694GridSpec();
@@ -5973,6 +5973,103 @@ window.mb86TransferSystem=function({rows,range:R,point,ends,eq,colors}){
 };
 // Read-only bridges for the lesson audit and the docked panels in board.html.
 window.mb408Lesson={read:()=>full(),validate:raw=>mbValidateLesson(raw)};
+// Ready tasks on the board: numbered text, an optional picture and room to solve below each one.
+// `free` is the part of the canvas that no panel covers, in canvas pixels.
+window.mbTaskBoard=(()=>{
+ const room=170,pad=24,barHeight=46,above=60; // `above` leaves the row of task numbers free.
+ const blocked=()=>NOUI||mb619PointerBusy()||!!drag||!!odrag||!!cur;
+ const tasks=()=>items.filter(it=>it.mbTask&&it.type==='text'&&!layerHidden(it));
+ const box=it=>{const b=bbox(it);return b&&b.every(Number.isFinite)?b:null};
+ const byPlace=()=>tasks().map(it=>({it,b:box(it)})).filter(t=>t.b).sort((a,b)=>a.b[1]-b.b[1]);
+ const find=id=>tasks().find(it=>it._id===id);
+ // Encoded only so that the answer does not lie in plain sight in a saved lesson file.
+ const hide=v=>btoa(String.fromCharCode(...new TextEncoder().encode(v)));
+ const show=v=>{try{return new TextDecoder().decode(Uint8Array.from(atob(v),c=>c.charCodeAt(0)))}catch{return ''}};
+ function push(top,by){
+  if(by<=0)return;
+  for(const it of items.slice()){
+   // Children follow their plane or figure, so only independent objects are moved.
+   if(['pt','seg'].includes(it.type)||it.type==='func'||it.face||it.mb693GuideOwner||it.mb944||mb65Locked(it))continue;
+   const b=box(it);if(b&&b[1]>=top-1)move(it,0,by);
+  }
+ }
+ function finish(){commitHist();window.mathboardRefreshInspector?.();window.mathboardRefreshPageStrip?.()}
+ function look(top,height,area){
+  const z=viewZoom,from=screenToWorld({x:0,y:area.y0}).y,to=screenToWorld({x:0,y:area.y1}).y,start=area.y0+Math.max(above,(area.y1-area.y0)/8);
+  if(top<from||top+height>to)mb619ApplyView({z,x:viewPanX,y:start-top*z});else draw();
+ }
+ function drawFigure(fig,x,y,k,number){
+  const group=mbGroupId(),base={color:'#172033',size:2,boardGroup:group,boardGroupName:'Рисунок до задачі '+number,layerName:'Рисунок до задачі '+number};
+  const at=(px,py)=>({x:x+px*k,y:y+py*k});
+  for(const [x1,y1,x2,y2,dash] of fig.l)items.push({...base,type:'line',a:at(x1,y1),b:at(x2,y2),infinite:false,vl:false,...(dash?{dash:true}:{})});
+  for(const [cx,cy,rx,ry,dash] of fig.e)items.push({...base,type:'ellipse',a:at(cx-rx,cy-ry),b:at(cx+rx,cy+ry),vl:false,...(dash?{dash:true}:{})});
+  for(const [cx,cy,text] of fig.t){
+   const label={...base,type:'text',mbFigureLabel:true,a:at(cx,cy),text,b:0,i:0,u:0,s:0,fs:Math.max(5,Math.round(15*k)),ff:'px "Segoe UI",sans-serif'},plain=box(label);
+   if(plain)label.mb698Width=plain[2]-plain[0]+2*k; // The styled layout has exact text height.
+   const b=box(label);
+   if(b){label.a.x+=label.a.x-(b[0]+b[2])/2;label.a.y+=label.a.y-(b[1]+b[3])/2;}
+   items.push(label);
+  }
+ }
+ return {
+  // Below all work, or right after the task `after`, moving later work down.
+  insert(source,free,after){
+   if(blocked())return null;
+   commitText();
+   const z=viewZoom,area=free||{x0:0,y0:0,x1:W,y1:H},from=screenToWorld({x:area.x0,y:area.y0}),to=screenToWorld({x:area.x1,y:area.y1});
+   const previous=after?find(after):null,left=previous?box(previous)[0]:from.x+pad/z;
+   const number=pages.flat().reduce((n,it)=>Math.max(n,it.mbTask||0),0)+1;
+   const task={type:'text',a:{x:left,y:from.y},text:number+'. '+source.text,color:'#172033',size:2,b:0,i:0,u:0,s:0,fs:Math.max(6,Math.round(20/z)),ff:'px "Segoe UI",sans-serif',mbTask:number,mb698Width:Math.max(180/z,Math.min(640/z,to.x-from.x-2*pad/z)),layerName:'Задача '+number};
+   if(source.answer)task.mbTaskKey=hide(source.answer);
+   if(source.hint)task.mbTaskHint=source.hint;
+   if(source.ref)task.mbTaskRef=source.ref;
+   const b=bbox(task),width=b[2]-b[0],height=b[3]-b[1],figure=source.fig?170/z:0,total=height+(barHeight+room)/z+figure;
+   let top;
+   commitHist();
+   if(previous){
+    const order=byPlace(),i=order.findIndex(t=>t.it===previous),next=order[i+1];
+    top=next?next.b[1]:order[i].b[3]+(barHeight+room)/z;
+    if(next)push(top,total);
+    else{const low=Math.max(...items.filter(it=>!layerHidden(it)).map(it=>box(it)).filter(q=>q&&q[1]>=order[i].b[1]&&q[0]<left+width&&q[2]>left&&q[3]-q[1]<3*H/z).map(q=>q[3]+pad/z));top=Math.max(top,low)}
+   }else{
+    top=from.y+above/z;
+    // Work that is taller than several screens, such as a coordinate plane, does not push tasks away.
+    const taken=items.filter(it=>!layerHidden(it)).map(it=>[it,box(it)]).filter(([,q])=>q&&q[3]-q[1]<3*H/z&&q[0]<left+width&&q[2]>left)
+     .map(([it,q])=>({top:q[1],bottom:q[3]+(it.mbTask?barHeight+room:pad)/z})).sort((p,q)=>p.top-q.top);
+    for(const o of taken)if(o.top<top+height+(figure?figure+(barHeight+pad)/z:pad/z)&&o.bottom>top)top=o.bottom;
+   }
+   task.a={x:task.a.x+left-b[0],y:task.a.y+top-b[1]};
+   items.push(task);
+   if(source.fig)drawFigure(source.fig,left,top+height+(barHeight+8)/z,1/z,number);
+   redo=[];sel=null;look(top,height+(barHeight+pad)/z+figure,area);finish();
+   return number;
+  },
+  // Everything the overlay needs, in canvas pixels.
+  view(){
+   if(NOUI||!W||!H)return {page:pi,zoom:viewZoom,tasks:[]};
+   return {page:pi,zoom:viewZoom,tasks:byPlace().map(({it,b},i,all)=>{
+    const p=worldToScreen({x:b[0],y:b[1]}),q=worldToScreen({x:b[2],y:b[3]});
+    return {id:it._id,number:it.mbTask,x:p.x,y:p.y,right:q.x,bottom:q.y,last:i===all.length-1,text:it.text.replace(/^\d+\. /,''),
+     answer:it.mbTaskKey?show(it.mbTaskKey):'',hint:it.mbTaskHint||'',ref:it.mbTaskRef||'',reply:it.mbTaskReply||'',locked:!!mb65Locked(it)};
+   })};
+  },
+  // A cheap mark that changes whenever the overlay must be repainted.
+  stamp(){let n=0;for(const it of items)if(it.mbTask)n+=it.a.x+it.a.y*3+(it.text?.length||0)+(it.fs||0)*7+(it.mbTaskReply?.length||0)*11+(it.layerHidden?5:0);return [pi,viewZoom,viewPanX,viewPanY,W,H,items.length,hpos,n,NOUI].join()},
+  reply(id,value){
+   const it=find(id);if(!it||blocked()||mb65Locked(it))return false;
+   const next=String(value).trim().slice(0,120);if((it.mbTaskReply||'')===next)return true;
+   commitHist();if(next)it.mbTaskReply=next;else delete it.mbTaskReply;redo=[];finish();draw();return true;
+  },
+  // More room to solve: later work moves down.
+  space(id){
+   if(blocked())return false;
+   const order=byPlace(),i=order.findIndex(t=>t.it._id===id);if(i<0||!order[i+1])return false;
+   commitText();commitHist();push(order[i+1].b[1],130/viewZoom);redo=[];finish();draw();return true;
+  },
+  focus(id,free){const it=find(id),b=it&&box(it);if(!b||mb619PointerBusy())return false;
+   const area=free||{x0:0,y0:0,x1:W,y1:H},z=viewZoom;return mb619ApplyView({z,x:area.x0+pad-b[0]*z,y:area.y0+above-b[1]*z})}
+ };
+})();
 window.mb18SelectionBox=function(){
  if(!sel)return null;const q=bbox(sel);if(!Array.isArray(q)||q.length!==4||!q.every(Number.isFinite)||q[0]>q[2]||q[1]>q[3])return null;
  const a=worldToScreen({x:q[0],y:q[1]}),b=worldToScreen({x:q[2],y:q[3]});return [a.x,a.y,b.x,b.y];
