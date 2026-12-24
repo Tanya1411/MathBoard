@@ -71,7 +71,8 @@ try:
         # The table workshop can be closed and inserted programmatically.
         press(page, "Майстерня таблиць і діаграм")
         page.locator("#mb118-lab .mb664-close-x").click()
-        assert page.locator("#mb118-lab").count() == 0
+        # The dialog removes itself in its asynchronous close event.
+        page.locator("#mb118-lab").wait_for(state="detached")
         before = objects(page)
         page.evaluate("window.mb118.insert({title:'Тест'})")
         assert objects(page) == before + 1
