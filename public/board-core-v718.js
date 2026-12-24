@@ -12785,6 +12785,8 @@ window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount,titleFor:o=>o.type==
   }
   return fits.sort((x,y)=>x.d-y.d)[0]?.q||null;
  }
+ // Two dots one above the other are a colon, the division sign.
+ function isColon(a,b,tall){const dot=q=>q.w<tall*.3&&q.h<tall*.3,x=Math.abs(a.cx-b.cx),y=Math.abs(a.cy-b.cy);return dot(a)&&dot(b)&&y>tall*.12&&y<tall&&x<tall*.35&&x<y*.8}
  // Separate signs: only strokes that overlap or touch belong together, so close digits stay apart.
  function signs(ss,ids,tall){
   const all=ids.map(i=>({ids:[i],b:bounds([ss[i]])})),caps=new Map();
@@ -12799,6 +12801,11 @@ window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount,titleFor:o=>o.type==
    out=out.filter(q=>!join.includes(q));out.push(unite([...join,p]));
   }
   for(const [p,q] of caps){const k=out.findIndex(o=>o.ids.includes(q.ids[0]));if(k<0)out.push(p);else out[k]=unite([out[k],p])}
+  for(const p of out.slice()){
+   if(!out.includes(p)||p.ids.length>1)continue;
+   const q=out.filter(q=>q!==p&&q.ids.length===1&&isColon(p.b,q.b,tall)).sort((u,v)=>Math.abs(u.b.cx-p.b.cx)-Math.abs(v.b.cx-p.b.cx))[0];
+   if(q){out=out.filter(o=>o!==p&&o!==q);out.push(unite([p,q]))}
+  }
   return out.sort((a,b)=>a.b.x-b.b.x);
  }
  // As in a squared exercise book: one sign per cell, or per 2×2, 3×3 block when the writing is large.
@@ -12809,7 +12816,10 @@ window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount,titleFor:o=>o.type==
  // Plus, minus, equals and other small signs that float above the line stand at half the height of digits.
  function isOperator(ss,p,base,tall){
   const b=p.b,parts=p.ids.map(i=>bounds([ss[i]])),flat=q=>q.w>=tall*.15&&q.w<=tall*1.1&&q.h<=q.w*.45;
+  if(parts.length===2&&isColon(parts[0],parts[1],tall))return true;
   if(b.h>tall*.85||b.cy<base-tall||b.cy>base-tall*.08)return false;
+  // The bar of ÷ with a dot above and a dot below.
+  if(parts.length===3){const k=parts.findIndex(flat),dots=parts.filter((_,i)=>i!==k);if(k>=0&&isColon(dots[0],dots[1],tall)&&(dots[0].cy-parts[k].cy)*(dots[1].cy-parts[k].cy)<0)return true}
   if(parts.length===1&&flat(b))return b.cy>=base-tall*.7;
   if(parts.length===2&&b.cy>base-tall*.85){
    const [u,v]=flat(parts[0])?parts:[parts[1],parts[0]];
@@ -12821,11 +12831,11 @@ window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount,titleFor:o=>o.type==
  // Columns for signs written left to right. Dots stay at the corner of the previous cell and powers
  // right beside their base. `before` is the earlier sign on the left, `start` the column under the pen.
  function cellColumns(parts,{tall,hand=tall,full,scale,cell,left=0,base,flat=()=>0,taken=new Set(),before=null,start=null,sign=()=>false}){
-  const spots=new Map();let prev=before,col=before?Math.ceil((before.b.X-left)/cell-.15):0,edge=before?before.b.X-left:-Infinity,first=true,power=null,tight=!!before&&isRaised(before.b,base,full);
+  const spots=new Map();let prev=before,col=before?Math.ceil((before.b.X-left)/cell-.15):0,edge=before?before.b.X-left:-Infinity,first=true,power=null,tight=!!before&&isRaised(before.b,base,full),point=-Infinity;
   for(const [n,p] of parts.entries()){
-   const b=p.b,w=b.w*scale,line=base+flat(p),gap=prev?b.x-prev.b.X:0;
-   if(prev&&b.h<tall*.3&&b.w<tall*.3&&b.cy>line-tall*.2){spots.set(p,{at:col*cell-Math.min(w/2+1,cell*.08)});continue}
+   const b=p.b,w=b.w*scale,line=base+flat(p),gap=prev?b.x-Math.max(prev.b.X,point):0;
    const mid=sign(p,line);
+   if(prev&&!(mid&&p.ids.length>1)&&b.h<tall*.3&&b.w<tall*.3&&b.cy>line-tall*.2){spots.set(p,{at:col*cell-Math.min(w/2+1,cell*.08)});point=b.X;continue}
    if(prev&&!mid&&gap<tall&&isRaised(b,line,tall,hand)){
     if(!power){const k=Math.min(1,full*.6/Math.max(1,b.h*scale));let Y=b.Y-flat(p);for(let i=n+1;i<parts.length&&isRaised(parts[i].b,base+flat(parts[i]),tall,hand)&&parts[i].b.x-parts[i-1].b.X<tall;i++)Y=Math.max(Y,parts[i].b.Y-flat(parts[i]));power={k,Y,lift:Math.min((base-Y)*scale,full*.55),gap:cell*.15}}
     else power.gap=clamp(gap*scale*power.k,-w,cell*.12);
@@ -12872,7 +12882,7 @@ window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount,titleFor:o=>o.type==
  function addToCells(ss,ids,prior,g){
   const old=prior.known,{cell,left,base,tall}=prior,kept=signs(ss,ids.filter(i=>old.has(i)),tall),maps=[];
   // A stroke drawn over the middle of an earlier sign completes it; a sign that merely touches it is new.
-  const inside=(b,o)=>b.cx>=o.x+o.w*.2&&b.cx<=o.X-o.w*.2||o.cx>=b.x+b.w*.2&&o.cx<=b.X-b.w*.2,added=ids.filter(i=>!old.has(i)),boxes=added.map(i=>({i,b:bounds([ss[i]])})),hand=tall/Math.min(1,prior.scale||1),caps=boxes.filter(v=>kept.includes(capOf(v.b,[...kept,...boxes.filter(q=>q!==v)],tall,boxes))).map(v=>v.i),later=signs(ss,added.filter(i=>!caps.includes(i)),tall);
+  const inside=(b,o)=>isColon(b,o,tall)||b.cx>=o.x+o.w*.2&&b.cx<=o.X-o.w*.2||o.cx>=b.x+b.w*.2&&o.cx<=b.X-b.w*.2,added=ids.filter(i=>!old.has(i)),boxes=added.map(i=>({i,b:bounds([ss[i]])})),hand=tall/Math.min(1,prior.scale||1),caps=boxes.filter(v=>kept.includes(capOf(v.b,[...kept,...boxes.filter(q=>q!==v)],tall,boxes))).map(v=>v.i),later=signs(ss,added.filter(i=>!caps.includes(i)),tall);
   // The top bar of an earlier 5 or 7 was drawn against the aligned sign, so it stays as drawn.
   for(const i of caps)maps.push({ids:[i],dy:0,box:bounds([ss[i]])});
   for(const p of later)if(p.b.w>cell*1.25&&p.b.h<p.b.w*.15||kept.some(q=>inside(p.b,q.b)))maps.push({ids:p.ids.slice(),dy:0,box:p.b});

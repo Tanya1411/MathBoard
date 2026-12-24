@@ -219,6 +219,15 @@ try:
             centre = (min(s["y"] for s in sign) + max(s["Y"] for s in sign)) / 2
             assert abs(centre - middle) < 2, (sign, one)
 
+        # Division: the two dots of a colon stay one above the other between the digits.
+        x, y = 860, 780
+        ink(digit(x, y, 36), [(x + 34, y - 25), (x + 35, y - 24)], [(x + 37, y - 4), (x + 38, y - 3)], digit(x + 54, y, 36))
+        page.wait_for_timeout(1500)
+        left, top, bottom, right = boxes(4)
+        assert abs(top["x"] - bottom["x"]) < 5 and top["Y"] < bottom["y"] - 8, (top, bottom)
+        assert left["X"] < top["x"] - 3 and bottom["X"] < right["x"] - 3, (left, top, bottom, right)
+        assert abs((top["y"] + bottom["Y"]) / 2 - (left["y"] + left["Y"]) / 2) < 2, (left, top, bottom)
+
         # The power is written after a pause, against the aligned digit.
         area = page.locator("#wrap canvas").first.bounding_box()
         x, y = area["x"] + four["X"] + 14, area["y"] + four["y"] + 8
