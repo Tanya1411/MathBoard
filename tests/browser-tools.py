@@ -179,6 +179,54 @@ try:
             steps = [b - a for a, b in zip(centres, centres[1:])]
             assert all(abs(step / block - round(step / block)) < .05 and step > block * .9 for step in steps), ((x, y, height, slope), centres)
             assert abs((centres[0] - block / 2 + 1) % cell - 1) < 1, ((x, y, height, slope), centres)
+
+        # A 5 with a separate top bar stays one sign, a power stands beside its base and
+        # plus, minus and equals stand at half the height of the digits.
+        page.evaluate("window.mb19.selectTool('pen')")
+        page.click('.mb669-tool[aria-label="Охайне письмо"]')
+
+        def ink(*strokes):
+            for stroke in strokes:
+                page.mouse.move(*stroke[0])
+                page.mouse.down()
+                for spot in stroke[1:]:
+                    page.mouse.move(*spot, steps=6)
+                page.mouse.up()
+
+        def boxes(count):
+            return page.evaluate("""n=>JSON.parse(window.mb311RoomBoard.read()).pages.flat().slice(-n).map(o=>{
+              const x=o.pts.map(p=>p.x),y=o.pts.map(p=>p.y);return {x:Math.min(...x),X:Math.max(...x),y:Math.min(...y),Y:Math.max(...y)}})""", count)
+
+        def digit(x, y, h):
+            return [(x, y - h), (x, y), (x + h * .5, y), (x + h * .5, y - h), (x, y - h)]
+
+        x, y = 800, 560
+        five = [(x + 40, y - 36), (x + 38, y - 20), (x + 54, y - 14), (x + 50, y), (x + 36, y - 2)]
+        ink(digit(x, y, 38), five, [(x + 56, y - 38), (x + 70, y - 40)], digit(x + 78, y, 38))
+        page.wait_for_timeout(1500)
+        first, body, bar, last = boxes(4)
+        assert bar["x"] - body["X"] < 5 and bar["Y"] < body["y"] + 5, (body, bar)
+        assert bar["X"] < last["x"], (bar, last)
+
+        x, y = 60, 780
+        minus, upper, lower = [(x + 34, y - 8), (x + 52, y - 8)], [(x + 100, y - 14), (x + 118, y - 14)], [(x + 100, y - 6), (x + 118, y - 6)]
+        plus = [(x + 164, y - 10), (x + 182, y - 10)], [(x + 173, y - 20), (x + 173, y - 1)]
+        ink(digit(x, y, 36), minus, digit(x + 66, y, 36), upper, lower, digit(x + 132, y, 36), *plus, digit(x + 196, y, 36))
+        page.wait_for_timeout(1500)
+        one, minus, two, upper, lower, three, across, down, four = boxes(9)
+        middle = (one["y"] + one["Y"]) / 2
+        for sign in ([minus], [upper, lower], [across, down]):
+            centre = (min(s["y"] for s in sign) + max(s["Y"] for s in sign)) / 2
+            assert abs(centre - middle) < 2, (sign, one)
+
+        # The power is written after a pause, against the aligned digit.
+        area = page.locator("#wrap canvas").first.bounding_box()
+        x, y = area["x"] + four["X"] + 14, area["y"] + four["y"] + 8
+        ink(digit(x, y, 18))
+        page.wait_for_timeout(1500)
+        power, = boxes(1)
+        assert 0 < power["x"] - four["X"] < 9, (four, power)
+        assert power["Y"] < (four["y"] + four["Y"]) / 2 + 2, (four, power)
         assert not errors, errors
         ctx.close()
 
