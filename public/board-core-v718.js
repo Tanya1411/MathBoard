@@ -12483,7 +12483,7 @@ const mbVec=(function(){
   bar.hidden=false;
   // Leave the vectors a result was built from uncovered.
   const shownWith=new Set(list.flatMap(o=>[o._id,...(o.vecLink?.from||[])])),boxes=[...list,...items.filter(o=>isVec(o)&&shownWith.has(o._id))].map(bbox),p=worldToScreen({x:Math.min(...boxes.map(b=>b[0])),y:Math.min(...boxes.map(b=>b[1]))}),q=worldToScreen({x:Math.max(...boxes.map(b=>b[2])),y:Math.max(...boxes.map(b=>b[3]))}),w=bar.offsetWidth,h=bar.offsetHeight;
-  let top=q.y+16;if(top+h>H-70)top=p.y-h-44;if(top<8)top=Math.max(8,H-h-70);
+  let top=q.y+(items.some(o=>o.type==='angle'&&o.vecLink)?16+28*viewZoom:16);if(top+h>H-70)top=p.y-h-44;if(top<8)top=Math.max(8,H-h-70);
   bar.style.left=Math.round(Math.max(8,Math.min(W-w-8,(p.x+q.x-w)/2)))+'px';bar.style.top=Math.round(top)+'px';
   ctx.save();ctx.setTransform(dpr*viewZoom,0,0,dpr*viewZoom,dpr*viewPanX,dpr*viewPanY);
   for(const o of list)if(!o.vecName&&all.get(o))drawLabel(ctx,o,all.get(o));
