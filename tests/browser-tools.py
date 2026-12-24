@@ -61,6 +61,30 @@ try:
         assert 0 < found.count() < 10, found.count()
         page.evaluate("document.querySelector('#mb139-lab').close()")
 
+        # Header menus hold no copies of toolbar buttons, and colour and duplicate take one click.
+        assert page.locator("#mb669-menu > button").all_inner_texts() == ["Вигляд", "Математика", "Урок", "Спільна робота"]
+        page.click("#mb-quick-colors button:nth-child(2)")
+        assert page.locator("#colors .sw.on").get_attribute("data-c") == "#d92d20"
+        assert page.locator("#mb-quick-colors [aria-pressed=true]").count() == 1
+        duplicate = page.locator('.mb669-tool[aria-label="Дублювати"]')
+        duplicate.click()
+        assert objects(page) == 0
+        page.click('.mb669-tool[aria-label="Олівець"]')
+        page.mouse.move(300, 300)
+        page.mouse.down()
+        page.mouse.move(390, 350, steps=5)
+        page.mouse.up()
+        page.click('.mb669-tool[aria-label="Вибір"]')
+        page.mouse.click(345, 325)
+        page.wait_for_timeout(300)
+        duplicate.click()
+        page.wait_for_function("JSON.parse(window.mb311RoomBoard.read()).pages.flat().length===2")
+        page.click("#mb18-board-btn")
+        page.locator("#mb18-board-pop").get_by_role("button", name="Очистити дошку").click()
+        page.locator("dialog[open]").get_by_role("button", name="Підтвердити").click()
+        page.wait_for_function("JSON.parse(window.mb311RoomBoard.read()).pages.flat().length===0")
+        page.click("#mb-quick-colors button:nth-child(1)")
+
         # Formula and intersection models reach the canvas.
         for name, insert in (("Формули", "Вставити формулу"), ("Перетини", "Вставити модель")):
             before = objects(page)
@@ -119,6 +143,6 @@ try:
         assert not errors, errors
         ctx.close()
         browser.close()
-        print("PASS: tool search, model dialogs, transfers and landscape palette")
+        print("PASS: header menus, tool search, model dialogs, transfers and landscape palette")
 finally:
     server.shutdown()
