@@ -62,7 +62,7 @@ try:
         page.evaluate("document.querySelector('#mb139-lab').close()")
 
         # Header menus hold no copies of toolbar buttons, and colour and duplicate take one click.
-        assert page.locator("#mb669-menu > button").all_inner_texts() == ["Вигляд", "Математика", "Урок", "Спільна робота"]
+        assert page.locator("#mb669-menu > button").all_inner_texts() == ["Вигляд", "Математика", "Урок", "Задачі", "Спільна робота"]
         # Only the standard layout is left, also for a browser that saved another one.
         page.evaluate("localStorage.setItem('mb141-workspace', JSON.stringify({profile:'focus',last:'compact'}))")
         page.reload()
@@ -258,6 +258,65 @@ try:
         assert page.locator("#mb18-board-pop .mb18-danger").is_visible()
         assert not errors, errors
         ctx.close()
+
+        # A task from a topic goes on the board in one click, below earlier work, as one undo step.
+        for size in ({"width": 1366, "height": 850}, {"width": 390, "height": 844}):
+            phone = size["width"] < 700
+            ctx, page, errors = open_board(browser, viewport=size, has_touch=phone, is_mobile=phone)
+            if phone:
+                page.click("#mb1708-toolbar [data-menu]")
+            page.click("#mb-topic-tasks-btn")
+            page.click('#mb-topic-tasks [data-grade="8"]')
+            page.select_option("#mb-topic-tasks [data-topic]", label="Квадратні рівняння")
+            cards = page.locator(".mbtt-card")
+            assert not cards.first.locator("em").is_visible()
+            before = objects(page)
+            for i in range(3):
+                text = cards.nth(i).locator("span").inner_text()
+                cards.nth(i).locator(".mbtt-put").click()
+                placed = page.evaluate("JSON.parse(mb408Lesson.read()).pages[0].filter(o=>o.mbTask)")
+                assert placed[-1]["text"] == f"{i + 1}. {text}", placed
+            tops = [o["a"]["y"] for o in placed]
+            assert objects(page) == before + 3 and all(b - a > 170 for a, b in zip(tops, tops[1:])), tops
+            assert cards.nth(2).locator("small").inner_text() == "✓ На дошці, № 3"
+            page.click("#mb-topic-tasks footer label")
+            assert cards.first.locator("em").is_visible()
+            # Search covers all classes; a starred task stays in the teacher's own list.
+            page.fill("#mb-topic-tasks [type=search]", "конус")
+            page.wait_for_function("/конус/i.test(document.querySelector('.mbtt-put span')?.textContent)")
+            starred = cards.first.locator("span").inner_text()
+            cards.first.locator('[aria-label="В обране"]').click()
+            page.click('#mb-topic-tasks [data-grade="own"]')
+            assert cards.all_inner_texts()[0].startswith(starred) and cards.count() == 1
+            page.click("#mb-topic-tasks [data-close]")
+            page.evaluate("document.activeElement.blur()")
+            page.keyboard.press("Control+z")
+            assert objects(page) == before + 2
+            # The answer bar: a wrong and a right answer, a hint, more room, a similar task with a picture.
+            page.locator("#mb-task-dots button").first.click()
+            view = lambda: page.evaluate("mbTaskBoard.view().tasks")
+            first, second = view()
+            bar = page.locator(".mbta").filter(has=page.get_by_label("Відповідь до задачі 1"))
+            field = bar.locator("input")
+            for value, verdict in (("987654", "bad"), (first["answer"], "ok")):
+                field.fill(value)
+                field.press("Enter")
+                page.wait_for_function("v=>document.querySelector('.mbta[data-verdict='+v+']')", arg=verdict)
+            assert view()[0]["reply"] == first["answer"]
+            bar.locator('[aria-label="Підказка"]').click()
+            assert bar.locator("p").inner_text() == first["hint"]
+            gap = view()[1]["y"] - view()[0]["y"]
+            bar.locator('[aria-label^="Більше місця"]').click()
+            assert view()[1]["y"] - view()[0]["y"] > gap + 100
+            bar.locator('[aria-label="Схожа задача"]').click()
+            tasks = view()
+            assert [t["number"] for t in tasks] == [1, 3, 2] and tasks[1]["ref"] == first["ref"] and tasks[1]["text"] != first["text"], tasks
+            page.evaluate("document.body.classList.add('mb128-student-mode')")
+            page.wait_for_timeout(50)
+            assert page.locator("#mb-topic-tasks-btn").is_hidden()
+            page.wait_for_function("![...document.querySelectorAll('.mbta [aria-label=\"Показати відповідь\"]')].some(b=>b.offsetParent)")
+            assert not errors, errors
+            ctx.close()
 
         # Landscape phone: the pen palette stays one row high and leaves room to draw.
         ctx, page, errors = open_board(browser, viewport={"width": 844, "height": 390}, has_touch=True, is_mobile=True)

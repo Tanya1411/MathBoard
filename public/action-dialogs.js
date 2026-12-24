@@ -45,3 +45,43 @@ function show(kind,message,initial){return new Promise(resolve=>{
 function ask(kind,msg,initial){const result=tail.then(()=>show(kind,msg,initial));tail=result.catch(()=>{});return result;}
 window.mbDialogs=Object.freeze({alert:msg=>ask('alert',msg),confirm:msg=>ask('confirm',msg),prompt:(msg,initial='')=>ask('prompt',msg,initial)});
 })();
+
+/* Browsers write form hints in their own language. Show ours in Ukrainian on every form instead. */
+(function(){
+'use strict';
+const marked=new Set();
+let silent=false;
+function hint(n){
+ const v=n.validity,t=n.type;
+ if(v.valueMissing){
+  if(t==='checkbox')return 'Поставте тут позначку.';
+  if(t==='radio'||n.tagName==='SELECT')return 'Оберіть один із варіантів.';
+  return {file:'Оберіть файл.',date:'Вкажіть дату.',time:'Вкажіть час.','datetime-local':'Вкажіть дату й час.',number:'Введіть число.'}[t]||'Заповніть це поле.';
+ }
+ if(v.badInput)return t==='number'?'Введіть число.':'Вкажіть значення повністю.';
+ if(v.typeMismatch)return t==='email'?'Введіть адресу електронної пошти, наприклад name@example.com.':t==='url'?'Введіть посилання, наприклад https://example.com.':'Перевірте введене значення.';
+ if(v.rangeUnderflow)return 'Значення має бути не менше ніж '+n.min+'.';
+ if(v.rangeOverflow)return 'Значення має бути не більше ніж '+n.max+'.';
+ if(v.stepMismatch)return t==='number'&&Number(n.step||1)===1&&Number.isInteger(Number(n.min||0))?'Введіть ціле число.':'Введіть значення з кроком '+(n.step||1)+'.';
+ if(v.tooShort)return 'Введіть щонайменше символів: '+n.minLength+'.';
+ if(v.tooLong)return 'Введіть не більше символів: '+n.maxLength+'.';
+ if(v.patternMismatch)return 'Перевірте формат.'+(n.title?' '+n.title:'');
+ return '';
+}
+// A hint is itself a validity error, so it must go before the next check.
+function clear(){for(const n of marked)n.setCustomValidity('');marked.clear();}
+for(const type of ['pointerdown','click','keydown','input','change'])window.addEventListener(type,clear,true);
+// Scripts call checkValidity() without showing anything: leave no hint behind then.
+for(const type of [HTMLFormElement,HTMLInputElement,HTMLSelectElement,HTMLTextAreaElement]){
+ const check=type.prototype.checkValidity;
+ type.prototype.checkValidity=function(){const before=silent;silent=true;try{return check.call(this);}finally{silent=before;}};
+}
+window.addEventListener('invalid',e=>{
+ const n=e.target;
+ // Specific messages set by a tool itself stay as they are.
+ if(silent||!n.validity||n.validity.customError)return;
+ const text=hint(n);if(text){n.setCustomValidity(text);marked.add(n);}
+},true);
+// Without a title the browser adds its own hover hint to an empty required field.
+window.addEventListener('pointerover',e=>{const n=e.target;if(n.matches?.('input:invalid,select:invalid,textarea:invalid')&&!n.hasAttribute('title'))n.setAttribute('title','');},true);
+})();

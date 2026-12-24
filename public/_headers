@@ -24,6 +24,24 @@
   Cache-Control: no-cache
 /rooms.js
   Cache-Control: no-cache
+/topic-tasks.js
+  Cache-Control: no-cache
+
+/task-check.js
+  Cache-Control: no-cache
+
+/task-panel.js
+  Cache-Control: no-cache
+/homework.js
+  Cache-Control: no-cache
+/homework-page.js
+  Cache-Control: no-cache
+/homework.css
+  Cache-Control: no-cache
+/homework
+  Cache-Control: no-cache
+/homework.html
+  Cache-Control: no-cache
 /students.js
   Cache-Control: no-cache
 

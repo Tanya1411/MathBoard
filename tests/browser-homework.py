@@ -1,0 +1,168 @@
+"""Homework from the teacher's board to the pupil and the parents, against the real Worker code in memory."""
+import json
+import os
+import subprocess
+import threading
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+API = "https://rooms.fixture.invalid"
+SHOTS = os.environ.get("MB_SHOTS")
+
+
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=str(ROOT / "public")))
+threading.Thread(target=server.serve_forever, daemon=True).start()
+base = f"http://127.0.0.1:{server.server_port}"
+api = subprocess.Popen(["node", str(ROOT / "tests/room-browser-api.mjs")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+
+
+def exchange(data):
+    api.stdin.write(json.dumps(data) + "\n")
+    api.stdin.flush()
+    return json.loads(api.stdout.readline())
+
+
+def route(r):
+    url = r.request.url
+    if url.endswith("/rooms-config.js"):
+        return r.fulfill(content_type="application/javascript", body="window.MB_ROOMS_CONFIG={endpoint:" + json.dumps(API) + "};")
+    if url.startswith(API + "/api/rooms"):
+        headers = {"Access-Control-Allow-Origin": base, "Access-Control-Allow-Methods": "POST,OPTIONS", "Access-Control-Allow-Headers": "content-type", "Content-Type": "application/json"}
+        if r.request.method == "OPTIONS":
+            return r.fulfill(status=204, headers=headers, body="")
+        result = exchange(r.request.post_data_json)
+        return r.fulfill(status=result["status"], headers=headers, body=json.dumps(result["body"]))
+    return r.continue_() if url.startswith(base) else r.abort()
+
+
+def shot(page, name):
+    if SHOTS:
+        page.wait_for_timeout(150)
+        page.screenshot(path=f"{SHOTS}/{name}.png")
+
+
+try:
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        errors = []
+
+        def context(width, height):
+            ctx = browser.new_context(viewport={"width": width, "height": height}, has_touch=width < 500, is_mobile=width < 500, service_workers="block")
+            ctx.set_default_timeout(8000)
+            ctx.route("**/*", route)
+            ctx.on("weberror", lambda e: errors.append(str(e.error)))
+            return ctx
+
+        teacher = context(1366, 850)
+        teacher.add_init_script("if(location.origin!=='null')sessionStorage.setItem('mb-teacher-session-v1',JSON.stringify({endpoint:" + json.dumps(API) + ",teacherToken:'fixture',expires:Date.now()+3600000}))")
+        board = teacher.new_page()
+        board.goto(base + "/board.html", wait_until="domcontentloaded")
+        board.wait_for_function("document.documentElement.dataset.mbStartup==='ready'&&window.mb142&&window.mbHomework", timeout=20000)
+        board.wait_for_timeout(1000)
+        board.click("#mb-topic-tasks-btn")
+        board.click('#mb-topic-tasks [data-grade="8"]')
+        board.select_option("#mb-topic-tasks [data-topic]", label="Теорема Піфагора")
+        for i in range(3):
+            board.locator('.mbtt-card [aria-label="Додому"]').nth(i).click()
+        board.click(".mbtt-basket button")
+        home = board.locator("#mb-homework")
+        home.get_by_text("Отримати посилання").wait_for()
+        shot(board, "create")
+        home.get_by_text("Отримати посилання").click()
+        link = home.locator(".mbh-link input")
+        link.wait_for()
+        url = link.input_value()
+        assert board.locator(".mbtt-basket").is_hidden()
+        shot(board, "link")
+
+        phone = context(390, 844)
+        pupil = phone.new_page()
+        pupil.goto(url)
+        pupil.fill("form input", "Оля К.")
+        pupil.click("text=Почати")
+        cards = pupil.locator("main > .card")
+        fields = pupil.locator(".answer input")
+        fields.first.wait_for()
+        assert fields.count() == 3 and pupil.locator("svg").count() >= 2
+        assert pupil.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        shot(pupil, "pupil")
+        work = url.split("#")[1]
+        answers = [t["answer"] for t in exchange({"action": "homework-report", "teacherToken": "fixture", "id": work})["body"]["tasks"]]
+        assert not any(json.dumps(a, ensure_ascii=False) in pupil.content() for a in answers)
+        # The sign buttons type into the field in use; a reload keeps what was typed.
+        fields.nth(0).fill("7")
+        pupil.locator(".keys:visible button", has_text="√").click()
+        assert fields.nth(0).input_value() == "7√"
+        fields.nth(0).fill(answers[0])
+        fields.nth(1).fill("999999")
+        pupil.reload()
+        fields.first.wait_for()
+        assert [fields.nth(i).input_value() for i in range(3)] == [answers[0], "999999", ""]
+        pupil.click(".bottom button")
+        assert "Задача 3" in pupil.locator(".bottom").inner_text()
+        pupil.click(".bottom button")
+        pupil.locator(".prize").wait_for()
+        assert "1 з 3" in pupil.locator(".prize").inner_text()
+        assert [pupil.locator(".answer").nth(i).locator("xpath=..").get_attribute("data-mark") for i in range(3)] == ["ok", "bad", ""]
+        shot(pupil, "handed")
+        pupil.click("text=Потренуватися на схожих")
+        assert pupil.locator(".answer .main").count() == 2
+        shot(pupil, "practice")
+        pupil.click("text=Повернутися до роботи")
+        fields.nth(1).fill(answers[1])
+        fields.nth(2).fill(answers[2])
+        pupil.click(".bottom button")
+        pupil.wait_for_function("document.querySelector('.prize h2')?.textContent==='Правильно 3 з 3'")
+        shot(pupil, "sticker")
+
+        home.get_by_text("Усі роботи").click()
+        home.locator(".mbh-open").click()
+        home.locator("tbody button").click()
+        assert "3 з 3" in home.locator("tbody").inner_text()
+        home.get_by_text("Не зараховувати").first.click()
+        home.locator(".mbh-answer.bad").wait_for()
+        assert "2 з 3" in home.locator("tbody").inner_text()
+        shot(board, "report")
+        home.locator("[data-back]").click()
+        home.get_by_text("Учні", exact=True).click()
+        home.locator("summary").click()
+        home.get_by_text("Посилання для батьків").click()
+        parents = home.locator("details .mbh-link input")
+        parents.wait_for()
+        shot(board, "pupils")
+        family = phone.new_page()
+        family.goto(parents.input_value())
+        family.locator(".topics").wait_for()
+        text = family.locator("main").inner_text()
+        assert "Оля К." in text and "Теорема Піфагора" in text and "2 з 3" in text, text
+        shot(family, "parents")
+        family.goto(base + "/homework.html#broken")
+        family.get_by_text("Посилання неповне").wait_for()
+
+        # Without a teacher session the board asks to sign in instead of losing the tasks.
+        guest = context(320, 640)
+        phone_board = guest.new_page()
+        phone_board.goto(base + "/board.html", wait_until="domcontentloaded")
+        phone_board.wait_for_function("document.documentElement.dataset.mbStartup==='ready'&&window.mb142&&window.mbHomework", timeout=20000)
+        phone_board.wait_for_timeout(1000)
+        phone_board.click("#mb1708-toolbar [data-menu]")
+        phone_board.click("#mb-topic-tasks-btn")
+        phone_board.click("[data-homework]")
+        phone_board.locator("#mb-homework .main", has_text="Увійти через Google").wait_for()
+        shot(phone_board, "guest")
+        phone_board.locator("#mb-homework .main").click()
+        phone_board.locator("#mb310-rooms[open]").wait_for()
+        assert not errors, errors
+        browser.close()
+        print("PASS: homework link, pupil page, check, practice, report, manual mark, parents' page and sign-in")
+finally:
+    api.stdin.close()
+    server.shutdown()

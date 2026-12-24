@@ -22,6 +22,7 @@ on:
       - 'tests/browser-room-permissions.py'
       - 'tests/browser-tools.py'
       - 'tests/browser-vectors.py'
+      - 'tests/browser-homework.py'
       - 'tests/browser-performance-baseline.py'
       - 'tests/browser-board-workload.py'
       - 'tests/browser-large-workload.py'
@@ -51,7 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           core=$(node -e 'const s=require("node:fs").readFileSync("public/board.html","utf8"); const m=s.match(/src="\.\/(board-core-v\d+\.js)"/); if(!m) process.exit(1); console.log(m[1]);')
-          for file in "$core" rooms.js students.js rooms-config.js livekit-video.js realtime-peer.js action-dialogs.js google-config.js google-drive.js google-workspace.js site.js sw.js; do
+          for file in "$core" topic-tasks.js task-check.js task-panel.js homework.js homework-page.js rooms.js students.js rooms-config.js livekit-video.js realtime-peer.js action-dialogs.js google-config.js google-drive.js google-workspace.js site.js sw.js; do
             node --check "public/$file"
           done
       - run: node --check room-worker/worker.mjs
@@ -64,7 +65,7 @@ jobs:
         run: sh scripts/build-livekit.sh
       - run: |
           set -euo pipefail
-          for test in room-worker/test*.mjs tests/test-room*.mjs tests/test-lesson-error-review.mjs; do
+          for test in room-worker/test*.mjs tests/test-room*.mjs tests/test-lesson-error-review.mjs tests/test-topic-tasks.mjs tests/test-task-check.mjs; do
             echo "::group::$test"
             node "$test"
             echo "::endgroup::"
@@ -90,7 +91,7 @@ jobs:
       fail-fast: false
       matrix:
         playwright: ['playwright==1.57.0', 'playwright']
-    timeout-minutes: 6
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -101,7 +102,9 @@ jobs:
       - run: python tests/browser-room-permissions.py
       - run: python tests/browser-tools.py
       - run: python tests/browser-vectors.py
+      - run: python tests/browser-homework.py
       - run: python tests/browser-students.py
+      - run: python tests/browser-form-hints.py
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
