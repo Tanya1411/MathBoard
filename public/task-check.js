@@ -73,7 +73,8 @@ function check(typed,answer,question=''){
  const interval=how==='point'||how==='exact';
  if(!interval&&compact(given)===compact(right))return true;
  if(how==='manual')return null;
- if(how==='parts')return sameList(numbersIn(strip(given)),numbersIn(strip(right)),true);
+ // «x = −3; x = 3» lists roots in any order; «x = 1; y = 2» does not.
+ if(how==='parts')return sameList(numbersIn(strip(given)),numbersIn(strip(right)),!/^([a-z])\S? ?=[^=;]*(; ?\1\S? ?=[^=;]*)+$/.test(strip(right)));
  if(how==='exact'){
   const form=v=>strip(v).replace(/ /g,'').replace(/\+∞/g,'∞').replace(/[u∪]/g,'∪').replace(/^x∈/,'').replace(/,/g,';').replace(/!=/g,'≠');
   return form(given)===form(right);

@@ -72,6 +72,7 @@ function card(task){
 function paintBasket(){
  const bar=panel.querySelector('.mbtt-basket');bar.hidden=!basket.length;
  bar.querySelector('button').textContent='Задати додому: '+basket.length;
+ panel.querySelector('[data-homework]').hidden=!window.mbHomework;
 }
 function ownForm(){
  const text=$('textarea',{rows:2,maxLength:600,placeholder:'Умова своєї задачі'}),answer=$('input',{maxLength:120,placeholder:'Відповідь, наприклад 12 або 3/4'});
@@ -104,7 +105,7 @@ function build(){
   +'<div class="mbtt-grades" role="group" aria-label="Клас">'+grades.map(g=>'<button type="button" data-grade="'+g+'" aria-label="'+(g==='own'?'Мої та обране':g==='НМТ'?'Підготовка до НМТ':g+' клас')+'"'+(g==='own'?' title="Мої та обране"':'')+'>'+(g==='own'?icon(icons.star):g)+'</button>').join('')+'</div>'
   +'<div class="mbtt-pick"><select data-topic aria-label="Тема"></select><select data-level aria-label="Складність"><option value="0">Усі рівні</option><option value="1">Легкі</option><option value="2">Середні</option><option value="3">Важкі</option></select></div>'
   +'<div class="mbtt-list"></div><p class="mbtt-status" role="status"></p><div class="mbtt-basket" hidden><button type="button"></button></div>'
-  +'<footer><button type="button" data-more>Інші задачі</button><label><input type="checkbox"> Відповіді</label></footer>';
+  +'<footer><button type="button" data-more>Інші задачі</button><button type="button" data-homework>Домашні</button><label><input type="checkbox"> Відповіді</label></footer>';
  panel.querySelector('[data-close]').onclick=()=>toggle(false);
  const find=panel.querySelector('[type=search]');let timer;
  find.oninput=()=>{clearTimeout(timer);timer=setTimeout(show,180)};
@@ -112,6 +113,7 @@ function build(){
  panel.querySelector('[data-topic]').onchange=e=>{chosen={...chosen,[grade]:e.target.value};keep();show()};
  panel.querySelector('[data-level]').onchange=e=>{level=Number(e.target.value);keep();show()};
  panel.querySelector('[data-more]').onclick=()=>show();
+ panel.querySelector('[data-homework]').onclick=()=>window.mbHomework?.open();
  panel.querySelector('footer input').onchange=e=>panel.classList.toggle('answers',e.target.checked);
  panel.querySelector('.mbtt-basket button').onclick=()=>window.mbHomework?.create(basket.slice(),()=>{basket=[];show(false)});
  panel.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape')toggle(false)});
@@ -284,7 +286,7 @@ function install(){
  refresh();startBars();
  return true;
 }
-window.mbTaskPanel={open:()=>toggle(true),refresh:()=>{if(panel&&!panel.hidden)show(false)}};
+
 if(!install()){
  const wait=new MutationObserver(()=>{if(install())wait.disconnect()});
  wait.observe(document.documentElement,{childList:true,subtree:true});

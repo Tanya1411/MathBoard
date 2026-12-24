@@ -14,6 +14,8 @@ const env={ALLOWED_ORIGIN:origin,ROOM_CREATE_KEY:'test-only-in-memory-0123456789
      if(typeof key==='string')map.set(key,structuredClone(value));
      else for(const [k,v] of Object.entries(key))map.set(k,structuredClone(v));
     },
+    delete:async keys=>{for(const key of [keys].flat())map.delete(key)},
+    list:async({prefix=''}={})=>new Map([...map].filter(([key])=>key.startsWith(prefix)).map(([key,v])=>[key,structuredClone(v)])),
     setAlarm:async()=>{},deleteAlarm:async()=>{},deleteAll:async()=>map.clear()
    };
    let lock=Promise.resolve();
@@ -27,7 +29,7 @@ const env={ALLOWED_ORIGIN:origin,ROOM_CREATE_KEY:'test-only-in-memory-0123456789
 globalThis.fetch=async()=>{throw Error('External requests disabled')};
 for await(const line of createInterface({input:process.stdin})){
  const body=JSON.parse(line);
- if(body.action==='create')body.teacherToken=(await signTeacherSession('fixture-account',env.ROOM_CREATE_KEY)).teacherToken;
+ if(body.action==='create'||body.teacherToken==='fixture')body.teacherToken=(await signTeacherSession('fixture-account',env.ROOM_CREATE_KEY)).teacherToken;
  const response=await worker.fetch(new Request('https://rooms.example/api/rooms',{
   method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)
  }),env);
