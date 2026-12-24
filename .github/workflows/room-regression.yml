@@ -102,6 +102,7 @@ jobs:
       - run: python tests/browser-tools.py
       - run: python tests/browser-homework.py
       - run: python tests/browser-students.py
+      - run: python tests/browser-form-hints.py
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
