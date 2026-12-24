@@ -1,0 +1,426 @@
+/* MathBoard: the teacher's private list of students, lessons and payments.
+   Data stays in this browser and, after Google sign-in, in one private file on the teacher's own Drive.
+   Nothing here is sent to the MathBoard server, to rooms or into lesson files. */
+(()=>{'use strict';
+const KINDS=['students','lessons','payments'];
+const DAY=86400000,MAX_BYTES=4*1024*1024;
+const validId=v=>typeof v==='string'&&/^[A-Za-z0-9][\w@-]{0,99}$/.test(v);
+const validDate=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&addDays(v,0)===v;
+const validTime=v=>typeof v==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+const whole=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
+const line=(v,max)=>typeof v==='string'?v.replace(/\s+/g,' ').trim().slice(0,max):'';
+
+// Calendar days are plain strings, so daylight saving never shifts a lesson.
+function addDays(day,n){const t=Date.parse(day+'T00:00:00Z');return Number.isFinite(t)?new Date(t+n*DAY).toISOString().slice(0,10):'';}
+const daysBetween=(a,b)=>Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/DAY);
+const weekStart=day=>addDays(day,-((new Date(day+'T00:00:00Z').getUTCDay()+6)%7));
+const pad=n=>String(n).padStart(2,'0');
+const localDay=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const localMoment=d=>localDay(d)+' '+pad(d.getHours())+':'+pad(d.getMinutes());
+function endTime(time,minutes){const [h,m]=time.split(':').map(Number),t=(h*60+m+minutes)%1440;return pad(Math.floor(t/60))+':'+pad(t%60);}
+
+const empty=()=>({students:new Map(),lessons:new Map(),payments:new Map()});
+function cleanRecord(kind,r){
+ if(!r||typeof r!=='object'||!validId(r.id)||!whole(r.t,0,Number.MAX_SAFE_INTEGER))return null;
+ // A deleted record keeps no personal data, only the fact of deletion for other devices.
+ if(r.del===true)return {id:r.id,t:r.t,del:true};
+ if(kind==='students'){
+  const name=line(r.name,80);
+  return name&&whole(r.price,0,1e6)?{id:r.id,t:r.t,name,price:r.price,note:line(r.note,300)}:null;
+ }
+ if(!validId(r.sid)||!validDate(r.date))return null;
+ if(kind==='payments')return whole(r.amount,1,1e7)?{id:r.id,t:r.t,sid:r.sid,date:r.date,amount:r.amount,lid:validId(r.lid)?r.lid:''}:null;
+ if(!validTime(r.time)||!whole(r.min,5,600)||!whole(r.price,0,1e6))return null;
+ return {id:r.id,t:r.t,sid:r.sid,date:r.date,time:r.time,min:r.min,price:r.price,topic:line(r.topic,200),weekly:r.weekly===true,until:validDate(r.until)?r.until:''};
+}
+function decode(raw){
+ const v=JSON.parse(raw);
+ if(v?.format!=='MathBoard-students'||v.version!==1)throw Error('Невідомий формат списку учнів.');
+ const data=empty();
+ for(const kind of KINDS){
+  if(!Array.isArray(v[kind]))throw Error('Список учнів пошкоджено.');
+  for(const r of v[kind]){const clean=cleanRecord(kind,r);if(clean)data[kind].set(clean.id,clean);}
+ }
+ return data;
+}
+function encode(data){
+ const out={format:'MathBoard-students',version:1};
+ for(const kind of KINDS)out[kind]=[...data[kind].values()].sort((a,b)=>a.id<b.id?-1:1);
+ return JSON.stringify(out);
+}
+// The newest version of each record wins, so devices agree in whichever order they sync.
+function newer(a,b){
+ if(a.t!==b.t)return a.t>b.t?a:b;
+ if(!!a.del!==!!b.del)return a.del?a:b;
+ return JSON.stringify(a)>=JSON.stringify(b)?a:b;
+}
+function merge(...sources){
+ const data=empty();
+ for(const source of sources)for(const kind of KINDS)for(const r of source[kind].values()){
+  const old=data[kind].get(r.id);data[kind].set(r.id,old?newer(old,r):r);
+ }
+ return data;
+}
+function put(data,kind,record,now=Date.now()){
+ const old=data[kind].get(record.id),clean=cleanRecord(kind,{...record,t:Math.max(now,(old?.t||0)+1)});
+ if(!clean)throw Error('Перевірте введені дані.');
+ data[kind].set(clean.id,clean);return clean;
+}
+const remove=(data,kind,id,now)=>put(data,kind,{id,del:true},now);
+const alive=(data,kind)=>[...data[kind].values()].filter(r=>!r.del);
+
+// A weekly lesson is one rule. Occurrence "rule@date" may be replaced or cancelled by its own record.
+function occurrences(data,from,to){
+ const out=[];
+ for(const r of alive(data,'lessons')){
+  if(!r.weekly){if(r.date>=from&&r.date<=to)out.push({...r,rule:r.id.includes('@')?r.id.split('@')[0]:''});continue;}
+  const last=r.until&&r.until<to?r.until:to;
+  for(let day=r.date;day<=last;day=addDays(day,7)){
+   const id=r.id+'@'+day;
+   if(day>=from&&!data.lessons.has(id))out.push({...r,id,date:day,rule:r.id,weekly:false,until:''});
+  }
+ }
+ return out.sort((a,b)=>(a.date+a.time+a.id<b.date+b.time+b.id?-1:1));
+}
+// Change or cancel one occurrence together with all the later ones; earlier history stays.
+function splitWeekly(data,occurrence,next,newId,now){
+ const [ruleId,origin]=occurrence.id.split('@'),rule=data.lessons.get(ruleId);
+ if(!rule||rule.del)throw Error('Серію занять уже змінено.');
+ const shift=next?daysBetween(origin,next.date):0;
+ const moved=day=>newId+'@'+addDays(day,shift);
+ for(const r of [...data.lessons.values()]){
+  const [owner,day]=r.id.split('@');
+  if(owner!==ruleId||!day||day<origin)continue;
+  if(next&&r.del)remove(data,'lessons',moved(day),now);
+  if(!r.del)remove(data,'lessons',r.id,now);
+ }
+ for(const p of alive(data,'payments')){
+  const [owner,day]=p.lid.split('@');
+  if(next&&owner===ruleId&&day&&day>=origin)put(data,'payments',{...p,sid:next.sid,lid:moved(day)},now);
+ }
+ if(next)put(data,'lessons',{...next,id:newId,weekly:true,until:rule.until?addDays(rule.until,shift):''},now);
+ if(origin<=rule.date)remove(data,'lessons',ruleId,now);
+ else put(data,'lessons',{...rule,until:addDays(origin,-1)},now);
+}
+function removeStudent(data,id,now){
+ for(const kind of ['lessons','payments'])for(const r of alive(data,kind))if(r.sid===id)remove(data,kind,r.id,now);
+ remove(data,'students',id,now);
+}
+// Payments marked on a lesson cover that lesson; the rest covers lessons in date order.
+function ledger(data,moment,horizon){
+ const people=new Map(alive(data,'students').map(s=>[s.id,{pool:0,paid:0,debt:0,used:0}])),linked=new Map(),lessons=occurrences(data,'0000-01-01',horizon);
+ const known=new Map(lessons.map(l=>[l.id,l.sid]));
+ for(const p of alive(data,'payments')){
+  const person=people.get(p.sid);if(!person)continue;
+  person.paid+=p.amount;
+  if(known.get(p.lid)===p.sid)linked.set(p.lid,(linked.get(p.lid)||0)+p.amount);else person.pool+=p.amount;
+ }
+ for(const l of lessons){const extra=(linked.get(l.id)||0)-l.price;if(extra>0&&people.has(l.sid)){people.get(l.sid).pool+=extra;linked.set(l.id,l.price);}}
+ const rows=[];
+ for(const l of lessons){
+  const person=people.get(l.sid);if(!person)continue;
+  const direct=linked.get(l.id)||0,fromPool=Math.min(person.pool,l.price-direct);person.pool-=fromPool;
+  const due=l.price-direct-fromPool,held=l.date+' '+l.time<=moment;
+  if(held){person.debt+=due;person.used+=l.price-due;}
+  rows.push({...l,due,direct,held});
+ }
+ for(const person of people.values())person.advance=person.paid-person.used;
+ return {people,lessons:rows};
+}
+function monthTotals(data,book,month){
+ const held=book.lessons.filter(l=>l.held&&l.date.startsWith(month));
+ return {count:held.length,charged:held.reduce((n,l)=>n+l.price,0),
+  received:alive(data,'payments').filter(p=>p.date.startsWith(month)&&book.people.has(p.sid)).reduce((n,p)=>n+p.amount,0),
+  debt:[...book.people.values()].reduce((n,p)=>n+p.debt,0)};
+}
+if(typeof module==='object'&&module.exports){module.exports={empty,decode,encode,merge,put,remove,alive,occurrences,splitWeekly,removeStudent,ledger,monthTotals,addDays,weekStart,endTime};return;}
+
+/* ---------- Storage ---------- */
+const PREFIX='mathboard-students-v1:',ACTIVE='mathboard-students-active-v1';
+let account='local',data=empty(),dirty=false,storageError='';
+function readStored(id){const raw=localStorage.getItem(PREFIX+id);return raw?decode(raw):empty();}
+function load(){
+ storageError='';
+ try{account=localStorage.getItem(ACTIVE)||'local';data=readStored(account);}
+ catch{data=empty();storageError='Не вдалося прочитати список учнів у цьому браузері. Щоб не втратити його, зміни вимкнено.';}
+}
+function persist(){
+ if(storageError)throw Error(storageError);
+ // Another tab may have saved meanwhile: merge instead of overwriting.
+ data=merge(readStored(account),data);
+ try{localStorage.setItem(PREFIX+account,encode(data));}
+ catch{throw Error('Браузер не дозволив зберегти дані. Звільніть місце або ввімкніть збереження для сайту.');}
+}
+function change(fn){
+ try{const next=merge(data);fn(next);const before=data;data=next;try{persist();}catch(e){data=before;throw e;}
+  dirty=true;scheduleSync(1200);return true;}
+ catch(e){void window.mbDialogs.alert(e.message);return false;}
+}
+const uid=()=>crypto.randomUUID();
+
+/* ---------- Private copy on the teacher's own Drive ---------- */
+let syncing=null,syncAgain=false,syncTimer=null,syncState='';
+const drive=()=>window.mbStudentsDrive;
+const driveReady=()=>!!drive()?.ready();
+function scheduleSync(delay){clearTimeout(syncTimer);if(driveReady())syncTimer=setTimeout(sync,delay);else paintSync();}
+// Data entered before the first sign-in joins the account; accounts never mix with each other.
+function useAccount(id){
+ if(account===id)return;
+ let next=readStored(id);
+ if(account==='local')next=merge(next,data);
+ localStorage.setItem(PREFIX+id,encode(next));localStorage.setItem(ACTIVE,id);
+ if(account==='local')localStorage.removeItem(PREFIX+'local');
+ account=id;data=next;
+}
+function sync(){
+ clearTimeout(syncTimer);
+ if(!driveReady()||storageError){paintSync();return Promise.resolve();}
+ if(syncing){syncAgain=true;return syncing;}
+ syncState='saving';paintSync();
+ syncing=(async()=>{
+  const session=await drive().session();
+  const id=session.account,previous=account;useAccount(id);
+  const files=await session.load(),remote=files.map(f=>decode(f.raw));
+  if(account!==id)throw Error('Акаунт змінився.');
+  const before=encode(data);dirty=false;data=merge(data,...remote);persist();
+  const raw=encode(data);
+  if(new Blob([raw]).size>MAX_BYTES)throw Error('Список учнів завеликий.');
+  const isEmpty=KINDS.every(k=>!data[k].size);
+  if(!isEmpty&&raw!==files[0]?.raw)await session.save(files[0]?.id||'',raw);
+  syncState='saved';
+  if(before!==raw||previous!==id)refreshView();
+ })().catch(e=>{dirty=true;syncState='error';console.warn('MathBoard students sync:',e?.message);}).finally(()=>{
+  syncing=null;paintSync();if(syncAgain){syncAgain=false;scheduleSync(300);}
+ });
+ return syncing;
+}
+
+/* ---------- Interface ---------- */
+let dialog=null,view='week',shownWeek='',shownMonth='',openStudent='',editing=null;
+const money=n=>n.toLocaleString('uk-UA')+' ₴';
+const dayDate=day=>new Date(day+'T12:00:00');
+const dayTitle=day=>dayDate(day).toLocaleDateString('uk-UA',{weekday:'short',day:'numeric',month:'long'});
+const shortDay=day=>dayDate(day).toLocaleDateString('uk-UA',{day:'numeric',month:'short'});
+const today=()=>localDay(new Date());
+function h(tag,props={},...children){
+ const n=document.createElement(tag);
+ for(const [k,v] of Object.entries(props)){
+  if(v==null||v===false)continue;
+  if(k==='class')n.className=v;else if(k==='text')n.textContent=v;else if(k.startsWith('on'))n[k]=v;
+  else if(k==='value')n.value=v;else if(k==='checked')n.checked=v;else n.setAttribute(k,v===true?'':v);
+ }
+ n.append(...children.flat().filter(c=>c!=null&&c!==false));return n;
+}
+const button=(text,onclick,cls='',props={})=>h('button',{type:'button',class:cls,text,onclick,...props});
+const field=(label,input)=>h('label',{},h('span',{text:label}),input);
+const allowed=()=>{const p=new URLSearchParams(location.search);return !p.has('mbOnlineRoom')&&!p.has('mbSharedCopy')&&!document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom');};
+const people=()=>alive(data,'students').sort((a,b)=>a.name.localeCompare(b.name,'uk'));
+const book=()=>ledger(data,localMoment(new Date()),addDays(shownWeek>today()?shownWeek:today(),70));
+
+function togglePaid(l){
+ change(d=>{
+  const own=alive(d,'payments').filter(p=>p.lid===l.id);
+  if(l.due>0)put(d,'payments',{id:uid(),sid:l.sid,date:today(),amount:l.due,lid:l.id});
+  else for(const p of own)remove(d,'payments',p.id);
+ });render();
+}
+function paidButton(l){
+ if(!l.price)return null;
+ if(l.due===0&&!l.direct)return h('span',{class:'st-paid st-chip',text:'✓ З авансу'});
+ return button(l.due?'Оплачено?':'✓ Оплачено',()=>togglePaid(l),'st-chip '+(l.due?(l.held?'st-due':''):'st-paid'),
+  {'aria-pressed':String(!l.due),title:l.due?'Позначити оплату '+money(l.due):'Скасувати позначку оплати'});
+}
+function weekView(){
+ const b=book(),now=today(),end=addDays(shownWeek,6),names=new Map(people().map(s=>[s.id,s.name]));
+ const go=n=>()=>{shownWeek=addDays(shownWeek,n);render();};
+ const days=[];
+ for(let i=0;i<7;i++){
+  const day=addDays(shownWeek,i),rows=b.lessons.filter(l=>l.date===day);
+  days.push(h('section',{class:'st-day'+(day===now?' st-today':''),'aria-label':dayTitle(day)},
+   h('header',{},h('strong',{text:dayTitle(day)}),button('+',()=>startLesson(day),'st-add',{'aria-label':'Додати заняття: '+dayTitle(day),title:'Додати заняття'})),
+   rows.map(l=>h('article',{class:'st-lesson'+(l.held?' st-held':'')},
+    button('',()=>editLesson(l),'st-open',{'aria-label':'Змінити: '+names.get(l.sid)+', '+l.time}),
+    h('b',{text:l.time+'–'+endTime(l.time,l.min)}),h('span',{class:'st-name',text:(l.rule?'↻ ':'')+names.get(l.sid)}),
+    l.topic&&h('small',{text:l.topic}),h('div',{class:'st-row'},h('span',{text:l.price?money(l.price):'Без оплати'}),paidButton(l))))));
+ }
+ return [h('div',{class:'st-bar'},button('‹',go(-7),'',{'aria-label':'Попередній тиждень'}),h('strong',{text:shortDay(shownWeek)+' – '+shortDay(end)}),button('›',go(7),'',{'aria-label':'Наступний тиждень'}),
+  shownWeek!==weekStart(now)&&button('Сьогодні',()=>{shownWeek=weekStart(today());render();}),
+  button('+ Заняття',()=>startLesson(now>=shownWeek&&now<=end?now:shownWeek),'st-main')),h('div',{class:'st-week'},days)];
+}
+function addStudentForm(){
+ const name=h('input',{placeholder:'Ім’я учня',maxlength:80,required:true,'aria-label':'Ім’я учня',autocomplete:'off'});
+ const price=h('input',{type:'number',min:0,max:1000000,step:1,inputmode:'numeric',placeholder:'Ціна, ₴','aria-label':'Ціна заняття, ₴',class:'st-price'});
+ return h('form',{class:'st-new',onsubmit:e=>{e.preventDefault();const id=uid();if(change(d=>put(d,'students',{id,name:name.value,price:Number(price.value||0),note:''}))){render();dialog.querySelector('.st-new input')?.focus();}}},name,price,h('button',{type:'submit',class:'st-main',text:'Додати учня'}));
+}
+function balance(p){return p.debt?h('span',{class:'st-chip st-due',text:'Борг '+money(p.debt)}):p.advance?h('span',{class:'st-chip st-paid',text:'Аванс '+money(p.advance)}):h('span',{class:'st-chip',text:'0 ₴'});}
+function studentDetails(s,b){
+ const p=b.people.get(s.id),mine=b.lessons.filter(l=>l.sid===s.id),next=mine.find(l=>!l.held);
+ const saveField=(key,input,read)=>{input.onchange=()=>{const value=read(input.value);if(value===''&&key==='name'){input.value=s.name;return;}change(d=>put(d,'students',{...d.students.get(s.id),[key]:value}));render();};return input;};
+ const amount=h('input',{type:'number',min:1,max:10000000,step:1,required:true,inputmode:'numeric',value:String(p.debt||s.price||''),placeholder:'Сума, ₴','aria-label':'Сума оплати, ₴'});
+ const when=h('input',{type:'date',value:today(),required:true,'aria-label':'Дата оплати'});
+ const paid=alive(data,'payments').filter(x=>x.sid===s.id).sort((x,y)=>x.date<y.date?1:x.date>y.date?-1:y.t-x.t);
+ return h('div',{class:'st-details'},
+  h('form',{class:'st-pay',onsubmit:e=>{e.preventDefault();change(d=>put(d,'payments',{id:uid(),sid:s.id,date:when.value,amount:Number(amount.value),lid:''}));render();}},amount,when,h('button',{type:'submit',class:'st-main',text:'Записати оплату'})),
+  h('div',{class:'st-row'},h('span',{text:next?'Наступне заняття: '+dayTitle(next.date)+', '+next.time:'Занять не заплановано'}),button('+ Заняття',()=>startLesson(today(),s.id))),
+  h('div',{class:'st-grid'},
+   field('Ім’я',saveField('name',h('input',{value:s.name,maxlength:80}),v=>line(v,80))),
+   field('Ціна заняття, ₴',saveField('price',h('input',{type:'number',min:0,max:1000000,step:1,value:String(s.price)}),v=>Number(v||0))),
+   field('Нотатка',saveField('note',h('input',{value:s.note,maxlength:300,placeholder:'Клас, контакт батьків…'}),v=>line(v,300)))),
+  paid.length?h('ul',{class:'st-history','aria-label':'Оплати'},paid.slice(0,30).map(x=>h('li',{},h('span',{text:shortDay(x.date)+' '+x.date.slice(0,4)}),h('b',{text:'+'+money(x.amount)}),
+   button('×',async()=>{if(await window.mbDialogs.confirm('Видалити оплату '+money(x.amount)+'?')){change(d=>remove(d,'payments',x.id));render();}},'st-x',{'aria-label':'Видалити оплату '+money(x.amount)})))):null,
+  button('Видалити учня',async()=>{if(await window.mbDialogs.confirm('Видалити учня «'+s.name+'» разом із його розкладом та історією оплат?')){change(d=>removeStudent(d,s.id));openStudent='';render();}},'st-danger'));
+}
+function peopleView(){
+ const b=book(),t=monthTotals(data,b,shownMonth);
+ const go=n=>()=>{const [y,m]=shownMonth.split('-').map(Number),d=new Date(Date.UTC(y,m-1+n,1));shownMonth=d.toISOString().slice(0,7);render();};
+ const stat=(label,value,cls='')=>h('div',{class:'st-stat '+cls},h('small',{text:label}),h('strong',{text:value}));
+ const list=people();
+ return [addStudentForm(),
+  list.length?[h('div',{class:'st-bar'},button('‹',go(-1),'',{'aria-label':'Попередній місяць'}),h('strong',{text:dayDate(shownMonth+'-01').toLocaleDateString('uk-UA',{month:'long',year:'numeric'})}),button('›',go(1),'',{'aria-label':'Наступний місяць'})),
+   h('div',{class:'st-stats'},stat('Проведено занять',String(t.count)),stat('Нараховано',money(t.charged)),stat('Отримано',money(t.received)),stat('Борг зараз',money(t.debt),t.debt?'st-due':''))]:h('p',{class:'st-empty',text:'Додайте першого учня: достатньо імені та ціни заняття.'}),
+  h('div',{class:'st-people'},list.map(s=>{const open=openStudent===s.id;return h('section',{},
+   h('button',{type:'button',class:'st-person','aria-expanded':String(open),onclick:()=>{openStudent=open?'':s.id;render();}},h('span',{class:'st-name',text:s.name}),h('small',{text:s.price?money(s.price)+' / заняття':''}),balance(b.people.get(s.id))),
+   open?studentDetails(s,b):null);}))];
+}
+function startLesson(day,sid=''){
+ const busy=occurrences(data,day,day).at(-1),known=people();
+ editing={draft:{sid:sid||(known.length===1?known[0].id:''),date:day,time:busy?endTime(busy.time,busy.min):'16:00',min:60,price:null,topic:'',weekly:false},source:null};view='form';render();
+}
+function editLesson(l){editing={draft:{...l},source:l};view='form';render();}
+function formView(){
+ const {draft,source}=editing,known=people(),series=!!source?.rule;
+ const name=h('input',{maxlength:80,placeholder:known.length?'або новий учень':'Ім’я учня','aria-label':'Новий учень',autocomplete:'off'});
+ const price=h('input',{type:'number',min:0,max:1000000,step:1,inputmode:'numeric',required:true,value:String(draft.price??data.students.get(draft.sid)?.price??'')});
+ const date=h('input',{type:'date',required:true,value:draft.date}),time=h('input',{type:'time',required:true,value:draft.time});
+ const min=h('input',{type:'number',min:5,max:600,step:5,required:true,inputmode:'numeric',value:String(draft.min)});
+ const topic=h('input',{maxlength:200,value:draft.topic,placeholder:'Необов’язково'}),weekly=h('input',{type:'checkbox',checked:draft.weekly});
+ let sid=draft.sid;
+ const chips=h('div',{class:'st-chips',role:'group','aria-label':'Учень'},known.map(s=>button(s.name,()=>{sid=s.id;name.value='';price.value=String(s.price);paint();},'st-chip',{'data-sid':s.id})));
+ const paint=()=>{for(const c of chips.children)c.setAttribute('aria-pressed',String(c.dataset.sid===sid));};
+ name.oninput=()=>{if(name.value.trim()){sid='';paint();}};paint();
+ const done=()=>{const day=date.value;editing=null;view='week';if(validDate(day))shownWeek=weekStart(day);render();};
+ function save(following){
+  if(!form.reportValidity())return;
+  if(!sid&&!line(name.value,80)){void window.mbDialogs.alert('Оберіть учня або введіть ім’я нового.');return;}
+  const ok=change(d=>{
+   let who=sid;
+   if(!who){who=uid();put(d,'students',{id:who,name:name.value,price:Number(price.value),note:''});}
+   const record={sid:who,date:date.value,time:time.value,min:Number(min.value),price:Number(price.value),topic:topic.value,weekly:!series&&weekly.checked,until:''};
+   if(following){splitWeekly(d,source,record,uid());return;}
+   const id=source?.id||uid();put(d,'lessons',{...record,id});
+   // The mark of payment follows the lesson to its first weekly occurrence or to another student.
+   for(const p of alive(d,'payments'))if(source&&p.lid===source.id)put(d,'payments',{...p,sid:who,lid:record.weekly?id+'@'+record.date:id});
+  });
+  if(ok)done();
+ }
+ async function drop(following){
+  if(!await window.mbDialogs.confirm(following?'Видалити це та всі наступні заняття серії?':'Видалити заняття '+dayTitle(source.date)+', '+source.time+'?'))return;
+  if(change(d=>following?splitWeekly(d,source,null,''):remove(d,'lessons',source.id)))done();
+ }
+ const canFollow=series&&!!data.lessons.get(source.rule)&&!data.lessons.get(source.rule).del;
+ const form=h('form',{class:'st-form',onsubmit:e=>{e.preventDefault();save(false);}},
+  h('strong',{text:source?'Заняття':'Нове заняття'}),chips,name,
+  h('div',{class:'st-grid'},field('Дата',date),field('Час',time),field('Тривалість, хв',min),field('Ціна, ₴',price)),field('Тема',topic),
+  series?h('small',{text:'↻ Щотижневе заняття'}):h('label',{class:'st-check'},weekly,h('span',{text:'Повторювати щотижня'})),
+  h('div',{class:'st-row st-actions'},h('button',{type:'submit',class:'st-main',text:canFollow?'Зберегти лише це':'Зберегти'}),canFollow&&button('Зберегти це й наступні',()=>save(true)),button('Скасувати',()=>{editing=null;view='week';render();})),
+  source&&h('div',{class:'st-row st-actions'},button(canFollow?'Видалити лише це':'Видалити заняття',()=>drop(false),'st-danger'),canFollow&&button('Видалити це й наступні',()=>drop(true),'st-danger')));
+ return [form];
+}
+function paintSync(){
+ const box=dialog?.querySelector('[data-st-sync]');if(!box)return;
+ box.replaceChildren();
+ if(storageError){box.append(h('span',{class:'st-due',text:storageError}));return;}
+ if(!driveReady()){
+  box.append(h('span',{text:'🔒 Дані бачите лише ви. Зараз вони тільки в цьому браузері. '}));
+  if(window.mbUnifiedAccount)box.append(button('Зберігати й у моєму Google Drive',()=>{dialog.close();window.mbUnifiedAccount.open();},'st-link'));
+  return;
+ }
+ if(syncState==='error'){box.append(h('span',{text:'Збережено в браузері, але не в Google Drive. '}),button('Повторити',sync,'st-link'));return;}
+ box.append(h('span',{text:syncState==='saved'&&!dirty?'🔒 Дані бачите лише ви. Збережено у вашому Google Drive.':'Збереження у вашому Google Drive…'}));
+}
+function render(){
+ if(!dialog?.open)return;
+ for(const b of dialog.querySelectorAll('[data-st-tab]'))b.setAttribute('aria-pressed',String(b.dataset.stTab===(view==='people'?'people':'week')));
+ const body=dialog.querySelector('[data-st-body]'),scroll=body.scrollTop;
+ body.replaceChildren(...(view==='form'?formView():view==='people'?peopleView():weekView()).flat());
+ if(view!=='form')body.scrollTop=scroll;paintSync();
+}
+// A background sync must not wipe what the teacher is typing.
+function refreshView(){if(view!=='form'&&!dialog?.querySelector('[data-st-body]')?.contains(document.activeElement?.closest?.('input')))render();}
+// On a phone the week is a list, so start from today.
+function showToday(){const day=dialog.querySelector('.st-today'),body=dialog.querySelector('[data-st-body]');if(day&&matchMedia('(max-width:900px)').matches)body.scrollTop+=day.getBoundingClientRect().top-body.getBoundingClientRect().top-8;}
+function open(){
+ if(!allowed()||dialog?.open||document.querySelector('dialog[open]'))return;
+ load();shownWeek=weekStart(today());shownMonth=today().slice(0,7);openStudent='';editing=null;view=people().length?'week':'people';
+ if(!dialog){
+  style();dialog=h('dialog',{id:'mb-students','aria-label':'Учні, розклад і оплати'});
+  const tab=(id,text)=>button(text,()=>{view=id;editing=null;render();},'',{'data-st-tab':id});
+  dialog.append(h('header',{class:'st-head'},tab('week','Розклад'),tab('people','Учні та оплати'),button('×',()=>dialog.close(),'st-x',{'aria-label':'Закрити',title:'Закрити'})),h('div',{'data-st-body':true}),h('footer',{'data-st-sync':true,'aria-live':'polite'}));
+  // Board shortcuts must not react to typing here.
+  for(const type of ['keydown','keyup','pointerdown','click','paste','copy','cut'])dialog.addEventListener(type,e=>e.stopPropagation());
+  document.body.append(dialog);
+ }
+ dialog.showModal();render();showToday();sync();
+}
+function style(){
+ document.head.append(h('style',{id:'mb-students-style',text:`
+#mb-students{position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(1180px,calc(100vw - 24px));max-width:none;height:min(760px,calc(100dvh - 24px));max-height:none;padding:0;border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--ink);font:14px/1.4 system-ui,sans-serif;overflow:hidden!important;scrollbar-gutter:auto!important}
+#mb-students[open]{display:flex;flex-direction:column}#mb-students::backdrop{background:#0007}
+#mb-students *{box-sizing:border-box}
+#mb-students .st-head{display:flex;gap:8px;padding:12px;border-bottom:1px solid var(--line)}#mb-students .st-head .st-x{margin-left:auto}
+#mb-students [data-st-body]{flex:1;min-height:0;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:12px}
+#mb-students [data-st-body]>*{flex:none}
+#mb-students footer{padding:8px 12px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+#mb-students button{font:600 14px/1.2 system-ui,sans-serif;min-height:40px;padding:6px 13px;border:1px solid var(--line);border-radius:9px;background:transparent;color:inherit;cursor:pointer}
+#mb-students button:hover{background:var(--accent-soft)}#mb-students :is(button,input):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#mb-students button[aria-pressed=true]:not(.st-paid){background:var(--accent-soft);border-color:var(--accent)}
+#mb-students .st-main{border-color:var(--accent);background:var(--accent-soft)}
+#mb-students .st-danger{border-color:#dc6262}#mb-students .st-x{width:40px;padding:0;font-size:20px}
+#mb-students .st-link{min-height:24px;padding:0;border:0;text-decoration:underline;font-size:12px;color:var(--accent)}
+#mb-students input:not([type=checkbox]){width:100%;min-width:0;min-height:40px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:inherit;font:16px/1.2 system-ui,sans-serif}
+#mb-students label{display:grid;gap:4px;font-size:12px;color:var(--muted)}#mb-students label input{color:var(--ink)}
+#mb-students .st-check{display:flex;align-items:center;gap:9px;min-height:40px;font-size:14px;color:inherit}#mb-students .st-check input{width:20px;height:20px;margin:0}
+#mb-students .st-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#mb-students .st-bar .st-main{margin-left:auto}
+#mb-students .st-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;flex:1 0 auto}
+#mb-students .st-day{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);border-radius:10px;padding:8px;min-width:0}#mb-students .st-today{border-color:var(--accent)}
+#mb-students .st-day header{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:13px}#mb-students .st-today header strong{color:var(--accent)}
+#mb-students .st-add{min-height:32px;width:32px;padding:0;flex:none;font-size:18px}
+#mb-students .st-lesson{position:relative;display:grid;gap:3px;padding:8px;border-radius:8px;background:var(--accent-soft);overflow-wrap:anywhere}#mb-students .st-held{opacity:.88}
+#mb-students .st-open{position:absolute;inset:0;width:100%;height:100%;min-height:0;border-color:transparent;background:transparent}
+#mb-students .st-lesson .st-chip{position:relative;z-index:1}#mb-students .st-name{font-weight:700;overflow-wrap:anywhere}#mb-students small{color:var(--muted)}
+#mb-students .st-row{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}#mb-students .st-actions{justify-content:flex-start}
+#mb-students .st-chip{display:inline-flex;align-items:center;min-height:32px;padding:3px 9px;border:1px solid var(--line);border-radius:16px;font-size:12px;font-weight:600;background:var(--panel)}
+#mb-students .st-paid{border-color:#2f9e6e;box-shadow:inset 0 0 0 1px #2f9e6e}#mb-students .st-due{border-color:#dc6262;box-shadow:inset 0 0 0 1px #dc6262}
+#mb-students .st-chips{display:flex;flex-wrap:wrap;gap:6px;max-height:150px;overflow:auto;padding:2px}#mb-students .st-chips .st-chip{min-height:38px;font-size:14px}
+#mb-students .st-new,#mb-students .st-pay{display:flex;gap:8px;flex-wrap:wrap}#mb-students .st-new input{flex:3 1 180px;width:auto}#mb-students .st-new .st-price{flex:1 1 90px}#mb-students .st-pay input{flex:1 1 130px;width:auto}
+#mb-students .st-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}#mb-students .st-stat{border:1px solid var(--line);border-radius:10px;padding:9px 11px;display:grid;gap:2px}#mb-students .st-stat strong{font-size:18px}
+#mb-students .st-people{display:grid;gap:6px}#mb-students .st-people section{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+#mb-students .st-person{display:flex;align-items:center;gap:10px;width:100%;min-height:50px;border:0;border-radius:0;text-align:left}#mb-students .st-person .st-chip{margin-left:auto;flex:none}
+#mb-students .st-details{display:grid;gap:12px;padding:12px;border-top:1px solid var(--line)}#mb-students .st-details>.st-danger{justify-self:start}
+#mb-students .st-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+#mb-students .st-history{list-style:none;margin:0;padding:0;max-height:180px;overflow:auto}#mb-students .st-history li{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line)}#mb-students .st-history .st-x{margin-left:auto;border:0}
+#mb-students .st-form{display:grid;gap:12px;width:100%;max-width:620px;margin:0 auto}#mb-students .st-form>strong{font-size:17px}#mb-students .st-empty{margin:8px 0;color:var(--muted)}
+@media(max-width:900px){#mb-students .st-week{grid-template-columns:1fr;gap:6px}}
+@media(max-width:600px){#mb-students{width:100vw;height:100dvh;border:0;border-radius:0}#mb-students .st-stats{grid-template-columns:1fr 1fr}#mb-students .st-new .st-main{flex:1 1 100%}}
+`}));
+}
+function install(){
+ const nav=document.getElementById('mb709-board-tabs');if(!nav)return;
+ let b=document.getElementById('mb-students-open');
+ if(!b){
+  b=button('Учні',open,'',{id:'mb-students-open','aria-haspopup':'dialog',title:'Учні, розклад і оплати'});
+  // Beside the save indicator, one tap away on every screen size.
+  document.head.append(h('style',{text:'#mb709-board-tabs>#mb-students-open{flex:0 0 auto;order:9;margin-left:6px;min-height:28px;padding:3px 11px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:600 12px system-ui;cursor:pointer}#mb709-board-tabs>#mb-students-open:hover{background:var(--accent-soft)}@media(pointer:coarse){#mb709-board-tabs>#mb-students-open{min-height:34px}}'}));
+ }
+ if(b.parentNode!==nav)nav.append(b);
+ if(b.hidden===allowed())b.hidden=!allowed();
+ if(dialog?.open&&!allowed())dialog.close();
+}
+window.addEventListener('storage',e=>{if(dialog?.open&&(e.key===ACTIVE||e.key===PREFIX+account)&&!syncing){load();refreshView();}});
+window.addEventListener('online',()=>{if(dirty)scheduleSync(1000);});
+// Google Drive calls this after sign-in or token renewal, also when this window is closed.
+window.mbStudents={open,driveChanged(){if(!driveReady()){paintSync();return;}if(!dialog?.open&&!dirty)return;scheduleSync(500);}};
+load();
+new MutationObserver(install).observe(document.body,{childList:true,attributes:true,attributeFilter:['class']});
+let tries=0;const timer=setInterval(()=>{install();if(document.getElementById('mb-students-open')||++tries>100)clearInterval(timer);},100);
+})();
