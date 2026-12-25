@@ -1,6 +1,7 @@
 /* MathBoard: the teacher's private list of students, lessons and payments.
    Data stays in this browser and, after Google sign-in, in one private file on the teacher's own Drive.
-   Nothing here is sent to the MathBoard server, to rooms or into lesson files. */
+   Nothing here is sent to the MathBoard server, to rooms or into lesson files, except the random id
+   of an entry when the teacher opens its lasting board. An entry may be one pupil or a whole group. */
 (()=>{'use strict';
 const KINDS=['students','lessons','payments'];
 const DAY=86400000,MAX_BYTES=4*1024*1024;
@@ -26,7 +27,7 @@ function cleanRecord(kind,r){
  if(r.del===true)return {id:r.id,t:r.t,del:true};
  if(kind==='students'){
   const name=line(r.name,80);
-  return name&&whole(r.price,0,1e6)?{id:r.id,t:r.t,name,price:r.price,note:line(r.note,300)}:null;
+  return name&&whole(r.price,0,1e6)?{id:r.id,t:r.t,name,price:r.price,note:line(r.note,300),...(r.board===true?{board:true}:{})}:null;
  }
  if(!validId(r.sid)||!validDate(r.date))return null;
  if(kind==='payments')return whole(r.amount,1,1e7)?{id:r.id,t:r.t,sid:r.sid,date:r.date,amount:r.amount,lid:validId(r.lid)?r.lid:''}:null;
@@ -217,6 +218,46 @@ const allowed=()=>{const p=new URLSearchParams(location.search);return !p.has('m
 const people=()=>alive(data,'students').sort((a,b)=>a.name.localeCompare(b.name,'uk'));
 const book=()=>ledger(data,localMoment(new Date()),addDays(shownWeek>today()?shownWeek:today(),70));
 
+/* ---------- Lasting board of a pupil or a group ---------- */
+const boards=()=>window.mbLasting?.available()?window.mbLasting:null;
+const signedIn=()=>!!window.mbTeacher?.active();
+let waiting=null;
+// The board lives on the server, so its owner has to be recognised. After the sign-in the same action goes on.
+function withTeacher(next){
+ if(signedIn())return next();
+ dialog.close();window.mbTeacher.signIn();
+ clearInterval(waiting);const until=Date.now()+300000;
+ waiting=setInterval(()=>{if(Date.now()>until)clearInterval(waiting);else if(signedIn()&&!document.querySelector('dialog[open]')){clearInterval(waiting);next();}},400);
+}
+const boardError=e=>window.mbDialogs.alert(e?.code===429?'Забагато дошок або спроб. Спробуйте пізніше чи видаліть зайві записи.':e?.name==='TypeError'||e?.name==='TimeoutError'?'Немає зв’язку із сервером. Спробуйте ще раз.':e?.message||'Не вдалося відкрити дошку.');
+const markBoard=s=>s.board||change(d=>put(d,'students',{...d.students.get(s.id),board:true}));
+function startButton(s,cls=''){
+ return boards()&&button('Почати урок',e=>{const b=e.currentTarget;withTeacher(async()=>{
+  b.disabled=true;try{markBoard(s);await boards().start(s.id,s.name);}catch(error){b.disabled=false;await boardError(error);}
+ });},cls,{'aria-label':'Почати урок: '+s.name,title:'Відкрити постійну дошку'});
+}
+function linkRow(s){
+ const field=h('input',{readonly:true,hidden:true,'aria-label':'Постійне посилання: '+s.name,onclick:()=>field.select()});
+ const telegram=h('a',{hidden:true,target:'_blank',rel:'noopener noreferrer',text:'Telegram'});
+ const copy=button('Посилання на дошку',()=>withTeacher(async()=>{
+  copy.disabled=true;
+  try{
+   markBoard(s);field.value=await boards().link(s.id);field.hidden=telegram.hidden=false;
+   telegram.href='https://t.me/share/url?url='+encodeURIComponent(field.value)+'&text='+encodeURIComponent('Наша дошка для уроків');
+   try{await navigator.clipboard.writeText(field.value);copy.textContent='Скопійовано';}catch{field.focus();field.select();}
+  }catch(e){await boardError(e);}finally{copy.disabled=false;}
+ }),'',{title:'Скопіювати постійне посилання для учня або групи'});
+ return h('div',{class:'st-link-row'},copy,field,telegram);
+}
+async function deleteStudent(s){
+ if(!await window.mbDialogs.confirm('Видалити «'+s.name+'» разом із розкладом, історією оплат'+(s.board?' і постійною дошкою':'')+'?'))return;
+ if(s.board&&boards()){
+  if(!signedIn()){await window.mbDialogs.alert('Увійдіть через Google, щоб разом видалити й постійну дошку.');return;}
+  try{await boards().remove(s.id);}catch(e){await boardError(e);return;}
+ }
+ change(d=>removeStudent(d,s.id));openStudent='';render();
+}
+
 function togglePaid(l){
  change(d=>{
   const own=alive(d,'payments').filter(p=>p.lid===l.id);
@@ -231,7 +272,7 @@ function paidButton(l){
   {'aria-pressed':String(!l.due),title:l.due?'Позначити оплату '+money(l.due):'Скасувати позначку оплати'});
 }
 function weekView(){
- const b=book(),now=today(),end=addDays(shownWeek,6),names=new Map(people().map(s=>[s.id,s.name]));
+ const b=book(),now=today(),end=addDays(shownWeek,6),known=new Map(people().map(s=>[s.id,s])),names=new Map([...known].map(([id,s])=>[id,s.name]));
  const go=n=>()=>{shownWeek=addDays(shownWeek,n);render();};
  const days=[];
  for(let i=0;i<7;i++){
@@ -241,16 +282,16 @@ function weekView(){
    rows.map(l=>h('article',{class:'st-lesson'+(l.held?' st-held':'')},
     button('',()=>editLesson(l),'st-open',{'aria-label':'Змінити: '+names.get(l.sid)+', '+l.time}),
     h('b',{text:l.time+'–'+endTime(l.time,l.min)}),h('span',{class:'st-name',text:(l.rule?'↻ ':'')+names.get(l.sid)}),
-    l.topic&&h('small',{text:l.topic}),h('div',{class:'st-row'},h('span',{text:l.price?money(l.price):'Без оплати'}),paidButton(l))))));
+    l.topic&&h('small',{text:l.topic}),h('div',{class:'st-row'},h('span',{text:l.price?money(l.price):'Без оплати'}),paidButton(l)),day===now&&known.has(l.sid)&&startButton(known.get(l.sid),'st-main st-start')))));
  }
  return [h('div',{class:'st-bar'},button('‹',go(-7),'',{'aria-label':'Попередній тиждень'}),h('strong',{text:shortDay(shownWeek)+' – '+shortDay(end)}),button('›',go(7),'',{'aria-label':'Наступний тиждень'}),
   shownWeek!==weekStart(now)&&button('Сьогодні',()=>{shownWeek=weekStart(today());render();}),
   button('+ Заняття',()=>startLesson(now>=shownWeek&&now<=end?now:shownWeek),'st-main')),h('div',{class:'st-week'},days)];
 }
 function addStudentForm(){
- const name=h('input',{placeholder:'Ім’я учня',maxlength:80,required:true,'aria-label':'Ім’я учня',autocomplete:'off'});
+ const name=h('input',{placeholder:'Ім’я учня або назва групи',maxlength:80,required:true,'aria-label':'Ім’я учня або назва групи',autocomplete:'off'});
  const price=h('input',{type:'number',min:0,max:1000000,step:1,inputmode:'numeric',placeholder:'Ціна, ₴','aria-label':'Ціна заняття, ₴',class:'st-price'});
- return h('form',{class:'st-new',onsubmit:e=>{e.preventDefault();const id=uid();if(change(d=>put(d,'students',{id,name:name.value,price:Number(price.value||0),note:''}))){render();dialog.querySelector('.st-new input')?.focus();}}},name,price,h('button',{type:'submit',class:'st-main',text:'Додати учня'}));
+ return h('form',{class:'st-new',onsubmit:e=>{e.preventDefault();const id=uid();if(change(d=>put(d,'students',{id,name:name.value,price:Number(price.value||0),note:''}))){render();dialog.querySelector('.st-new input')?.focus();}}},name,price,h('button',{type:'submit',class:'st-main',text:'Додати'}));
 }
 function balance(p){return p.debt?h('span',{class:'st-chip st-due',text:'Борг '+money(p.debt)}):p.advance?h('span',{class:'st-chip st-paid',text:'Аванс '+money(p.advance)}):h('span',{class:'st-chip',text:'0 ₴'});}
 function studentDetails(s,b){
@@ -260,15 +301,16 @@ function studentDetails(s,b){
  const when=h('input',{type:'date',value:today(),required:true,'aria-label':'Дата оплати'});
  const paid=alive(data,'payments').filter(x=>x.sid===s.id).sort((x,y)=>x.date<y.date?1:x.date>y.date?-1:y.t-x.t);
  return h('div',{class:'st-details'},
+  boards()&&linkRow(s),
   h('form',{class:'st-pay',onsubmit:e=>{e.preventDefault();change(d=>put(d,'payments',{id:uid(),sid:s.id,date:when.value,amount:Number(amount.value),lid:''}));render();}},amount,when,h('button',{type:'submit',class:'st-main',text:'Записати оплату'})),
   h('div',{class:'st-row'},h('span',{text:next?'Наступне заняття: '+dayTitle(next.date)+', '+next.time:'Занять не заплановано'}),button('+ Заняття',()=>startLesson(today(),s.id))),
   h('div',{class:'st-grid'},
-   field('Ім’я',saveField('name',h('input',{value:s.name,maxlength:80}),v=>line(v,80))),
+   field('Ім’я або назва групи',saveField('name',h('input',{value:s.name,maxlength:80}),v=>line(v,80))),
    field('Ціна заняття, ₴',saveField('price',h('input',{type:'number',min:0,max:1000000,step:1,value:String(s.price)}),v=>Number(v||0))),
    field('Нотатка',saveField('note',h('input',{value:s.note,maxlength:300,placeholder:'Клас, контакт батьків…'}),v=>line(v,300)))),
   paid.length?h('ul',{class:'st-history','aria-label':'Оплати'},paid.slice(0,30).map(x=>h('li',{},h('span',{text:shortDay(x.date)+' '+x.date.slice(0,4)}),h('b',{text:'+'+money(x.amount)}),
    button('×',async()=>{if(await window.mbDialogs.confirm('Видалити оплату '+money(x.amount)+'?')){change(d=>remove(d,'payments',x.id));render();}},'st-x',{'aria-label':'Видалити оплату '+money(x.amount)})))):null,
-  button('Видалити учня',async()=>{if(await window.mbDialogs.confirm('Видалити учня «'+s.name+'» разом із його розкладом та історією оплат?')){change(d=>removeStudent(d,s.id));openStudent='';render();}},'st-danger'));
+  button('Видалити',()=>deleteStudent(s),'st-danger',{'aria-label':'Видалити: '+s.name}));
 }
 function peopleView(){
  const b=book(),t=monthTotals(data,b,shownMonth);
@@ -277,9 +319,9 @@ function peopleView(){
  const list=people();
  return [addStudentForm(),
   list.length?[h('div',{class:'st-bar'},button('‹',go(-1),'',{'aria-label':'Попередній місяць'}),h('strong',{text:dayDate(shownMonth+'-01').toLocaleDateString('uk-UA',{month:'long',year:'numeric'})}),button('›',go(1),'',{'aria-label':'Наступний місяць'})),
-   h('div',{class:'st-stats'},stat('Проведено занять',String(t.count)),stat('Нараховано',money(t.charged)),stat('Отримано',money(t.received)),stat('Борг зараз',money(t.debt),t.debt?'st-due':''))]:h('p',{class:'st-empty',text:'Додайте першого учня: достатньо імені та ціни заняття.'}),
-  h('div',{class:'st-people'},list.map(s=>{const open=openStudent===s.id;return h('section',{},
-   h('button',{type:'button',class:'st-person','aria-expanded':String(open),onclick:()=>{openStudent=open?'':s.id;render();}},h('span',{class:'st-name',text:s.name}),h('small',{text:s.price?money(s.price)+' / заняття':''}),balance(b.people.get(s.id))),
+   h('div',{class:'st-stats'},stat('Проведено занять',String(t.count)),stat('Нараховано',money(t.charged)),stat('Отримано',money(t.received)),stat('Борг зараз',money(t.debt),t.debt?'st-due':''))]:h('p',{class:'st-empty',text:'Додайте учня або групу: достатньо імені чи назви та ціни заняття. Для групи вкажіть ціну за все заняття разом.'}),
+  h('div',{class:'st-people'},list.map(s=>{const open=openStudent===s.id;return h('section',{},h('div',{class:'st-head-row'},
+   h('button',{type:'button',class:'st-person','aria-expanded':String(open),onclick:()=>{openStudent=open?'':s.id;render();}},h('span',{class:'st-name',text:s.name}),h('small',{text:s.price?money(s.price)+' / заняття':''}),balance(b.people.get(s.id))),startButton(s,'st-main st-start')),
    open?studentDetails(s,b):null);}))];
 }
 function startLesson(day,sid=''){
@@ -289,7 +331,7 @@ function startLesson(day,sid=''){
 function editLesson(l){editing={draft:{...l},source:l};view='form';render();}
 function formView(){
  const {draft,source}=editing,known=people(),series=!!source?.rule;
- const name=h('input',{maxlength:80,placeholder:known.length?'або новий учень':'Ім’я учня','aria-label':'Новий учень',autocomplete:'off'});
+ const name=h('input',{maxlength:80,placeholder:known.length?'або новий учень чи група':'Ім’я учня або назва групи','aria-label':'Новий учень',autocomplete:'off'});
  const price=h('input',{type:'number',min:0,max:1000000,step:1,inputmode:'numeric',required:true,value:String(draft.price??data.students.get(draft.sid)?.price??'')});
  const date=h('input',{type:'date',required:true,value:draft.date}),time=h('input',{type:'time',required:true,value:draft.time});
  const min=h('input',{type:'number',min:5,max:600,step:5,required:true,inputmode:'numeric',value:String(draft.min)});
@@ -396,6 +438,9 @@ function style(){
 #mb-students .st-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}#mb-students .st-stat{border:1px solid var(--line);border-radius:10px;padding:9px 11px;display:grid;gap:2px}#mb-students .st-stat strong{font-size:18px}
 #mb-students .st-people{display:grid;gap:6px}#mb-students .st-people section{border:1px solid var(--line);border-radius:10px;overflow:hidden}
 #mb-students .st-person{display:flex;align-items:center;gap:10px;width:100%;min-height:50px;border:0;border-radius:0;text-align:left}#mb-students .st-person .st-chip{margin-left:auto;flex:none}
+#mb-students .st-head-row{display:flex;align-items:center}#mb-students .st-head-row .st-person{flex:1;min-width:0}#mb-students .st-head-row .st-start{flex:none;margin-right:8px}
+#mb-students .st-lesson .st-start{position:relative;z-index:1;width:100%;padding:6px 4px;background:var(--panel)}
+#mb-students .st-link-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#mb-students .st-link-row input{flex:1 1 200px;width:auto}#mb-students .st-link-row a{color:var(--accent)}#mb-students [hidden]{display:none!important}
 #mb-students .st-details{display:grid;gap:12px;padding:12px;border-top:1px solid var(--line)}#mb-students .st-details>.st-danger{justify-self:start}
 #mb-students .st-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
 #mb-students .st-history{list-style:none;margin:0;padding:0;max-height:180px;overflow:auto}#mb-students .st-history li{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line)}#mb-students .st-history .st-x{margin-left:auto;border:0}

@@ -2,6 +2,7 @@ import {driveConfigured,driveAccount,unifiedGoogleGrant} from './drive.mjs';
 import {boardDemonstration,videoAction,closeVideo,leaveVideo,cloudVideoOrigin,videoAvailability} from './livekit.mjs';
 import {REALTIME_ACTIONS,realtimeFields,realtimeRoomAction,cleanupRealtimeRoom} from './realtime-routes.mjs';
 import {HOMEWORK_ACTIONS,homeworkBodyLimit,homeworkRequest,homeworkStorage,homeworkAlarm,homeworkWipe} from './homework.mjs';
+import {LASTING_ACTIONS,PERMANENT,BLANK_BOARD,lastingRequest,lastingRenew,lastingWipe,lastingStorage,lastingPerson,lastingDecide,lastingRow,lastingPeople,cleanName} from './lasting.mjs';
 // MathBoard room service. Google ID tokens accepted only at teacher-login; Drive tokens never accepted.
 const MAX_BOARD=512*1024, MAX_REQUEST=MAX_BOARD*6+4096;
 const TTL=4*60*60*1000, LIVE=90_000, LIMIT=32;
@@ -77,6 +78,23 @@ export function normalizeLessonCode(value){if(typeof value!=='string'||value.len
 function newLessonCode(){return Array.from(crypto.getRandomValues(new Uint8Array(12)),n=>CODE_ALPHABET[n&31]).join('')}
 function codeStub(env,code){return env.ROOMS.get(env.ROOMS.idFromName('lesson-code:'+code))}
 async function roomInternal(env,id,action,data){return env.ROOMS.get(env.ROOMS.idFromName(id)).fetch('https://room.internal/'+action,{method:'POST',body:JSON.stringify(data)})}
+const lastingTools=(env,extra={})=>({
+ inside:(id,action,data)=>roomInternal(env,id,action,data),
+ codeInside:async(code,action,data)=>codeStub(env,code).fetch('https://room.internal/'+action,{method:'POST',body:JSON.stringify(action==='code-store'?{...data,revoke:await hash(data.revoke)}:data)}),
+ make:{secret:random,code:newLessonCode},...extra});
+// The code finds the board; Google, a device key or the teacher's own decision opens it.
+async function lastingJoin(d,env){
+ const code=normalizeLessonCode(d.code);if(!code)return err('Code invalid',403);
+ let person;
+ if(d.credential!==undefined){
+  let sub;try{sub=await verifyGoogleCredential(d.credential,env.GOOGLE_CLIENT_ID)}catch{return err('Google verification unavailable',503)}
+  if(!sub)return err('Google credential invalid',401);
+  // Verified just above, so the same payload can be read for the name.
+  const claims=JSON.parse(new TextDecoder().decode(un64(d.credential.split('.')[1])));
+  person={sub:await hash('google:'+sub),name:cleanName(claims.name),email:claims.email_verified===true&&typeof claims.email==='string'?claims.email.slice(0,100):''};
+ }else if(d.name!==undefined){person={name:cleanName(d.name)};if(!person.name)return err('Invalid name');}
+ return codeStub(env,code).fetch('https://room.internal/code-enter',{method:'POST',body:JSON.stringify({lasting:true,person,key:valid(d.key)?d.key:undefined})});
+}
 async function codeRequest(d,env){
  if(d.action==='code-create'){
   if(!Array.isArray(d.rooms)||d.rooms.length<1||d.rooms.length>40||new Set(d.rooms.map(r=>r?.room)).size!==d.rooms.length||!d.rooms.every(r=>valid(r?.room)&&valid(r?.token)&&valid(r?.invite)))return err('Invalid room list');
@@ -228,6 +246,8 @@ function policy(s,m){
    hands:s.members.filter(x=>x.hand).sort((a,b)=>a.hand-b.hand).map(x=>({id:x.id,label:x.label,alias:x.alias||''}))}:personalLabel(m)),
   presenterPage:Number.isInteger(s.presenterPage)?s.presenterPage:0,...(demo?{presenterView:s.presenterView||null}:{})};
 }
+// Pupils join a lasting board again for every lesson: reuse the numbers instead of counting forever.
+function freeNumber(s){const used=new Set(s.members.map(m=>m.label));let n=1;while(used.has('Учасник '+n))n++;return n}
 function objectMap(raw){const map=new Map();if(raw)JSON.parse(raw).pages.forEach((page,i)=>page.forEach(o=>map.set(o._id,{page:i,o})));return map}
 function stable(v){if(Array.isArray(v))return '['+v.map(stable).join(',')+']';if(v&&typeof v==='object')return '{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}';return JSON.stringify(v)}
 function protectedIds(raw,locks){const objects=objectMap(raw),ids=new Set(locks),pending=[...ids];while(pending.length){const id=pending.pop(),o=objects.get(id)?.o;if(!o)continue;const stack=[o];while(stack.length){const v=stack.pop();if(!v||typeof v!=='object')continue;for(const [k,val] of Object.entries(v)){if(['$id','graphId','mb86PlaneId'].includes(k)&&Number.isSafeInteger(val)&&objects.has(val)&&!ids.has(val)){ids.add(val);pending.push(val)}if(val&&typeof val==='object')stack.push(val)}}}return ids}
@@ -279,13 +299,15 @@ export default {async fetch(req,env){
    const d=await smallJSON(req);
    if(env.LIVEKIT_MODE==='cloud'&&String(d.action).startsWith('video-')&&origin!==cloudVideoOrigin(env))
     return new Response(JSON.stringify({error:'Video origin not allowed'}),{status:403,headers:{...cors,'Content-Type':'application/json'}});
-   if(!['board-write','create-task','share-create','share-update'].includes(d.action)&&JSON.stringify(d).length>(d.action==='code-create'?14000:['teacher-login','google-login'].includes(d.action)?9000:['realtime-publish','realtime-answer'].includes(d.action)?300000:HOMEWORK_ACTIONS.includes(d.action)?homeworkBodyLimit(d.action):2048))throw Error('Body too large');
+   if(!['board-write','create-task','share-create','share-update'].includes(d.action)&&JSON.stringify(d).length>(d.action==='code-create'?14000:['teacher-login','google-login','lasting-join'].includes(d.action)?9000:['realtime-publish','realtime-answer'].includes(d.action)?300000:HOMEWORK_ACTIONS.includes(d.action)?homeworkBodyLimit(d.action):2048))throw Error('Body too large');
    // Ordinary checks are local. An explicit production probe takes no user data.
    if(d.action==='video-availability')res=json(await videoAvailability(env,
     origin==='https://mathboard.pp.ua'&&d.verify===true&&Object.keys(d).length===2));
    else if(HOMEWORK_ACTIONS.includes(d.action)){
     const denied=d.action==='homework-create'?await authorizeCreation(d,env):null;
     res=denied||await homeworkRequest(d,env,sessionConfigured(env)?await teacherIdentity(d.teacherToken,sessionSecret(env)):null);
+   }else if(LASTING_ACTIONS.includes(d.action)){
+    res=d.action==='lasting-join'?await lastingJoin(d,env):await lastingRequest(d,sessionConfigured(env)?await teacherIdentity(d.teacherToken,sessionSecret(env)):null,lastingTools(env,{authorize:()=>authorizeCreation(d,env)}));
    }else if(['share-create','share-list','share-read','share-update','share-state','share-delete'].includes(d.action))res=await publicationRequest(d,env);
    else if(d.action==='google-login'){
     if(req.headers.get('X-Requested-With')!=='MathBoard')res=err('Invalid authorization request',403);
@@ -304,7 +326,7 @@ export default {async fetch(req,env){
    }else if(d.action==='account-delete'){
     if(req.headers.get('X-Requested-With')!=='MathBoard'||d.confirm!=='DELETE_ACCOUNT_DATA')res=err('Deletion confirmation required',403);
     else if(!sessionConfigured(env)||!driveConfigured(env))res=err('Google unified sign-in not configured',503);
-    else{const subject=await teacherIdentity(d.teacherToken,sessionSecret(env));if(!subject)res=err('Teacher sign-in required',401);else{res=await roomInternal(env,'drive-account:'+subject,'drive-delete-account',{subject});if(res.ok&&!await homeworkWipe(env,subject))res=err('Homework deletion not confirmed',503);}}
+    else{const subject=await teacherIdentity(d.teacherToken,sessionSecret(env));if(!subject)res=err('Teacher sign-in required',401);else{res=await roomInternal(env,'drive-account:'+subject,'drive-delete-account',{subject});if(res.ok&&!await homeworkWipe(env,subject))res=err('Homework deletion not confirmed',503);if(res.ok&&!await lastingWipe(subject,lastingTools(env)))res=err('Board deletion not confirmed',503);}}
    }else if(d.action==='teacher-login')res=await teacherLogin(d,env);
    else if(['code-create','code-join','code-revoke'].includes(d.action))res=await codeRequest(d,env);
    else if(d.action==='create'||d.action==='create-task'){
@@ -312,8 +334,10 @@ export default {async fetch(req,env){
     if(denied)res=denied;
     else if(d.action==='create-task'&&(!['group','individual'].includes(d.kind)||typeof d.raw!=='string'||size(d.raw)>MAX_BOARD))res=err('Invalid task',400);
     else {const id=random();res=await env.ROOMS.get(env.ROOMS.idFromName(id)).fetch('https://room.internal/create',{method:'POST',body:JSON.stringify({id,...(d.action==='create-task'?{kind:d.kind,raw:d.raw}:d.mode==='demo'?{mode:'demo'}:{})})})}
-   }else if(!valid(d.room)||!['join','status','alias-set','edit-request','hand-set','leave','close','rotate','board-read','board-write','socket-ticket','role-set','pending-reject','mode-set','lock-set','history-list','history-restore','page-set','task-submit','task-return','feedback-list','feedback-add','feedback-reply','feedback-resolve','feedback-delete','video-state','video-start','video-stop','video-admit','video-token',...REALTIME_ACTIONS].includes(d.action))res=err('Invalid room request');
-   else res=await env.ROOMS.get(env.ROOMS.idFromName(d.room)).fetch('https://room.internal/'+d.action,{method:'POST',body:JSON.stringify({token:d.token,...(d.action==='board-read'?{known:d.known}:d.action==='board-write'?{base:d.base,raw:d.raw,merge:d.merge===true,presenterPage:d.presenterPage,view:d.view}:d.action==='alias-set'||d.action==='edit-request'?{alias:d.alias,requested:d.requested}:d.action==='role-set'?{id:d.id,role:d.role,writeNow:d.writeNow===true}:d.action==='pending-reject'?{id:d.id}:d.action==='hand-set'?{id:d.id,raised:d.raised}:d.action==='mode-set'?{mode:d.mode}:d.action==='lock-set'?{id:d.id,locked:d.locked,base:d.base}:d.action==='history-restore'?{base:d.base,revision:d.revision}:d.action==='page-set'?{base:d.base,page:d.page,view:d.view}:['task-submit','task-return'].includes(d.action)?{base:d.base}:d.action==='feedback-add'?{base:d.base,id:d.id,text:d.text}:d.action==='feedback-reply'?{thread:d.thread,text:d.text}:d.action==='feedback-resolve'?{thread:d.thread,resolved:d.resolved}:d.action==='feedback-delete'?{thread:d.thread}:d.action==='video-admit'?{id:d.id,allowed:d.allowed,generation:d.generation}:['video-stop','video-token'].includes(d.action)?{generation:d.generation}:REALTIME_ACTIONS.includes(d.action)?realtimeFields(d.action,d):{})})});
+   }else if(!valid(d.room)||!['join','status','alias-set','edit-request','hand-set','leave','close','rotate','board-read','board-write','socket-ticket','role-set','pending-reject','person-remove','mode-set','lock-set','history-list','history-restore','page-set','task-submit','task-return','feedback-list','feedback-add','feedback-reply','feedback-resolve','feedback-delete','video-state','video-start','video-stop','video-admit','video-token',...REALTIME_ACTIONS].includes(d.action))res=err('Invalid room request');
+   else res=await env.ROOMS.get(env.ROOMS.idFromName(d.room)).fetch('https://room.internal/'+d.action,{method:'POST',body:JSON.stringify({token:d.token,...(d.action==='board-read'?{known:d.known}:d.action==='board-write'?{base:d.base,raw:d.raw,merge:d.merge===true,presenterPage:d.presenterPage,view:d.view}:d.action==='alias-set'||d.action==='edit-request'?{alias:d.alias,requested:d.requested}:d.action==='role-set'?{id:d.id,role:d.role,writeNow:d.writeNow===true}:['pending-reject','person-remove'].includes(d.action)?{id:d.id}:d.action==='hand-set'?{id:d.id,raised:d.raised}:d.action==='mode-set'?{mode:d.mode}:d.action==='lock-set'?{id:d.id,locked:d.locked,base:d.base}:d.action==='history-restore'?{base:d.base,revision:d.revision}:d.action==='page-set'?{base:d.base,page:d.page,view:d.view}:['task-submit','task-return'].includes(d.action)?{base:d.base}:d.action==='feedback-add'?{base:d.base,id:d.id,text:d.text}:d.action==='feedback-reply'?{thread:d.thread,text:d.text}:d.action==='feedback-resolve'?{thread:d.thread,resolved:d.resolved}:d.action==='feedback-delete'?{thread:d.thread}:d.action==='video-admit'?{id:d.id,allowed:d.allowed,generation:d.generation}:['video-stop','video-token'].includes(d.action)?{generation:d.generation}:REALTIME_ACTIONS.includes(d.action)?realtimeFields(d.action,d):{})})});
+   // A lasting link is also kept in the teacher's list, so it is replaced there and not by the room.
+   if(d.action==='rotate'&&res.ok){const answer=await res.json();res=answer.lasting?await lastingRenew(answer.lasting.subject,answer.lasting.sid,lastingTools(env)):json(answer);}
   }
  }catch{res=err('Request failed',400)}
  const headers=new Headers(res.headers);for(const [k,v] of Object.entries(cors))headers.set(k,v);return new Response(res.body,{status:res.status,headers});
@@ -374,15 +398,19 @@ export class Room {
  })}
  webSocketClose(ws){const a=ws.deserializeAttachment();if(a&&!this.sockets().some(other=>other!==ws&&other.readyState===1&&other.deserializeAttachment()?.id===a.id))this.broadcast({type:'cursor-hide',id:a.id},ws);try{ws.close()}catch{}}
  webSocketError(ws){this.webSocketClose(ws)}
- async alarm(){await this.ctx.blockConcurrencyWhile(async()=>{if(await homeworkAlarm(this.storage))return;const budget=await this.storage.get('teacher-budget');if(budget){if(Date.now()<budget.until){await this.storage.setAlarm(budget.until);return}await this.storage.deleteAll();await this.storage.deleteAlarm();return}const code=await this.storage.get('lesson-code');if(code){if(Date.now()<code.expires){await this.storage.setAlarm(code.expires);return}await this.storage.deleteAll();await this.storage.deleteAlarm();return}const s=await this.storage.get('room');if(s&&Date.now()<s.expires){await this.storage.setAlarm(s.expires);return}if(s?.video){try{await closeVideo(this.storage,s,this.env)}catch{await this.storage.setAlarm(Date.now()+30000);return}}if(s?.realtime&&!await cleanupRealtimeRoom(this.storage,s,this.env)){await this.storage.setAlarm(Date.now()+30000);return}this.closeSockets();await this.storage.deleteAll();await this.storage.deleteAlarm()})}
+ async alarm(){await this.ctx.blockConcurrencyWhile(async()=>{if(await homeworkAlarm(this.storage))return;const budget=await this.storage.get('teacher-budget');if(budget){if(Date.now()<budget.until){await this.storage.setAlarm(budget.until);return}await this.storage.deleteAll();await this.storage.deleteAlarm();return}const code=await this.storage.get('lesson-code');if(code){if(Date.now()<code.expires){await this.storage.setAlarm(code.expires);return}await this.storage.deleteAll();await this.storage.deleteAlarm();return}const s=await this.storage.get('room');
+  // The only alarm of a lasting board ends a video call that somebody forgot to stop.
+  if(s?.permanent){if(s.video){try{await closeVideo(this.storage,s,this.env);this.broadcast({type:'policy'})}catch{await this.storage.setAlarm(Date.now()+30000)}}return}
+  if(s&&Date.now()<s.expires){await this.storage.setAlarm(s.expires);return}if(s?.video){try{await closeVideo(this.storage,s,this.env)}catch{await this.storage.setAlarm(Date.now()+30000);return}}if(s?.realtime&&!await cleanupRealtimeRoom(this.storage,s,this.env)){await this.storage.setAlarm(Date.now()+30000);return}this.closeSockets();await this.storage.deleteAll();await this.storage.deleteAlarm()})}
  
  async lessonCode(action,d){
   return this.ctx.blockConcurrencyWhile(async()=>{
    const now=Date.now(),stored=await this.storage.get('lesson-code');
    if(action==='code-store'){
-    if(stored)return err('Code collision',409);
-    if(!Array.isArray(d.entries)||!d.entries.length||d.entries.length>40||!valid(d.revoke)||!Number.isFinite(d.expires)||d.expires<=now||d.expires>now+CODE_TTL)return err('Invalid code');
-    await this.storage.setAlarm(d.expires);await this.storage.put('lesson-code',{entries:d.entries,expires:d.expires,revoke:d.revoke,openView:d.openView===true&&d.entries.length===1,next:0});return json({created:true},201);
+    if(stored)return d.permanent===true&&stored.permanent&&stored.entries[0].room===d.entries?.[0]?.room?json({created:true}):err('Code collision',409);
+    const permanent=d.permanent===true&&d.expires===PERMANENT;
+    if(!Array.isArray(d.entries)||!d.entries.length||d.entries.length>40||!valid(d.revoke)||!Number.isFinite(d.expires)||d.expires<=now||!permanent&&d.expires>now+CODE_TTL)return err('Invalid code');
+    if(!permanent)await this.storage.setAlarm(d.expires);await this.storage.put('lesson-code',{entries:d.entries,expires:d.expires,...(permanent?{permanent}:{}),revoke:d.revoke,openView:d.openView===true&&d.entries.length===1,next:0});return json({created:true},201);
    }
    if(!stored||now>=stored.expires)return err('Code invalid or expired',403);
    if(action==='code-remove'){
@@ -395,6 +423,8 @@ export class Room {
    for(let i=0;i<stored.entries.length;i++){
     const index=(stored.next+i)%stored.entries.length,r=stored.entries[index];
     if(now>=r.expires)continue;
+    if(stored.permanent){const answer=await roomInternal(this.env,r.room,'lasting-enter',{token:r.invite,person:d.person,key:d.key});return [403,410].includes(answer.status)?err('Code invalid',403):answer;}
+    if(d.lasting)return err('Code invalid',403);
     const response=await roomInternal(this.env,r.room,stored.openView?'join':'join-code',{token:r.invite});
     if(response.ok){stored.next=(index+1)%stored.entries.length;await this.storage.put('lesson-code',stored);return response}
     if(![403,409,410].includes(response.status))return err('Join unavailable',503);
@@ -403,7 +433,7 @@ export class Room {
   });
  }
 
- async fetch(req){const action=new URL(req.url).pathname.slice(1);if(action==='socket')return this.socket(req);const d=await req.json();if(action.startsWith('homework-'))return this.ctx.blockConcurrencyWhile(()=>homeworkStorage(this.storage,action,d,id=>this.allowMember(id,Date.now(),[{id}])));if(['share-create','share-list','share-read','share-update','share-state','share-delete'].includes(action))return this.ctx.blockConcurrencyWhile(()=>publicationStorage(this.storage,action,d));if(['drive-unified-store','drive-access','drive-delete-account'].includes(action))return this.ctx.blockConcurrencyWhile(()=>driveAccount(this.storage,this.env,action,d,verifyGoogleCredential));if(action==='teacher-budget')return this.ctx.blockConcurrencyWhile(async()=>{const now=Date.now();let b=await this.storage.get('teacher-budget');if(!b||now>=b.until)b={until:now+TEACHER_WINDOW,count:0};if(b.count>=TEACHER_LIMIT)return err('Teacher creation limit',429);b.count++;await this.storage.put('teacher-budget',b);await this.storage.setAlarm(b.until);return json({allowed:true});});if(['code-store','code-enter','code-remove'].includes(action))return this.lessonCode(action,d);return this.ctx.blockConcurrencyWhile(async()=>{
+ async fetch(req){const action=new URL(req.url).pathname.slice(1);if(action==='socket')return this.socket(req);const d=await req.json();if(action.startsWith('homework-'))return this.ctx.blockConcurrencyWhile(()=>homeworkStorage(this.storage,action,d,id=>this.allowMember(id,Date.now(),[{id}])));if(['share-create','share-list','share-read','share-update','share-state','share-delete'].includes(action))return this.ctx.blockConcurrencyWhile(()=>publicationStorage(this.storage,action,d));if(['drive-unified-store','drive-access','drive-delete-account'].includes(action))return this.ctx.blockConcurrencyWhile(()=>driveAccount(this.storage,this.env,action,d,verifyGoogleCredential));if(action==='teacher-budget')return this.ctx.blockConcurrencyWhile(async()=>{const now=Date.now();let b=await this.storage.get('teacher-budget');if(!b||now>=b.until)b={until:now+TEACHER_WINDOW,count:0};if(b.count>=TEACHER_LIMIT)return err('Teacher creation limit',429);b.count++;await this.storage.put('teacher-budget',b);await this.storage.setAlarm(b.until);return json({allowed:true});});if(['code-store','code-enter','code-remove'].includes(action))return this.lessonCode(action,d);if(action.startsWith('lasting-row-'))return this.ctx.blockConcurrencyWhile(()=>lastingStorage(this.storage,action,d));return this.ctx.blockConcurrencyWhile(async()=>{
   const now=Date.now();let s=await this.storage.get('room');
   if(action==='create'){
    if(s)return err('Room exists',409);
@@ -413,11 +443,40 @@ export class Room {
    if(d.kind)await this.storage.put({board:nextBoard({revision:0,raw:null},d.raw,s.members[0],now,'edit'),room:s});
    else await this.storage.put('room',s);return json({room:s.id,token:owner,invite,role:'owner',kind:s.kind,mode:s.mode,expires:s.expires},201);
   }
+  // Internal only: create the lasting room once, later calls just confirm its current invitation.
+  if(action==='lasting-store'){
+   const invite=await hash(d.invite);
+   if(s){
+    if(!s.permanent||s.lasting.subject!==d.subject)return err('Room exists',409);
+    if(s.invite!==invite){s.invite=invite;await this.storage.put('room',s);}
+    return json({ready:true});
+   }
+   // Writing together is the point of this board, so a call does not turn it into a demonstration.
+   s={kind:'standard',id:d.id,permanent:true,lasting:{subject:d.subject,sid:d.sid},expires:PERMANENT,invite,seq:1,mode:'edit',modeSelected:true,locks:[],members:[{id:random(),auth:await hash(d.token),label:'Власник',role:'owner',seen:now}]};
+   await this.storage.put({board:nextBoard({revision:0,raw:null},BLANK_BOARD,s.members[0],now,'edit'),room:s});
+   return json({ready:true},201);
+  }
   if(!s||now>=s.expires)return err('Room unavailable',410);
   if(!valid(d.token))return err('Invalid access token',403);
   const h=await hash(d.token);
   // Remove inactive guests; owner remains until expiry/close. An expired guest can rejoin.
   for(const m of s.members)if(m.role!=='owner'&&now-m.seen>=600000&&!s.video?.members?.[m.id]?.allowed&&!s.realtime?.members.some(a=>a.id===m.id))this.closeSockets(m.id);s.members=s.members.filter(m=>m.role==='owner'||now-m.seen<10*60*1000||s.video?.members?.[m.id]?.allowed||s.realtime?.members.some(a=>a.id===m.id));
+  if(action==='lasting-enter'){
+   if(!s.permanent||h!==s.invite)return err('Invitation invalid',403);
+   const found=await lastingPerson(s,d,now,{random,hash});
+   if(!found)return json({error:'Sign in required',room:s.id},401);
+   if(found.full)return err('Too many people',429);
+   const {person,key}=found;
+   // A reload must not leave a second request or an abandoned seat of the same person.
+   s.members=s.members.filter(m=>m.person!==person.id||m.role!=='pending'&&(now-m.seen<LIVE||s.video?.members?.[m.id]));
+   if(s.members.length>=LIMIT)return err('Room full',409);
+   const token=random(),role=person.approved?person.role:'pending',label='Учасник '+freeNumber(s);
+   s.members.push({id:random(),auth:await hash(token),person:person.id,alias:person.name,label,role,seen:now});
+   await this.storage.put('room',s);this.broadcast({type:'policy'});
+   return json({room:s.id,token,key,role,myLabel:label,myAlias:person.name,kind:'standard',permanent:true,expires:s.expires});
+  }
+  // The invitation of a lasting board is not a pass.
+  if(s.permanent&&['join','join-code'].includes(action))return err('Sign in required',403);
   if(action==='join'||action==='join-code'){
    if(h!==s.invite)return err('Invitation invalid',403);
    if(s.members.length>=(s.kind==='individual'?2:LIMIT))return err('Room full',409);
@@ -436,6 +495,8 @@ export class Room {
     if(d.requested&&mayWrite(s,member))return err('Already editing',409);
     member.requested=d.requested;
    }
+   const person=member.person&&s.people?.find(p=>p.id===member.person);
+   if(person&&action==='alias-set'){if(!person.approved||!alias)return err('Invalid alias',400);person.name=alias;}
    const changed=alias!==(member.alias||'');
    member.alias=alias;member.seen=now;
    await this.storage.put('room',s);
@@ -456,6 +517,7 @@ export class Room {
    member.seen=now;await this.storage.put('room',s);
    const response=await videoAction(this.storage,s,member,action,d,this.env,now,
     m=>({canEdit:mayWrite(s,m),requested:wantsEdit(s,m),online:now-m.seen<LIVE}));
+   if(response.ok&&action==='video-start'&&s.permanent)await this.storage.setAlarm(now+TTL);
    if(response.ok&&before!==boardDemonstration(s)){
     if(!boardDemonstration(s)){
      for(const participant of s.members){delete participant.writeDuring;if(mayWrite(s,participant))delete participant.requested;}
@@ -475,7 +537,18 @@ export class Room {
    member.seen=now;await this.storage.put('room',s);this.broadcast({type:'policy'});return json(policy(s,member));
   }
   if(action==='code-check'){if(member.role!=='owner'||!valid(d.invite)||await hash(d.invite)!==s.invite)return err('Access denied',403);return json({expires:s.expires});}
-  if(action==='pending-reject'){if(member.role!=='owner')return err('Owner only',403);const target=s.members.find(m=>m.id===d.id&&m.role==='pending');if(!target)return err('Request unavailable',409);s.members=s.members.filter(m=>m!==target);await this.storage.put('room',s);this.broadcast({type:'policy'});return json({removed:true});}
+  if(action==='pending-reject'){if(member.role!=='owner')return err('Owner only',403);const target=s.members.find(m=>m.id===d.id&&m.role==='pending');if(!target)return err('Request unavailable',409);if(target.person)s.people=s.people.filter(p=>p.id!==target.person);s.members=s.members.filter(m=>m!==target&&!(target.person&&m.person===target.person));await this.storage.put('room',s);this.broadcast({type:'policy'});return json({removed:true});}
+  // Takes the board away from one person on all their devices. A new visit needs the teacher's consent again.
+  if(action==='person-remove'){
+   if(member.role!=='owner'||!s.permanent)return err('Owner only',403);
+   if(!s.people?.some(p=>p.id===d.id))return err('Participant unavailable',409);
+   s.people=s.people.filter(p=>p.id!==d.id);await this.storage.put('room',s);
+   for(const m of s.members.filter(m=>m.person===d.id)){
+    if(s.video?.members?.[m.id]){try{await leaveVideo(this.storage,s,m,this.env)}catch{/* The meeting is already marked as stopping, so nobody keeps the call. */}}
+    this.closeSockets(m.id);s.members=s.members.filter(x=>x!==m);
+   }
+   await this.storage.put('room',s);this.broadcast({type:'policy'});return json({removed:true});
+  }
   if(action==='socket-ticket'){const ticket=random();member.ticket=await hash(ticket);member.ticketUntil=now+30000;member.seen=now;await this.storage.put('room',s);return json({ticket});}
   // Feedback belongs to the room, not to the lesson or its revision history.
   if(['feedback-list','feedback-add','feedback-reply','feedback-resolve','feedback-delete'].includes(action)){
@@ -532,7 +605,7 @@ export class Room {
   if(['role-set','mode-set','lock-set'].includes(action)){
    if(member.role!=='owner')return err('Owner only',403);
    if(action==='role-set'){
-    const target=s.members.find(m=>m.id===d.id&&m.role!=='owner');if(!target||!['editor','viewer'].includes(d.role))return err('Invalid role');target.role=d.role;delete target.requested;
+    const target=s.members.find(m=>m.id===d.id&&m.role!=='owner');if(!target||!['editor','viewer'].includes(d.role))return err('Invalid role');target.role=d.role;delete target.requested;if(target.person)lastingDecide(s,target,d.role);
     if(d.role==='editor'&&d.writeNow===true&&boardDemonstration(s))target.writeDuring=presentationScope(s);
     else delete target.writeDuring;
    }else if(action==='mode-set'){
@@ -584,6 +657,9 @@ export class Room {
   }
   if(action==='close'||action==='rotate'){
    if(member.role!=='owner')return err('Owner only',403);
+   // Leaving a lesson must never erase a lasting board. Only its deletion from the teacher's list does.
+   if(s.permanent&&action==='close'&&d.lasting!==true)return err('Lasting board',409);
+   if(s.permanent&&action==='rotate')return json({lasting:s.lasting});
    if(action==='close'){if(s.realtime&&!await cleanupRealtimeRoom(this.storage,s,this.env))return err('Realtime closure not confirmed',503);if(s.video){try{await closeVideo(this.storage,s,this.env)}catch{return err('Video closure not confirmed',503)}}this.closeSockets();await this.storage.deleteAll();await this.storage.deleteAlarm();return json({closed:true})}
    const invite=random();s.invite=await hash(invite);member.seen=now;await this.storage.put('room',s);return json({invite});
   }
@@ -593,8 +669,8 @@ export class Room {
   }
   if(action!=='status')return err('Unknown action');
   member.seen=now;await this.storage.put('room',s);
-  return json({room:s.id,kind:s.kind||'standard',expires:s.expires,...policy(s,member),progress:taskProgress(s,await this.storage.get('board')),
+  return json({room:s.id,kind:s.kind||'standard',expires:s.expires,...policy(s,member),progress:taskProgress(s,await this.storage.get('board')),...(s.permanent&&member.role==='owner'?lastingPeople(s):{}),
    members:s.members.map(m=>({id:m.id,label:m.label,role:roleOf(m),online:now-m.seen<LIVE,me:m===member,
-    ...(member.role==='owner'?{alias:m.alias||'',canEdit:mayWrite(s,m),requested:wantsEdit(s,m)}:{})}))});
+    ...(member.role==='owner'?{alias:m.alias||'',canEdit:mayWrite(s,m),requested:wantsEdit(s,m),...lastingRow(s,m)}:{})}))});
  })}
 }

@@ -28,6 +28,8 @@ on:
       - 'tests/browser-stylus.py'
       - 'tests/browser-properties.py'
       - 'tests/browser-homework.py'
+      - 'tests/browser-lasting.py'
+      - 'public/students.js'
       - 'tests/browser-performance-baseline.py'
       - 'tests/browser-board-workload.py'
       - 'tests/browser-large-workload.py'
@@ -62,6 +64,7 @@ jobs:
           done
       - run: node --check room-worker/worker.mjs
       - run: node --check room-worker/livekit.mjs
+      - run: node --check room-worker/lasting.mjs
       - name: Validate isolated preview build scripts
         run: |
           node --check scripts/livekit-preview-config.mjs
@@ -111,6 +114,7 @@ jobs:
       - run: python tests/browser-properties.py
       - run: python tests/browser-homework.py
       - run: python tests/browser-students.py
+      - run: python tests/browser-lasting.py
       - run: python tests/browser-recorder.py
       - run: python tests/browser-form-hints.py
       - uses: actions/setup-node@v4
