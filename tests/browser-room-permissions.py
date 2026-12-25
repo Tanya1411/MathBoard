@@ -845,10 +845,34 @@ try:
                     p.wait_for_function("()=>{const v=window.mb311RoomBoard.presentationView();return Math.abs(v.x+100)<.1&&Math.abs(v.y-270)<.1&&v.w>=799.9&&v.h>=479.9&&v.h>v.w}",timeout=10000)
                     p.set_viewport_size({'width':1440,'height':900})
                     p.wait_for_function("()=>{const v=window.mb311RoomBoard.presentationView();return Math.abs(v.x+100)<.1&&v.w>v.h}",timeout=10000)
-                    menu=p.locator('#mb310-rooms')
-                    open_room_settings(p)
-                    menu.locator('[data-follow]').uncheck()
-                    menu.locator('[data-dismiss]').click()
+                    # One button on the board lets the pupil look around, no menu.
+                    roam=p.locator('#mb-room-participant [data-roam]')
+                    page_now=lambda:p.evaluate('window.mb311RoomBoard.cursorView().page')
+                    box=p.locator('#c').bounding_box()
+                    cx,cy=box['x']+box['width']*.5,box['y']+box['height']*.4
+                    def drag():
+                        p.mouse.move(cx,cy);p.mouse.down();p.mouse.move(cx+60,cy+40,steps=4);p.mouse.up()
+                    before=p.evaluate(read_view)
+                    drag()
+                    assert p.evaluate(read_view)==before,'a following pupil must stay with the teacher'
+                    assert roam.inner_text()=='Гортати самому'
+                    roam.click()
+                    assert 'До вчителя' in roam.inner_text()
+                    drag()
+                    assert p.evaluate(read_view)['x']<before['x']-10,'a roaming pupil can drag the board'
+                    p.locator('#mb18-page-pill [data-mb18-prev]').click()
+                    assert page_now()==0
+                    next_box=p.locator('#mb18-page-pill [data-mb18-next]').bounding_box()
+                    finger=ctx.new_cdp_session(p)
+                    finger.send('Emulation.setTouchEmulationEnabled',{'enabled':True})
+                    spot={'x':next_box['x']+next_box['width']/2,'y':next_box['y']+next_box['height']/2}
+                    finger.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[spot]})
+                    finger.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+                    p.wait_for_function('window.mb311RoomBoard.cursorView().page===1',timeout=4000)
+                    finger.send('Emulation.setTouchEmulationEnabled',{'enabled':False})
+                    p.locator('#mb18-page-pill [data-mb18-add]').dispatch_event('click')
+                    p.keyboard.press('Delete')
+                    assert len(json.loads(p.evaluate('window.mb311RoomBoard.read()'))['pages'])==2
                     p.locator('#view-controls [data-view-zoom]').click()
                     own_view=p.evaluate(read_view)
                     assert own_view['x']>0,own_view
@@ -857,9 +881,8 @@ try:
                         p.evaluate("window.dispatchEvent(new Event('resize'))")
                     assert p.evaluate(read_view)==own_view
                     assert p.evaluate('window.mb311RoomBoard.cursorView().page')==1
-                    open_room_settings(p)
-                    menu.locator('[data-follow]').check()
-                    menu.locator('[data-dismiss]').click()
+                    p.wait_for_function("document.querySelector('[data-roam]').textContent.includes('стор. 1')",timeout=10000)
+                    roam.click()
                     p.wait_for_function("window.mb311RoomBoard.cursorView().page===0&&Math.abs(window.mb311RoomBoard.presentationView().x-351)<.1",timeout=10000)
                     assert not state['views']
                 else:
