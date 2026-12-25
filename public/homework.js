@@ -63,8 +63,20 @@ function create(tasks,done){
    const made=await call('create',{title:title.value,tasks:used});done?.();ready(made);
   },true),button('Зберегти як набір',async()=>{await call('set-save',{title:title.value,tasks:used});note('Набір збережено. Він у вкладці «Набори».')})));
 }
+// Mock НМТ. The page of the pupil keeps the time, the server checks it.
+const typed=(t,v)=>!v?'без відповіді':t.kind==='choice'?v+') '+t.options['АБВГД'.indexOf(v)]:t.kind==='match'?[...v].map((c,i)=>(i+1)+'–'+(c==='-'?'?':c)).join(', '):t.kind==='short'?v.replace('.',',').replace('-','−'):v;
+const variants=t=>[...(t.rows||[]).map((r,i)=>(i+1)+' '+r),...(t.options||[]).map((o,i)=>'АБВГД'[i]+') '+o)];
+const asText=t=>[t.text,...variants(t)].join('\n');
+function exam(){
+ dialog();if(!signedIn(()=>exam()))return;
+ const nmt=window.mbNmt,title=$('input',{maxLength:80,value:'Пробний НМТ, '+date(Date.now())});title.setAttribute('aria-label','Назва роботи');
+ let tasks=[];const list=$('ol'),deal=()=>{tasks=window.mbNmtVariant.variant();list.replaceChildren(...tasks.map(t=>$('li',{},asText(t),$('b',{textContent:'\nВідповідь: '+typed(t,t.answer)}))))};deal();
+ body('Пробний НМТ',$('p',{textContent:nmt.count+' завдання за форматом НМТ '+nmt.year+' року: 15 тестових, 3 на відповідність, 4 з короткою відповіддю. Учень має '+nmt.minutes+' хвилин від натискання «Почати», потім робота здається сама. Бали й оцінка за шкалою 100–200 рахуються автоматично.'}),
+  $('label',{},'Назва',title),$('details',{},$('summary',{textContent:'Переглянути варіант і відповіді'}),list),
+  $('div',{className:'mbh-row'},button('Отримати посилання',async()=>ready(await call('create',{title:title.value,exam:true,tasks})),true),button('Інший варіант',()=>{deal();note('Складено новий варіант.')})));
+}
 function ready(row){
- body('Посилання готове',$('p',{textContent:'Надішліть учням посилання. Вони впишуть ім’я, розв’яжуть задачі й натиснуть «Здати». Реєстрація їм не потрібна.'}),
+ body('Посилання готове',$('p',{textContent:'Надішліть учням посилання. Вони впишуть ім’я, '+(row.exam?'натиснуть «Почати» й матимуть '+window.mbNmt.minutes+' хвилин':'розв’яжуть задачі й натиснуть «Здати»')+'. Реєстрація їм не потрібна.'}),
   linkBox(page(row.id),row.title),telegram(row),$('div',{className:'mbh-row'},button('Усі роботи',()=>open('works'))));
 }
 // Pupils connected to the bot get the link in one tap; the bot repeats it before the next lesson.
@@ -88,7 +100,7 @@ async function open(next){
  const views={works:['Роботи',()=>works(d.works)],sets:['Набори',()=>sets(d.sets)],pupils:['Учні',()=>pupils(d.pupils)]};
  const bar=$('div',{className:'mbh-tabs'},...Object.entries(views).map(([id,[name]])=>{const b=$('button',{type:'button',textContent:name});b.setAttribute('aria-pressed',String(id===tab));b.onclick=()=>{tab=id;for(const x of bar.children)x.setAttribute('aria-pressed',String(x===b));show()};return b}));
  const place=$('div',{className:'mbh-list'}),show=()=>place.replaceChildren(...[views[tab][1]()].flat());
- body('Домашні роботи',bar,place);show();
+ body('Домашні роботи',bar,place,$('div',{className:'mbh-row'},button('Пробний НМТ',()=>exam())));show();
 }
 const empty=text=>[$('p',{textContent:text})];
 function works(rows){
@@ -124,22 +136,34 @@ async function report(id){
  const wrong=d.tasks.map((t,i)=>({t,i,n:done.filter(w=>w.marks[i]===false||w.marks[i]==='').length})).filter(x=>x.n).sort((a,b)=>b.n-a.n);
  const place=$('div',{className:'mbh-answers'});
  const detail=w=>{
-  place.replaceChildren($('h3',{textContent:w.name}),...d.tasks.map((t,i)=>{
+  const answers=d.tasks.map((t,i)=>{
    const [kind,,word]=sign(w.marks[i]),set=ok=>button(ok?'Зарахувати':'Не зараховувати',async()=>{w.marks=(await call('mark',{id,pupil:w.id,task:i,ok})).marks;paint();detail(w)});
+   if(d.exam){
+    const [look,,points]=cells(w)[i];
+    return $('div',{className:'mbh-answer '+look},$('p',{textContent:(i+1)+'. '+asText(t)}),$('p',{},$('b',{textContent:typed(t,w.answers[i])}),' · '+points+(look==='ok'?'':' · ключ: '+typed(t,t.answer))),
+     look==='ok'?null:$('div',{className:'mbh-row'},button('На дошку',()=>{const number=window.mbTaskBoard?.insert({text:asText(t),answer:t.kind==='short'?typed(t,t.answer):t.answer,ref:t.ref,fig:t.fig});note(number?'Завдання на дошці, № '+number+'.':'Зараз поставити на дошку не можна.')})));
+   }
    return $('div',{className:'mbh-answer '+kind},$('p',{textContent:(i+1)+'. '+t.text}),$('p',{},$('b',{textContent:w.answers[i]||'без відповіді'}),' · '+word+(t.answer?' · ключ: '+t.answer:'')),
     w.answers[i]?$('div',{className:'mbh-row'},w.marks[i]!==true?set(true):null,w.marks[i]!==false?set(false):null):null);
-  }));
+  });
+  // After an exam only the mistakes need a look; the rest is one tap away.
+  const good=d.exam?answers.filter(a=>a.classList.contains('ok')):[];
+  place.replaceChildren($('h3',{textContent:w.name}),...answers.filter(a=>!good.includes(a)),...(good.length?[$('details',{},$('summary',{textContent:'Правильні відповіді: '+good.length}),...good)]:[]));
   place.scrollIntoView({block:'nearest'});
  };
- const table=$('div',{className:'mbh-table'});
- const paint=()=>table.replaceChildren($('table',{},$('thead',{},$('tr',{},$('th',{textContent:'Учень'}),...d.tasks.map((t,i)=>$('th',{textContent:i+1,title:t.text})),$('th',{textContent:'Разом'}))),
-  $('tbody',{},...done.map(w=>$('tr',{},$('th',{},$('button',{type:'button',textContent:w.name,onclick:()=>detail(w)})),...w.marks.map(m=>{const [kind,text,word]=sign(m),cell=$('td',{className:kind,textContent:text,title:word});cell.setAttribute('aria-label',word);return cell}),$('td',{textContent:w.marks.filter(m=>m===true).length+' з '+d.tasks.length+(w.tries>1?' · спроба '+w.tries:'')}))))));
+ const table=$('div',{className:'mbh-table'}),nmt=window.mbNmt,got=w=>w.points.reduce((n,p)=>n+p,0);
+ const cells=w=>d.exam?w.points.map((p,i)=>{const max=nmt.worth(d.tasks[i].kind),blank=!w.answers[i];return [p===max?'ok':blank?'none':p?'wait':'bad',blank?'–':p,p+' з '+max]}):w.marks.map(sign);
+ const total=w=>d.exam?got(w)+' з '+nmt.total+' · '+(nmt.scaled(got(w))??'не складено'):w.marks.filter(m=>m===true).length+' з '+d.tasks.length+(w.tries>1?' · спроба '+w.tries:'');
+ // An exam has 22 columns, so its total stands next to the name.
+ const order=(list,sum)=>d.exam?[sum,...list]:[...list,sum];
+ const paint=()=>table.replaceChildren($('table',{},$('thead',{},$('tr',{},$('th',{textContent:'Учень'}),...order(d.tasks.map((t,i)=>$('th',{textContent:i+1,title:t.text})),$('th',{textContent:'Разом'})))),
+  $('tbody',{},...done.map(w=>$('tr',{},$('th',{},$('button',{type:'button',textContent:w.name,onclick:()=>detail(w)})),...order(cells(w).map(([kind,text,word])=>{const cell=$('td',{className:kind,textContent:text,title:word});cell.setAttribute('aria-label',word);return cell}),$('td',{textContent:total(w)})))))));
  paint();
  const repeat=()=>{const lib=window.mbTopicTasks,list=wrong.slice(0,10).map(({t})=>t.ref&&lib.similar(t.ref,t.text)||{...t});return list.map((s,i)=>({...s,topic:s.topic||wrong[i].t.topic}))};
  body(d.title,linkBox(page(id),d.title),telegram({id,title:d.title}),
   done.length?table:$('p',{textContent:'Поки ніхто не здав роботу.'}),
   done.length?$('p',{textContent:'Натисніть ім’я, щоб побачити відповіді.'+(wrong.length?' Найбільше помилок у задачах: '+wrong.slice(0,3).map(x=>x.i+1).join(', ')+'.':'')}):null,
-  started.length?$('p',{textContent:'Почали, але не здали: '+started.map(w=>w.name+' ('+w.filled+' з '+d.tasks.length+')').join(', ')+'.'}):null,
+  started.length?$('p',{textContent:(d.exam?'Пишуть зараз: ':'Почали, але не здали: ')+started.map(w=>w.name+' ('+(d.exam?'лишилося '+Math.max(0,Math.ceil((w.until-Date.now())/60000))+' хв, ':'')+w.filled+' з '+d.tasks.length+')').join(', ')+'.'}):null,
   place,$('div',{className:'mbh-row'},button('Оновити',()=>report(id)),wrong.length?button('Задати схожі на помилки',()=>create(repeat())):null,
    button('Видалити роботу',async()=>{if(!await window.mbDialogs.confirm('Видалити роботу «'+d.title+'»? Посилання перестане працювати, прогрес учнів залишиться.'))return;await call('delete',{id});await open('works')})));
  box.querySelector('[data-back]').hidden=false;
@@ -160,6 +184,8 @@ const css=`
 #mb-homework label{display:grid;gap:4px}
 #mb-homework ol{margin:10px 0;padding-left:26px;max-height:34vh;overflow:auto}
 #mb-homework ol li{margin:4px 0;white-space:pre-line}
+#mb-homework details ol li{margin:12px 0}
+#mb-homework label+details{margin-top:10px}
 #mb-homework :is(.mbh-row,.mbh-tabs,.mbh-link){display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 #mb-homework .mbh-link input{flex:1 1 200px;min-width:0}
 #mb-homework .mbh-list{display:grid;gap:8px}
@@ -186,5 +212,5 @@ const css=`
 #mb-homework .mbh-note:empty{display:none}
 #mb-homework .mbh-note{color:var(--ink);font-weight:600}
 #mb-homework :focus-visible{outline:2px solid var(--accent);outline-offset:2px}`;
-window.mbHomework={open:()=>open('works'),create};
+window.mbHomework={open:()=>open('works'),create,exam};
 })();

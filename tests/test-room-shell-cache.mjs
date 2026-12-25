@@ -72,7 +72,7 @@ for(const line of headers.split(/\r?\n/)){
  if(line.startsWith('/'))route=line.trim();
  else if(route&&/^\s+Cache-Control:/i.test(line))policies.set(route,line.split(':').slice(1).join(':').trim());
 }
-for(const path of ['/'+core,'/'+layout,'/action-dialogs.js','/google-drive.js','/google-workspace.js','/rooms.js','/topic-tasks.js','/task-check.js','/task-panel.js','/homework.js','/board','/board.html','/terms','/terms.html']){
+for(const path of ['/'+core,'/'+layout,'/action-dialogs.js','/google-drive.js','/google-workspace.js','/rooms.js','/topic-tasks.js','/nmt-score.js','/nmt-variant.js','/task-check.js','/task-panel.js','/homework.js','/board','/board.html','/terms','/terms.html']){
  assert.equal(policies.get(path),'no-cache',path+' must revalidate');
 }
 console.log('Mutable runtime HTTP resources revalidate before service-worker control.');

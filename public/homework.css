@@ -40,3 +40,27 @@ button{cursor:pointer}button:disabled{opacity:.6}
 .good{--tone:#2e9e5b}.fair{--tone:#d99a1c}.weak{--tone:#d8504a}
 .topics b,.works b{text-align:right;white-space:nowrap}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+/* Mock НМТ */
+.options{display:grid;gap:8px}
+.options label{display:flex;gap:10px;align-items:center;min-height:44px;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);cursor:pointer}
+.options input{min-height:0;width:20px;height:20px;margin:0;flex:none;accent-color:var(--accent)}
+.options label:has(:checked){border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.options span{overflow-wrap:anywhere}
+.variants{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center}
+.letters{display:flex;gap:4px}
+.letters button{width:44px;padding:0}
+.letters [aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:700}
+.card :is(input,button):disabled{opacity:1;cursor:default}
+.card{scroll-margin-top:12px}.card:focus{outline:0}
+.reference summary{cursor:pointer;min-height:28px}
+.reference h3{font-size:16px;margin:6px 0 0}.reference ul{margin:0;padding-left:20px}.reference li{margin:4px 0;overflow-wrap:anywhere}
+.exam{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.exam>div{width:100%}
+main:has(.exam){padding-bottom:170px}
+.jumps{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;width:100%}
+.jumps button{flex:1 0 27px;min-height:34px;padding:0;font-size:14px;border-radius:8px}
+.jumps .done{background:var(--okbg);border-color:var(--ok);color:var(--ok);font-weight:700}
+.bottom .time{font-size:20px;font-variant-numeric:tabular-nums}.bottom .hurry{color:var(--bad)}
+.score{font-size:52px;font-weight:800;line-height:1.1}
+@media(max-width:560px){.grid{grid-template-columns:minmax(0,1fr)}.letters button{flex:1}}

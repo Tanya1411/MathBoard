@@ -2,7 +2,10 @@
 // saved sets and results, and one per parents' link. Answers never leave the server
 // before a pupil hands the work in, and the teacher is known only as a hashed subject.
 import checker from '../public/task-check.js';
+import nmt from '../public/nmt-score.js';
 const DAY=86400000,LIFE=90*DAY,RESULT_LIFE=365*DAY,MAX_TASKS=30,MAX_PUPILS=60,MAX_WORKS=200,MAX_SETS=60,MAX_RESULTS=3000;
+// A mock НМТ ends by the server's clock. The extra minute lets the page send the last answers.
+const EXAM=nmt.minutes*60000,GRACE=60000;
 const PUPIL=['homework-open','homework-join','homework-save','homework-submit','homework-progress'];
 const TEACHER=['homework-create','homework-list','homework-report','homework-mark','homework-delete','homework-pupil-delete','homework-set-save','homework-set-read','homework-set-delete','homework-parent'];
 export const HOMEWORK_ACTIONS=[...PUPIL,...TEACHER];
@@ -38,18 +41,36 @@ function cleanTasks(list){
   return fig?{...task,fig}:task;
  });
 }
-const cleanAnswers=(list,count)=>Array.from({length:count},(_,i)=>line(Array.isArray(list)?list[i]:'',120));
+// The whole paper or nothing: 22 tasks of the three forms, each with a key that can be checked.
+function cleanExam(list){
+ if(!Array.isArray(list)||list.length!==nmt.count)throw Error('Invalid exam');
+ const part=(v,size)=>{const out=Array.isArray(v)?v.map(x=>line(x,120)):[];if(out.length!==size||out.some(x=>!x))throw Error('Invalid exam');return out};
+ const tasks=cleanTasks(list).map((task,i)=>{
+  const {kind,options,rows,answer}=list[i],key=nmt.clean(kind,answer);if(!key||key.includes('-')&&kind==='match')throw Error('Invalid exam');
+  return {...task,answer:key,kind,...(kind==='short'?{}:{options:part(options,5)}),...(kind==='match'?{rows:part(rows,3)}:{})};
+ });
+ if(tasks.reduce((n,t)=>n+nmt.worth(t.kind),0)!==nmt.total)throw Error('Invalid exam');
+ return tasks;
+}
+const cleanAnswers=(list,tasks)=>tasks.map((t,i)=>{const v=line(Array.isArray(list)?list[i]:'',120);return t.kind?nmt.clean(t.kind,v):v});
+const pointsOf=(hw,work)=>hw.tasks.map((t,i)=>nmt.points(t.kind,t.answer,work.sent?.[i]));
 // true, false, null when only a person can judge, '' without an answer.
 function mark(task,typed){
  if(!typed)return '';
  if(!task.answer)return null;
+ if(task.kind)return nmt.points(task.kind,task.answer,typed)===nmt.worth(task.kind);
  return checker.check(typed,task.answer,task.text);
 }
 const marksOf=(hw,work)=>hw.tasks.map((_,i)=>typeof work.manual?.[i]==='boolean'?work.manual[i]:work.marks?.[i]===undefined?'':work.marks[i]);
 function resultOf(hw,work){
- const marks=marksOf(hw,work),topics={};
+ const marks=marksOf(hw,work),topics={},at={id:hw.id,title:hw.title,name:work.name,key:nameKey(work.name),at:work.submitted};
+ if(hw.exam){
+  const points=pointsOf(hw,work);
+  hw.tasks.forEach((t,i)=>{const row=topics[t.topic||'Інші задачі']??=[0,0];row[0]+=points[i];row[1]+=nmt.worth(t.kind)});
+  return {...at,exam:true,right:points.reduce((n,p)=>n+p,0),wait:0,total:nmt.total,topics};
+ }
  hw.tasks.forEach((t,i)=>{const name=t.topic||'Інші задачі',row=topics[name]??=[0,0];if(marks[i]===true)row[0]++;row[1]++});
- return {id:hw.id,title:hw.title,name:work.name,key:nameKey(work.name),at:work.submitted,right:marks.filter(m=>m===true).length,wait:marks.filter(m=>m===null).length,total:hw.tasks.length,topics};
+ return {...at,right:marks.filter(m=>m===true).length,wait:marks.filter(m=>m===null).length,total:hw.tasks.length,topics};
 }
 const stub=(env,id)=>env.ROOMS.get(env.ROOMS.idFromName(id));
 const inside=(env,id,action,data)=>stub(env,id).fetch('https://room.internal/'+action,{method:'POST',body:JSON.stringify(data)});
@@ -65,11 +86,12 @@ export async function homeworkRequest(d,env,teacher){
  }
  if(['homework-list','homework-set-read','homework-set-delete'].includes(action))return inside(env,account,action,{set:d.set});
  if(action==='homework-create'||action==='homework-set-save'){
-  let tasks;try{tasks=cleanTasks(d.tasks)}catch{return err('Invalid tasks')}
+  const exam=d.exam===true&&action==='homework-create';
+  let tasks;try{tasks=exam?cleanExam(d.tasks):cleanTasks(d.tasks)}catch{return err('Invalid tasks')}
   const title=line(d.title,80)||'Домашня робота',id=random(),now=Date.now();
   if(action==='homework-set-save')return inside(env,account,action,{id,title,tasks,at:now});
   // The list goes first: its limit is checked there, and an unlisted homework could not be deleted.
-  const row={id,title,count:tasks.length,created:now,expires:now+LIFE};
+  const row={id,title,count:tasks.length,created:now,expires:now+LIFE,...(exam?{exam}:{})};
   const listed=await inside(env,account,'homework-row',row);if(!listed.ok)return listed;
   const made=await inside(env,'homework:'+id,'homework-store',{...row,owner:teacher,tasks});
   return made.ok?json(row,201):made;
@@ -98,7 +120,7 @@ export async function homeworkRequest(d,env,teacher){
  if(!response.ok||!['homework-submit','homework-mark','homework-join'].includes(action))return response;
  // Results go to the teacher's list outside of the homework's own lock.
  const {push,...rest}=await response.json();
- if(push)await inside(env,'homework-list:'+push.owner,'homework-result',push);
+ if(push)await homeworkPush(env,push);
  return json(rest);
 }
 // Everything a teacher stored is removed together with the account.
@@ -111,11 +133,28 @@ export async function homeworkWipe(env,teacher){
 }
 
 /* ---------- Inside a storage object ---------- */
+// Returns null for other objects, or the results that still have to reach the teacher's list.
 export async function homeworkAlarm(storage){
- const hw=await storage.get('homework');if(!hw)return false;
- if(Date.now()<hw.expires)await storage.setAlarm(hw.expires);else{await storage.deleteAll();await storage.deleteAlarm()}
- return true;
+ const hw=await storage.get('homework');if(!hw)return null;
+ if(Date.now()>=hw.expires){await storage.deleteAll();await storage.deleteAlarm();return []}
+ const push=[];
+ if(hw.exam)for(const work of await rows(storage,'work:')){
+  // The time is over and the page did not hand the paper in: what was saved counts.
+  if(!work.submitted&&Date.now()>=work.until+GRACE){handIn(hw,work,work.until);work.unsent=true;await storage.put('work:'+work.id,work)}
+  if(work.unsent)push.push({work:work.id,data:{owner:hw.owner,...resultOf(hw,work)}});
+ }
+ await nextAlarm(storage,hw);
+ return push;
 }
+export async function homeworkSent(storage,ids){
+ for(const id of ids){const work=await storage.get('work:'+id);if(work?.unsent){delete work.unsent;await storage.put('work:'+id,work)}}
+}
+export const homeworkPush=(env,data)=>inside(env,'homework-list:'+data.owner,'homework-result',data);
+async function nextAlarm(storage,hw){
+ const ends=hw.exam?(await rows(storage,'work:')).filter(w=>!w.submitted).map(w=>w.until+GRACE):[];
+ await storage.setAlarm(Math.min(hw.expires,...ends));
+}
+function handIn(hw,work,at){work.sent=work.answers.slice();work.marks=hw.tasks.map((t,i)=>mark(t,work.sent[i]));work.submitted=at;work.tries=(work.tries||0)+1}
 const rows=async(storage,prefix)=>[...(await storage.list({prefix})).values()];
 export async function homeworkStorage(storage,action,d,allow){
  if(action==='homework-wipe'){await storage.deleteAll();await storage.deleteAlarm();return json({deleted:true})}
@@ -126,7 +165,7 @@ export async function homeworkStorage(storage,action,d,allow){
  const now=Date.now();let hw=await storage.get('homework');
  if(action==='homework-store'){
   if(hw)return err('Homework exists',409);
-  await storage.setAlarm(d.expires);await storage.put('homework',{id:d.id,title:d.title,owner:d.owner,created:d.created,expires:d.expires,tasks:d.tasks});return json({created:true},201);
+  await storage.setAlarm(d.expires);await storage.put('homework',{id:d.id,title:d.title,owner:d.owner,created:d.created,expires:d.expires,tasks:d.tasks,...(d.exam?{exam:true}:{})});return json({created:true},201);
  }
  if(!hw||now>=hw.expires)return err('Homework unavailable',404);
  if(['homework-report','homework-mark','homework-delete','homework-work-delete'].includes(action)){
@@ -134,14 +173,19 @@ export async function homeworkStorage(storage,action,d,allow){
   const works=await rows(storage,'work:');
   if(action==='homework-delete'){await storage.deleteAll();await storage.deleteAlarm();return json({deleted:true})}
   if(action==='homework-work-delete'){for(const w of works)if(nameKey(w.name)===d.key)await storage.delete('work:'+w.id);return json({deleted:true})}
-  if(action==='homework-report')return json({id:hw.id,title:hw.title,created:hw.created,expires:hw.expires,tasks:hw.tasks,
-   works:works.sort((a,b)=>a.name.localeCompare(b.name,'uk')).map(w=>({id:w.id,name:w.name,submitted:w.submitted||0,tries:w.tries||0,answers:w.submitted?w.sent:[],marks:w.submitted?marksOf(hw,w):[],filled:w.answers.filter(Boolean).length}))});
+  if(action==='homework-report')return json({id:hw.id,title:hw.title,created:hw.created,expires:hw.expires,tasks:hw.tasks,...(hw.exam?{exam:true}:{}),
+   works:works.sort((a,b)=>a.name.localeCompare(b.name,'uk')).map(w=>({id:w.id,name:w.name,submitted:w.submitted||0,tries:w.tries||0,answers:w.submitted?w.sent:[],marks:w.submitted?marksOf(hw,w):[],...(hw.exam?{points:w.submitted?pointsOf(hw,w):[],until:w.until}:{}),filled:w.answers.filter(Boolean).length}))});
   const work=works.find(w=>w.id===d.pupil);
-  if(!work?.submitted||!Number.isInteger(d.task)||!hw.tasks[d.task]||typeof d.ok!=='boolean')return err('Invalid mark');
+  if(hw.exam||!work?.submitted||!Number.isInteger(d.task)||!hw.tasks[d.task]||typeof d.ok!=='boolean')return err('Invalid mark');
   work.manual={...work.manual,[d.task]:d.ok};await storage.put('work:'+work.id,work);
   return json({marks:marksOf(hw,work),push:{owner:hw.owner,...resultOf(hw,work)}});
  }
- const open=work=>({id:hw.id,title:hw.title,expires:hw.expires,tasks:hw.tasks.map(({text,hint,fig,ref})=>({text,hint,...(fig?{fig}:{}),...(ref?{ref}:{})})),
+ // The paper is shown only after the start, so nobody can read it before the time runs.
+ // The topic of a task is a hint, so `ref` appears only with the result.
+ const openExam=work=>({id:hw.id,title:hw.title,expires:hw.expires,exam:true,count:hw.tasks.length,minutes:nmt.minutes,
+  ...(work?{tasks:hw.tasks.map(({text,fig,kind,options,rows,ref})=>({text,kind,...(options?{options}:{}),...(rows?{rows}:{}),...(fig?{fig}:{}),...(ref&&work.submitted?{ref}:{})})),
+   name:work.name,answers:work.answers,submitted:work.submitted||0,tries:work.tries||0,sent:work.sent||[],left:Math.max(0,work.until-now),marks:work.submitted?marksOf(hw,work):[],points:work.submitted?pointsOf(hw,work):[]}:{})});
+ const open=work=>hw.exam?openExam(work):({id:hw.id,title:hw.title,expires:hw.expires,tasks:hw.tasks.map(({text,hint,fig,ref})=>({text,hint,...(fig?{fig}:{}),...(ref?{ref}:{})})),
   ...(work?{name:work.name,answers:work.answers,submitted:work.submitted||0,tries:work.tries||0,sent:work.sent||[],marks:work.submitted?marksOf(hw,work):[]}:{})});
  if(!allow(valid(d.pupil)?d.pupil:'guest'))return err('Too many requests',429);
  if(action==='homework-join'){
@@ -149,8 +193,8 @@ export async function homeworkStorage(storage,action,d,allow){
   const works=await rows(storage,'work:');
   if(works.some(w=>nameKey(w.name)===nameKey(name)))return err('Name taken',409);
   if(works.length>=MAX_PUPILS)return err('Homework is full',429);
-  const token=random(),work={id:random(),auth:await hash(token),name,joined:now,answers:cleanAnswers([],hw.tasks.length)};
-  await storage.put('work:'+work.id,work);return json({pupil:work.id,token,...open(work)});
+  const token=random(),work={id:random(),auth:await hash(token),name,joined:now,answers:cleanAnswers([],hw.tasks),...(hw.exam?{until:now+EXAM}:{})};
+  await storage.put('work:'+work.id,work);if(hw.exam)await nextAlarm(storage,hw);return json({pupil:work.id,token,...open(work)});
  }
  let work=null;
  if(d.pupil!==undefined||d.token!==undefined){
@@ -159,12 +203,16 @@ export async function homeworkStorage(storage,action,d,allow){
  }
  if(action==='homework-open')return json(open(work));
  if(!work)return err('Work unavailable',403);
- work.answers=cleanAnswers(d.answers,hw.tasks.length);
+ // An exam is handed in once; after its time only the answers saved before count.
+ if(hw.exam&&work.submitted)return action==='homework-save'?err('Exam is over',409):json(open(work));
+ const late=hw.exam&&now>=work.until+GRACE;
+ if(late&&action==='homework-save')return err('Exam is over',409);
+ if(!late)work.answers=cleanAnswers(d.answers,hw.tasks);
  if(action==='homework-save'){await storage.put('work:'+work.id,work);return json({saved:true})}
  // Handing in: a changed answer loses the teacher's manual mark.
  const before=work.sent||[];
  work.manual=Object.fromEntries(Object.entries(work.manual||{}).filter(([i])=>before[i]===work.answers[i]));
- work.sent=work.answers.slice();work.marks=hw.tasks.map((t,i)=>mark(t,work.sent[i]));work.submitted=now;work.tries=(work.tries||0)+1;
+ handIn(hw,work,hw.exam?Math.min(now,work.until):now);
  await storage.put('work:'+work.id,work);
  return json({...open(work),push:{owner:hw.owner,...resultOf(hw,work)}});
 }
@@ -195,7 +243,7 @@ async function accountStorage(storage,action,d){
  const results=(await rows(storage,'result:')).sort((a,b)=>b.at-a.at);
  const summary=(list,name)=>{
   const topics={};for(const r of list)for(const [topic,[right,total]] of Object.entries(r.topics)){const row=topics[topic]??=[0,0];row[0]+=right;row[1]+=total}
-  return {name,topics,works:list.map(({id,title,at,right,wait,total})=>({id,title,at,right,wait,total}))};
+  return {name,topics,works:list.map(({id,title,at,right,wait,total,exam})=>({id,title,at,right,wait,total,...(exam?{exam}:{})}))};
  };
  if(action==='homework-parent-row'){
   if(!results.some(r=>r.key===d.key))return err('Invalid pupil',404);
