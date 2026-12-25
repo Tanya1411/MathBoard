@@ -5,6 +5,7 @@ const media=navigator.mediaDevices;
 // Phones have no screen capture, so the button appears only on a computer.
 if(!window.isSecureContext||!media?.getDisplayMedia||typeof MediaRecorder!=='function'||!window.indexedDB)return;
 const MAX_W=1920,MAX_H=1080,FPS=30,PART_MS=4000;
+const NOISE='./vendor/rnnoise-0.4.2/';
 // H.264 in MP4 opens everywhere; WebM is for browsers that cannot write MP4.
 const TYPES=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1.640028,opus','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
 const pad=n=>String(n).padStart(2,'0');
@@ -99,11 +100,11 @@ function fixedPicture(track){
  function draw(){
   const w=video.videoWidth,h=video.videoHeight;if(stopped||!w||!h)return;
   const W=canvas.width,H=canvas.height,k=Math.min(W/w,H/h),dw=Math.round(w*k),dh=Math.round(h*k);
-  const x=Math.floor((W-dw)/2),y=Math.floor((H-dh)/2);
-  // The page is wider than 16:9 because of the browser's own bars. Its edge continues to the frame's edge, in any theme.
-  if(y>0){c.drawImage(video,0,0,w,1,0,0,W,y+1);c.drawImage(video,0,h-1,w,1,0,y+dh-1,W,H-y-dh+1);}
+  const x=Math.floor((W-dw)/2);
+  // Out of the full screen the page is wider than 16:9. It stays at the top, and the rest takes the colour of its corner.
+  if(H>dh)c.drawImage(video,0,h-1,1,1,0,dh-1,W,H-dh+1);
   if(x>0){c.drawImage(video,0,0,1,h,0,0,x+1,H);c.drawImage(video,w-1,0,1,h,x+dw-1,0,W-x-dw+1,H);}
-  c.drawImage(video,x,y,dw,dh);
+  c.drawImage(video,x,0,dw,dh);
  }
  return {
   async start(atLeast){
@@ -126,12 +127,22 @@ function fixedPicture(track){
 }
 
 // ---- Sound: the tab (or the call itself when the browser gives no tab sound) and the microphone.
-function mixer(tabTracks,mic){
- const ctx=new AudioContext(),out=ctx.createMediaStreamDestination(),remote=new Map();
+// Browsers leave hiss, hum and clicks in the microphone; this keeps the voice and silences the rest (RNNoise, needs 48 kHz).
+async function voiceOnly(ctx){
+ const get=async()=>{
+  const [wasm]=await Promise.all([fetch(NOISE+'rnnoise.wasm').then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer();}),ctx.audioWorklet.addModule(NOISE+'worklet.js')]);
+  await WebAssembly.compile(wasm);
+  return new AudioWorkletNode(ctx,'@sapphi-red/web-noise-suppressor/rnnoise',{channelCount:1,channelCountMode:'explicit',outputChannelCount:[1],processorOptions:{maxChannels:1,wasmBinary:wasm}});
+ };
+ // Without it the lesson is still recorded, only with the noise.
+ return Promise.race([get(),new Promise(resolve=>setTimeout(resolve,4000,null))]).catch(()=>null);
+}
+async function mixer(tabTracks,mic){
+ const ctx=new AudioContext({sampleRate:48000}),out=ctx.createMediaStreamDestination(),remote=new Map();
  const source=track=>ctx.createMediaStreamSource(new MediaStream([track]));
  for(const track of tabTracks)source(track).connect(out);
  const micGain=ctx.createGain();micGain.connect(out);
- if(mic)source(mic).connect(micGain);
+ if(mic){const clean=await voiceOnly(ctx);if(clean)source(mic).connect(clean).connect(micGain);else source(mic).connect(micGain);}
  function sync(){
   if(ctx.state==='suspended')ctx.resume().catch(()=>{});
   const call=window.mbLivekitPanel?.callAudio?.()||{inCall:false,mic:false,tracks:[]};
@@ -180,7 +191,7 @@ async function start(){
   const view=screen.getVideoTracks()[0];
   if(view.readyState!=='live')throw Error('Показ вкладки зупинено.');
   picture=fixedPicture(view);
-  sound=mixer(screen.getAudioTracks(),mic?.getAudioTracks()[0]);
+  sound=await mixer(screen.getAudioTracks(),mic?.getAudioTracks()[0]);
   // The board may reach the full screen only later, so a small window does not limit the sharpness.
   const track=await picture.start(wholeTab?window.screen.width*devicePixelRatio:0);
   const type=TYPES.find(t=>MediaRecorder.isTypeSupported(t));
@@ -216,6 +227,12 @@ async function start(){
   view.addEventListener('ended',stop);
   recorder.start(PART_MS);
   active={recorder,meta,failed:false,timer:setInterval(()=>{sound.sync();paint();},500)};
+  // The board's own button or Esc may close the full screen by accident; the video then has an empty strip.
+  if(wholeTab){
+   const left=()=>{if(active&&!document.fullscreenElement)say('Дошка вже не на весь екран, тому внизу відео буде порожня смуга.',[['На весь екран',expand]]);else if(active)hush();};
+   document.addEventListener('fullscreenchange',left);
+   recorder.addEventListener('stop',()=>document.removeEventListener('fullscreenchange',left));
+  }
   const offer=wholeTab&&!document.fullscreenElement?[['На весь екран',expand]]:[];
   if(!mic)say('Запис іде, але без вашого голосу: браузер не дав доступу до мікрофона.',offer,true);
   else if(offer.length)say('Розгорніть дошку, щоб вона заповнила все відео.',offer);

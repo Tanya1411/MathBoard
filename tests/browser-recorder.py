@@ -1,10 +1,13 @@
 """Lesson recording: one click, a real playable file on disk, recovery after a crash, limits for pupils."""
+import array
 import json
+import random
 import shutil
 import subprocess
 import sys
 import tempfile
 import threading
+import wave
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -46,13 +49,16 @@ PLAY = """async url => {
   await new Promise((ok,no)=>{v.onloadeddata=ok;v.onerror=()=>no(Error('file does not play: '+v.error?.message))});
   const d=await new OfflineAudioContext(1,48000,48000).decodeAudioData(await (await fetch(url)).arrayBuffer());
   // The whole decoded sound gives the length: the player's own figure grows while the parts of the file are still loading.
-  let peak=0;for(const x of d.getChannelData(0))peak=Math.max(peak,Math.abs(x));
+  const sound=d.getChannelData(0);let peak=0;for(const x of sound)peak=Math.max(peak,Math.abs(x));
+  // The usual background: the middle one of the quarter-second levels, so a single click does not decide it.
+  const levels=[];for(let i=96000;i+12000<=sound.length;i+=12000)levels.push(Math.sqrt(sound.subarray(i,i+12000).reduce((a,x)=>a+x*x,0)/12000));
+  const level=levels.sort((a,b)=>a-b)[levels.length>>1]||0;
   // The window is narrower than 16:9 by the end, so the sides are the added part.
   v.currentTime=4;await new Promise(ok=>v.onseeked=ok);
   const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;const g=c.getContext('2d');g.drawImage(v,0,0);
   const light=(x,y)=>{const d=g.getImageData(x,y,1,1).data;return d[0]+d[1]+d[2]};
   const corners=[light(2,2),light(c.width-3,2),light(2,c.height-3),light(c.width-3,c.height-3)];
-  return {corners,w:v.videoWidth,h:v.videoHeight,duration:d.duration,peak};
+  return {corners,w:v.videoWidth,h:v.videoHeight,duration:d.duration,peak,level};
 }"""
 
 
@@ -180,6 +186,18 @@ with sync_playwright() as p:
     with page.expect_download():
         page.locator("#mb-recorder").click()
     page.wait_for_function("!document.fullscreenElement")
+    # The board's own button may leave the full screen in the middle of a lesson: one click brings it back.
+    page.locator("#mb-recorder").click()
+    page.wait_for_function("!!document.fullscreenElement")
+    page.locator("#mb-recorder-note button", has_text="Закрити").click()
+    page.evaluate("mb72Fullscreen()")
+    expect(page.locator("#mb-recorder-note")).to_contain_text("не на весь екран")
+    page.locator("#mb-recorder-note button", has_text="На весь екран").click()
+    page.wait_for_function("!!document.fullscreenElement")
+    expect(page.locator("#mb-recorder-note")).to_have_count(0)
+    with page.expect_download():
+        page.locator("#mb-recorder").click()
+    page.wait_for_function("!document.fullscreenElement")
     # Declined capture leaves nothing behind.
     page.evaluate("() => {navigator.mediaDevices.getDisplayMedia=async()=>{throw new DOMException('no','NotAllowedError')}}")
     page.locator("#mb-recorder").click()
@@ -203,4 +221,31 @@ with sync_playwright() as p:
     assert page.locator("#mb-recorder").count() == 0
     browser.close()
     print("PASS limits for pupils and phones, refusals")
+
+    # A hissing microphone: without the clean-up the noise is there, with it the recording is quiet.
+    hiss = work / "hiss.wav"
+    rnd = random.Random(1)
+    with wave.open(str(hiss), "wb") as w:
+        w.setparams((1, 2, 48000, 0, "NONE", ""))
+        w.writeframes(array.array("h", [int(rnd.gauss(0, 900)) for _ in range(48000 * 10)]).tobytes())
+    assert (ROOT / "vendor/rnnoise-0.4.2/rnnoise.wasm").exists(), "run scripts/build-rnnoise.sh first"
+    browser = p.chromium.launch(channel="chromium", ignore_default_args=["--disable-infobars"], args=["--screen-info={1366x768}", "--auto-accept-this-tab-capture", "--use-fake-device-for-media-stream", f"--use-file-for-fake-audio-capture={hiss}"])
+    levels = []
+    for clean in (False, True):
+        ctx = context(browser, viewport={"width": 1366, "height": 768}, permissions=["microphone"])
+        if not clean:
+            ctx.route("**/vendor/rnnoise-*/**", lambda r: r.abort())
+        page = board(ctx)
+        page.locator("#mb-recorder").click()
+        expect(page.locator("#mb-recorder")).to_contain_text("Стоп 00:05", timeout=15000)
+        with page.expect_download() as got:
+            page.locator("#mb-recorder").click()
+        file = work / (f"hiss-{clean}" + Path(got.value.suggested_filename).suffix)
+        got.value.save_as(file)
+        levels.append(inspect(page, file)["level"])
+        assert not page.errors, page.errors
+        ctx.close()
+    browser.close()
+    assert levels[0] > 0.0005 and levels[1] < levels[0] / 5, levels
+    print("PASS microphone noise is removed, and a missing filter does not stop the recording", levels)
 shutil.rmtree(work, ignore_errors=True)
