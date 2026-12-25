@@ -16,6 +16,8 @@ on:
       - 'public/_headers'
       - 'public/google-drive.js'
       - 'public/google-workspace.js'
+      - 'public/students.js'
+      - 'public/homework.js'
       - '.github/workflows/live-site-readiness.yml'
   workflow_dispatch:
 permissions:
@@ -54,7 +56,7 @@ jobs:
           async function verifyClient(){
             const board=await get(origin+'/board.html');
             const scripts=new Map();
-            for(const name of ['rooms-config.js','rooms.js','google-drive.js','google-workspace.js']){
+            for(const name of ['rooms-config.js','rooms.js','google-drive.js','google-workspace.js','students.js','homework.js']){
               const src=Array.from(board.body.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi),m=>m[1]).find(s=>new URL(s,board.url).pathname.split('/').pop()===name);
               if(!src)throw Error('Missing script reference: '+name);
               scripts.set(name,await verifyAsset(name,new URL(src,board.url)));

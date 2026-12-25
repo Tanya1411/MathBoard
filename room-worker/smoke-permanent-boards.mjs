@@ -21,6 +21,9 @@ export async function probePermanentBoards({endpoint=defaultEndpoint,origin=defa
  // Whether Telegram accepts the saved bot token. The answer names the bot, never its token.
  const reminders=await fetcher(url,{...options,method:'POST',headers:{Origin:allowed,'Content-Type':'application/json'},body:JSON.stringify({action:'remind-read'})});
  const {bot}=reminders.ok?await reminders.json():{};
+ // The address for Telegram exists and refuses a caller without the secret. The Worker's own errors have a text, this one is empty.
+ const hook=await fetcher(httpsOrigin(endpoint)+'/api/telegram',{...options,method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+ if(hook.status!==403||await hook.text())throw Error('Unexpected response of the Telegram address: '+hook.status);
  const denied=await fetcher(url,{...options,method:'POST',headers:{Origin:'https://mathboard-readiness.invalid','Content-Type':'application/json','X-Requested-With':'MathBoard'},body:JSON.stringify({action:'share-list'})});
  if(denied.status!==403||denied.headers.has('Access-Control-Allow-Origin'))throw Error('Unexpected response for an unapproved origin.');
  return {endpoint:httpsOrigin(endpoint),origin:allowed,publicationRoute:true,cors:true,unauthenticatedAccessDenied:true,telegramBot:bot?.name||bot?.problem||'not deployed'};

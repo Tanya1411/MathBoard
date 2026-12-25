@@ -6,7 +6,7 @@ const env={ALLOWED_ORIGIN:origin,ROOM_CREATE_KEY:'fixture-session-key-24-charact
 let calls=0;
 const fetcher=(url,options)=>{calls++;return worker.fetch(new Request(url,options),env);};
 assert.deepEqual(await probePermanentBoards({endpoint,origin,fetcher}),{endpoint,origin,publicationRoute:true,cors:true,unauthenticatedAccessDenied:true,telegramBot:'missing'});
-assert.equal(calls,4);
+assert.equal(calls,5);
 await assert.rejects(probePermanentBoards({endpoint,origin,fetcher:(url,options)=>worker.fetch(new Request(url,options),{...env,DRIVE_TOKEN_KEY:''})}),/not configured/);
 await assert.rejects(probePermanentBoards({endpoint,origin:'https://denied.example',fetcher}),/CORS preflight failed/);
 await assert.rejects(probePermanentBoards({endpoint:'http://rooms.example',origin,fetcher}),/HTTPS origin/);
