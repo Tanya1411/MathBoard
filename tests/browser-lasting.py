@@ -222,6 +222,8 @@ try:
         # A sleeping pupil's tab comes back by itself, and unsent work is not lost.
         exchange({"action": "fixture-clock", "ms": 3600000})
         draw(pupils[1], 330)
+        # The badge may still show the previous save, so the other pupil's copy proves that the line was sent.
+        objects(pupils[0], 3)
         objects(pupils[1], 3)
         pupils[1].close()
 
