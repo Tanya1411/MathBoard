@@ -132,7 +132,9 @@ def player(page, label="player"):
     page.locator(".mb-video-player iframe").wait_for(timeout=8000)
     for _ in range(50):
         found = [f for f in page.frames if f.url.startswith(TUBE)]
+        # The frame has its address before its script has run.
         if found:
+            found[-1].wait_for_function("typeof window.look==='function'")
             return found[-1]
         page.wait_for_timeout(100)
     raise AssertionError(label)
