@@ -61,6 +61,13 @@ with sync_playwright() as p:
     expect(panel.locator('[data-camera]')).to_have_attribute('aria-pressed', 'true')
     panel.locator('[data-mic]').click()
     expect(panel.locator('[data-mic]')).to_have_attribute('aria-pressed', 'true')
+    # The lesson recorder follows the call's microphone and takes the sound of remote people only.
+    assert page.evaluate('mbLivekitPanel.callAudio()')=={'inCall':True,'mic':True,'tracks':[]}
+    assert page.evaluate("""()=>{const t=new AudioContext().createMediaStreamDestination().stream.getAudioTracks()[0];
+      const track={kind:'audio',attach(){const a=document.createElement('audio');a.srcObject=new MediaStream([t]);return a},detach(a){a.srcObject=null}};
+      const room=fixtureRooms.at(-1),person={identity:'remote',name:'Учасник 1'};
+      room.events.TrackSubscribed(track,{},person);const during=mbLivekitPanel.callAudio().tracks[0]===t;
+      room.events.TrackUnsubscribed(track);room.events.ParticipantDisconnected(person);return during&&!mbLivekitPanel.callAudio().tracks.length}""")
     page.evaluate('window.mbDialogs.confirm=async()=>false')
     for button in ['data-close','data-leave']:
         panel.locator('['+button+']').click()

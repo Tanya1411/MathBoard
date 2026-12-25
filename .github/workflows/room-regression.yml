@@ -9,6 +9,9 @@ on:
       - 'public/rooms.js'
       - 'public/livekit-video.js'
       - 'public/realtime-peer.js'
+      - 'public/lesson-recorder.js'
+      - 'tests/browser-recorder.py'
+      - 'tests/browser-recorder-call.py'
       - 'tests/browser-realtime.py'
       - 'scripts/build-livekit.sh'
       - 'scripts/build-livekit-preview.sh'
@@ -53,7 +56,7 @@ jobs:
         run: |
           set -euo pipefail
           core=$(node -e 'const s=require("node:fs").readFileSync("public/board.html","utf8"); const m=s.match(/src="\.\/(board-core-v\d+\.js)"/); if(!m) process.exit(1); console.log(m[1]);')
-          for file in "$core" topic-tasks.js task-check.js task-panel.js homework.js homework-page.js rooms.js students.js rooms-config.js livekit-video.js realtime-peer.js action-dialogs.js google-config.js google-drive.js google-workspace.js site.js sw.js; do
+          for file in "$core" topic-tasks.js task-check.js task-panel.js homework.js homework-page.js rooms.js students.js lesson-recorder.js rooms-config.js livekit-video.js realtime-peer.js action-dialogs.js google-config.js google-drive.js google-workspace.js site.js sw.js; do
             node --check "public/$file"
           done
       - run: node --check room-worker/worker.mjs
@@ -106,6 +109,7 @@ jobs:
       - run: python tests/browser-properties.py
       - run: python tests/browser-homework.py
       - run: python tests/browser-students.py
+      - run: python tests/browser-recorder.py
       - run: python tests/browser-form-hints.py
       - uses: actions/setup-node@v4
         with:
@@ -193,6 +197,7 @@ jobs:
           docker logs mathboard-livekit-test
           exit 1
       - run: python tests/browser-livekit-transport.py
+      - run: python tests/browser-recorder-call.py
       - name: Stop loopback test server
         if: always()
         run: |

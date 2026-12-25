@@ -712,5 +712,11 @@ async function checkClient(){
  const client=await sdk();
  return typeof client.Room==='function'&&!!client.RoomEvent;
 }
-window.mbLivekitPanel=Object.freeze({open,close:shutdown,checkClient,refreshAccess});
+// The lesson recorder mixes the call's sound and follows the call's microphone switch.
+function callAudio(){
+ const tracks=[];
+ for(const [track,el] of media)if(track.kind==='audio')tracks.push(...(el.srcObject?.getAudioTracks?.()||[]));
+ return {inCall:inCall(),mic:!!room?.localParticipant?.isMicrophoneEnabled,tracks};
+}
+window.mbLivekitPanel=Object.freeze({open,close:shutdown,checkClient,refreshAccess,callAudio});
 })();
