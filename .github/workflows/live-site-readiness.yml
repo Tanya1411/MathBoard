@@ -12,7 +12,6 @@ on:
       - 'public/rooms.js'
       - 'public/livekit-video.js'
       - 'public/realtime-peer.js'
-      - 'public/direct-peer.js'
       - 'public/sw.js'
       - 'public/_headers'
       - 'public/google-drive.js'
@@ -65,7 +64,6 @@ jobs:
             // Video scripts load on demand, not via the HTML's script tags.
             const panel=await verifyAsset('livekit-video.js',new URL('./livekit-video.js',board.url));
             await verifyAsset('realtime-peer.js',new URL('./realtime-peer.js',board.url));
-            await verifyAsset('direct-peer.js',new URL('./direct-peer.js',board.url));
             await verifyAsset('sw.js',origin+'/sw.js');
             if(!scripts.get('rooms.js').body.includes('./livekit-video.js'))throw Error('Missing video panel loader');
             if(!panel.body.includes('./realtime-peer.js'))throw Error('Missing Realtime peer loader');
