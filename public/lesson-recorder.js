@@ -1,7 +1,7 @@
 /* MathBoard: records the lesson (this tab, the call and the teacher's microphone) into a video file on the teacher's computer.
    The recording never leaves the browser. Parts are kept in IndexedDB while recording, so a crash does not lose the lesson. */
 (()=>{'use strict';
-const media=navigator.mediaDevices;
+const media=navigator.mediaDevices,root=document.documentElement;
 // Phones have no screen capture, so the button appears only on a computer.
 if(!window.isSecureContext||!media?.getDisplayMedia||typeof MediaRecorder!=='function'||!window.indexedDB)return;
 const MAX_W=1920,MAX_H=1080,FPS=30,PART_MS=4000;
@@ -10,7 +10,7 @@ const NOISE='./vendor/noise-0.4.2/',FILTERS=['gtcrn','rnnoise'];
 const TYPES=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1.640028,opus','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
 const pad=n=>String(n).padStart(2,'0');
 const lockName=id=>'mathboard-recording-'+id;
-let active=null,starting=false,leaving=null,button=null,note=null,noteTimer=0;
+let active=null,starting=false,button=null,note=null,noteTimer=0;
 
 // ---- Storage of parts: meta {id,started,type,saved}, parts [id,n] -> Blob
 let dbPromise=null;
@@ -101,17 +101,19 @@ function fixedPicture(track){
   const w=video.videoWidth,h=video.videoHeight;if(stopped||!w||!h)return;
   const W=canvas.width,H=canvas.height,k=Math.min(W/w,H/h),dw=Math.round(w*k),dh=Math.round(h*k);
   const x=Math.floor((W-dw)/2);
-  // Out of the full screen the page is wider than 16:9. It stays at the top, and the rest takes the colour of its corner.
+  // The window was resized during the lesson: the page stays at the top, and the rest takes the colour of its corner.
   if(H>dh)c.drawImage(video,0,h-1,1,1,0,dh-1,W,H-dh+1);
   if(x>0){c.drawImage(video,0,0,1,h,0,0,x+1,H);c.drawImage(video,w-1,0,1,h,x+dw-1,0,W-x-dw+1,H);}
   c.drawImage(video,x,0,dw,dh);
  }
  return {
-  async start(atLeast){
+  async start(){
    await video.play();
-   if(!video.videoWidth)await new Promise(resolve=>{video.addEventListener('resize',resolve,{once:true});setTimeout(resolve,3000);});
-   const width=Math.min(MAX_W,Math.max(atLeast,video.videoWidth||1280,(video.videoHeight||720)*16/9));
-   canvas.width=Math.round(width/2)*2;canvas.height=Math.round(width*9/32)*2;draw();
+   // The browser adds its sharing bar in a moment and the tab gets lower. The frame takes the size after that.
+   const now=()=>video.videoWidth+'x'+video.videoHeight;
+   for(let i=0,same=0,last=now();i<30&&(same<6||!video.videoWidth);i++){await new Promise(resolve=>setTimeout(resolve,100));same=now()===last?same+1:0;last=now();}
+   const w=video.videoWidth||1280,h=video.videoHeight||720,k=Math.min(1,MAX_W/w,MAX_H/h);
+   canvas.width=Math.round(w*k/2)*2;canvas.height=Math.round(h*k/2)*2;draw();
    if(video.requestVideoFrameCallback){
     const next=()=>{if(stopped)return;draw();video.requestVideoFrameCallback(next);};
     video.requestVideoFrameCallback(next);
@@ -166,8 +168,8 @@ async function mixer(tabTracks,mic){
 async function start(){
  if(active||starting)return;
  starting=true;paint();hush();
- const streams=[];let picture=null,sound=null,ownFullscreen=false;
- const release=()=>{picture?.stop();sound?.stop();for(const s of streams)for(const t of s.getTracks())t.stop();document.body.classList.remove('mb-recording');if(ownFullscreen&&document.fullscreenElement===document.documentElement)leaving=document.exitFullscreen().catch(()=>{});};
+ const streams=[];let picture=null,sound=null;
+ const release=()=>{picture?.stop();sound?.stop();for(const s of streams)for(const t of s.getTracks())t.stop();document.body.classList.remove('mb-recording');delete root.requestFullscreen;};
  try{
   // Hide private names of pupils before the first captured frame.
   document.body.classList.add('mb-recording');
@@ -183,23 +185,17 @@ async function start(){
    release();say('Запис не почато: браузер не отримав дозволу на показ цієї вкладки.');return;
   }
   streams.push(screen);
-  // On the full screen the board fills the whole 16:9 picture. The browser refuses if its question was answered slowly;
-  // then one more click offers the same, and the recording goes on either way.
-  // The previous recording may still be leaving the full screen.
-  await leaving;leaving=null;
-  const wholeTab=screen.getVideoTracks()[0]?.getSettings().displaySurface==='browser'&&document.fullscreenEnabled&&!document.fullscreenElement;
-  const expand=async()=>{
-   if(!document.fullscreenElement)ownFullscreen=await document.documentElement.requestFullscreen({navigationUI:'hide'}).then(()=>true,()=>false);
-  };
-  if(wholeTab)await expand();
+  // Chrome does not open the full screen of a tab that is being recorded: it shrinks the page inside the window instead.
+  if(screen.getVideoTracks()[0]?.getSettings().displaySurface==='browser'){
+   root.requestFullscreen=async()=>{say('Під час запису браузер не відкриває повний екран, а зменшує дошку. Увімкніть повний екран перед записом.');};
+  }
   let mic=null;
   try{mic=await media.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});streams.push(mic);}catch{}
   const view=screen.getVideoTracks()[0];
   if(view.readyState!=='live')throw Error('Показ вкладки зупинено.');
   picture=fixedPicture(view);
   sound=await mixer(screen.getAudioTracks(),mic?.getAudioTracks()[0]);
-  // The board may reach the full screen only later, so a small window does not limit the sharpness.
-  const track=await picture.start(wholeTab?window.screen.width*devicePixelRatio:0);
+  const track=await picture.start();
   const type=TYPES.find(t=>MediaRecorder.isTypeSupported(t));
   if(!type)throw Error('Цей браузер не вміє записувати відео.');
   // MP4 parts come out only at key frames; without a fixed interval a still board would keep the whole lesson in memory.
@@ -233,15 +229,7 @@ async function start(){
   view.addEventListener('ended',stop);
   recorder.start(PART_MS);
   active={recorder,meta,failed:false,timer:setInterval(()=>{sound.sync();paint();},500)};
-  // The board's own button or Esc may close the full screen by accident; the video then has an empty strip.
-  if(wholeTab){
-   const left=()=>{if(active&&!document.fullscreenElement)say('Дошка вже не на весь екран, тому внизу відео буде порожня смуга.',[['На весь екран',expand]]);else if(active)hush();};
-   document.addEventListener('fullscreenchange',left);
-   recorder.addEventListener('stop',()=>document.removeEventListener('fullscreenchange',left));
-  }
-  const offer=wholeTab&&!document.fullscreenElement?[['На весь екран',expand]]:[];
-  if(!mic)say('Запис іде, але без вашого голосу: браузер не дав доступу до мікрофона.',offer,true);
-  else if(offer.length)say('Розгорніть дошку, щоб вона заповнила все відео.',offer);
+  if(!mic)say('Запис іде, але без вашого голосу: браузер не дав доступу до мікрофона.',[],true);
  }catch(e){
   release();say('Не вдалося почати запис. '+(e?.message&&/[а-яіїє]/i.test(e.message)?e.message:'Спробуйте ще раз у Chrome або Edge.'));
  }finally{starting=false;paint();}
