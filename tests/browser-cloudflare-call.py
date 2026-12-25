@@ -218,7 +218,8 @@ try:
             page.wait_for_function("window.repaired===2", timeout=60000)
             page.wait_for_function("!document.querySelector('#mb-livekit-panel [data-status]').textContent.includes('Відновлюємо')", timeout=60000)
             page.wait_for_function(PLAYS, timeout=30000)
-        assert teacher.evaluate(HEARS)
+            # Sound can return several seconds after the picture. It has to return, on both sides.
+            assert any(page.evaluate(HEARS) for _ in range(6)), "no sound after the repair"
         print("PASS a lost connection is restored with both cameras and sound", flush=True)
 
         t.locator("[data-refresh]").click()

@@ -45,7 +45,9 @@ const keys=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLeng
 const jwk={...await crypto.subtle.exportKey('jwk',keys.publicKey),kid:'fixture'},b64=d=>Buffer.from(JSON.stringify(d)).toString('base64url');
 // Telegram is a list of sent messages; the bot exists only after fixture-telegram.
 const telegram=[];let hook=null;
+const livekit=[];
 globalThis.fetch=async(url,o)=>{
+ if(String(url).startsWith('https://fixture.livekit.cloud/twirp/')){livekit.push(String(url).split('/').at(-1));return Response.json({})}
  if(url==='https://www.googleapis.com/oauth2/v3/certs')return Response.json({keys:[jwk]});
  const method=env.TELEGRAM_BOT_TOKEN&&String(url).startsWith('https://api.telegram.org/bot'+env.TELEGRAM_BOT_TOKEN+'/')&&String(url).split('/').at(-1);
  if(method==='getMe')return Response.json({ok:true,result:{username:'fixture_bot'}});
@@ -80,6 +82,11 @@ const now=Date.now;let shift=0;Date.now=()=>now()+shift;
 for await(const line of createInterface({input:process.stdin})){
  const body=JSON.parse(line);
  if(body.action==='fixture-clock'){shift=body.ms;process.stdout.write('{"status":200,"body":{}}\n');continue}
+ // LiveKit Cloud answers every request of the server, and the test sees which ones were made.
+ if(body.action==='fixture-livekit'){
+  Object.assign(env,{ALLOWED_ORIGIN:'https://mathboard.pp.ua',LIVEKIT_MODE:'cloud',LIVEKIT_ENABLED:'true',LIVEKIT_URL:'wss://fixture.livekit.cloud',LIVEKIT_API_KEY:'fixture',LIVEKIT_API_SECRET:'synthetic-only-01234567890123456789'});
+  process.stdout.write(JSON.stringify({status:200,body:{asked:livekit.splice(0)}})+'\n');continue;
+ }
  if(body.action==='fixture-realtime'){process.stdout.write(JSON.stringify({status:200,body:{relay:await realtimeRelay()}})+'\n');continue}
  if(body.action==='fixture-telegram'){
   env.TELEGRAM_BOT_TOKEN='123456789:'+'A'.repeat(35);

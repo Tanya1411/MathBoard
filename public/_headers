@@ -90,6 +90,8 @@
 /vendor/livekit-client.umd.js
   Cache-Control: no-cache
 
+/direct-peer.js
+  Cache-Control: no-cache
 /realtime-peer.js
   Cache-Control: no-cache
 
