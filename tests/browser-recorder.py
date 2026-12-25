@@ -46,7 +46,12 @@ PLAY = """async url => {
   await new Promise((ok,no)=>{v.onloadeddata=ok;v.onerror=()=>no(Error('file does not play: '+v.error?.message))});
   const d=await new OfflineAudioContext(1,48000,48000).decodeAudioData(await (await fetch(url)).arrayBuffer());
   let peak=0;for(const x of d.getChannelData(0))peak=Math.max(peak,Math.abs(x));
-  return {w:v.videoWidth,h:v.videoHeight,duration:v.duration,peak};
+  // The window is narrower than 16:9 by the end, so the sides are the added part.
+  v.currentTime=4;await new Promise(ok=>v.onseeked=ok);
+  const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;const g=c.getContext('2d');g.drawImage(v,0,0);
+  const light=(x,y)=>{const d=g.getImageData(x,y,1,1).data;return d[0]+d[1]+d[2]};
+  const corners=[light(2,2),light(c.width-3,2),light(2,c.height-3),light(c.width-3,c.height-3)];
+  return {corners,w:v.videoWidth,h:v.videoHeight,duration:v.duration,peak};
 }"""
 
 
@@ -62,7 +67,7 @@ def inspect(page, file):
 with sync_playwright() as p:
     # The full browser is needed: the headless shell cannot capture a tab.
     # Older Chromium crashes on closing a tab capture when Playwright turns its information bars off.
-    browser = p.chromium.launch(channel="chromium", ignore_default_args=["--disable-infobars"], args=["--auto-accept-this-tab-capture", "--use-fake-device-for-media-stream"])
+    browser = p.chromium.launch(channel="chromium", ignore_default_args=["--disable-infobars"], args=["--screen-info={1366x768}", "--auto-accept-this-tab-capture", "--use-fake-device-for-media-stream"])
     ctx = context(browser, viewport={"width": 1366, "height": 768}, permissions=["microphone"])
     page = board(ctx)
     button = page.locator("#mb-recorder")
@@ -71,6 +76,9 @@ with sync_playwright() as p:
 
     button.click()
     expect(button).to_contain_text("Стоп 00:0")
+    # The board opens on the full screen for the recording, so that it fills the whole video.
+    assert page.evaluate("document.fullscreenElement===document.documentElement")
+    expect(page.locator("#mb-recorder-note")).to_have_count(0)
     page.wait_for_timeout(2500)
     if SHOTS:
         page.screenshot(path=str(SHOTS / "zapys.png"))
@@ -84,8 +92,10 @@ with sync_playwright() as p:
     file = work / ("lesson" + Path(download.suggested_filename).suffix)
     download.save_as(file)
     info = inspect(page, file)
-    # The browser's own information bars may take part of the height.
-    assert info["w"] == 1366 and 560 <= info["h"] <= 768, info
+    # 16:9 like the screen, so a full-screen player adds no black bands.
+    assert (info["w"], info["h"]) == (1366, 768), info
+    # Around the page there is the page's own edge colour, never a black band.
+    assert min(info["corners"]) > 0, info
     assert info["peak"] > 0.01, ("microphone is missing", info)
     if file.suffix == ".mp4":
         assert 4 < info["duration"] < 12, info
@@ -96,6 +106,7 @@ with sync_playwright() as p:
         assert check.returncode == 0 and not damaged, damaged[:5]
     expect(page.locator("#mb-recorder-note")).to_contain_text("збережено")
     expect(button).to_have_text("Запис")
+    page.wait_for_function("!document.fullscreenElement")
     with page.expect_download():
         page.locator("#mb-recorder-note button", has_text="Зберегти ще раз").click()
     assert not page.evaluate("document.body.classList.contains('mb-recording')")
@@ -139,7 +150,8 @@ with sync_playwright() as p:
         offer.locator("button", has_text="Зберегти на ПК").click()
     file = work / ("crash" + Path(got.value.suggested_filename).suffix)
     got.value.save_as(file)
-    assert inspect(other, file)["w"] == 1000
+    size = inspect(other, file)
+    assert abs(size["w"] / size["h"] - 16 / 9) < 0.01, size
     other.reload(wait_until="domcontentloaded")
     other.wait_for_timeout(4000)
     expect(offer).to_have_count(0)
@@ -155,6 +167,15 @@ with sync_playwright() as p:
     expect(page.locator("#mb-recorder-note")).to_contain_text("без вашого голосу")
     with page.expect_download():
         page.locator("#mb-recorder").click()
+    # A refused full screen is offered with one click and does not stop the recording.
+    page.evaluate("""() => {const real=Element.prototype.requestFullscreen;let first=true;
+      Element.prototype.requestFullscreen=function(o){if(first){first=false;return Promise.reject(new TypeError('no'))}return real.call(this,o)}}""")
+    page.locator("#mb-recorder").click()
+    page.locator("#mb-recorder-note button", has_text="На весь екран").click()
+    page.wait_for_function("!!document.fullscreenElement")
+    with page.expect_download():
+        page.locator("#mb-recorder").click()
+    page.wait_for_function("!document.fullscreenElement")
     # Declined capture leaves nothing behind.
     page.evaluate("() => {navigator.mediaDevices.getDisplayMedia=async()=>{throw new DOMException('no','NotAllowedError')}}")
     page.locator("#mb-recorder").click()
