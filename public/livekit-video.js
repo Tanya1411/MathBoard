@@ -800,5 +800,11 @@ function refreshCall(){
   refresh().then(applied=>{if(!applied&&host===panel)refreshCall()},e=>{if(host===panel)say(e.message)});
  },120);
 }
-window.mbLivekitPanel=Object.freeze({open,refreshCall,close:shutdown,checkClient,refreshAccess,callAudio});
+// Pictures for the recording: cameras in the order of the call, and a shown screen.
+function callVideos(){
+ const list=[];
+ for(const [track,el] of media)if(track.kind==='video'&&el.videoWidth&&!track.isMuted)list.push({el,screen:!!el.dataset.screen});
+ return list;
+}
+window.mbLivekitPanel=Object.freeze({open,close:shutdown,checkClient,refreshAccess,refreshCall,callAudio,callVideos});
 })();
