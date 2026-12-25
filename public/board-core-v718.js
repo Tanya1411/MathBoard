@@ -13659,8 +13659,11 @@ window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount,titleFor:o=>o.type==
  }
  // Columns for signs written left to right. Dots stay at the corner of the previous cell and powers
  // right beside their base. `before` is the earlier sign on the left, `start` the column under the pen.
- function cellColumns(parts,{tall,hand=tall,full,scale,cell,left=0,base,flat=()=>0,taken=new Set(),before=null,start=null,sign=()=>false}){
-  const spots=new Map();let prev=before,col=before?Math.ceil((before.b.X-left)/cell-.15):0,edge=before?before.b.X-left:-Infinity,first=true,power=null,tight=!!before&&isRaised(before.b,base,full),point=-Infinity;
+ // Handwriting is spaced unevenly, so signs take neighbouring cells and only a gap left on purpose stays empty.
+ // `reach` is the right edge of the earlier ink as the hand wrote it, before it moved to the cells.
+ function cellColumns(parts,{tall,hand=tall,full,scale,cell,left=0,base,flat=()=>0,taken=new Set(),before=null,reach=-Infinity,start=null,sign=()=>false}){
+  const unit=Math.max(tall,cell),wide=gap=>gap>unit*1.6;
+  const spots=new Map();let prev=before,col=before?Math.ceil((before.b.X-left)/cell-.15):0,edge=before?before.b.X-left:-Infinity,first=true,power=null,tight=!!before&&isRaised(before.b,base,full),point=reach;
   for(const [n,p] of parts.entries()){
    const b=p.b,w=b.w*scale,line=base+flat(p),gap=prev?b.x-Math.max(prev.b.X,point):0;
    const mid=sign(p,line);
@@ -13671,8 +13674,8 @@ window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount,titleFor:o=>o.type==
     const x=edge+power.gap,W=w*power.k;
     spots.set(p,{at:x+W/2,k:power.k,lift:power.lift+(power.Y-(b.Y-flat(p)))*scale*power.k});edge=Math.max(edge,x+W);prev=p;continue;
    }
-   if(first){if(start)col=Math.max(0,start(p))}
-   else if(gap>tall*.75)col+=Math.max(1,Math.round(gap/tall-.1));
+   if(first){if(start&&(!before||wide(gap)))col=Math.max(0,start(p))}
+   else if(wide(gap))col+=Math.max(1,Math.round(gap/unit-.6));
    const k=Math.max(1,Math.ceil(w/cell-.2)),room=()=>(!power&&!tight||(col+k/2)*cell-w/2>=edge+cell*.15)&&!Array.from({length:k},(_,i)=>col+i).some(c=>taken.has(c));
    while(!room())col++;
    const at=(col+k/2)*cell;spots.set(p,{at,mid});col+=k;edge=at+w/2;prev=p;first=tight=false;power=null;
@@ -13708,6 +13711,8 @@ window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount,titleFor:o=>o.type==
  function reset(){clearTimeout(timer);records=[];live=null;owner=null;atPage=null;corrected=false;lastLines=[];options();paint()}
  function points(ss){let a=copy(ss);if(a.length===1)a.push({x:a[0].x+.01,y:a[0].y});return a}
  function saveStroke(ss){commitHist();let o={type:'pen',color,size,pts:points(ss),dash:false};items.push(o);records.push({raw:copy(ss),obj:o});corrected=false;redo=[];commitHist();draw();options()}
+ // Where the pen really ended: evenly spaced cells can be narrower than the handwriting.
+ const writtenEdge=ids=>Math.max(...ids.map(i=>bounds([records[i].raw]).X));
  function addToCells(ss,ids,prior,g){
   const old=prior.known,{cell,left,base,tall}=prior,kept=signs(ss,ids.filter(i=>old.has(i)),tall),maps=[];
   // A stroke drawn over the middle of an earlier sign completes it; a sign that merely touches it is new.
@@ -13721,9 +13726,11 @@ window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount,titleFor:o=>o.type==
   const size=high(fresh.filter(p=>!isRaised(p.b,base,tall,hand)).map(p=>p.b.h).filter(h=>h>=tall*.45)),scale=[1,prior.scale].sort((a,b)=>Math.abs(Math.log(size*a/tall||1))-Math.abs(Math.log(size*b/tall||1)))[0]||1,wrote=Math.max(size,tall);
   // A letter such as y hangs below the line: its top is too low for a full sign.
   const hangs=p=>p.b.Y-base>wrote*.2&&base-p.b.y<wrote*.68;
-  const near=p=>p.b.h>=wrote*.45&&!hangs(p)&&Math.min(Math.abs(base-p.b.Y),Math.abs(prior.sourceBase-p.b.Y))<=Math.max(g*.48,wrote*.36),bodies=fresh.filter(near),line=quant(bodies.map(p=>p.b.Y),.5)||base;
+  const near=p=>p.b.h>=wrote*.45&&!hangs(p)&&Math.min(Math.abs(base-p.b.Y),Math.abs(prior.sourceBase-p.b.Y))<=Math.max(g*.48,wrote*.36),bodies=fresh.filter(near),ahead=fresh.length?fresh[0].b.x-Math.max(...kept.filter(q=>q.b.cx<fresh[0].b.cx).map(q=>q.b.X)):0,
+   // The hand went on along its own line, past the signs that have moved into the cells.
+   drifted=Number.isFinite(ahead)&&ahead>tall&&Math.abs(fresh[0].b.x-writtenEdge([...old]))<hand*1.6,line=quant(bodies.map(p=>p.b.Y),.5)||(drifted?prior.sourceBase:base);
   let run=[];const place=()=>{if(!run.length)return;
-   const before=kept.filter(q=>q.b.cx<run[0].b.cx).sort((a,b)=>b.b.X-a.b.X)[0]||null,spots=cellColumns(run,{tall:wrote,hand:Math.max(hand,wrote),full:tall,scale,cell,left,base:line,taken,before,start:p=>Math.round((p.b.cx-left)/cell-.5),sign:(p,l)=>isOperator(ss,p,l,wrote)});
+   const before=kept.filter(q=>q.b.cx<run[0].b.cx).sort((a,b)=>b.b.X-a.b.X)[0]||null,spots=cellColumns(run,{tall:wrote,hand:Math.max(hand,wrote),full:tall,scale,cell,left,base:line,taken,before,reach:before?writtenEdge(before.ids):-Infinity,start:p=>Math.round((p.b.cx-left)/cell-.5),sign:(p,l)=>isOperator(ss,p,l,wrote)||drifted&&isOperator(ss,p,base,wrote)});
    for(const p of run){const spot=spots.get(p),at=left+spot.at,body=bodies.includes(p),even=body?evenHeight(p.b.h*scale,tall):1;
     for(const i of p.ids)ss[i]=ss[i].map(v=>spot.mid?{x:at+(v.x-p.b.cx)*scale,y:base-tall/2+(v.y-p.b.cy)*scale}:spot.k?{x:at+(v.x-p.b.cx)*scale*spot.k,y:base-spot.lift+(v.y-p.b.Y)*scale*spot.k}:({x:at+(v.x-p.b.cx)*scale*even,y:base+(body?(v.y-p.b.Y)*even:v.y-line)*scale}));
     maps.push({ids:p.ids.slice(),dy:0,box:bounds(p.ids.map(i=>ss[i]))});}
@@ -13754,7 +13761,7 @@ window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount,titleFor:o=>o.type==
   // A row that starts right under or above another one belongs to that column, not to a line beside it.
   const column=starts.some(l=>Math.abs(l.x-b.x)<g*.8&&Math.abs(l.base-row.sourceBase)>g*.7&&Math.abs(l.base-row.sourceBase)<Math.max(g*3,b.h*2));
   for(const o of old){
-   const tall=Math.max(o.tall||g*.65,g*.5),hand=tall/Math.min(1,o.scale||1),beside=o.ids.some(i=>{const q=bounds([ss[i]]);return q.Y>o.base-tall*.3&&b.x-q.X>-tall*.3&&b.x-q.X<tall}),x=Math.max(0,b.x-o.box.X,o.box.x-b.X),wrote=Math.max(tall,o.scale?Math.min(o.tall/o.scale,b.h):b.h);
+   const tall=Math.max(o.tall||g*.65,g*.5),hand=tall/Math.min(1,o.scale||1),beside=o.ids.some(i=>{const q=bounds([ss[i]]);return q.Y>o.base-tall*.3&&b.x-q.X>-tall*.3&&b.x-q.X<tall})||o.cell&&Math.abs(b.x-writtenEdge(o.ids))<hand*1.6&&b.cy>o.sourceBase-hand&&b.cy<o.sourceBase+tall*.35,x=Math.max(0,b.x-Math.max(o.box.X,o.cell?writtenEdge(o.ids):-Infinity),o.box.x-b.X),wrote=Math.max(tall,o.scale?Math.min(o.tall/o.scale,b.h):b.h);
    if(x>(column?g*1.2:Math.max(g*2.5,wrote*2)))continue;
    if(!o.cell){if(b.cy>=o.box.y-g*.35&&b.cy<=o.box.Y+g*.35)fits.push({o,d:Math.abs(b.cy-(o.box.y+o.box.Y)/2)});continue}
    // Full signs are matched by their line; marks such as minus, dots and powers by their height above it.

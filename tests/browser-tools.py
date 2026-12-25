@@ -249,6 +249,33 @@ try:
         assert not errors, errors
         ctx.close()
 
+        # Uneven gaps of ordinary handwriting leave no empty cells, with or without pauses,
+        # while a gap left on purpose stays.
+        minus = lambda x, y, h: [(x, y - h * .45), (x + h * .35, y - h * .47)]
+        one = lambda x, y, h: [(x, y - h * .65), (x + h * .25, y - h), (x + h * .1, y)]
+        signs = [digit, digit, minus, one, one, minus, digit, digit]
+        for gaps, pauses, empty in (
+            ([.5, .6, 1.1, .8, 1.1, .6, .5], (), 0),
+            ([.5, .6, 1.1, .8, 1.1, .6, .5], (1, 2, 4), 0),
+            ([.9, .9, .9, .9, .9, .9, .9], (2, 5), 0),
+            ([.5, .5, .5, .5, 2.4, .5, .5], (), 1),
+        ):
+            ctx, page, errors = open_board(browser, viewport={"width": 1440, "height": 900})
+            page.click('.mb669-tool[aria-label="Охайне письмо"]')
+            x, h = 80, 34
+            for i, sign in enumerate(signs):
+                stroke = sign(x, 330, h)
+                ink(stroke)
+                x = max(spot[0] for spot in stroke) + (gaps[i] * h if i < len(gaps) else 0)
+                if i in pauses:
+                    page.wait_for_timeout(1400)
+            page.wait_for_timeout(1500)
+            columns = [int((b["x"] + b["X"]) / 2 // cell) for b in boxes(len(signs))]
+            skipped = [b - a - 1 for a, b in zip(columns, columns[1:])]
+            assert min(skipped) >= 0 and (sum(skipped) > 0) == bool(empty), (gaps, pauses, columns)
+            assert not errors, errors
+            ctx.close()
+
         # On a phone Clear stays in the board menu instead of the toolbar.
         ctx, page, errors = open_board(browser, viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
         page.click('[aria-label="Усі інструменти"]:visible')
