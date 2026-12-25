@@ -451,6 +451,14 @@ export class Room {
    this.broadcast({type:d.type,id:a.id,...piece,...(a.owner?{owner:true}:{}),...(d.cursor===true?{label:a.label}:{})},ws,d.cursor===true?a.alias:'');
    return;
   }
+  // The teacher's video: which one, its time and whether it plays. Passed on and never stored.
+  if(d.type==='video'){
+   if(!a.owner||d.close!==true&&now-(a.videoAt||0)<100||![d.item,d.n].every(v=>Number.isSafeInteger(v)&&v>0)||!Number.isInteger(d.page)||d.page<0||d.page>=100||typeof d.v!=='string'||!/^[\w-]{11}$/.test(d.v))return;
+   const about={type:'video',item:d.item,n:d.n,page:d.page,v:d.v};
+   if(d.close!==true&&!(Number.isFinite(d.at)&&d.at>=0&&d.at<=1e6))return;
+   if(d.close!==true){a.videoAt=now;ws.serializeAttachment(a)}
+   this.broadcast(d.close===true?{...about,close:true}:{...about,at:d.at,play:d.play===true},ws);return;
+  }
   if(d.type!=='cursor'||now-a.last<100)return;
   const validPage=Number.isInteger(d.page)&&d.page>=0&&d.page<100;
   if(d.hide!==true&&(!validPage||!Number.isSafeInteger(d.revision)||d.revision<0||!Number.isFinite(d.x)||!Number.isFinite(d.y)||Math.abs(d.x)>1e7||Math.abs(d.y)>1e7))return;
