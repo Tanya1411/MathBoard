@@ -1080,10 +1080,10 @@ async function changeWriting(id,write){
 }
 window.mbRoomVideo=Object.freeze({setWriting:changeWriting,confirmExit:confirmRoomExit,available:()=>inWorkspace()&&!stopped&&session?.role!=='pending',async request(action,fields={}){
  // Only these fields of each action leave the page.
- const list={'video-state':['attempt','received'],'video-start':['provider'],'video-stop':['generation'],'video-token':['generation'],'video-admit':['generation','id','allowed'],
+ const list={'video-state':['attempt','received'],'video-start':['provider','direct'],'video-direct':['op','to','id','sdp'],'video-stop':['generation'],'video-token':['generation'],'video-admit':['generation','id','allowed'],
   'video-connect':[],'video-publish':['fresh','description','tracks'],'video-ready':['ids'],'video-mic':['on'],'video-unpublish':['id','description'],
   'video-subscribe':['fresh','ids'],'video-answer':['description'],'video-leave':['received']}[action];
- const leaving=action==='video-leave';
+ const leaving=action==='video-leave'||fields.op==='leave';
  if(!list||!leaving&&!this.available())throw Error('Відкрийте активну спільну дошку.');
  const old=session,sent=['video-state','video-start'].includes(action)?list:[...new Set(['generation','attempt',...list])];
  const data=await call(action,{...auth(),...Object.fromEntries(sent.filter(k=>fields[k]!==undefined).map(k=>[k,fields[k]]))});

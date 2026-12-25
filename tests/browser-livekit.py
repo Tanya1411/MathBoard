@@ -351,21 +351,32 @@ with sync_playwright() as p:
     page.route("**/vendor/livekit-client.umd.js",lambda route:route.abort())
     page.evaluate('''() => {
       window.clientMock=window.LivekitClient;delete window.LivekitClient;
-      Object.assign(conf,{active:false,generation:''});window.starts=0;
+      Object.assign(conf,{active:false,generation:''});window.starts=0;window.tokens=0;
       const request=window.mbRoomVideo.request;
       window.mbRoomVideo.request=async (action,d)=>{
         if(action==='video-start'){starts++;return {...conf,active:true,generation:'next'}}
+        if(action==='video-token')tokens++;
         return request(action,d);
       };
       window.mbLivekitPanel.open();
     }''')
+    # A browser without direct calls needs the SDK at once.
+    page.evaluate('window.savedPeer=window.RTCPeerConnection;window.RTCPeerConnection=undefined')
     panel.locator('[data-start]').click()
     expect(panel.locator('[data-status]')).to_contain_text('Модуль LiveKit')
     assert page.evaluate('starts')==0
-    page.evaluate('window.LivekitClient=clientMock')
+    # Others start without it: the Cloud room appears with the first pass, and no SDK means no pass.
+    page.evaluate('window.RTCPeerConnection=savedPeer;0')
     panel.locator('[data-start]').click()
     expect(panel.locator('[data-join]')).to_be_visible()
     assert page.evaluate('starts')==1
+    page.evaluate("Object.assign(conf,{active:true,allowed:true,generation:'next'})")
+    panel.locator('[data-join]').click()
+    expect(panel.locator('[data-status]')).to_contain_text('Модуль LiveKit')
+    assert page.evaluate('tokens')==0
+    page.evaluate('window.LivekitClient=clientMock')
+    panel.locator('[data-join]').click()
+    expect(panel.locator('[data-leave]')).to_be_visible()
     panel.locator('[data-close]').click()
     assert not errors,errors
     print('PASS confirm or cancel leave, Escape preserves sharing, collapsed mic and camera controls')
