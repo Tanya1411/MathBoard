@@ -1,7 +1,7 @@
 // The pupil's homework page and the parents' progress page. No account is needed:
 // the link opens the work, and a private key in this browser continues it.
 (()=>{'use strict';
-const lib=window.mbTopicTasks,checker=window.mbTaskCheck,main=document.getElementById('main'),heading=document.getElementById('title');
+const nmt=window.mbNmt,lib=window.mbTopicTasks,checker=window.mbTaskCheck,main=document.getElementById('main'),heading=document.getElementById('title');
 const $=(tag,props={},...children)=>{const el=Object.assign(document.createElement(tag),props);el.append(...children.filter(c=>c!==null&&c!==undefined));return el};
 const plural=(n,one,few,many)=>n+' '+(n%10===1&&n%100!==11?one:n%10>1&&n%10<5&&(n%100<10||n%100>20)?few:many);
 async function call(action,data){
@@ -58,6 +58,52 @@ function taskCard(task,i,value,onInput){
  return {card,input,setMark};
 }
 
+// One task of a mock НМТ. Without `onInput` it only shows the answer that was given.
+function examCard(task,i,value,onInput){
+ const letters=[...nmt.letters],name='Завдання '+(i+1),say=v=>v.replace(/√\[4\]/g,'∜');
+ const card=$('section',{className:'card'},$('p',{className:'text'},$('b',{textContent:(i+1)+'. '}),say(task.text)),task.fig?picture(task.fig):null);
+ card.tabIndex=-1;
+ if(task.kind==='choice'){
+  const group=$('div',{className:'options'},...letters.map((c,n)=>{
+   const input=$('input',{type:'radio',name:'q'+i,value:c,checked:value===c,disabled:!onInput});input.onchange=()=>onInput(c);
+   return $('label',{},input,$('b',{textContent:c}),$('span',{textContent:say(task.options[n])}));
+  }));
+  group.setAttribute('role','radiogroup');group.setAttribute('aria-label',name);card.append(group);
+ }else if(task.kind==='match'){
+  const now=[...(value||'---')],grid=$('div',{className:'grid'}),paint=()=>{for(const b of grid.querySelectorAll('button'))b.setAttribute('aria-pressed',String(now[b.dataset.row]===b.textContent))};
+  // One mark in a row and in a column, as on the exam: a letter moves from another row.
+  task.rows.forEach((row,r)=>grid.append($('p',{},$('b',{textContent:(r+1)+' '}),say(row)),$('div',{className:'letters'},...letters.map(c=>{
+   const b=$('button',{type:'button',textContent:c,disabled:!onInput});b.dataset.row=r;b.setAttribute('aria-label','Рядок '+(r+1)+', '+c);
+   b.onclick=()=>{const on=now[r]===c;now.forEach((v,k)=>{if(v===c)now[k]='-'});now[r]=on?'-':c;paint();onInput(now.join('')==='---'?'':now.join(''))};return b;
+  }))));
+  paint();card.append($('ul',{className:'variants'},...letters.map((c,n)=>$('li',{},$('b',{textContent:c}),' '+say(task.options[n])))),grid);
+ }else{
+  const input=$('input',{type:'text',inputMode:'text',value:value.replace('.',',').replace('-','−'),maxLength:16,placeholder:'Число, наприклад −2,5',autocomplete:'off',disabled:!onInput}),warn=$('p',{className:'soft'});warn.setAttribute('role','status');
+  input.setAttribute('aria-label','Відповідь, '+name.toLowerCase());
+  input.oninput=()=>{const v=input.value.trim(),fine=nmt.clean('short',v);warn.textContent=v&&!fine&&!/^[-−–]$|[.,]$/.test(v)?'Запишіть число без одиниць: ціле або десятковий дріб.':'';onInput(fine)};
+  card.append($('div',{className:'answer'},input),warn);
+ }
+ return card;
+}
+function reference(){
+ const parts={
+  'Алгебра':['a² − b² = (a − b)(a + b); (a ± b)² = a² ± 2ab + b²','ax² + bx + c = 0: D = b² − 4ac, x = (−b ± √D)/(2a)','aᵐ · aⁿ = aᵐ⁺ⁿ; aᵐ : aⁿ = aᵐ⁻ⁿ; (aᵐ)ⁿ = aᵐⁿ; a⁻ⁿ = 1/aⁿ','logₐ(bc) = logₐb + logₐc; logₐ(b/c) = logₐb − logₐc; logₐbⁿ = n · logₐb','Арифметична прогресія: aₙ = a₁ + d(n − 1), Sₙ = (a₁ + aₙ)n/2','Геометрична прогресія: bₙ = b₁qⁿ⁻¹, Sₙ = b₁(qⁿ − 1)/(q − 1)','Cₙᵏ = n!/(k!(n − k)!); P(A) = k/n'],
+  'Тригонометрія й аналіз':['sin²α + cos²α = 1; tg α = sin α/cos α','sin 2α = 2sin α · cos α; cos 2α = cos²α − sin²α','sin 30° = 1/2; sin 45° = √2/2; sin 60° = √3/2; tg 45° = 1','(xⁿ)′ = nxⁿ⁻¹; (sin x)′ = cos x; (cos x)′ = −sin x; (eˣ)′ = eˣ; (ln x)′ = 1/x','Первісна для xⁿ: xⁿ⁺¹/(n + 1) + C, якщо n ≠ −1'],
+  'Геометрія':['Трикутник: S = ah/2 = ab · sin γ/2; c² = a² + b² − 2ab · cos γ; a/sin α = 2R','Паралелограм: S = ah; ромб: S = d₁d₂/2; трапеція: S = (a + b)h/2','Коло: C = 2πr; круг: S = πr²','Призма: V = Sh; піраміда: V = Sh/3','Циліндр: V = πr²h, бічна поверхня 2πrh','Конус: V = πr²h/3, бічна поверхня πrl','Куля: V = 4πr³/3; сфера: S = 4πr²']
+ };
+ return $('details',{className:'card reference'},$('summary',{textContent:'Довідкові матеріали'}),...Object.entries(parts).flatMap(([name,list])=>[$('h3',{textContent:name}),$('ul',{},...list.map(v=>$('li',{textContent:v})))]));
+}
+// Similar tasks with an instant check. The teacher does not see them.
+function practice(wrong,back){
+ const own=wrong.map(t=>lib.similar(t.ref,t.text)).map((t,i)=>{
+  const c=taskCard(t,i,'',()=>{});
+  c.card.querySelector('.answer').append($('button',{type:'button',className:'main',textContent:'Перевірити',onclick:()=>c.setMark(c.input.value.trim()?checker.check(c.input.value,t.answer,t.text):'')}));
+  c.input.onkeydown=e=>{if(e.key==='Enter')c.card.querySelector('.answer .main').click()};
+  return c.card;
+ });
+ show($('p',{textContent:'Схожі задачі для тренування. Учитель їх не бачить.'}),...own,$('div',{className:'row'},$('button',{textContent:'Інші задачі',onclick:()=>practice(wrong,back)}),$('button',{className:'main',textContent:'Повернутися до роботи',onclick:()=>{back();scrollTo(0,0)}})));scrollTo(0,0);
+}
+
 /* ---------- Pupil ---------- */
 function pupil(id){
  const memory='mb-homework:'+id;let me=null;
@@ -68,22 +114,70 @@ function pupil(id){
   try{
    const d=await call('open',{id,...(me?.pupil?{pupil:me.pupil,token:me.token}:{})});
    heading.textContent=d.title;document.title=d.title+' · MathBoard';
-   if(d.name)work(d);else join(d);
+   if(d.name)begin(d);else join(d);
   }catch(e){
    if(e.code===403&&me){me=null;try{localStorage.removeItem(memory)}catch{}return start()}
    if(e.code===404)return message('Роботу не знайдено',gone);
    message('Не вдалося відкрити роботу',e.message,$('button',{className:'main',textContent:'Спробувати ще раз',onclick:start}));
   }
  }
+ const begin=d=>d.exam?exam(d):work(d);
  function join(d){
   const name=$('input',{maxLength:40,placeholder:'Наприклад, Оля К.',autocomplete:'off'}),status=$('p',{className:'soft'});status.setAttribute('role','status');name.setAttribute('aria-label','Ваше ім’я');
   const go=$('button',{className:'main',textContent:'Почати'});
-  const form=$('form',{className:'card'},$('h2',{textContent:'Як вас звати?'}),$('p',{className:'soft',textContent:plural(d.tasks.length,'задача','задачі','задач')+'. Ім’я побачить лише вчитель. Можна вписати псевдонім, про який ви домовилися.'}),name,go,status);
+  const form=$('form',{className:'card'},d.exam?$('p',{textContent:plural(d.count,'завдання','завдання','завдань')+' на '+d.minutes+' хвилин, як на НМТ. Час піде, щойно ви натиснете «Почати», і зупинити його не можна. Коли він вийде, робота здасться сама.'}):null,$('h2',{textContent:'Як вас звати?'}),$('p',{className:'soft',textContent:(d.exam?'':plural(d.tasks.length,'задача','задачі','задач')+'. ')+'Ім’я побачить лише вчитель. Можна вписати псевдонім, про який ви домовилися.'}),name,go,status);
   form.onsubmit=async e=>{e.preventDefault();if(!name.value.trim())return name.focus();go.disabled=true;status.textContent='';
-   try{const joined=await call('join',{id,name:name.value});me={pupil:joined.pupil,token:joined.token};keep();work(joined)}
+   try{const joined=await call('join',{id,name:name.value});me={pupil:joined.pupil,token:joined.token};keep();begin(joined)}
    catch(x){status.textContent=x.code===409?'Таке ім’я вже є в цій роботі. Додайте першу літеру прізвища.':x.code===400?'Використайте літери, цифри, пробіл, крапку, апостроф чи дефіс.':x.message}
    finally{go.disabled=false}};
   show(form);name.focus();
+ }
+ /* ----- Mock НМТ: the server's clock, one attempt, points and the 100–200 scale ----- */
+ function exam(d){
+  if(d.submitted)return result(d);
+  const answers=d.answers.slice(),end=Date.now()+d.left;let timer=0,clock=0,closed=false,sending=Promise.resolve();
+  if(Array.isArray(me.draft)&&me.draft.length===answers.length)me.draft.forEach((v,i)=>{answers[i]=v});
+  const status=$('span',{className:'soft'}),time=$('b',{className:'time'}),finish=$('button',{type:'button',className:'main',textContent:'Завершити'});status.setAttribute('role','status');time.setAttribute('role','timer');
+  const jumps=d.tasks.map((t,i)=>{const b=$('button',{type:'button',textContent:i+1});b.onclick=()=>cards[i].scrollIntoView({block:'start',behavior:'smooth'});return b});
+  const filled=i=>d.tasks[i].kind==='match'?/^[^-]{3}$/.test(answers[i]):!!answers[i];
+  const paint=()=>jumps.forEach((b,i)=>{b.classList.toggle('done',filled(i));b.setAttribute('aria-label','Завдання '+(i+1)+(filled(i)?', є відповідь':', без відповіді'))});
+  const save=()=>{clearTimeout(timer);const sent=answers.slice();
+   sending=sending.then(()=>closed?null:call('save',{id,pupil:me.pupil,token:me.token,answers:sent})).then(()=>{if(!closed&&sent.every((v,i)=>v===answers[i])){delete me.draft;keep();status.textContent='Збережено'}},e=>{if(e.code===409)return reload();status.textContent=e.code===0?'Немає зв’язку. Відповіді є на цьому пристрої.':e.message})};
+  const set=(i,v)=>{answers[i]=v;me.draft=answers.slice();keep();paint();status.textContent='';delete finish.dataset.sure;finish.textContent='Завершити';clearTimeout(timer);timer=setTimeout(save,1200)};
+  const cards=d.tasks.map((t,i)=>examCard(t,i,answers[i],v=>set(i,v)));
+  const stop=()=>{closed=true;clearTimeout(timer);clearInterval(clock);removeEventListener('online',online);document.removeEventListener('visibilitychange',hidden)};
+  const reload=()=>{stop();delete me.draft;keep();start()};
+  async function hand(auto){
+   clearTimeout(timer);finish.disabled=true;status.textContent=auto?'Час вийшов. Надсилаємо роботу…':'Надсилаємо…';
+   try{await sending;if(closed)return;const done=await call('submit',{id,pupil:me.pupil,token:me.token,answers});stop();delete me.draft;keep();result(done);scrollTo(0,0)}
+   catch(e){status.textContent=e.code===404?'Цієї роботи вже немає.':auto?'Час вийшов, а зв’язку немає. Не закривайте сторінку: надішлемо, щойно він з’явиться.':e.message;if(auto&&e.code!==404&&!closed)timer=setTimeout(()=>hand(true),5000)}
+   finally{finish.disabled=false}
+  }
+  finish.onclick=()=>{
+   const empty=d.tasks.filter((_,i)=>!filled(i)).length;
+   if(finish.dataset.sure!=='1'){finish.dataset.sure='1';finish.textContent='Так, здати';status.textContent=(empty?'Без повної відповіді: '+empty+'. ':'')+'Здати можна лише раз.';return}
+   hand(false);
+  };
+  let over=false;
+  const tick=()=>{
+   const left=Math.max(0,Math.ceil((end-Date.now())/1000));time.textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');time.classList.toggle('hurry',left<=300);
+   if(!left&&!over){over=true;for(const el of document.querySelectorAll('main .card :is(input,button)'))el.disabled=true;hand(true)}
+  };
+  const online=()=>{if(me.draft&&!over)save()},hidden=()=>{if(document.hidden&&me.draft&&!over)save()};
+  addEventListener('online',online);document.addEventListener('visibilitychange',hidden);
+  show($('p',{className:'soft',textContent:d.name+', відповіді зберігаються самі.'}),reference(),...cards,$('div',{className:'bottom exam'},$('div',{},$('nav',{className:'jumps'},...jumps)),$('div',{},time,status,finish)));
+  main.querySelector('.jumps').setAttribute('aria-label','Завдання');
+  paint();clock=setInterval(tick,500);tick();if(me.draft&&!over)save();
+ }
+ function result(d){
+  const got=d.points.reduce((n,p)=>n+p,0),mark=nmt.scaled(got),wrong=d.tasks.filter((t,i)=>d.points[i]<nmt.worth(t.kind)&&t.ref&&lib.similar(t.ref));
+  show($('section',{className:'card prize'},$('p',{className:'score',textContent:mark??'Не складено'}),$('h2',{textContent:got+' з '+nmt.total+' балів'}),
+   $('p',{className:'soft',textContent:(mark?'Це '+mark+' за шкалою 100–200, за таблицею НМТ '+nmt.year+' року.':'Щоб скласти НМТ, треба щонайменше 5 балів із 32.')+' Роботу здано, учитель її бачить.'}),
+   wrong.length?$('button',{type:'button',className:'main',textContent:'Потренуватися на схожих',onclick:()=>practice(wrong,()=>result(d))}):null),
+   ...d.tasks.map((t,i)=>{
+    const card=examCard(t,i,d.sent[i]||'',null),max=nmt.worth(t.kind),p=d.points[i],kind=p===max?'ok':p?'wait':'bad';
+    card.dataset.mark=kind;card.append($('p',{className:'badge '+kind,textContent:(p===max?'✓ Правильно':!d.sent[i]?'Без відповіді':p?'Частково правильно':'✗ Неправильно')+' · '+p+' з '+max}));return card;
+   }));
  }
  function work(d){
   const answers=d.answers.slice();
@@ -102,7 +196,7 @@ function pupil(id){
    const star=$('p',{className:'stars',textContent:stars(n)});star.setAttribute('role','img');star.setAttribute('aria-label','Зірок: '+n+' з 3');
    result.replaceChildren($('section',{className:'card prize'},n>1?$('p',{className:'sticker',textContent:sticker(d.title+d.name)}):null,star,$('h2',{textContent:'Правильно '+right+' з '+d.tasks.length}),
     $('p',{className:'soft',textContent:'Роботу здано, учитель її бачить.'+(wait?' '+plural(wait,'відповідь','відповіді','відповідей')+' перевірить учитель.':'')+(right<d.tasks.length-wait?' Можна виправити помилки й здати ще раз.':'')}),
-    wrong.length?$('button',{type:'button',textContent:'Потренуватися на схожих',onclick:()=>practice(wrong)}):null));
+    wrong.length?$('button',{type:'button',textContent:'Потренуватися на схожих',onclick:()=>practice(wrong,view)}):null));
   };
   submit.onclick=async()=>{
    const missing=answers.findIndex(v=>!v.trim());
@@ -111,15 +205,6 @@ function pupil(id){
    try{await sending;d=await call('submit',{id,pupil:me.pupil,token:me.token,answers});delete me.draft;keep();marks();prize();paint();status.textContent='Здано';result.scrollIntoView({block:'start',behavior:'smooth'})}
    catch(e){status.textContent=e.code===404?'Цієї роботи вже немає. '+gone:e.message}
    finally{submit.disabled=false}
-  };
-  const practice=wrong=>{
-   const list=wrong.map(t=>lib.similar(t.ref,t.text)),own=list.map((t,i)=>{
-    const c=taskCard(t,i,'',()=>{});
-    c.card.querySelector('.answer').append($('button',{type:'button',className:'main',textContent:'Перевірити',onclick:()=>c.setMark(c.input.value.trim()?checker.check(c.input.value,t.answer,t.text):'')}));
-    c.input.onkeydown=e=>{if(e.key==='Enter')c.card.querySelector('.answer .main').click()};
-    return c.card;
-   });
-   show($('p',{textContent:'Схожі задачі для тренування. Учитель їх не бачить.'}),...own,$('div',{className:'row'},$('button',{textContent:'Інші задачі',onclick:()=>practice(wrong)}),$('button',{className:'main',textContent:'Повернутися до роботи',onclick:()=>view()})));scrollTo(0,0);
   };
   const view=()=>show($('p',{className:'soft',textContent:d.name+', відповіді зберігаються самі.'}),result,...cards.map(c=>c.card),$('div',{className:'bottom'},$('div',{},$('span',{},count,status),submit)));
   paint();marks();prize();view();
@@ -141,7 +226,7 @@ async function parents(token){
    const p=Math.round(100*right/total),bar=$('i',{className:p>=80?'good':p>=50?'fair':'weak'});bar.style.setProperty('--part',p+'%');return $('li',{},$('span',{textContent:name}),bar,$('b',{textContent:right+' з '+total}));
   }))),
   $('section',{className:'card'},$('h2',{textContent:'Роботи'}),$('ul',{className:'works'},...d.works.map(w=>{const n=starsFor(w.right,w.total);
-   return $('li',{},$('span',{},(n>1?sticker(w.title+d.name)+' ':'')+w.title,$('br'),$('span',{className:'soft',textContent:new Date(w.at).toLocaleDateString('uk-UA',{day:'numeric',month:'long'})+(w.wait?' · ще перевіряє вчитель: '+w.wait:'')})),$('b',{textContent:w.right+' з '+w.total+' '+stars(n)}))}))));
+   return $('li',{},$('span',{},(n>1?sticker(w.title+d.name)+' ':'')+w.title,$('br'),$('span',{className:'soft',textContent:new Date(w.at).toLocaleDateString('uk-UA',{day:'numeric',month:'long'})+(w.wait?' · ще перевіряє вчитель: '+w.wait:'')})),$('b',{textContent:w.right+' з '+w.total+' '+(w.exam?'· '+(nmt.scaled(w.right)??'не складено'):stars(n))}))}))));
 }
 const hash=location.hash.slice(1),child=hash.match(/^batky=([a-f0-9]{64})$/);
 addEventListener('hashchange',()=>location.reload());

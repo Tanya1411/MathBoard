@@ -81,4 +81,38 @@ const now=Date.now;Date.now=()=>third.expires+1;await store.alarm();Date.now=now
 await call({action:'account-delete',teacherToken,confirm:'DELETE_ACCOUNT_DATA'});
 await call({action:'homework-open',id},404);
 for(const [name,o] of objects)if(name.startsWith('homework'))assert.equal(o.storage.map.size,0,name);
-console.log('PASS: homework link, private answers, check, manual mark, sets, progress, parents, isolation, expiry and account deletion');
+// Mock НМТ: the server's clock, one attempt, points and the result of a paper that was never handed in.
+{
+ const {createRequire}=await import('node:module'),{variant}=createRequire(import.meta.url)('../public/nmt-variant.js'),paper=variant(),real=Date.now;let shift=0;Date.now=()=>real()+shift;
+ const wrongOf=t=>t.kind==='short'?'12345':t.kind==='match'?'---':t.answer==='А'?'Б':'А';
+ await call({action:'homework-create',teacherToken,title:'x',exam:true,tasks:paper.slice(1)},400);
+ await call({action:'homework-create',teacherToken,title:'x',exam:true,tasks:paper.map((t,i)=>i?t:{...t,answer:'Е'})},400);
+ const row=await call({action:'homework-create',teacherToken,title:'Пробний НМТ',exam:true,tasks:paper},201);assert.equal(row.exam,true);
+ const before=await call({action:'homework-open',id:row.id});assert.equal(before.count,22);assert(!before.tasks,'the paper is closed before the start');
+ const one=await call({action:'homework-join',id:row.id,name:'Марта'}),key={id:row.id,pupil:one.pupil,token:one.token};
+ assert.equal(one.left,3600000);assert.equal(one.tasks.length,22);assert(!/"answer"|"ref"|"topic"|"hint"/.test(JSON.stringify(one.tasks)));
+ shift+=600000;assert.equal(Math.round((await call({action:'homework-open',...key})).left/60000),50);
+ const answers=paper.map((t,i)=>i===0||i===21?wrongOf(t):t.answer);answers[15]=paper[15].answer.slice(0,2)+'-';
+ const handed=await call({action:'homework-submit',...key,answers});
+ assert.equal(handed.points.reduce((n,p)=>n+p,0),28);assert.deepEqual([handed.points[0],handed.points[15],handed.points[21]],[0,2,0]);assert(handed.tasks[0].ref&&!/"answer"/.test(JSON.stringify(handed.tasks)));
+ assert.equal((await call({action:'homework-submit',...key,answers:paper.map(t=>t.answer)})).points[0],0,'one attempt');
+ await call({action:'homework-save',...key,answers},409);
+ // The second pupil closes the page: the alarm hands in what was saved.
+ const two=await call({action:'homework-join',id:row.id,name:'Назар'}),his={id:row.id,pupil:two.pupil,token:two.token},store=objects.get('homework:'+row.id);
+ await call({action:'homework-save',...his,answers:paper.map((t,i)=>i<5?t.answer:'')});
+ assert(store.storage.alarm>Date.now()+3600000&&store.storage.alarm<=Date.now()+3660000);
+ let rep=await call({action:'homework-report',teacherToken,id:row.id});assert.equal(rep.works.find(w=>w.name==='Назар').submitted,0);
+ shift+=3600000+61000;
+ await call({action:'homework-save',...his,answers:paper.map(t=>t.answer)},409);
+ await store.alarm();
+ rep=await call({action:'homework-report',teacherToken,id:row.id});const late=rep.works.find(w=>w.name==='Назар');
+ assert.equal(late.points.reduce((n,p)=>n+p,0),5);assert(late.submitted&&!('unsent' in late));assert.equal(store.storage.alarm,row.expires);
+ // Without the alarm a late hand-in changes nothing either.
+ const three=await call({action:'homework-join',id:row.id,name:'Іра'});shift+=3600000+61000;
+ assert.equal((await call({action:'homework-submit',id:row.id,pupil:three.pupil,token:three.token,answers:paper.map(t=>t.answer)})).points.reduce((n,p)=>n+p,0),0);
+ await call({action:'homework-mark',teacherToken,id:row.id,pupil:late.id,task:0,ok:false},400);
+ const all=(await call({action:'homework-list',teacherToken})).pupils,his2=all.find(p=>p.name==='Назар').works[0];
+ assert.deepEqual([his2.exam,his2.right,his2.total,his2.wait],[true,5,32,0]);assert.equal(all.length,3);
+ await call({action:'account-delete',teacherToken,confirm:'DELETE_ACCOUNT_DATA'});Date.now=real;
+}
+console.log('PASS: homework link, private answers, check, manual mark, sets, progress, parents, isolation, expiry, account deletion and mock НМТ');
