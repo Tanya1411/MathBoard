@@ -1,6 +1,6 @@
 import {driveConfigured,driveAccount,unifiedGoogleGrant} from './drive.mjs';
-import {boardDemonstration,videoAction,closeVideo,leaveVideo,cloudVideoOrigin,videoAvailability} from './livekit.mjs';
-import {REALTIME_ACTIONS,realtimeFields,realtimeRoomAction,cleanupRealtimeRoom} from './realtime-routes.mjs';
+import {boardDemonstration,videoAction,closeVideo,leaveVideo,cloudVideoOrigin,videoAvailability,trialConfig} from './livekit.mjs';
+import {CALL_ACTIONS,CALL_SDP_ACTIONS,callFields,callAction} from './cloudflare-video.mjs';
 import {HOMEWORK_ACTIONS,homeworkBodyLimit,homeworkRequest,homeworkStorage,homeworkAlarm,homeworkSent,homeworkPush,homeworkWipe} from './homework.mjs';
 import {LASTING_ACTIONS,PERMANENT,BLANK_BOARD,lastingRequest,lastingRenew,lastingWipe,lastingStorage,lastingPerson,lastingDecide,lastingRow,lastingPeople,cleanName} from './lasting.mjs';
 import {REMIND_ACTIONS,remindBodyLimit,remindRequest,remindWebhook,remindStorage,remindAlarm,remindWipe} from './remind.mjs';
@@ -315,7 +315,7 @@ export default {async fetch(req,env){
    const d=await smallJSON(req);
    if(env.LIVEKIT_MODE==='cloud'&&String(d.action).startsWith('video-')&&origin!==cloudVideoOrigin(env))
     return new Response(JSON.stringify({error:'Video origin not allowed'}),{status:403,headers:{...cors,'Content-Type':'application/json'}});
-   if(!['board-write','create-task','share-create','share-update'].includes(d.action)&&JSON.stringify(d).length>(d.action==='code-create'?14000:['teacher-login','google-login','lasting-join'].includes(d.action)?9000:['realtime-publish','realtime-answer'].includes(d.action)?300000:HOMEWORK_ACTIONS.includes(d.action)?homeworkBodyLimit(d.action):REMIND_ACTIONS.includes(d.action)?remindBodyLimit(d.action):2048))throw Error('Body too large');
+   if(!['board-write','create-task','share-create','share-update'].includes(d.action)&&JSON.stringify(d).length>(d.action==='code-create'?14000:['teacher-login','google-login','lasting-join'].includes(d.action)?9000:CALL_SDP_ACTIONS.includes(d.action)?300000:HOMEWORK_ACTIONS.includes(d.action)?homeworkBodyLimit(d.action):REMIND_ACTIONS.includes(d.action)?remindBodyLimit(d.action):2048))throw Error('Body too large');
    // Ordinary checks are local. An explicit production probe takes no user data.
    if(d.action==='video-availability')res=json(await videoAvailability(env,
     origin==='https://mathboard.pp.ua'&&d.verify===true&&Object.keys(d).length===2));
@@ -352,8 +352,8 @@ export default {async fetch(req,env){
     if(denied)res=denied;
     else if(d.action==='create-task'&&(!['group','individual'].includes(d.kind)||typeof d.raw!=='string'||size(d.raw)>MAX_SNAPSHOT))res=err('Invalid task',400);
     else {const id=random();res=await env.ROOMS.get(env.ROOMS.idFromName(id)).fetch('https://room.internal/create',{method:'POST',body:JSON.stringify({id,...(d.action==='create-task'?{kind:d.kind,raw:d.raw}:d.mode==='demo'?{mode:'demo'}:{})})})}
-   }else if(!valid(d.room)||!['join','status','alias-set','edit-request','hand-set','leave','close','rotate','board-read','board-write','image-read',...REPLAY_ACTIONS,...POLL_ACTIONS,'socket-ticket','role-set','pending-reject','person-remove','mode-set','roam-set','lock-set','history-list','history-restore','page-set','task-submit','task-return','feedback-list','feedback-add','feedback-reply','feedback-resolve','feedback-delete','video-state','video-start','video-stop','video-admit','video-token',...REALTIME_ACTIONS].includes(d.action))res=err('Invalid room request');
-   else res=await env.ROOMS.get(env.ROOMS.idFromName(d.room)).fetch('https://room.internal/'+d.action,{method:'POST',body:JSON.stringify({token:d.token,...(d.action==='board-read'?{known:d.known,packed:d.packed===true}:d.action==='image-read'?{ref:d.ref}:REPLAY_ACTIONS.includes(d.action)?{id:d.id,part:d.part}:POLL_ACTIONS.includes(d.action)?{id:d.id,size:d.size,answer:d.answer,right:d.right}:d.action==='board-write'?{base:d.base,raw:d.raw,merge:d.merge===true,packed:d.packed===true,presenterPage:d.presenterPage,view:d.view}:d.action==='alias-set'||d.action==='edit-request'?{alias:d.alias,requested:d.requested}:d.action==='role-set'?{id:d.id,role:d.role,writeNow:d.writeNow===true}:['pending-reject','person-remove'].includes(d.action)?{id:d.id}:d.action==='hand-set'?{id:d.id,raised:d.raised}:d.action==='mode-set'?{mode:d.mode}:d.action==='roam-set'?{allowed:d.allowed}:d.action==='lock-set'?{id:d.id,locked:d.locked,base:d.base}:d.action==='history-restore'?{base:d.base,revision:d.revision,packed:d.packed===true}:d.action==='page-set'?{base:d.base,page:d.page,view:d.view}:['task-submit','task-return'].includes(d.action)?{base:d.base}:d.action==='feedback-add'?{base:d.base,id:d.id,text:d.text}:d.action==='feedback-reply'?{thread:d.thread,text:d.text}:d.action==='feedback-resolve'?{thread:d.thread,resolved:d.resolved}:d.action==='feedback-delete'?{thread:d.thread}:d.action==='video-admit'?{id:d.id,allowed:d.allowed,generation:d.generation}:['video-stop','video-token'].includes(d.action)?{generation:d.generation}:REALTIME_ACTIONS.includes(d.action)?realtimeFields(d.action,d):{})})});
+   }else if(!valid(d.room)||!['join','status','alias-set','edit-request','hand-set','leave','close','rotate','board-read','board-write','image-read',...REPLAY_ACTIONS,...POLL_ACTIONS,'socket-ticket','role-set','pending-reject','person-remove','mode-set','roam-set','lock-set','history-list','history-restore','page-set','task-submit','task-return','feedback-list','feedback-add','feedback-reply','feedback-resolve','feedback-delete','video-state','video-start','video-stop','video-admit','video-token',...CALL_ACTIONS].includes(d.action))res=err('Invalid room request');
+   else res=await env.ROOMS.get(env.ROOMS.idFromName(d.room)).fetch('https://room.internal/'+d.action,{method:'POST',body:JSON.stringify({token:d.token,...(d.action==='board-read'?{known:d.known,packed:d.packed===true}:d.action==='image-read'?{ref:d.ref}:REPLAY_ACTIONS.includes(d.action)?{id:d.id,part:d.part}:POLL_ACTIONS.includes(d.action)?{id:d.id,size:d.size,answer:d.answer,right:d.right}:d.action==='board-write'?{base:d.base,raw:d.raw,merge:d.merge===true,packed:d.packed===true,presenterPage:d.presenterPage,view:d.view}:d.action==='alias-set'||d.action==='edit-request'?{alias:d.alias,requested:d.requested}:d.action==='role-set'?{id:d.id,role:d.role,writeNow:d.writeNow===true}:['pending-reject','person-remove'].includes(d.action)?{id:d.id}:d.action==='hand-set'?{id:d.id,raised:d.raised}:d.action==='mode-set'?{mode:d.mode}:d.action==='roam-set'?{allowed:d.allowed}:d.action==='lock-set'?{id:d.id,locked:d.locked,base:d.base}:d.action==='history-restore'?{base:d.base,revision:d.revision,packed:d.packed===true}:d.action==='page-set'?{base:d.base,page:d.page,view:d.view}:['task-submit','task-return'].includes(d.action)?{base:d.base}:d.action==='feedback-add'?{base:d.base,id:d.id,text:d.text}:d.action==='feedback-reply'?{thread:d.thread,text:d.text}:d.action==='feedback-resolve'?{thread:d.thread,resolved:d.resolved}:d.action==='feedback-delete'?{thread:d.thread}:d.action==='video-admit'?{id:d.id,allowed:d.allowed,generation:d.generation}:['video-stop','video-token'].includes(d.action)?{generation:d.generation}:CALL_ACTIONS.includes(d.action)?callFields(d.action,d):d.action==='video-start'?{provider:d.provider}:d.action==='video-state'?{attempt:d.attempt,received:d.received}:{})})});
    // A lasting link is also kept in the teacher's list, so it is replaced there and not by the room.
    if(d.action==='rotate'&&res.ok){const answer=await res.json();res=answer.lasting?await lastingRenew(answer.lasting.subject,answer.lasting.sid,lastingTools(env)):json(answer);}
   }
@@ -501,7 +501,7 @@ export class Room {
   await this.ctx.blockConcurrencyWhile(async()=>{const budget=await this.storage.get('teacher-budget');if(budget){if(Date.now()<budget.until){await this.storage.setAlarm(budget.until);return}await this.storage.deleteAll();await this.storage.deleteAlarm();return}const code=await this.storage.get('lesson-code');if(code){if(Date.now()<code.expires){await this.storage.setAlarm(code.expires);return}await this.storage.deleteAll();await this.storage.deleteAlarm();return}const s=await this.storage.get('room');
   // The only alarm of a lasting board ends a video call that somebody forgot to stop.
   if(s?.permanent){if(s.video){try{await closeVideo(this.storage,s,this.env);this.broadcast({type:'policy'})}catch{await this.storage.setAlarm(Date.now()+30000)}}return}
-  if(s&&Date.now()<s.expires){await this.storage.setAlarm(s.expires);return}if(s?.video){try{await closeVideo(this.storage,s,this.env)}catch{await this.storage.setAlarm(Date.now()+30000);return}}if(s?.realtime&&!await cleanupRealtimeRoom(this.storage,s,this.env)){await this.storage.setAlarm(Date.now()+30000);return}this.closeSockets();await this.storage.deleteAll();await this.storage.deleteAlarm()})}
+  if(s&&Date.now()<s.expires){await this.storage.setAlarm(s.expires);return}if(s?.video){try{await closeVideo(this.storage,s,this.env)}catch{await this.storage.setAlarm(Date.now()+30000);return}}this.closeSockets();await this.storage.deleteAll();await this.storage.deleteAlarm()})}
  
  async lessonCode(action,d){
   return this.ctx.blockConcurrencyWhile(async()=>{
@@ -533,12 +533,26 @@ export class Room {
   });
  }
 
+ // Requests of a trial call reach the media service outside of the lock, see callAction.
+ async call(action,d){
+  const answer=await callAction(action,d,trialConfig(this.env),fn=>this.ctx.blockConcurrencyWhile(async()=>{
+   const now=Date.now(),s=await this.storage.get('room');
+   if(!s||now>=s.expires)return {error:'Room unavailable',status:410};
+   const h=valid(d.token)&&await hash(d.token),member=h&&s.members.find(m=>m.auth===h);
+   if(!member||member.role==='pending')return {error:'Access denied',status:403};
+   if(action!=='video-leave'&&!this.allowMember(member.id,now,s.members))return {error:'Too many requests',status:429};
+   member.seen=now;
+   return fn(s,member,{now,save:()=>this.storage.put('room',s),tell:()=>this.broadcast({type:'call'})});
+  }));
+  return answer.error?err(answer.error,answer.status):json(answer);
+ }
  async fetch(req){let action=new URL(req.url).pathname.slice(1),d;if(action==='socket')return this.socket(req);
   if(action==='packed'){
    try{d=JSON.parse(await expand(new Uint8Array(await req.arrayBuffer()),MAX_BOARD*3))}catch{return err('Request failed')}
    if(!d||!['board-write','image-put'].includes(d.action))return err('Invalid room request');
    action=d.action;
   }else d=await req.json();
+  if(CALL_ACTIONS.includes(action))return this.call(action,d);
   if(action.startsWith('remind-'))return this.ctx.blockConcurrencyWhile(()=>remindStorage(this.storage,action,d));
   if(action.startsWith('homework-'))return this.ctx.blockConcurrencyWhile(()=>homeworkStorage(this.storage,action,d,id=>this.allowMember(id,Date.now(),[{id}])));if(['share-create','share-list','share-read','share-update','share-state','share-delete'].includes(action))return this.ctx.blockConcurrencyWhile(()=>publicationStorage(this.storage,action,d));if(['drive-unified-store','drive-access','drive-delete-account'].includes(action))return this.ctx.blockConcurrencyWhile(()=>driveAccount(this.storage,this.env,action,d,verifyGoogleCredential));if(action==='teacher-budget')return this.ctx.blockConcurrencyWhile(async()=>{const now=Date.now();let b=await this.storage.get('teacher-budget');if(!b||now>=b.until)b={until:now+TEACHER_WINDOW,count:0};if(b.count>=TEACHER_LIMIT)return err('Teacher creation limit',429);b.count++;await this.storage.put('teacher-budget',b);await this.storage.setAlarm(b.until);return json({allowed:true});});if(['code-store','code-enter','code-remove'].includes(action))return this.lessonCode(action,d);if(action.startsWith('lasting-row-'))return this.ctx.blockConcurrencyWhile(()=>lastingStorage(this.storage,action,d));return this.ctx.blockConcurrencyWhile(async()=>{
   const now=Date.now();let s=await this.storage.get('room');
@@ -567,7 +581,7 @@ export class Room {
   if(!valid(d.token))return err('Invalid access token',403);
   const h=await hash(d.token);
   // Remove inactive guests; owner remains until expiry/close. An expired guest can rejoin.
-  for(const m of s.members)if(m.role!=='owner'&&now-m.seen>=600000&&!s.video?.members?.[m.id]?.allowed&&!s.realtime?.members.some(a=>a.id===m.id))this.closeSockets(m.id);s.members=s.members.filter(m=>m.role==='owner'||now-m.seen<10*60*1000||s.video?.members?.[m.id]?.allowed||s.realtime?.members.some(a=>a.id===m.id));
+  for(const m of s.members)if(m.role!=='owner'&&now-m.seen>=600000&&!s.video?.members?.[m.id]?.allowed)this.closeSockets(m.id);s.members=s.members.filter(m=>m.role==='owner'||now-m.seen<10*60*1000||s.video?.members?.[m.id]?.allowed);
   if(action==='lasting-enter'){
    if(!s.permanent||h!==s.invite)return err('Invitation invalid',403);
    const found=await lastingPerson(s,d,now,{random,hash});
@@ -617,13 +631,12 @@ export class Room {
   }
   if(member.role==='pending'&&!['status','leave'].includes(action))return err('Approval required',423);
   if(member.role==='pending'&&action==='status'){member.seen=now;await this.storage.put('room',s);return json({room:s.id,kind:s.kind,expires:s.expires,role:'pending',canEdit:false,...personalLabel(member),members:[]});}
-  if(REALTIME_ACTIONS.includes(action)){member.seen=now;await this.storage.put('room',s);return realtimeRoomAction(this.storage,s,member,action,d,this.env);}
   if(['video-state','video-start','video-stop','video-admit','video-token'].includes(action)){
-   if(action==='video-start'&&s.realtime)return err('Realtime room exists',409);
-   const before=boardDemonstration(s);
+   const before=boardDemonstration(s),trial=()=>s.video?.provider==='cloudflare',wasTrial=trial();
    member.seen=now;await this.storage.put('room',s);
    const response=await videoAction(this.storage,s,member,action,d,this.env,now,
     m=>({canEdit:mayWrite(s,m),requested:wantsEdit(s,m),online:now-m.seen<LIVE}));
+   if(action!=='video-state'&&(wasTrial||trial()))this.broadcast({type:'call'});
    if(response.ok&&action==='video-start'&&s.permanent)await this.storage.setAlarm(now+TTL);
    if(response.ok&&before!==boardDemonstration(s)){
     if(!boardDemonstration(s)){
@@ -797,12 +810,12 @@ export class Room {
    // Leaving a lesson must never erase a lasting board. Only its deletion from the teacher's list does.
    if(s.permanent&&action==='close'&&d.lasting!==true)return err('Lasting board',409);
    if(s.permanent&&action==='rotate')return json({lasting:s.lasting});
-   if(action==='close'){if(s.realtime&&!await cleanupRealtimeRoom(this.storage,s,this.env))return err('Realtime closure not confirmed',503);if(s.video){try{await closeVideo(this.storage,s,this.env)}catch{return err('Video closure not confirmed',503)}}this.closeSockets();await this.storage.deleteAll();await this.storage.deleteAlarm();return json({closed:true})}
+   if(action==='close'){if(s.video){try{await closeVideo(this.storage,s,this.env)}catch{return err('Video closure not confirmed',503)}}this.closeSockets();await this.storage.deleteAll();await this.storage.deleteAlarm();return json({closed:true})}
    const invite=random();s.invite=await hash(invite);member.seen=now;await this.storage.put('room',s);return json({invite});
   }
   if(action==='leave'){
    if(member.role==='owner')return err('Owner must close room',409);
-   if(s.realtime?.members.some(a=>a.id===member.id)&&!await cleanupRealtimeRoom(this.storage,s,this.env))return err('Realtime closure not confirmed',503);if(s.video?.members?.[member.id]){try{await leaveVideo(this.storage,s,member,this.env)}catch{return err('Video access removal not confirmed',503)}}this.closeSockets(member.id);s.members=s.members.filter(m=>m!==member);await this.storage.put('room',s);return json({left:true});
+   if(s.video?.members?.[member.id]){try{await leaveVideo(this.storage,s,member,this.env)}catch{return err('Video access removal not confirmed',503)}}this.closeSockets(member.id);s.members=s.members.filter(m=>m!==member);await this.storage.put('room',s);return json({left:true});
   }
   if(action!=='status')return err('Unknown action');
   member.seen=now;await this.storage.put('room',s);

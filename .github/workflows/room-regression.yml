@@ -15,7 +15,8 @@ on:
       - 'tests/browser-replay.py'
       - 'tests/browser-recorder.py'
       - 'tests/browser-recorder-call.py'
-      - 'tests/browser-realtime.py'
+      - 'tests/browser-cloudflare-call.py'
+      - 'tests/realtime-relay.html'
       - 'scripts/build-livekit.sh'
       - 'scripts/build-noise.sh'
       - 'scripts/build-livekit-preview.sh'
@@ -77,6 +78,8 @@ jobs:
           done
       - run: node --check room-worker/worker.mjs
       - run: node --check room-worker/livekit.mjs
+      - run: node --check room-worker/cloudflare-video.mjs
+      - run: node --check room-worker/realtime-api.mjs
       - run: node --check room-worker/lasting.mjs
       - run: node --check room-worker/board-store.mjs
       - run: node --check room-worker/remind.mjs
@@ -148,7 +151,7 @@ jobs:
       - run: sh scripts/build-livekit.sh
       - run: python tests/browser-recorder.py
       - run: python tests/browser-livekit.py
-      - run: python tests/browser-realtime.py
+      - run: python tests/browser-cloudflare-call.py
 
   browser-performance:
     runs-on: ubuntu-24.04
