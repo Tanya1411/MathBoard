@@ -52,6 +52,8 @@
   Cache-Control: no-cache
 /lesson-recorder.js
   Cache-Control: no-cache
+/lesson-replay.js
+  Cache-Control: no-cache
 
 /google-drive.js
   Cache-Control: no-cache

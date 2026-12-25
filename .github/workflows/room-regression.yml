@@ -10,6 +10,8 @@ on:
       - 'public/livekit-video.js'
       - 'public/realtime-peer.js'
       - 'public/lesson-recorder.js'
+      - 'public/lesson-replay.js'
+      - 'tests/browser-replay.py'
       - 'tests/browser-recorder.py'
       - 'tests/browser-recorder-call.py'
       - 'tests/browser-realtime.py'
@@ -67,7 +69,7 @@ jobs:
         run: |
           set -euo pipefail
           core=$(node -e 'const s=require("node:fs").readFileSync("public/board.html","utf8"); const m=s.match(/src="\.\/(board-core-v\d+\.js)"/); if(!m) process.exit(1); console.log(m[1]);')
-          for file in "$core" room-images.js figure-sketch.js board-video.js topic-tasks.js nmt-score.js nmt-variant.js task-check.js task-panel.js homework.js homework-page.js rooms.js students.js lesson-recorder.js rooms-config.js livekit-video.js realtime-peer.js action-dialogs.js google-config.js google-drive.js google-workspace.js site.js sw.js; do
+          for file in "$core" room-images.js figure-sketch.js board-video.js topic-tasks.js nmt-score.js nmt-variant.js task-check.js task-panel.js homework.js homework-page.js rooms.js students.js lesson-recorder.js lesson-replay.js rooms-config.js livekit-video.js realtime-peer.js action-dialogs.js google-config.js google-drive.js google-workspace.js site.js sw.js; do
             node --check "public/$file"
           done
       - run: node --check room-worker/worker.mjs
@@ -75,6 +77,7 @@ jobs:
       - run: node --check room-worker/lasting.mjs
       - run: node --check room-worker/board-store.mjs
       - run: node --check room-worker/remind.mjs
+      - run: node --check room-worker/replay.mjs
       - name: Validate isolated preview build scripts
         run: |
           node --check scripts/livekit-preview-config.mjs
@@ -131,6 +134,7 @@ jobs:
       - run: python tests/browser-remind.py
       - run: python tests/browser-live-lines.py
       - run: python tests/browser-large-board.py
+      - run: python tests/browser-replay.py
       - run: python tests/browser-recorder.py
       - run: python tests/browser-form-hints.py
       - uses: actions/setup-node@v4
