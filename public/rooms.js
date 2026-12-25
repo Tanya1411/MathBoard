@@ -161,7 +161,7 @@ function renderRoomInvite(){
  const timer=q('[data-room-invite-status]'),notice=q('[data-room-invite-notice]');
  timer.hidden=!r;
  if(r)displayInviteTime(r);
- q('[data-room-entry-hint]').textContent=r?.lasting?'За цим посиланням учні відкривають дошку й одразу можуть писати.':r?.openView?'За посиланням одразу видно дошку. Редагування надаєте ви.':r?'Для входу потрібен ваш дозвіл.':'';
+ q('[data-room-entry-hint]').textContent=r?.lasting?'Надішліть це посилання один раз. Кожного, хто ввійде, ви підтверджуєте теж один раз.':r?.openView?'За посиланням одразу видно дошку. Редагування надаєте ви.':r?'Для входу потрібен ваш дозвіл.':'';
  const message=error?'Запрошення недоступне. Натисніть «Копіювати посилання», щоб повторити.':
   loading?'Створюємо запрошення…':!requestKey?'Запрошення недоступне.':
   r&&inviteRenewed?'Посилання оновлено. Надішліть нове тим, хто ще не приєднався.':'';
@@ -196,11 +196,18 @@ async function createLessonCode(){
 }
 async function revokeLessonCode(){const r=activeCode();if(!r)throw Error('Немає чинного коду.');if(!await window.mbDialogs.confirm('Вимкнути код для нових входів? Уже приєднані учасники залишаться в кімнатах.'))return;await call('code-revoke',{code:r.code,revoke:r.revoke});saveCode(null);renderTasks();note('Код вимкнено.');}
 async function copyLessonCode(link){const r=activeCode();if(!r)throw Error('Немає чинного коду.');const value=link?joinURL(r.code):displayCode(r.code);try{await navigator.clipboard.writeText(value);note(link?'Посилання скопійовано.':'Код скопійовано.')}catch{const input=q('[data-lesson-code-value]');input.value=value;input.focus();input.select();note('Скопіюйте виділене значення.');}}
-async function joinLessonCode(){if(session)throw Error('Спочатку вийдіть з поточної кімнати.');const code=normalizeCode(q('[data-join-code]').value);if(!code)throw Error('Введіть код із 12 символів.');const d=await call('code-join',{code});if(!(d.permanent===true?['editor']:['pending','viewer']).includes(d.role)||!valid(d.room)||!valid(d.token))throw Error('Некоректна відповідь сервера.');save({...d,endpoint:endpoint(),joinCode:code,openOnApproval:true});q('[data-join-code]').value='';clearInvite();render();stopStatusTimer();startStatusTimer();await status();}
+async function joinLessonCode(){if(session)throw Error('Спочатку вийдіть з поточної кімнати.');const code=normalizeCode(q('[data-join-code]').value);if(!code)throw Error('Введіть код із 12 символів.');let d;
+ try{d=await call('code-join',{code})}catch(e){
+  if(e.code!==401||!e.room)throw e;
+  // The code of a lasting board: its own page asks the pupil to sign in.
+  location.replace(boardURL({room:e.room,permanent:true,joinCode:code}));return;
+ }
+ if(!['pending','viewer'].includes(d.role)||!valid(d.room)||!valid(d.token))throw Error('Некоректна відповідь сервера.');save({...d,endpoint:endpoint(),joinCode:code,openOnApproval:true});q('[data-join-code]').value='';clearInvite();render();stopStatusTimer();startStatusTimer();await status();}
 // A lasting board belongs to one pupil or group from the teacher's list and keeps one link for all lessons.
 // The board's address holds the code, so a reload, a bookmark or another device opens the same board.
-const lastingAliasKey='mb-lasting-alias-v1';
-let joiningLasting=false,lastingRejoined=0;
+// The link alone opens nothing. A pupil signs in once, the teacher allows them once, and a device key does the rest.
+const lastingKeysKey='mb-lasting-keys-v1';
+let joiningLasting=false,lastingRejoined=0,lastingEntry=null,lastingAttempt=0;
 function lastingCode(){const m=location.hash.match(/^#mbdoshka=([2-9A-HJ-NP-Z]{12})$/);return m?m[1]:''}
 function boardURL(d){
  const u=new URL(location.pathname,location.origin),code=d.permanent&&d.role!=='owner'?normalizeCode(d.joinCode):'';
@@ -208,42 +215,153 @@ function boardURL(d){
  if(code)u.hash='mbdoshka='+code;
  return u.href;
 }
-async function enterLasting(code,room){
- const d=await call('code-join',{code});
- if(d.permanent!==true||d.role!=='editor'||!valid(d.token)||d.room!==room)throw Object.assign(Error('Посилання веде на іншу дошку.'),{code:403});
- return d;
+function lastingKeys(){try{const d=JSON.parse(localStorage.getItem(lastingKeysKey));return d&&typeof d==='object'&&!Array.isArray(d)?d:{}}catch{return {}}}
+function rememberLastingKey(room,value){
+ const all=lastingKeys();if(value)all[room]=value;else delete all[room];
+ try{localStorage.setItem(lastingKeysKey,JSON.stringify(all))}catch{}
 }
-const lastingGone=e=>[403,404,409,410].includes(e?.code);
-async function joinLasting(){
- const code=lastingCode(),room=new URLSearchParams(location.search).get('mbOnlineRoom');
+async function enterLasting(code,room,proof){
+ const saved=lastingKeys()[room];
+ const d=await call('lasting-join',{code,...(proof||(valid(saved)?{key:saved}:{}))});
+ if(d.permanent!==true||!['editor','viewer','pending'].includes(d.role)||!valid(d.token)||!valid(d.key)||d.room!==room)throw Object.assign(Error('Посилання веде на іншу дошку.'),{code:403});
+ rememberLastingKey(room,d.key);
+ const {key:_,...seat}=d;return seat;
+}
+const lastingGone=e=>[403,404,410].includes(e?.code);
+async function joinLasting(proof){
+ const code=lastingCode(),room=new URLSearchParams(location.search).get('mbOnlineRoom'),attempt=++lastingAttempt;
  joiningLasting=true;paintSync('Підключення до дошки…');
  try{
-  const d=await enterLasting(code,room);
-  save({...d,endpoint:endpoint(),joinCode:code});joiningLasting=false;
+  let seat=await enterLasting(code,room,proof);
+  if(seat.role==='pending'){
+   showLastingWait(seat);
+   seat=await waitForTeacher(code,room,seat,attempt);
+   if(!seat)return;
+  }
+  if(attempt!==lastingAttempt)return;
+  closeLastingEntry();
+  save({...seat,endpoint:endpoint(),joinCode:code});joiningLasting=false;
   if(!inWorkspace())throw Error('Дошку не відкрито.');
   render();startRoomBoard();
  }catch(e){
-  if(lastingGone(e)){joiningLasting=false;stopped=true;paintSync('Посилання вже не діє.');await window.mbDialogs.alert('Це посилання вже не діє. Попросіть учителя надіслати нове.');return}
-  paintSync('Немає зв’язку. Підключимося автоматично.');setTimeout(joinLasting,4000);
+  if(attempt!==lastingAttempt)return;
+  if(lastingGone(e)){
+   closeLastingEntry();joiningLasting=false;stopped=true;paintSync('Посилання вже не діє.');
+   await window.mbDialogs.alert('Це посилання вже не діє. Попросіть учителя надіслати нове.');return;
+  }
+  if(e.code===401||proof){
+   const known=!!lastingKeys()[room];
+   if(e.code===401)rememberLastingKey(room,null);
+   paintSync('Очікуємо на вхід.');
+   showLastingSignIn(e.rejected?'Учитель не підтвердив вхід. Перевірте акаунт або ім’я та спробуйте ще раз.':
+    proof?(e.code===401?'Google не підтвердив вхід. Спробуйте ще раз.':e.code===400?'Напишіть ім’я літерами.':e.code===409||e.code===429?'Зараз забагато охочих увійти. Спробуйте трохи згодом.':'Немає зв’язку. Спробуйте ще раз.'):
+    known?'Увійдіть ще раз, щоб відкрити дошку.':'');
+   return;
+  }
+  paintSync('Немає зв’язку. Підключимося автоматично.');setTimeout(()=>{if(attempt===lastingAttempt)joinLasting()},4000);
  }
 }
-// The server forgets a pupil after ten quiet minutes. The lasting code lets the same tab come back.
+// Asks every two seconds until the teacher decides. A rejected request no longer has a valid key.
+async function waitForTeacher(code,room,seat,attempt){
+ for(;;){
+  await new Promise(done=>setTimeout(done,2000));
+  if(attempt!==lastingAttempt)return null;
+  try{
+   const d=await call('status',{room:seat.room,token:seat.token});
+   if(['editor','viewer'].includes(d.role))return {...seat,role:d.role};
+  }catch(e){
+   if(attempt!==lastingAttempt)return null;
+   if(e.code===410)throw e;
+   if(e.code!==403)continue;
+   try{seat=await enterLasting(code,room)}catch(again){
+    if(again.code===401)throw Object.assign(again,{rejected:true});
+    if(lastingGone(again))throw again;
+    continue;
+   }
+   if(seat.role!=='pending')return seat;
+  }
+ }
+}
+function closeLastingEntry(){lastingEntry?.remove();lastingEntry=null}
+function lastingPanel(title,...lines){
+ if(!lastingEntry){
+  const style=document.createElement('style');
+  style.textContent=`
+#mb-lasting-entry{box-sizing:border-box;width:min(400px,calc(100vw - 24px));margin:auto;padding:22px;border:1px solid var(--line,#52647c);border-radius:14px;background:var(--panel,#15243a);color:var(--ink,var(--text,#e8eff8));font:14px/1.5 system-ui,sans-serif}
+#mb-lasting-entry::backdrop{background:rgba(8,14,26,.72)}
+#mb-lasting-entry h2{margin:0 0 8px;font-size:19px;color:inherit}
+#mb-lasting-entry p{margin:0 0 12px;color:inherit}
+#mb-lasting-entry [data-problem]{font-weight:700}
+#mb-lasting-entry [data-google]{display:flex;justify-content:center;min-height:44px;margin:14px 0;color-scheme:light}
+#mb-lasting-entry form{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+#mb-lasting-entry label{flex:1 0 100%}
+#mb-lasting-entry input{box-sizing:border-box;flex:1 1 170px;min-width:0;min-height:44px;padding:8px 12px;border:1px solid var(--line,#52647c);border-radius:9px;background:transparent;color:inherit;font:inherit;font-size:16px}
+#mb-lasting-entry button{min-height:44px;padding:8px 15px;border:1px solid var(--line,#52647c);border-radius:9px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+#mb-lasting-entry summary{padding:10px 0;cursor:pointer}
+#mb-lasting-entry small{display:block;opacity:.8}`;
+  lastingEntry=document.createElement('dialog');lastingEntry.id='mb-lasting-entry';lastingEntry.setAttribute('aria-labelledby','mb-lasting-title');
+  lastingEntry.append(style,document.createElement('div'));
+  // The board behind must stay closed until the person is let in: no shared close button and no Escape.
+  lastingEntry.dataset.mb664Ready='1';
+  lastingEntry.addEventListener('cancel',e=>e.preventDefault());
+  for(const type of ['keydown','keyup','pointerdown','click','paste'])lastingEntry.addEventListener(type,e=>e.stopPropagation());
+  document.body.append(lastingEntry);
+ }
+ if(!lastingEntry.open)lastingEntry.showModal();
+ const heading=document.createElement('h2');heading.id='mb-lasting-title';heading.textContent=title;
+ lastingEntry.lastElementChild.replaceChildren(heading,...lines.map(text=>{const p=document.createElement('p');p.textContent=text;return p}));
+ return lastingEntry.lastElementChild;
+}
+function showLastingWait(seat){
+ const box=lastingPanel('Очікуємо на вчителя','Учитель побачить ваш запит'+(seat.myAlias?' від «'+seat.myAlias+'»':'')+'. Щойно він дозволить вхід, дошка відкриється сама.','Не закривайте цю сторінку. Дозвіл потрібен лише один раз.');
+ box.setAttribute('role','status');
+ const other=document.createElement('button');other.type='button';other.textContent='Увійти інакше';
+ other.onclick=()=>{lastingAttempt++;rememberLastingKey(seat.room,null);call('leave',{room:seat.room,token:seat.token}).catch(()=>{});showLastingSignIn('')};
+ box.append(other);paintSync('Очікуємо на дозвіл учителя.');
+}
+function showLastingSignIn(problem){
+ const box=lastingPanel('Увійдіть, щоб відкрити дошку','Учитель один раз підтвердить, що це ви. Далі дошка відкриватиметься одразу.');
+ box.removeAttribute('role');
+ if(problem){const p=document.createElement('p');p.dataset.problem='';p.setAttribute('role','alert');p.textContent=problem;box.append(p)}
+ const host=document.createElement('div');host.dataset.google='';host.textContent='Завантажуємо вхід через Google…';
+ const hint=document.createElement('small');hint.textContent='Якщо вікно Google не відкривається, відкрийте це посилання у Chrome або Safari.';
+ const guest=document.createElement('details');
+ guest.innerHTML='<summary>Немає акаунта Google</summary><form><label for="mb-lasting-name">Ваше ім’я для вчителя</label><input id="mb-lasting-name" maxlength="24" autocomplete="off" required><button>Попросити вхід</button></form><small>На іншому пристрої вчитель має підтвердити вас ще раз.</small>';
+ guest.querySelector('form').onsubmit=e=>{
+  e.preventDefault();const name=guest.querySelector('input').value.trim();if(!name)return;
+  guest.querySelector('button').disabled=true;joinLasting({name});
+ };
+ box.append(host,hint,guest);
+ loadTeacherGsi().then(()=>{
+  const id=window.MMCO_GOOGLE_CONFIG?.clientId;if(!id||!window.google?.accounts?.id)throw Error();
+  if(!host.isConnected)return;
+  window.google.accounts.id.initialize({client_id:id,ux_mode:'popup',callback:d=>{
+   if(typeof d?.credential!=='string'||!lastingEntry)return;
+   lastingPanel('Перевіряємо вхід…');joinLasting({credential:d.credential});
+  }});
+  host.replaceChildren();
+  window.google.accounts.id.renderButton(host,{theme:'filled_blue',size:'large',text:'signin_with',locale:'uk',width:280});
+ }).catch(()=>{
+  if(!host.isConnected)return;
+  const again=document.createElement('button');again.type='button';again.textContent='Google не завантажився. Повторити';
+  again.onclick=()=>showLastingSignIn('');host.replaceChildren(again);
+ });
+}
+// The server forgets a pupil after ten quiet minutes. The device key lets the same tab come back.
 // true: joined again, null: no connection yet, false: access has really ended.
 async function rejoinLasting(old){
  if(!old?.permanent||old.role==='owner'||!normalizeCode(old.joinCode)||Date.now()-lastingRejoined<5000)return false;
+ if(!lastingKeys()[old.room])return false;
  try{
-  const d=await enterLasting(old.joinCode,old.room);if(session!==old)return false;
+  const d=await enterLasting(old.joinCode,old.room);if(session!==old||d.role==='pending')return false;
   lastingRejoined=Date.now();statusSeq++;modeVersion++;
-  Object.assign(old,{token:d.token,role:d.role,myLabel:d.myLabel,myAlias:'',requested:false,hand:false});
+  Object.assign(old,{token:d.token,role:d.role,myLabel:d.myLabel,myAlias:d.myAlias,requested:false,hand:false});
   try{sessionStorage.setItem(key,JSON.stringify(old))}catch{}
-  stopLive();startLive();void introduceLasting();return true;
- }catch(e){return lastingGone(e)?false:null}
-}
-// In a group the teacher should not have to ask for names before every lesson.
-async function introduceLasting(){
- const target=session;let alias='';try{alias=localStorage.getItem(lastingAliasKey)||''}catch{}
- if(!alias||!target?.permanent||target.role==='owner'||target.myAlias)return;
- try{const d=await call('alias-set',{...auth(),alias});if(session===target){statusSeq++;applyMyStatus(d)}}catch{}
+  stopLive();startLive();return true;
+ }catch(e){
+  if(e.code===401)rememberLastingKey(old.room,null);
+  return e.code===401||lastingGone(e)?false:null;
+ }
 }
 async function openLasting(sid){
  const d=await call('lasting-open',{...teacherCredentials(),sid});
@@ -870,7 +988,7 @@ function renderTeacherAuth(){
  }).catch(e=>{teacherGsiHost=null;teacherGsiError=e.message;renderTeacherAuth()});
 }
 
-async function call(action,extra={}){const ep=endpoint();if(!ep)throw Error('Онлайн-кімнати ще не налаштовано.');let r;try{r=await fetch(ep+'/api/rooms',{method:'POST',headers:{'Content-Type':'application/json',...(['google-login','account-delete'].includes(action)?{'X-Requested-With':'MathBoard'}:{})},body:JSON.stringify({...extra,action}),cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(action==='account-delete'?30000:15000)})}catch(e){if(action!=='teacher-login')throw e;throw Error(navigator.onLine===false?'Немає інтернет-з’єднання.':e.name==='TimeoutError'||e.name==='AbortError'?'Сервер входу не відповів вчасно. Повторіть спробу.':'Не вдалося з’єднатися із сервером входу MathBoard. Перевірте мережу або налаштування сервера.')} let d;try{d=await r.json()}catch{if(r.ok)throw Error('Сервер кімнат повернув некоректну відповідь.');d={};}if(!d||typeof d!=='object'||Array.isArray(d)){if(r.ok)throw Error('Сервер кімнат повернув некоректну відповідь.');d={};}if(!r.ok){const loginReason=action==='google-login'?({invalid_grant:'Google відхилив код входу. Повторіть вхід.',invalid_client:'Google не підтвердив налаштування OAuth-клієнта.',redirect_uri_mismatch:'Google відхилив адресу повернення до MathBoard.',unauthorized_client:'Google не дозволив цьому застосунку авторизацію.',invalid_scope:'Google відхилив запит дозволів.',access_denied:'Google не надав доступ.',invalid_request:'Google відхилив запит входу.',drive_scope_missing:'Не надано дозвіл Google Drive. Повторіть вхід і підтвердьте доступ.',identity_missing:'Google не повернув підтвердження особи.',identity_invalid:'Сервер не зміг перевірити особу Google.',identity_unavailable:'Перевірка особи Google тимчасово недоступна.',google_timeout:'Google не відповів вчасно.',google_network:'Не вдалося з’єднатися з Google.',google_redirect:'Google повернув неочікуване перенаправлення.',token_missing_access:'Google не повернув дозвіл доступу.',authorization_failed:'Сервер не завершив авторизацію.'})[d.reason]:null;const e=Error(loginReason?(loginReason+' ('+d.reason+')'):(({401:'Потрібно підтвердити Google-вхід. Увійдіть ще раз.',403:'Доступ відхилено. Перевірте запрошення.',410:'Кімнату закрито або термін минув.',409:'Конфлікт ревізій або дія недоступна.',423:d.error==='Locked object'?'Об’єкт або його залежність заблоковано власником.':'Редагування заборонено власником.',413:'Урок перевищує 512 КіБ.',429:d.error==='LiveKit limit reached'?'Досягнуто ліміту LiveKit. Перевірте Usage або скористайтеся Google Meet.':d.error==='Teacher creation limit'?'Досягнуто погодинного ліміту створення кімнат.':'Забагато запитів. Синхронізація повториться з паузою.',503:d.error==='Teacher sign-in not configured'?'Google-вхід викладача ще не налаштовано на сервері.':d.error==='Google verification unavailable'?'Google тимчасово недоступний. Повторіть вхід.':'Сервер тимчасово недоступний. Перевірте розгортання Worker.'})[r.status]||'Не вдалося виконати дію.'));e.code=r.status;if(r.status===401&&['create','create-task'].includes(action)){clearTeacherLogin();teacherGsiHost=null;renderTeacherAuth()}throw e}return d}
+async function call(action,extra={}){const ep=endpoint();if(!ep)throw Error('Онлайн-кімнати ще не налаштовано.');let r;try{r=await fetch(ep+'/api/rooms',{method:'POST',headers:{'Content-Type':'application/json',...(['google-login','account-delete'].includes(action)?{'X-Requested-With':'MathBoard'}:{})},body:JSON.stringify({...extra,action}),cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(action==='account-delete'?30000:15000)})}catch(e){if(action!=='teacher-login')throw e;throw Error(navigator.onLine===false?'Немає інтернет-з’єднання.':e.name==='TimeoutError'||e.name==='AbortError'?'Сервер входу не відповів вчасно. Повторіть спробу.':'Не вдалося з’єднатися із сервером входу MathBoard. Перевірте мережу або налаштування сервера.')} let d;try{d=await r.json()}catch{if(r.ok)throw Error('Сервер кімнат повернув некоректну відповідь.');d={};}if(!d||typeof d!=='object'||Array.isArray(d)){if(r.ok)throw Error('Сервер кімнат повернув некоректну відповідь.');d={};}if(!r.ok){const loginReason=action==='google-login'?({invalid_grant:'Google відхилив код входу. Повторіть вхід.',invalid_client:'Google не підтвердив налаштування OAuth-клієнта.',redirect_uri_mismatch:'Google відхилив адресу повернення до MathBoard.',unauthorized_client:'Google не дозволив цьому застосунку авторизацію.',invalid_scope:'Google відхилив запит дозволів.',access_denied:'Google не надав доступ.',invalid_request:'Google відхилив запит входу.',drive_scope_missing:'Не надано дозвіл Google Drive. Повторіть вхід і підтвердьте доступ.',identity_missing:'Google не повернув підтвердження особи.',identity_invalid:'Сервер не зміг перевірити особу Google.',identity_unavailable:'Перевірка особи Google тимчасово недоступна.',google_timeout:'Google не відповів вчасно.',google_network:'Не вдалося з’єднатися з Google.',google_redirect:'Google повернув неочікуване перенаправлення.',token_missing_access:'Google не повернув дозвіл доступу.',authorization_failed:'Сервер не завершив авторизацію.'})[d.reason]:null;const e=Error(loginReason?(loginReason+' ('+d.reason+')'):(({401:'Потрібно підтвердити Google-вхід. Увійдіть ще раз.',403:'Доступ відхилено. Перевірте запрошення.',410:'Кімнату закрито або термін минув.',409:'Конфлікт ревізій або дія недоступна.',423:d.error==='Locked object'?'Об’єкт або його залежність заблоковано власником.':'Редагування заборонено власником.',413:'Урок перевищує 512 КіБ.',429:d.error==='LiveKit limit reached'?'Досягнуто ліміту LiveKit. Перевірте Usage або скористайтеся Google Meet.':d.error==='Teacher creation limit'?'Досягнуто погодинного ліміту створення кімнат.':'Забагато запитів. Синхронізація повториться з паузою.',503:d.error==='Teacher sign-in not configured'?'Google-вхід викладача ще не налаштовано на сервері.':d.error==='Google verification unavailable'?'Google тимчасово недоступний. Повторіть вхід.':'Сервер тимчасово недоступний. Перевірте розгортання Worker.'})[r.status]||'Не вдалося виконати дію.'));e.code=r.status;if(valid(d.room))e.room=d.room;if(r.status===401&&['create','create-task'].includes(action)){clearTeacherLogin();teacherGsiHost=null;renderTeacherAuth()}throw e}return d}
 const auth=()=>({room:session.room,token:session.token});
 // Video receives only room-scoped results; the board access token remains in this closure.
 async function confirmRoomExit(message){
@@ -1205,7 +1323,7 @@ function participantLabel(m){return m.alias?m.alias+' · '+m.label:m.label}
 function needsAttention(m){return m.role==='pending'||m.requested===true}
 function memberPermission(m,demo){
  if(m.role==='owner')return 'Власник';
- if(m.role==='pending')return 'очікує на вхід';
+ if(m.role==='pending')return 'очікує на вхід'+(m.identity?' · '+m.identity:'');
  if(m.requested)return 'просить дозволу писати';
  if(m.canEdit===true||m.canEdit===undefined&&!demo&&m.role==='editor')return 'може писати';
  return m.role==='editor'?'письмо призупинено':'лише перегляд';
@@ -1293,6 +1411,7 @@ async function saveParticipant(ask){
  if(alias&&!/^[\p{L}\p{N}][\p{L}\p{M}\p{N} .’ʼ'–-]{0,23}$/u.test(alias)){
   q('[data-alias-feedback]').textContent='До 24 символів. Використайте літери, цифри, пробіл, крапку, апостроф чи дефіс.';input.focus();return;
  }
+ if(target.permanent&&!alias){q('[data-alias-feedback]').textContent='Вкажіть ім’я, щоб учитель вас упізнав.';input.focus();return}
  const requested=!target.requested;
  statusSeq++;
  if(ask)changingRequest=target;
@@ -1303,7 +1422,6 @@ async function saveParticipant(ask){
  // Drop older reads that could otherwise undo a just-sent request or cancellation.
  statusSeq++;modeVersion++;
  input.value=data.myAlias||'';input.dataset.saved=input.value;
- if(target.permanent)try{localStorage.setItem(lastingAliasKey,input.value)}catch{}
  applyMyStatus(data);
  q('[data-alias-feedback]').textContent=alias?'Вчитель бачить вас як «'+alias+'».':'Учитель бачить ваш номер.';
  if(ask){
@@ -1562,7 +1680,7 @@ function installAccessButton(){
   html body #mb310-rooms[data-quick-access][data-room-screen="active"][open]{position:fixed!important;inset:var(--access-y,55px) auto auto var(--access-x,10px)!important;margin:0!important;transform:none!important;width:min(410px,calc(100vw - 20px))!important;max-width:calc(100vw - 20px)!important;max-height:calc(100dvh - var(--access-y,55px) - 12px)!important;overflow:auto!important;overscroll-behavior:contain;padding:14px!important}
   html body:has(>#mb-room-access) #mb310-rooms[data-quick-access][data-room-screen="active"][open]{inset:auto 10px 117px auto!important;max-height:calc(100dvh - 127px)!important}
   #mb310-rooms[data-quick-access] [data-active]:not([hidden]){display:flex!important;flex-direction:column;gap:6px}
-  #mb310-rooms[data-quick-access] [data-active]>:not([data-owner],[data-members],[data-waiting-title],[data-refresh],[data-board-enter],[data-mode],[data-room-title-label]),#mb310-rooms[data-quick-access] [data-owner]>:not([data-room-invite]),#mb310-rooms[data-quick-access] [data-room-back]{display:none!important}
+  #mb310-rooms[data-quick-access] [data-active]>:not([data-owner],[data-members],[data-people],[data-waiting-title],[data-refresh],[data-board-enter],[data-mode],[data-room-title-label]),#mb310-rooms[data-quick-access] [data-owner]>:not([data-room-invite]),#mb310-rooms[data-quick-access] [data-room-back]{display:none!important}
   html body>#mb-room-waiting{display:block;position:fixed;left:50%;transform:translateX(-50%);z-index:1120;max-width:calc(100vw - 24px);width:max-content;padding:9px 15px;min-height:42px;font:700 14px system-ui;color:#211b0e!important;border:1px solid #d6ae27!important;border-radius:12px;background:#ffe27a!important;box-shadow:0 3px 12px #080d2040;cursor:pointer}
   body:has(#mb310-rooms[open])>#mb-room-waiting{display:none!important}
   #mb310-rooms [data-waiting-title]{display:block;margin-top:6px;font-size:14px}
@@ -1575,6 +1693,9 @@ function installAccessButton(){
   #mb310-rooms[data-quick-access] [data-refresh]{margin:1px 0}
   #mb310-rooms[data-quick-access] [data-members] li{padding:10px 0!important;border-bottom:1px solid var(--line,#858b9c55);font-size:13px}
   #mb310-rooms [data-members] li[data-waiting] strong{display:block;font-weight:700;margin-bottom:4px}
+  #mb310-rooms [data-people] ul{margin:4px 0;padding:0;list-style:none}
+  #mb310-rooms [data-people] li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;font-size:13px}
+  #mb310-rooms [data-people] summary{padding:8px 0;cursor:pointer;font-size:13px}
   #mb310-rooms [data-members] li button{margin:4px 4px 0 0;min-height:34px;white-space:normal;cursor:pointer}
   #mb310-rooms [data-members] button[data-grant="editor"]{background:#ffdf70!important;color:#211b0e!important}
   #mb310-rooms [data-members] button[data-video-grant]{background:#654db5!important;color:white!important}
@@ -1644,6 +1765,23 @@ function renderAccessMembers(d,video){
   }
  }
 }
+// Everyone the teacher has let in to a lasting board, present or not.
+function renderPeople(d){
+ const current=session,box=q('[data-people]'),people=current?.role==='owner'&&Array.isArray(d.people)?d.people:[];
+ box.hidden=!people.length;
+ const stamp=JSON.stringify(people);if(box.stamp===stamp)return;box.stamp=stamp;
+ box.querySelector('summary').textContent='Мають доступ до дошки: '+people.length;
+ box.querySelector('ul').replaceChildren(...people.map(p=>{
+  const li=document.createElement('li'),name=document.createElement('span'),b=document.createElement('button');
+  name.textContent=p.name+(p.google?'':' · без Google');
+  b.type='button';b.textContent='Забрати доступ';b.setAttribute('aria-label','Забрати доступ: '+p.name);
+  b.onclick=run(async()=>{
+   if(!await window.mbDialogs.confirm('Забрати в «'+p.name+'» доступ до дошки? Для нового входу знову буде потрібен ваш дозвіл.')||current!==session)return;
+   await call('person-remove',{...auth(),id:p.id});if(current===session)await status();
+  });
+  li.append(name,b);return li;
+ }));
+}
 async function status(){
  if(!session||(dialog?.open&&personalToolbar()&&(roomScreen==='auth'||roomScreen==='video')))return;
  if(session.openOnApproval&&navigator.onLine===false){note('Немає зв’язку. Коли мережа з’явиться, перевіримо дозвіл автоматично.');return;}
@@ -1661,7 +1799,7 @@ async function status(){
    try{video=await window.mbRoomVideo.request('video-state')}catch{}
    if(old!==session||id!==statusSeq)return;
   }
-  renderAccessMembers(d,video);
+  renderAccessMembers(d,video);renderPeople(d);
   if(session.role!=='pending'&&q('[data-feedback]').open&&feedbackRoom!==session.room)loadFeedback().catch(e=>{if(old===session)q('[data-feedback-status]').textContent=e.message;});
   if(accessVisible()){
    note(d.meetingActive&&!video?'Не вдалося оновити допуск до відео.':'');
@@ -1876,7 +2014,7 @@ function open(requestedScreen){cancelTeacherAuthClose();const dropdown=requested
  <p data-room-invite-notice role="status"></p>
  <div data-room-qr id="mb-room-invite-qr" class="mb-invite-qr" hidden></div>
  <div data-room-manual><input data-room-code-value readonly hidden aria-label="Код для ручного приєднання"><button type="button" data-action data-room-copy-code>Копіювати код</button></div>
-</div><button data-action data-rotate>Оновити запрошення</button><button data-action data-close>Закрити кімнату</button></div><button data-action data-leave hidden>Вийти з кімнати</button><button data-action data-board-enter>Відкрити спільне полотно</button><div data-sync-tools hidden><p data-board-status role="status"></p><div data-view-tools hidden><p>Лише перегляд. Зміни до спільного уроку заборонені.</p><button data-view-prev>Попередня сторінка</button><button data-view-next>Наступна сторінка</button></div><section data-follow-tools hidden><p data-presenter-page></p><label data-follow-label><input type="checkbox" data-follow checked> Слідувати за демонстрацією</label><small data-view-hint>Сторінка й видима частина дошки змінюються за вчителем. Зніміть позначку, щоб вибрати власний масштаб.</small></section><p data-live-status role="status"></p><label><input type="checkbox" data-cursor-share checked> Показувати мій курсор учасникам</label><p>Курсори видимі лише у спільному полотні; їхні координати не зберігаються в уроках.</p><button data-action data-board-export>Зберегти локальну копію JSON</button><button data-action data-board-reload>Прийняти серверну версію</button><section data-history-tools hidden><h3>Історія кімнати</h3><p>До 10 попередніх версій у межах 600 КіБ. Історія зникає після закриття кімнати.</p><button data-action data-history-list>Оновити історію</button><label>Версія <select data-history-version></select></label><button data-action data-history-restore>Відновити версію</button></section><button data-action data-personal>Повернутися до особистої дошки</button></div><strong data-waiting-title hidden></strong><ul data-members aria-label="Учасники"></ul><button data-action data-refresh>Оновити список</button></div></section><p data-status role="status" aria-live="polite"></p><footer data-room-local><button data-action data-legacy>Локальний обмін копіями</button></footer>`;document.body.append(dialog);initRoomMenu();
+</div><button data-action data-rotate>Оновити запрошення</button><button data-action data-close>Закрити кімнату</button></div><button data-action data-leave hidden>Вийти з кімнати</button><button data-action data-board-enter>Відкрити спільне полотно</button><div data-sync-tools hidden><p data-board-status role="status"></p><div data-view-tools hidden><p>Лише перегляд. Зміни до спільного уроку заборонені.</p><button data-view-prev>Попередня сторінка</button><button data-view-next>Наступна сторінка</button></div><section data-follow-tools hidden><p data-presenter-page></p><label data-follow-label><input type="checkbox" data-follow checked> Слідувати за демонстрацією</label><small data-view-hint>Сторінка й видима частина дошки змінюються за вчителем. Зніміть позначку, щоб вибрати власний масштаб.</small></section><p data-live-status role="status"></p><label><input type="checkbox" data-cursor-share checked> Показувати мій курсор учасникам</label><p>Курсори видимі лише у спільному полотні; їхні координати не зберігаються в уроках.</p><button data-action data-board-export>Зберегти локальну копію JSON</button><button data-action data-board-reload>Прийняти серверну версію</button><section data-history-tools hidden><h3>Історія кімнати</h3><p>До 10 попередніх версій у межах 600 КіБ. Історія зникає після закриття кімнати.</p><button data-action data-history-list>Оновити історію</button><label>Версія <select data-history-version></select></label><button data-action data-history-restore>Відновити версію</button></section><button data-action data-personal>Повернутися до особистої дошки</button></div><strong data-waiting-title hidden></strong><ul data-members aria-label="Учасники"></ul><details data-people hidden><summary></summary><ul></ul></details><button data-action data-refresh>Оновити список</button></div></section><p data-status role="status" aria-live="polite"></p><footer data-room-local><button data-action data-legacy>Локальний обмін копіями</button></footer>`;document.body.append(dialog);initRoomMenu();
  q('[data-feedback]').addEventListener('toggle',()=>{if(q('[data-feedback]').open&&session)loadFeedback().catch(e=>{q('[data-feedback-status]').textContent=e.message;});});q('[data-feedback-refresh]').onclick=run(async()=>{await loadFeedback();q('[data-feedback-status]').textContent='Коментарі оновлено.'});q('[data-feedback-add]').onclick=run(addFeedback);q('[data-feedback-thread]').onchange=renderFeedback;q('[data-feedback-reply]').onclick=run(()=>changeFeedback('feedback-reply'));q('[data-feedback-resolve]').onclick=run(()=>changeFeedback('feedback-resolve'));q('[data-feedback-delete]').onclick=run(()=>changeFeedback('feedback-delete'));q('[data-feedback-jump]').onclick=run(async()=>{const t=feedback.find(t=>t.id===q('[data-feedback-thread]').value);if(!t||t.revision!==revision||!inWorkspace()||!baseline||canonical(bridge().read())!==baseline)throw Error('Потрібна поточна підтверджена версія.');dialog.close();bridge().goPage(t.page);});q('[data-submit]').onclick=run(submitTask);q('[data-return]').onclick=run(returnTask);q('[data-preview-page]').oninput=renderTasks;q('[data-preview-refresh]').onclick=run(refreshPreviews);q('[data-room-search]').oninput=()=>{invalidateReview();renderTasks()};q('[data-room-filter]').onchange=()=>{invalidateReview();renderTasks()};q('[data-room-refresh]').onclick=run(refreshOverview);q('[data-task-archive]').onclick=run(()=>archiveTasks(false));q('[data-task-archive-all]').onclick=run(()=>archiveTasks(true));q('[data-follow]').onchange=e=>{followPresenter=e.target.checked;e.target.blur();requestSync();};q('[data-task-create]').onclick=run(createTasks);q('[data-task-open]').onclick=run(openTask);q('[data-task-copy]').onclick=run(copyTask);q('[data-task-close]').onclick=run(closeTask);q('[data-task-select]').onchange=()=>{q('[data-task-link]').value='';q('[data-task-link]').hidden=true;};
  q('[data-save-alias]').onclick=run(()=>saveParticipant(false));
  q('[data-request-write]').onclick=run(()=>saveParticipant(true));
@@ -1893,6 +2031,7 @@ function open(requestedScreen){cancelTeacherAuthClose();const dropdown=requested
   const target=session;
   if(!target||!await confirmRoomExit('Вийти з кімнати? Ви від’єднаєтеся від спільної дошки та відеозустрічі.')||session!==target)return;
   await call('leave',auth());
+  if(target.permanent)rememberLastingKey(target.room,null);
   if(session===target){save(null);note('Ви вийшли з кімнати.')}
  });
  q('[data-cursor-share]').checked=shareCursor;q('[data-cursor-share]').onchange=e=>{shareCursor=e.target.checked;if(!shareCursor)hideCursor()};q('[data-board-enter]').onclick=run(enterBoard);q('[data-board-export]').onclick=run(async()=>downloadLocal());q('[data-board-reload]').onclick=run(reloadServer);q('[data-history-list]').onclick=run(loadHistory);q('[data-history-restore]').onclick=run(restoreHistory);q('[data-personal]').onclick=run(async()=>{
@@ -1958,7 +2097,7 @@ function renderLocks(){if(!dialog||!baseline)return;const sig=revision+'|'+locke
 for(const type of ['pointerdown','mousedown','touchstart','click','dblclick','contextmenu','keydown','beforeinput','paste','drop'])window.addEventListener(type,e=>{if(!joiningLasting&&(!inWorkspace()||canEdit))return;
  if(confirmingReturn&&e.target?.closest?.('#mb-action-dialog'))return;
  if(roomMode==='demo'&&!followPresenter&&e.target?.closest?.('#view-controls > button'))return;
- if(e.target?.closest?.('#mb310-rooms,#mb311-sync-badge,#mb-room-participant,#mb-room-waiting,#mb-room-hands,#mb-room-panel,#mb-livekit-panel,#mb-livekit-open,#mb138-room-button,.mb670-service,#mb-task-bars,#mb1708-toolbar [data-menu],#mb1708-shade'))return;if(type==='keydown'&&['Tab','Escape'].includes(e.key))return;e.preventDefault();e.stopImmediatePropagation()},{capture:true,passive:false});
+ if(e.target?.closest?.('#mb-lasting-entry,#mb310-rooms,#mb311-sync-badge,#mb-room-participant,#mb-room-waiting,#mb-room-hands,#mb-room-panel,#mb-livekit-panel,#mb-livekit-open,#mb138-room-button,.mb670-service,#mb-task-bars,#mb1708-toolbar [data-menu],#mb1708-shade'))return;if(type==='keydown'&&['Tab','Escape'].includes(e.key))return;e.preventDefault();e.stopImmediatePropagation()},{capture:true,passive:false});
 const bridge=()=>window.mb311RoomBoard;
 function inWorkspace(){const p=new URLSearchParams(location.search);return !!session&&p.get('mbOnlineRoom')===session.room&&p.get('mbWorkspace')===session.room.slice(0,32)}
 function canonical(raw){const d=JSON.parse(raw);d.pi=0;return JSON.stringify(d)}
@@ -2097,7 +2236,7 @@ async function tick(){if(syncBusy||stopped||!inWorkspace())return;syncBusy=true;
   }
  }
  if(!bridge().idle()||canonical(bridge().read())!==baseline){paintSync('Очікують збереження локальні зміни.');pushPending=true;}else paintSync('Синхронізовано · версія '+revision+(canEdit?'':' · лише перегляд'));renderLocks();
- }catch(e){if(old!==session)return;if(e.code===423)conflict(e.message);else if(e.code===409)conflict('Неможливо безпечно об’єднати зміни: спільний об’єкт, залежність або недоступна базова версія.');else if(e.code===403&&(rejoined=await rejoinLasting(old))!==false){if(rejoined)pushPending=true;else{retry=true;paintSync('Зв’язок втрачено · локальні зміни не видалено.');}}else if(e.code===403||e.code===410){stopped=true;save(null);render();paintSync('Доступ до кімнати завершено. Локальна копія залишилася.');}else {retry=!e.code||e.code===429||e.code>=500;paintSync((e.message||'Зв’язок втрачено')+' · локальні зміни не видалено.');}}finally{if(old===session&&!stopped&&!retry)void rememberSyncedSnapshot();syncBusy=false;tick.backoff=retry?Math.min(30000,Math.max(5000,(tick.backoff||0)*2)):0;tick.retryAt=retry?Date.now()+tick.backoff:0;const next=syncDelay(liveReady,pushPending,tick.backoff,blocked);pushPending=false;scheduleSync(next)}}
+ }catch(e){if(old!==session)return;if(e.code===423)conflict(e.message);else if(e.code===409)conflict('Неможливо безпечно об’єднати зміни: спільний об’єкт, залежність або недоступна базова версія.');else if(e.code===403&&(rejoined=await rejoinLasting(old))!==false){if(rejoined)pushPending=true;else{retry=true;paintSync('Зв’язок втрачено · локальні зміни не видалено.');}}else if(e.code===403||e.code===410){stopped=true;save(null);render();paintSync('Доступ до кімнати завершено. Локальна копія залишилася.');if(old.permanent&&e.code===403)void window.mbDialogs.alert('Доступ до цієї дошки завершено. Щоб увійти знову, відкрийте посилання від учителя.');}else {retry=!e.code||e.code===429||e.code>=500;paintSync((e.message||'Зв’язок втрачено')+' · локальні зміни не видалено.');}}finally{if(old===session&&!stopped&&!retry)void rememberSyncedSnapshot();syncBusy=false;tick.backoff=retry?Math.min(30000,Math.max(5000,(tick.backoff||0)*2)):0;tick.retryAt=retry?Date.now()+tick.backoff:0;const next=syncDelay(liveReady,pushPending,tick.backoff,blocked);pushPending=false;scheduleSync(next)}}
 window.addEventListener('offline',()=>{if(!inWorkspace()||stopped)return;stopLive();if(!conflicted)paintSync('Немає мережі · локальні зміни залишаються на дошці.');});
 window.addEventListener('online',()=>{if(!inWorkspace()||stopped)return;tick.backoff=0;tick.retryAt=0;requestSync();startLive();});
 function installParticipantStyle(){
@@ -2203,7 +2342,7 @@ function installParticipantStyle(){
  `;
  document.head.append(css);
 }
-function startRoomBoard(){paintSync('Підключення до спільної кімнати…');scheduleSync(100);startLive();installRoomVideo();void introduceLasting()}
+function startRoomBoard(){paintSync('Підключення до спільної кімнати…');scheduleSync(100);startLive();installRoomVideo()}
 function bootSync(){if(!new URLSearchParams(location.search).has('mbOnlineRoom'))return;window.mb309Cloud?.detach('Спільна кімната не записує у Drive.');badge=document.createElement('button');badge.id='mb311-sync-badge';badge.type='button';badge.onclick=open;document.body.append(badge);installParticipantStyle();if(inWorkspace())startRoomBoard();else if(lastingCode()&&endpoint())joinLasting();else{stopped=true;paintSync('Немає активної сесії. Збережіть локальний JSON або поверніться до особистої дошки.');}}
 // v312: WebSocket carries revision hints and transient cursor positions. HTTP CAS is authoritative.
 let socket=null,liveTimer=null,heartbeat=null,connectTimeout=null,connecting=false,liveEpoch=0,liveReady=false,pushPending=false,shareCursor=true,cursorShown=false,lastCursor=0,overlay=null,frame=0,lastPong=0;

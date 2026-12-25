@@ -1,7 +1,8 @@
 // A lasting board: one room per pupil or group that never expires, opened by one permanent code.
 // The teacher's own storage object maps an opaque id from their private list to the room.
-// Names from that list never reach the server.
-export const LASTING_ACTIONS=['lasting-open','lasting-delete'];
+// Names from that list never reach the server. The link alone opens nothing: every person signs in with
+// Google, or gives a name without it, and the teacher lets each of them in once.
+export const LASTING_ACTIONS=['lasting-open','lasting-delete','lasting-join'];
 // JSON-safe "never". Lasting rooms and codes must not schedule an expiry alarm.
 export const PERMANENT=253402300799000;
 export const BLANK_BOARD=JSON.stringify({pi:0,pages:[[]],imgs:{}});
@@ -57,6 +58,38 @@ export async function lastingWipe(subject,tools){
  for(const row of (await list.json()).rows)if(!(await remove(subject,row,tools)).ok)return false;
  return true;
 }
+
+/* ---------- Inside the room ---------- */
+const DAY=86400000,KEY_LIFE=90*DAY,ASK_LIFE=7*DAY,MAX_PEOPLE=60,MAX_ASKING=15,MAX_KEYS=5;
+export const cleanName=v=>typeof v==='string'?v.normalize('NFC').replace(/[^\p{L}\p{M}\p{N} .’ʼ'–-]/gu,' ').replace(/^[^\p{L}\p{N}]+/u,'').replace(/ +/g,' ').trim().slice(0,24).trim():'';
+// Finds or registers the person behind a request. A device key replaces a new sign-in for 90 days after the last visit.
+export async function lastingPerson(s,d,now,{random,hash}){
+ s.people=(s.people||[]).filter(p=>p.approved||now-p.at<ASK_LIFE);
+ for(const p of s.people)p.keys=p.keys.filter(k=>k.until>now);
+ if(d.key!==undefined){
+  const mark=typeof d.key==='string'?await hash(d.key):'';
+  for(const person of s.people){const k=person.keys.find(x=>x.hash===mark);if(k){k.until=now+KEY_LIFE;return {person,key:d.key}}}
+ }
+ const who=d.person,name=cleanName(who?.name);
+ if(!who||!who.sub&&!name)return null;
+ let person=who.sub&&s.people.find(p=>p.sub===who.sub);
+ if(!person){
+  if(s.people.length>=MAX_PEOPLE||s.people.filter(p=>!p.approved).length>=MAX_ASKING)return {full:true};
+  // The address helps the teacher to recognise the person and is erased with their decision.
+  person={id:random(),sub:who.sub||null,name:name||'Учень',email:who.sub?who.email||'':'',approved:who.sub===s.lasting.subject,role:'editor',at:now,keys:[]};
+  s.people.push(person);
+ }
+ const key=random();person.keys=[...person.keys,{hash:await hash(key),until:now+KEY_LIFE}].slice(-MAX_KEYS);
+ return {person,key};
+}
+// The teacher's decision about one member is remembered for the person, on every later lesson too.
+export function lastingDecide(s,member,role){
+ const person=s.people?.find(p=>p.id===member.person);if(!person)return;
+ person.approved=true;person.role=role;person.email='';
+ for(const m of s.members)if(m.person===person.id)m.role=role;
+}
+export const lastingRow=(s,m)=>{const p=m.role==='pending'&&s.people?.find(x=>x.id===m.person);return p?{identity:p.sub?p.email||'акаунт Google':'без Google'}:{}};
+export const lastingPeople=s=>({people:(s.people||[]).filter(p=>p.approved&&p.sub!==s.lasting.subject).map(p=>({id:p.id,name:p.name,google:!!p.sub}))});
 
 /* ---------- Inside the teacher's storage object ---------- */
 export async function lastingStorage(storage,action,d){

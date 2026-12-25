@@ -12,6 +12,10 @@ ROOT = Path(__file__).resolve().parents[1]
 API = "https://rooms.fixture.invalid"
 SHOTS = os.environ.get("MB_SHOTS")
 WEEK = 7 * 86400000
+# A stand-in for Google's button. The account chosen in the browser is window.fixtureAccount.
+GSI = """window.google={accounts:{oauth2:{initCodeClient(){return {requestCode(){}}}},id:{
+ initialize(o){window.fixtureGoogle=o},
+ renderButton(host){const b=document.createElement('button');b.type='button';b.textContent='Увійти через Google';b.onclick=()=>window.fixtureGoogle.callback({credential:'fixture:'+window.fixtureAccount});host.append(b)}}}};"""
 
 
 class Quiet(SimpleHTTPRequestHandler):
@@ -47,6 +51,8 @@ def route(r):
         sent.append(r.request.post_data)
         result = exchange(r.request.post_data_json)
         return r.fulfill(status=result["status"], headers=headers, body=json.dumps(result["body"]))
+    if url == "https://accounts.google.com/gsi/client":
+        return r.fulfill(content_type="application/javascript", body=GSI)
     return r.continue_() if url.startswith(base) else r.abort()
 
 
@@ -68,6 +74,21 @@ def draw(page, y):
     page.mouse.down()
     page.mouse.move(x + 90, box["y"] + y + 30, steps=5)
     page.mouse.up()
+
+
+def allow(board, name, button="Дозволити писати"):
+    """The teacher answers a request from the board."""
+    if not board.locator("#mb310-rooms").is_visible():
+        board.locator("#mb-room-access").click()
+    row = board.locator("#mb310-rooms [data-members] li", has_text=name)
+    row.get_by_role("button", name=button).click()
+    if button == "Відхилити":
+        board.locator("#mb-action-dialog").get_by_role("button", name="Продовжити").click()
+
+
+def sign_in(page, account):
+    page.evaluate("a=>window.fixtureAccount=a", account)
+    page.locator("#mb-lasting-entry").get_by_role("button", name="Увійти через Google").click()
 
 
 def objects(page, count):
@@ -130,26 +151,63 @@ try:
         draw(board, 130)
         objects(board, 1)
 
-        # Two pupils of the group open one link and write without asking for anything.
+        # Two pupils of the group open one link: one signs in with Google, the other has no account.
         pupils = []
         for width, height in ((1024, 768), (390, 844)):
             page = context(width, height).new_page()
             page.goto(links["Група 8-А"], wait_until="domcontentloaded")
             page.wait_for_url("**#mbdoshka=*")
             page.wait_for_function(READY, timeout=20000)
-            objects(page, 1)
-            page.wait_for_timeout(800)
+            page.locator("#mb-lasting-entry").get_by_role("button", name="Увійти через Google").wait_for()
             pupils.append(page)
+        shot(pupils[0], "sign-in")
+        shot(pupils[1], "sign-in-phone")
+        assert pupils[0].locator("#mb-lasting-entry").get_by_role("button", name="Закрити").count() == 0
+        pupils[0].keyboard.press("Escape")
+        assert pupils[0].locator("#mb-lasting-entry").is_visible()
+        sign_in(pupils[0], "Оля Коваль")
+        pupils[0].get_by_text("Очікуємо на вчителя").wait_for()
+        pupils[1].get_by_text("Немає акаунта Google").click()
+        pupils[1].get_by_label("Ваше ім’я для вчителя").fill("Іван")
+        shot(pupils[1], "sign-in-guest")
+        pupils[1].get_by_role("button", name="Попросити вхід").click()
+        pupils[1].get_by_text("Очікуємо на вчителя").wait_for()
+        shot(pupils[1], "waiting")
+        for page in pupils:
+            assert page.evaluate("JSON.parse(mb311RoomBoard.read()).pages[0].length") == 0, "nothing is shown before consent"
+        board.locator("#mb-room-waiting").wait_for()
+        board.locator("#mb-room-access").click()
+        rows = board.locator("#mb310-rooms [data-members]")
+        rows.get_by_text("fixture@example.com").wait_for()
+        assert "без Google" in rows.inner_text()
+        shot(board, "requests")
+        allow(board, "Оля Коваль")
+        allow(board, "Іван")
+        for page in pupils:
+            objects(page, 1)
+            assert page.locator("#mb-lasting-entry").count() == 0
+            page.wait_for_timeout(800)
+        board.locator("#mb310-rooms [data-people] summary", has_text="Мають доступ до дошки: 2").wait_for()
+        board.locator("#mb310-rooms [data-dismiss]").click()
         draw(pupils[0], 220)
         objects(board, 2)
         objects(pupils[1], 2)
         assert not pupils[0].locator("#mb-room-participant [data-ask-write]").is_visible()
+        pupils[0].wait_for_function("document.querySelector('[data-my-name]')?.textContent.includes('Оля Коваль')")
         shot(pupils[1], "pupil-phone")
-        pupils[0].locator("[data-my-name]").click()
-        pupils[0].fill("[data-alias]", "Оля К.")
-        pupils[0].click("[data-save-alias]")
-        pupils[0].wait_for_function("localStorage.getItem('mb-lasting-alias-v1')==='Оля К.'")
-        pupils[0].locator("#mb310-rooms [data-dismiss]").click()
+
+        # Someone else's account with the same link is turned away and has seen nothing.
+        stranger = context(1024, 768).new_page()
+        stranger.goto(links["Група 8-А"], wait_until="domcontentloaded")
+        stranger.wait_for_function(READY, timeout=20000)
+        sign_in(stranger, "Чужий")
+        stranger.get_by_text("Очікуємо на вчителя").wait_for()
+        board.locator("#mb-room-waiting").wait_for()
+        allow(board, "Чужий", "Відхилити")
+        stranger.get_by_text("Учитель не підтвердив вхід").wait_for()
+        assert stranger.evaluate("JSON.parse(mb311RoomBoard.read()).pages[0].length") == 0
+        stranger.close()
+        board.locator("#mb310-rooms [data-dismiss]").click()
 
         # The room window shows the same link and offers no way to erase the board.
         board.locator("#mb311-sync-badge").click()
@@ -167,7 +225,7 @@ try:
         objects(pupils[1], 3)
         pupils[1].close()
 
-        # A week later the same browser and the same address open the same board, without a conflict.
+        # A week later the same browser opens the same board at once, without signing in or a conflict.
         exchange({"action": "fixture-clock", "ms": WEEK})
         ctx = pupils[0].context
         pupils[0].close()
@@ -176,12 +234,29 @@ try:
             page.goto(url, wait_until="domcontentloaded")
             page.wait_for_url("**#mbdoshka=*")
             objects(page, 3)
-            page.wait_for_function("document.querySelector('[data-my-name]')?.textContent.includes('Оля К.')")
+            page.wait_for_function("document.querySelector('[data-my-name]')?.textContent.includes('Оля Коваль')")
+            assert page.locator("#mb-lasting-entry").count() == 0
             page.close()
 
         board = personal()
         start(board, "Група 8-А")
         objects(board, 3)
+
+        # On a new device the same Google account needs no second consent. Taking access away ends it at once.
+        tablet = context(1024, 768).new_page()
+        tablet.goto(links["Група 8-А"], wait_until="domcontentloaded")
+        tablet.wait_for_function(READY, timeout=20000)
+        sign_in(tablet, "Оля Коваль")
+        objects(tablet, 3)
+        board.locator("#mb-room-access").click()
+        board.locator("#mb310-rooms [data-people] summary").click()
+        shot(board, "people-with-access")
+        board.get_by_role("button", name="Забрати доступ: Оля Коваль").click()
+        board.locator("#mb-action-dialog").get_by_role("button", name="Продовжити").click()
+        board.locator("#mb310-rooms [data-people] summary", has_text="Мають доступ до дошки: 1").wait_for()
+        tablet.get_by_text("Доступ до цієї дошки завершено.").wait_for(timeout=15000)
+        tablet.close()
+
         # Another entry has its own, empty board.
         board.close()
         board = personal()
