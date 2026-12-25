@@ -14290,7 +14290,7 @@ window.mb311RoomBoard={
  lockPositions(ids){const set=new Set(ids),r=cv.getBoundingClientRect(),out=[];if(!W||!H)return out;for(const it of items){if(!set.has(it._id)||layerHidden(it))continue;try{const b=bbox(it);if(!b||!b.every(Number.isFinite))continue;const q=worldToScreen({x:b[2],y:b[1]});const x=q.x*r.width/W,y=q.y*r.height/H;if(x>=0&&y>=0&&x<r.width&&y<r.height)out.push({id:it._id,x:Math.min(x,r.width-20),y:Math.max(0,y-22)})}catch{}}return out},
  cursorView(){const r=cv.getBoundingClientRect();return {page:pi,left:r.left,top:r.top,width:r.width,height:r.height}},
  cursorProject(p){const r=cv.getBoundingClientRect();if(!W||!H||p.page!==pi)return null;const q=worldToScreen(p);return {x:q.x*r.width/W,y:q.y*r.height/H}},
- idle(){return !window.mb645Drag?.active?.()&&!geoConstructionState&&!LK&&!odrag&&!cur&&!drag&&!panDrag&&!idrag&&!rdrag&&!edrag&&!cdrag&&!pdrag&&!kdrag&&!fdrag&&!adrag&&!tp&&!mbRecoveryBlocked&&!mb67Conflict&&!document.querySelector('dialog[open]:not(#mb310-rooms), [contenteditable="true"]:focus')&&!document.activeElement?.matches('input,textarea,select')&&!document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom')},
+ idle(){return !window.mb645Drag?.active?.()&&!geoConstructionState&&!LK&&!odrag&&!cur&&!drag&&!panDrag&&!idrag&&!rdrag&&!edrag&&!cdrag&&!pdrag&&!kdrag&&!fdrag&&!adrag&&!tp&&!mbRecoveryBlocked&&!mb67Conflict&&!document.querySelector('dialog[open]:not(#mb310-rooms):not(#mb-replay), [contenteditable="true"]:focus')&&!document.activeElement?.matches(':is(input,textarea,select):not(#mb-replay *)')&&!document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom')},
  read(){return full()},
  // What the server and the other participants hold: compact lines and references to photos.
  shared(){return full(true)},
@@ -14319,6 +14319,65 @@ window.mb311RoomBoard={
  HLAST=hist[hpos];mbHistImageCache.clear();mbHistImageCache.set(HLAST,mbImageIds(pages));mbPruneImages();
  if(!mbPersist(HLAST))throw Error('Локальне збереження кімнати не підтверджено.');window.mathboardRefreshInspector?.();window.mathboardRefreshPageStrip?.();return true
  }catch(e){restore(old);hist=[snap()];hpos=0;HLAST=hist[0];throw e}}
+};
+// A lesson is watched again on a canvas of its own (public/lesson-replay.js), drawn by the same code as the board.
+// The open board is not touched: its state is put aside for the moment of drawing.
+window.mbReplayStage=function(canvas){
+ const live=Object.create(null),source=new Map(),photos=new Map(),base=document.createElement('canvas');
+ let state={pages:[[]],imgs:{}},sheets=[[]],drawn='',version=0;
+ // Runs `fn` as if the replayed page were the open one.
+ function on(page,fn,view){
+  const kept=[items,pages,pi,sel,AP,FACE,cur,IMGS,imgC,NOUI,W,H,dpr,viewZoom,viewPanX,viewPanY];
+  const cache=Object.create(null),known=Object.create(null);
+  for(const [id,ref] of Object.entries(state.imgs))if(photos.has(ref)){cache[id]=photos.get(ref);known[id]=ref}
+  try{
+   pages=sheets;pi=page;items=sheets[page]||[];sel=AP=FACE=cur=null;IMGS=known;imgC=cache;NOUI=true;
+   if(view){W=view.w;H=view.h;dpr=view.dpr;viewZoom=view.zoom;viewPanX=view.x;viewPanY=view.y}
+   return fn();
+  }finally{[items,pages,pi,sel,AP,FACE,cur,IMGS,imgC,NOUI,W,H,dpr,viewZoom,viewPanX,viewPanY]=kept}
+ }
+ function paint(c,view,fn){
+  c.setTransform(view.dpr*view.zoom,0,0,view.dpr*view.zoom,view.dpr*view.x,view.dpr*view.y);
+  mb1271Begin(c,view.zoom,document.getElementById('theme')?.value!=='light');try{fn()}finally{mb1271End()}
+ }
+ return {
+  // `next` holds the plain objects of a saved board. Unchanged ones are the same objects as before and cost nothing.
+  show(next){
+   if(next===state)return;
+   const here=new Set(),fresh=[];
+   for(const pg of next.pages)for(const o of pg){here.add(o._id);if(source.get(o._id)!==o){source.set(o._id,o);live[o._id]||={};fresh.push(o)}}
+   for(const id of source.keys())if(!here.has(id)){source.delete(id);delete live[id]}
+   for(const o of fresh){
+    const it=live[o._id],raw=mbUnpackLesson({pages:[[structuredClone(o)]]}).pages[0][0];
+    for(const k of Object.keys(it))delete it[k];
+    for(const k of Object.keys(raw))it[k]=fixRefs(raw[k],live);
+   }
+   sheets=next.pages.map(pg=>pg.map(o=>live[o._id]));state=next;version++;
+  },
+  photo(ref,image){photos.set(ref,image);version++},
+  // The place on the board taken by these objects, or by the whole page.
+  bounds(page,ids){
+   try{return on(page,()=>mbExportBounds(ids?items.filter(it=>ids.has(it._id)):items))}catch{return null}
+  },
+  // `strokes` are lines being written: {id, part} from 0 to 1.
+  draw(page,view,strokes=[]){
+   const w=Math.round(view.w*view.dpr),h=Math.round(view.h*view.dpr),hidden=new Set(strokes.map(s=>s.id));
+   for(const c of [canvas,base]){if(c.width!==w){c.width=w;drawn=''}if(c.height!==h){c.height=h;drawn=''}}
+   on(page,()=>{
+    const key=JSON.stringify([version,page,view,[...hidden],bg,cv.style.filter]);
+    if(key!==drawn){
+     const layer=document.createElement('canvas');layer.width=w;layer.height=h;
+     const c=base.getContext('2d'),o=layer.getContext('2d');
+     drawBg(c);
+     paint(o,view,()=>{for(const it of items){if(hidden.has(it._id)||layerHidden(it))continue;if(it.type==='eraser'||it.type==='img')mb1271Flush();drawItemF(o,it)}});
+     c.setTransform(1,0,0,1,0,0);c.drawImage(layer,0,0);layer.width=layer.height=1;drawn=key;
+    }
+    const c=canvas.getContext('2d');c.setTransform(1,0,0,1,0,0);c.drawImage(base,0,0);
+    if(strokes.length)paint(c,view,()=>{for(const s of strokes){const it=live[s.id];if(it?.pts&&s.part>0&&!layerHidden(it))drawItemF(c,{...it,pts:it.pts.slice(0,Math.max(1,Math.ceil(it.pts.length*s.part)))})}});
+   },view);
+   canvas.style.filter=cv.style.filter;
+  }
+ };
 };
 
  // Private render instrumentation. Only the diagnostics panel may subscribe;

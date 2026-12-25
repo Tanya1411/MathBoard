@@ -28,7 +28,7 @@ export function unpackPoints(text){
 }
 const inkOf=d=>Array.isArray(d?.pages)?d.pages.flat().filter(o=>o&&INK.has(o.type)&&!o.face):[];
 
-async function squeeze(raw){return new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer())}
+export async function squeeze(raw){return new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer())}
 // Stops as soon as the content is larger than allowed, so a tiny archive cannot fill the memory.
 export async function expand(bytes,limit){
  if(bytes[0]!==0x1f||bytes[1]!==0x8b){if(bytes.length>limit)throw Error('Body too large');return new TextDecoder('utf-8',{fatal:true}).decode(bytes)}
@@ -39,7 +39,8 @@ export async function expand(bytes,limit){
 }
 
 export class BoardStore{
- constructor(storage){this.storage=storage;this.cache=null}
+ // `kept` names the photos that recorded lessons still show.
+ constructor(storage,kept=async()=>new Set()){this.storage=storage;this.kept=kept;this.cache=null}
  // The record: revision, author, page count and the list of earlier versions. Never the content.
  async read(){
   const b=await this.storage.get('board');
@@ -106,8 +107,9 @@ export class BoardStore{
   const puts={},{ref}=await this.addImage(data,puts,now);
   if(puts.images){
    if(full(puts.images)){
-    const unused=await this.unused(puts.images,ref.slice(6),now);
-    for(const hash of unused)delete puts.images[hash];
+    // Photos of past lessons go only when nothing else can make room.
+    const idle=await this.unused(puts.images,ref.slice(6),now),kept=await this.kept(),unused=[];
+    for(const past of [false,true])if(full(puts.images))for(const hash of idle)if(kept.has(hash.slice(0,16))===past){delete puts.images[hash];unused.push(hash)}
     if(full(puts.images))return {status:413};
     // The list goes first: a photo without a row is only lost space, a row without a photo is a broken board.
     await this.storage.put(puts);
