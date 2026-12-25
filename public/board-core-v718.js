@@ -269,16 +269,19 @@ function mb357PaintBackground(target){
  target.drawImage(mb357Paper,0,0);
 }
 function mb390Sync(list){const groups=new Map();for(const o of list){if(!o.boardGroup||!o.mb390Role)continue;let g=groups.get(o.boardGroup);if(!g)groups.set(o.boardGroup,g=new Map());g.set(o.mb390Role,o)}for(const g of groups.values()){const sides=[0,1,2,3].map(i=>g.get('side'+i));if(sides.some(o=>!o||!o.a||!o.b||![o.a.x,o.a.y,o.b.x,o.b.y].every(Number.isFinite)))continue;const v=sides.map(o=>o.a);if(sides.some((o,i)=>Math.hypot(o.b.x-v[(i+1)%4].x,o.b.y-v[(i+1)%4].y)>0.01))continue;const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});const set=(k,a,b)=>{const o=g.get(k);if(o&&o.type==='line'){if(o.a?.x!==a.x||o.a?.y!==a.y)o.a={...a};if(o.b?.x!==b.x||o.b?.y!==b.y)o.b={...b}}};set('diag0',v[0],v[2]);set('diag1',v[1],v[3]);set('mid',mid(v[0],v[3]),mid(v[1],v[2]));}}
+// Lines that other people are writing right now. Shown only, never saved, selected or exported.
+var mbRoomLive=[];
+function mbRoomLiveHere(){return NOUI?[]:mbRoomLive.filter(o=>o.page===pi)}
 function draw(){
  mb390Sync(items);
  mb80FaceGuard();
  mb306Refresh();
  var off=mbDrawBuffer;if(off.width!==cv.width)off.width=cv.width;if(off.height!==cv.height)off.height=cv.height;var o=off.getContext('2d');o.setTransform(1,0,0,1,0,0);o.clearRect(0,0,off.width,off.height);o.setTransform(dpr*viewZoom,0,0,dpr*viewZoom,dpr*viewPanX,dpr*viewPanY);
  if(cur&&FACE&&!cur.face){cur.face=fref();cur.m0=faceM(cur.face)}
- mb1271Begin(o,viewZoom,document.getElementById('theme')?.value!=='light');try{items.forEach(function(it){if(!NOUI&&it===mb695InlineEdit?.item)return;if(it.type==='eraser'||it.type==='img')mb1271Flush();drawItemF(o,it)});if(cur){if(FACE&&!cur.face){cur.face=fref();cur.m0=faceM(cur.face)}if(cur.type==='eraser'||cur.type==='img')mb1271Flush();drawItemF(o,cur)}}finally{mb1271End()}
+ mb1271Begin(o,viewZoom,document.getElementById('theme')?.value!=='light');try{items.forEach(function(it){if(!NOUI&&it===mb695InlineEdit?.item)return;if(it.type==='eraser'||it.type==='img')mb1271Flush();drawItemF(o,it)});for(const it of mbRoomLiveHere())drawItemF(o,it);if(cur){if(FACE&&!cur.face){cur.face=fref();cur.m0=faceM(cur.face)}if(cur.type==='eraser'||cur.type==='img')mb1271Flush();drawItemF(o,cur)}}finally{mb1271End()}
  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);mb357PaintBackground(ctx);
  ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(off,0,0);ctx.setTransform(dpr*viewZoom,0,0,dpr*viewZoom,dpr*viewPanX,dpr*viewPanY);if(!NOUI){mb1271Suppress=true;try{mb103SelectionPaint(()=>{drawSel();if(sel&&PK[sel.type]&&!mb65Locked(sel)){drawVertexHandles(sel);mb304DrawScale(sel)}})}finally{mb1271Suppress=false}drawFaceHL();drawOH();drawInst();drawComp();drawLaser();drawRot();drawLink()}
- hint.style.display=(items.length||cur)?'none':'block';mb18AxisSync();if(!NOUI){mb80PanelSync();if(tp)mb695SyncEditor()}}
+ hint.style.display=(items.length||cur||mbRoomLiveHere().length)?'none':'block';mb18AxisSync();if(!NOUI){mb80PanelSync();if(tp)mb695SyncEditor()}}
 // V9.1.7: explicit multi-object mode; dependent graphs/points/constructions remain single-object tools.
 var v917Group=null;
 // V9.3.0: persistent groups and conservative similarity transforms.
@@ -936,7 +939,7 @@ function drawItemF(c,it){
   if(it.face||e.face||mb18Overlap(bounds,mb18InkBounds(e)))masks.push(e);
  }
  for(let i=index+1;i<items.length;i++)addMask(items[i]);
- if(!NOUI&&c.canvas===mbDrawBuffer&&cur?.type==='eraser')addMask(cur);
+ if(!NOUI&&c.canvas===mbDrawBuffer){for(const o of mbRoomLiveHere())addMask(o);if(cur?.type==='eraser')addMask(cur);}
  if(!masks.length)return mb18RawDrawItemF(c,it);
  const m=c.getTransform();let x=0,y=0,w=c.canvas.width,h=c.canvas.height;
  if(!it.face){let q=[[bounds[0],bounds[1]],[bounds[0],bounds[3]],[bounds[2],bounds[1]],[bounds[2],bounds[3]]].map(([X,Y])=>m.transformPoint({x:X,y:Y}));x=Math.max(0,Math.floor(Math.min(...q.map(p=>p.x)))-2);y=Math.max(0,Math.floor(Math.min(...q.map(p=>p.y)))-2);w=Math.min(c.canvas.width,Math.ceil(Math.max(...q.map(p=>p.x)))+2)-x;h=Math.min(c.canvas.height,Math.ceil(Math.max(...q.map(p=>p.y)))+2)-y;}
@@ -13449,7 +13452,7 @@ window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount,titleFor:o=>o.type==
  const oldDraw=draw;draw=function(){oldDraw();if(tool==='smartwrite'){if(atPage&&(atPage!==items||records.some(v=>!items.includes(v.obj))))reset();paint()}};
  new ResizeObserver(()=>{if(tool==='smartwrite')paint()}).observe(wrap);
  function install(){let pen=document.querySelector('.bar .panel[data-k="0"] [data-tool="pen"]')||document.querySelector('[data-tool="pen"]');if(!pen)return;if(!button){button=el('button',{id:'mb27-write-btn',type:'button',title:'Охайне письмо — згладжування і прив’язка до сітки'});button.setAttribute('aria-label','Охайне письмо');button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 15 9-9 4 4-9 9-5 1 1-5zM12 7l4 4M17 3l4 4M13 20h8M16 16h5"/></svg>';button.onclick=()=>{if(tool!=='smartwrite')setTool('smartwrite')}}if(button.previousElementSibling!==pen)pen.after(button);p.hidden=true;refresh()}
- install();setTimeout(install,850);setTimeout(install,1800);window.mb36Neat={layout,smoothStroke,groupRows,baseline,fragments,finish};window.mb19?.bindStickyInk(overlay);
+ install();setTimeout(install,850);setTimeout(install,1800);window.mb36Neat={live:()=>tool==='smartwrite'&&live?.length?{type:'pen',color,size,dash:false,infinite:false,pts:live,ref:live}:null,layout,smoothStroke,groupRows,baseline,fragments,finish};window.mb19?.bindStickyInk(overlay);
 })();
 
 
@@ -14077,6 +14080,14 @@ window.mb311RoomBoard={
   if(Math.abs(viewZoom-z)<1e-7&&Math.abs(viewPanX-x)<.01&&Math.abs(viewPanY-y)<.01)return false;
   return mb619ApplyView({z,x,y},true);
  },
+ // The line under this person's pen. The array of points is the live one, so its identity marks the stroke.
+ liveStroke(){
+  const neat=window.mb36Neat?.live?.();
+  if(neat)return {...neat,page:pi,zoom:viewZoom};
+  if(!cur||cur.face||!['pen','marker','eraser','line','arrow'].includes(cur.type))return null;
+  return {type:cur.type,color:cur.color,size:cur.size,dash:!!cur.dash,infinite:cur.infinite===true,pts:cur.pts||null,ref:cur.pts||cur,a:cur.a,b:cur.b,page:pi,zoom:viewZoom};
+ },
+ showLive(list){if(!list.length&&!mbRoomLive.length)return;mbRoomLive=list;if(!NOUI)mb995MotionDraw()},
  goPage(n){if(Number.isInteger(n)&&n>=0&&n<pages.length&&this.idle()&&n!==pi)showPage(n)},
  viewPage(delta){const n=pi+delta;if(n>=0&&n<pages.length&&this.idle())showPage(n)},
  // v312: cursors in world coordinates; CSS pixels only at render time.

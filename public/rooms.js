@@ -2161,7 +2161,7 @@ async function mayRestoreSnapshot(room,local,remoteRevision){
  }catch{return false}
 }
 function roomIdle(){return roomPointers.size===0&&performance.now()>=roomQuietUntil&&bridge()?.idle()===true;}
-function accept(raw,rev){if(!roomIdle())return false;const checkedRaw=checked(raw);if(!bridge().apply(checkedRaw))return false;baseline=canonical(bridge().read());revision=rev;lastSent=null;conflicted=false;paintSync('Серверна версія '+rev+' · синхронізовано');return true}
+function accept(raw,rev){if(!roomIdle())return false;const checkedRaw=checked(raw);if(!bridge().apply(checkedRaw))return false;baseline=canonical(bridge().read());revision=rev;settleInk();lastSent=null;conflicted=false;paintSync('Серверна версія '+rev+' · синхронізовано');return true}
 async function reloadServer(){if(!inWorkspace()||syncBusy)throw Error('Синхронізація зайнята або кімната недоступна.');if(!await window.mbDialogs.confirm('Замінити локальний вміст кімнати серверною версією? Якщо потрібні ваші зміни, скасуйте та завантажте локальний JSON.'))return;const old=session,local=canonical(bridge().read());syncBusy=true;try{const d=await call('board-read',auth());if(old!==session||!inWorkspace())return;updatePolicy(d);if(!bridge().idle()||canonical(bridge().read())!==local)throw Error('Під час завантаження виникли нові локальні зміни. Їх не замінено.');if(!d.raw||!accept(d.raw,d.revision))throw Error('Завершіть редагування та повторіть.');pendingMerged=null;stopped=false;paintSync('Прийнято серверну версію '+revision);}finally{syncBusy=false;scheduleSync()}}
 let historyRevision=null,lockOverlay=null,lockFrame=0;
 async function loadHistory(){if(!inWorkspace()||session.role!=='owner')throw Error('Історія доступна лише власнику.');const d=await call('history-list',auth());historyRevision=d.revision;const select=q('[data-history-version]');select.replaceChildren();for(const entry of d.entries){const o=document.createElement('option');o.value=entry.revision;o.disabled=entry.revision===d.revision;o.textContent='v'+entry.revision+' · '+entry.by+(entry.at?' · '+new Date(entry.at).toLocaleTimeString('uk-UA'):'')+(entry.kind==='restore'?' · відновлення':entry.kind==='merge'?' · злиття':'')+(o.disabled?' · поточна':'');select.append(o)}const first=[...select.options].find(o=>!o.disabled);if(first)select.value=first.value;note(first?'Оберіть попередню версію.':'Попередніх версій ще немає.');}
@@ -2209,16 +2209,16 @@ function finishMerged(raw,remote,rev){
  const merged=roomRebase(raw,current,server);
  if(!merged)return false;
  if(!bridge().apply(checked(merged)))return false;
- baseline=server;revision=rev;lastSent=null;conflicted=false;pushPending=true;
+ baseline=server;revision=rev;settleInk();lastSent=null;conflicted=false;pushPending=true;
  paintSync('Очікують збереження локальні зміни.');return true;
 }
-async function writeLocal(local,old){const raw=checked(local);lastSent=raw;paintSync('Передавання змін…');const sent=await call('board-write',{...auth(),base:revision,raw,merge:true});if(old!==session||!inWorkspace())return false;if(!Number.isSafeInteger(sent.revision)||sent.revision<revision||(sent.merged===true&&typeof sent.raw!=='string'))throw Error('Сервер не підтвердив ревізію.');if(sent.merged){if(!roomIdle()){pendingMerged={raw,remote:sent.raw,revision:sent.revision,room:session.room};pushPending=true;return false;}if(!finishMerged(raw,sent.raw,sent.revision)){conflict('Незалежні зміни об’єднано на сервері, але локальний стан змінився.');return false;}if(canonical(bridge().read())===baseline)paintSync('Синхронізовано · незалежні зміни об’єднано · версія '+revision);renderLocks();return false;}revision=sent.revision;baseline=raw;lastSent=null;return true;}
+async function writeLocal(local,old){const raw=checked(local);if(bridge().liveStroke?.()==null)finishInk();const written=inkDone;lastSent=raw;paintSync('Передавання змін…');const sent=await call('board-write',{...auth(),base:revision,raw,merge:true});if(old!==session||!inWorkspace())return false;if(!Number.isSafeInteger(sent.revision)||sent.revision<revision||(sent.merged===true&&typeof sent.raw!=='string'))throw Error('Сервер не підтвердив ревізію.');announceInk(written,sent.revision);if(sent.merged){if(!roomIdle()){pendingMerged={raw,remote:sent.raw,revision:sent.revision,room:session.room};pushPending=true;return false;}if(!finishMerged(raw,sent.raw,sent.revision)){conflict('Незалежні зміни об’єднано на сервері, але локальний стан змінився.');return false;}if(canonical(bridge().read())===baseline)paintSync('Синхронізовано · незалежні зміни об’єднано · версія '+revision);renderLocks();return false;}revision=sent.revision;baseline=raw;lastSent=null;return true;}
 async function tick(){if(syncBusy||stopped||!inWorkspace())return;syncBusy=true;const old=session;let retry=false,blocked=false,rejoined;try{
  if(navigator.onLine===false){paintSync('Немає мережі · локальні зміни залишаються на дошці.');return;}
  if(document.visibilityState==='hidden'||!bridge())return;
  const idle=roomIdle();if(pendingMerged){if(!idle){blocked=true;return;}const m=pendingMerged;pendingMerged=null;if(m.room!==session.room)return;if(!finishMerged(m.raw,m.remote,m.revision)){conflict('Незалежні зміни об’єднано на сервері, але локальний стан змінився.');return;}if(canonical(bridge().read())===baseline)paintSync('Синхронізовано · незалежні зміни об’єднано · версія '+revision);renderLocks();}if(!idle&&canEdit&&baseline!==null){blocked=true;return;}
  const initialLocal=baseline===null&&idle?canonical(bridge().read()):null;
- if(idle&&baseline!==null){const current=canonical(bridge().read());if(canWriteFirst({baseline,canEdit,mode:roomMode,conflicted,lastSent,local:current})){if(!await writeLocal(current,old))return;if(!roomIdle()||canonical(bridge().read())!==baseline){pushPending=true;paintSync('Очікують збереження локальні зміни.');}else paintSync('Синхронізовано · версія '+revision);renderLocks();return;}}
+ if(idle&&baseline!==null){const current=canonical(bridge().read());if(current===baseline&&!ink)announceInk(inkDone,revision);if(canWriteFirst({baseline,canEdit,mode:roomMode,conflicted,lastSent,local:current})){if(!await writeLocal(current,old))return;if(!roomIdle()||canonical(bridge().read())!==baseline){pushPending=true;paintSync('Очікують збереження локальні зміни.');}else paintSync('Синхронізовано · версія '+revision);renderLocks();return;}}
  const readModeVersion=modeVersion;
  const d=await call('board-read',{...auth(),known:baseline===null?undefined:revision});if(old!==session||!inWorkspace())return;
  if(modeVersion!==readModeVersion){pushPending=true;return;}updatePolicy(d);if(!roomIdle()||(baseline===null&&initialLocal===null)){blocked=canEdit;return;}
@@ -2258,7 +2258,7 @@ async function tick(){if(syncBusy||stopped||!inWorkspace())return;syncBusy=true;
   }
  }
  if(!bridge().idle()||canonical(bridge().read())!==baseline){paintSync('Очікують збереження локальні зміни.');pushPending=true;}else paintSync('Синхронізовано · версія '+revision+(canEdit?'':' · лише перегляд'));renderLocks();
- }catch(e){if(old!==session)return;if(e.code===423)conflict(e.message);else if(e.code===409)conflict('Неможливо безпечно об’єднати зміни: спільний об’єкт, залежність або недоступна базова версія.');else if(e.code===403&&(rejoined=await rejoinLasting(old))!==false){if(rejoined)pushPending=true;else{retry=true;paintSync('Зв’язок втрачено · локальні зміни не видалено.');}}else if(e.code===403||e.code===410){stopped=true;save(null);render();paintSync('Доступ до кімнати завершено. Локальна копія залишилася.');if(old.permanent&&e.code===403)void window.mbDialogs.alert('Доступ до цієї дошки завершено. Щоб увійти знову, відкрийте посилання від учителя.');}else {retry=!e.code||e.code===429||e.code>=500;paintSync((e.message||'Зв’язок втрачено')+' · локальні зміни не видалено.');}}finally{if(old===session&&!stopped&&!retry)void rememberSyncedSnapshot();syncBusy=false;tick.backoff=retry?Math.min(30000,Math.max(5000,(tick.backoff||0)*2)):0;tick.retryAt=retry?Date.now()+tick.backoff:0;const next=syncDelay(liveReady,pushPending,tick.backoff,blocked);pushPending=false;scheduleSync(next)}}
+ }catch(e){if(old!==session)return;if(e.code===423)conflict(e.message);else if(e.code===409)conflict('Неможливо безпечно об’єднати зміни: спільний об’єкт, залежність або недоступна базова версія.');else if(e.code===403&&(rejoined=await rejoinLasting(old))!==false){if(rejoined)pushPending=true;else{retry=true;paintSync('Зв’язок втрачено · локальні зміни не видалено.');}}else if(e.code===403||e.code===410){stopped=true;save(null);render();paintSync('Доступ до кімнати завершено. Локальна копія залишилася.');if(old.permanent&&e.code===403)void window.mbDialogs.alert('Доступ до цієї дошки завершено. Щоб увійти знову, відкрийте посилання від учителя.');}else {retry=!e.code||e.code===429||e.code>=500;paintSync((e.message||'Зв’язок втрачено')+' · локальні зміни не видалено.');}}finally{if(old===session&&!stopped&&!retry)void rememberSyncedSnapshot();settleInk();syncBusy=false;tick.backoff=retry?Math.min(30000,Math.max(5000,(tick.backoff||0)*2)):0;tick.retryAt=retry?Date.now()+tick.backoff:0;const next=syncDelay(liveReady,pushPending,tick.backoff,blocked);pushPending=false;scheduleSync(next)}}
 window.addEventListener('offline',()=>{if(!inWorkspace()||stopped)return;stopLive();if(!conflicted)paintSync('Немає мережі · локальні зміни залишаються на дошці.');});
 window.addEventListener('online',()=>{if(!inWorkspace()||stopped)return;tick.backoff=0;tick.retryAt=0;requestSync();startLive();});
 function installParticipantStyle(){
@@ -2373,7 +2373,7 @@ function paintLive(){const el=dialog?.querySelector('[data-live-status]');if(el)
 function sendLive(data){if(liveReady&&socket?.readyState===1&&socket.bufferedAmount<4096){try{socket.send(JSON.stringify(data));return true}catch{}}return false}
 function hideCursor(){if(cursorShown){sendLive({type:'cursor',hide:true});cursorShown=false}}
 function clearCursors(){for(const c of cursors.values())c.el.remove();cursors.clear();if(frame)cancelAnimationFrame(frame);frame=0;if(overlay)overlay.hidden=true}
-function stopLive(){liveEpoch++;clearTimeout(liveTimer);clearTimeout(connectTimeout);clearInterval(heartbeat);connecting=false;liveReady=false;cursorShown=false;const ws=socket;socket=null;if(ws)try{ws.close()}catch{}clearCursors();paintLive()}
+function stopLive(){liveEpoch++;clearTimeout(liveTimer);clearTimeout(connectTimeout);clearInterval(heartbeat);connecting=false;liveReady=false;cursorShown=false;const ws=socket;socket=null;if(ws)try{ws.close()}catch{}clearCursors();resetInk();paintLive()}
 function retryLive(){stopLive();if(inWorkspace()&&!stopped&&document.visibilityState!=='hidden')liveTimer=setTimeout(startLive,5000)}
 function requestSync(){if(syncBusy)pushPending=true;else scheduleSync(60)}
 // The presenter rectangle is room state. Sending it never creates a board revision.
@@ -2409,6 +2409,107 @@ function receiveBoardView(d){
  if(followPresenter&&roomIdle())bridge()?.followView?.(d.page,d.view);
 }
 for(const event of ['wheel','pointermove','pointerup','keyup','resize'])window.addEventListener(event,queueBoardView,{capture:true,passive:true});
+// Lines are shown to the others while they are being written. Points travel eight times a second
+// through the socket that carries cursors; the board itself is still saved over HTTP.
+const INK_UNIT=20,INK_STEP=125,INK_BATCH=150;
+let inkAllowed=false,inkSeq=0,inkTimer=null,ink=null,inkDone=0,inkAnnounced=0,inkFrame=0,inkDrawn=0;
+const strokes=new Map();
+function mayInk(){return inkAllowed&&liveReady&&baseline!==null&&!conflicted&&!stopped&&inWorkspace()&&(session.role==='owner'||canEdit)}
+function sendInk(end){
+ if(!ink)return true;
+ const s=ink.stroke,free=!!s.pts,all=free?s.pts:[s.a,s.b],p=[];
+ let i=free?ink.next:0,last=ink.last;
+ const near=.7/Math.max(.05,s.zoom);
+ for(;i<all.length&&p.length<INK_BATCH*2;i++){
+  const q=all[i];if(!q||!Number.isFinite(q.x)||!Number.isFinite(q.y))continue;
+  if(free&&last&&Math.hypot(q.x-last.x,q.y-last.y)<near&&!(end&&i===all.length-1))continue;
+  p.push(Math.round(q.x*INK_UNIT),Math.round(q.y*INK_UNIT));last=q;
+ }
+ const more=i<all.length,tip=p.join();
+ if(!end&&(!p.length||!free&&tip===ink.tip)){if(free)ink.next=i;return true}
+ // The first point is absolute, the rest are steps from the one before.
+ const steps=p.map((v,k)=>k<2?v:v-p[k-2]);
+ const message={type:'ink',n:ink.n,page:s.page,t:s.type,color:s.color,size:s.size,from:free?ink.sent:0,p:steps,
+  ...(s.dash?{dash:true}:{}),...(s.infinite?{infinite:true}:{}),...(end&&!more?{end:true}:{}),...(shareCursor?{cursor:true}:{})};
+ if(!sendLive(message))return false;
+ if(shareCursor){lastCursor=performance.now();cursorShown=true}
+ ink.next=i;ink.last=last;ink.sent+=p.length/2;ink.tip=tip;ink.told=true;
+ return more?sendInk(end):true;
+}
+function finishInk(cancel=false){
+ if(!ink)return;
+ const n=ink.n;
+ if(cancel){if(ink.told)sendLive({type:'ink-cancel',n})}
+ else{sendInk(true);if(ink.told)inkDone=n}
+ ink=null;
+}
+function pumpInk(send=true){
+ const s=mayInk()?bridge()?.liveStroke?.():null;
+ if(ink&&s?.ref!==ink.stroke.ref)finishInk(!s);// Escape or a second finger drops the line; a new array continues it
+ if(!s)return;
+ if(!ink)ink={n:++inkSeq,sent:0,next:0,last:null,tip:'',told:false};
+ ink.stroke=s;if(send)sendInk(false);
+}
+function stopInkTimer(){clearInterval(inkTimer);inkTimer=null}
+function resetInk(){stopInkTimer();ink=null;inkAllowed=false;inkDone=inkAnnounced=0;strokes.clear();if(inkFrame)cancelAnimationFrame(inkFrame);inkFrame=0;bridge()?.showLive?.([])}
+// Everyone else keeps the finished line on screen until this revision reaches their board.
+function announceInk(n,rev){if(n>inkAnnounced&&sendLive({type:'ink-saved',n,revision:rev}))inkAnnounced=n}
+window.addEventListener('pointerdown',()=>{if(inkTimer===null&&mayInk())inkTimer=setInterval(pumpInk,INK_STEP)},true);
+for(const type of ['pointerup','pointercancel'])window.addEventListener(type,e=>{
+ if(inkTimer===null)return;
+ // The board has not handled this event yet, so take the line now and its last point just after.
+ pumpInk(false);const own=ink;
+ setTimeout(()=>{if(ink===own)finishInk(type==='pointercancel');if(!roomPointers.size)stopInkTimer()});
+},true);
+function receiveInk(d){
+ if(!valid(d.id)||!Number.isSafeInteger(d.n)||!inWorkspace())return;
+ if(d.type==='ink-cancel'){
+  // Zero means that the writer has gone: finished lines may already be on their way.
+  for(const [k,s] of strokes)if(s.id===d.id&&(d.n?s.n===d.n:!s.end))strokes.delete(k);
+  paintInk();return;
+ }
+ if(d.type==='ink-saved'){
+  if(Number.isSafeInteger(d.revision))for(const s of strokes.values())if(s.id===d.id&&s.n<=d.n)s.saved=d.revision;
+  settleInk();return;
+ }
+ if(baseline===null||conflicted||stopped||!Array.isArray(d.p)||d.p.length>400||d.p.length%2||!d.p.every(Number.isFinite)||!Number.isInteger(d.page))return;
+ if(!['pen','marker','eraser','line','arrow'].includes(d.t)||typeof d.color!=='string'||!/^#[0-9a-f]{6}$/i.test(d.color)||!(d.size>0&&d.size<=400))return;
+ const free=!['line','arrow'].includes(d.t),key=d.id+':'+d.n,now=performance.now();let s=strokes.get(key);
+ if(!s){
+  if(!d.p.length||strokes.size>=200)return;
+  s={id:d.id,n:d.n,shown:0,points:[],item:{type:d.t,color:d.color,size:d.size,dash:d.dash===true,page:d.page,nl:true,...(d.infinite===true?{infinite:true}:{}),...(d.t==='eraser'&&!d.owner?{keepInkIds:lockedIds.slice()}:{})}};
+  strokes.set(key,s);
+ }
+ const p=[];let x=0,y=0;for(let i=0;i<d.p.length;i+=2){x+=d.p[i];y+=d.p[i+1];p.push({x:x/INK_UNIT,y:y/INK_UNIT})}
+ if(free){if(s.points.length+p.length<=2e4)s.points.push(...p)}
+ else if(p.length===2){s.points=p;s.shown=2}
+ s.seen=now;s.end=d.end===true;s.rate=(s.points.length-s.shown)/INK_STEP;
+ if(typeof d.label==='string'&&p.length)receiveCursor({id:d.id,label:d.label,alias:d.alias,page:d.page,revision,...p.at(-1)});
+ paintInk();
+}
+// Points arrive in batches; draw them out over the time they took to write.
+function paintInk(){if(!inkFrame)inkFrame=requestAnimationFrame(inkStep)}
+function inkStep(now){
+ inkFrame=0;const pass=inkDrawn?Math.min(100,now-inkDrawn):16;inkDrawn=now;let moving=false;const list=[];
+ for(const [key,s] of strokes){
+  // A line that was never confirmed, or whose writer fell silent, does not stay for ever.
+  if(performance.now()-s.seen>30000&&roomIdle()){strokes.delete(key);continue}
+  if(s.shown<s.points.length){s.shown=Math.min(s.points.length,s.shown+Math.max(.5,s.rate*pass));if(s.shown<s.points.length)moving=true}
+  const n=Math.max(1,Math.floor(s.shown));
+  if(s.item.type==='line'||s.item.type==='arrow'){[s.item.a,s.item.b]=s.points;if(!s.item.b)continue}
+  else s.item.pts=n<s.points.length?s.points.slice(0,n):s.points;
+  list.push(s.item);
+ }
+ bridge()?.showLive?.(list);
+ if(moving)paintInk();else inkDrawn=0;
+ clearTimeout(inkStep.expiry);if(strokes.size&&!moving)inkStep.expiry=setTimeout(paintInk,5000);
+}
+// The saved line has reached this board, so its live copy is no longer needed.
+function settleInk(){
+ let gone=false;
+ for(const [key,s] of strokes)if(s.saved!==undefined&&s.saved<=revision){strokes.delete(key);gone=true}
+ if(gone)bridge()?.showLive?.([...strokes.values()].map(s=>s.item).filter(o=>o.pts||o.b));
+}
 function cursorColor(id){let n=0;for(const c of id)n=(n*31+c.charCodeAt(0))>>>0;return colors[n%colors.length]}
 function drawCursors(){frame=0;const view=bridge()?.cursorView();if(!view||!overlay)return;Object.assign(overlay.style,{left:view.left+'px',top:view.top+'px',width:view.width+'px',height:view.height+'px'});overlay.hidden=false;const now=performance.now();for(const [id,c] of cursors){if(now-c.seen>2500){c.el.remove();cursors.delete(id);continue}const p=c.page===view.page&&c.revision===revision&&!conflicted?bridge().cursorProject(c):null;const visible=p&&p.x>=0&&p.y>=0&&p.x<view.width&&p.y<view.height;c.el.hidden=!visible;c.el.style.display=visible?'flex':'none';if(visible)c.el.style.transform=`translate(${p.x}px,${p.y}px)`}if(cursors.size)frame=requestAnimationFrame(drawCursors)}
 function receiveCursor(d){if(!valid(d.id)||typeof d.label!=='string'||!Number.isInteger(d.page)||d.page<0||d.page>=100||!Number.isSafeInteger(d.revision)||!Number.isFinite(d.x)||!Number.isFinite(d.y))return;let c=cursors.get(d.id);if(!c){if(cursors.size>=32)return;if(!overlay){overlay=document.createElement('div');overlay.id='mb312-cursors';overlay.setAttribute('aria-hidden','true');document.body.append(overlay)}const el=document.createElement('div');el.className='mb312-cursor';el.innerHTML='<svg viewBox="0 0 17 21" aria-hidden="true"><path d="M1 1 L15 11 L8 12 L5 19 Z" stroke="#151525" stroke-width="1.2" stroke-linejoin="round"/></svg><span><bdi data-cursor-alias></bdi><bdi data-cursor-label></bdi></span>';const color=cursorColor(d.id);el.querySelector('path').setAttribute('fill',color);el.querySelector('span').style.background=color;
@@ -2420,8 +2521,8 @@ function receiveCursor(d){if(!valid(d.id)||typeof d.label!=='string'||!Number.is
  Object.assign(c,{x:d.x,y:d.y,page:d.page,revision:d.revision,seen:performance.now()});
  if(!frame)frame=requestAnimationFrame(drawCursors);
 }
-async function startLive(){if(connecting||socket||!inWorkspace()||stopped||navigator.onLine===false||document.visibilityState==='hidden'||!window.WebSocket)return;connecting=true;const epoch=++liveEpoch;try{const {ticket}=await call('socket-ticket',auth());if(epoch!==liveEpoch)return;if(!valid(ticket)||!inWorkspace())throw Error('Invalid ticket');const u=new URL(endpoint());u.protocol='wss:';u.pathname='/api/rooms/ws/'+session.room;const ws=new WebSocket(u.href,['mb-room-v1','ticket.'+ticket]);socket=ws;connectTimeout=setTimeout(()=>{if(socket===ws&&!liveReady)retryLive()},12000);ws.onmessage=e=>{if(socket!==ws||typeof e.data!=='string'||e.data.length>2048)return;let d;try{d=JSON.parse(e.data)}catch{return}if(d?.type==='ready'){liveReady=true;queueFeedback();lastPong=Date.now();clearTimeout(connectTimeout);paintLive();requestSync();clearInterval(heartbeat);heartbeat=setInterval(()=>{if(Date.now()-lastPong>45000){retryLive();return}sendLive({type:'ping'})},15000)}else if(!liveReady)return;else if(d?.type==='pong')lastPong=Date.now();else if(d?.type==='policy'){requestSync();window.mbLivekitPanel?.refreshAccess?.()}else if(d?.type==='feedback')queueFeedback();else if(d?.type==='revision'&&Number.isSafeInteger(d.revision)&&d.revision>revision){requestSync();queueFeedback();}else if(d?.type==='presenter-view')receiveBoardView(d);else if(d?.type==='cursor')receiveCursor(d);else if(d?.type==='cursor-hide'){const c=cursors.get(d.id);if(c)c.el.remove();cursors.delete(d.id)}};ws.onclose=()=>{if(socket===ws)retryLive()};ws.onerror=()=>{if(socket===ws)retryLive()};}catch{if(epoch===liveEpoch)retryLive()}finally{if(epoch===liveEpoch)connecting=false}}
-function onPointer(e){if(!shareCursor||!liveReady||baseline===null||conflicted||!inWorkspace()||!e.isPrimary)return;const p=bridge()?.cursorAt(e);if(!p){hideCursor();return}const now=performance.now();if(now-lastCursor<125)return;lastCursor=now;cursorShown=sendLive({type:'cursor',...p,revision})||cursorShown}
+async function startLive(){if(connecting||socket||!inWorkspace()||stopped||navigator.onLine===false||document.visibilityState==='hidden'||!window.WebSocket)return;connecting=true;const epoch=++liveEpoch;try{const {ticket}=await call('socket-ticket',auth());if(epoch!==liveEpoch)return;if(!valid(ticket)||!inWorkspace())throw Error('Invalid ticket');const u=new URL(endpoint());u.protocol='wss:';u.pathname='/api/rooms/ws/'+session.room;const ws=new WebSocket(u.href,['mb-room-v1','ticket.'+ticket]);socket=ws;connectTimeout=setTimeout(()=>{if(socket===ws&&!liveReady)retryLive()},12000);ws.onmessage=e=>{if(socket!==ws||typeof e.data!=='string'||e.data.length>8192)return;let d;try{d=JSON.parse(e.data)}catch{return}if(d?.type==='ready'){liveReady=true;inkAllowed=d.ink===true;queueFeedback();lastPong=Date.now();clearTimeout(connectTimeout);paintLive();requestSync();clearInterval(heartbeat);heartbeat=setInterval(()=>{if(Date.now()-lastPong>45000){retryLive();return}sendLive({type:'ping'})},15000)}else if(!liveReady)return;else if(d?.type==='pong')lastPong=Date.now();else if(d?.type==='policy'){requestSync();window.mbLivekitPanel?.refreshAccess?.()}else if(d?.type==='feedback')queueFeedback();else if(d?.type==='revision'&&Number.isSafeInteger(d.revision)&&d.revision>revision){requestSync();queueFeedback();}else if(d?.type==='presenter-view')receiveBoardView(d);else if(d?.type==='cursor')receiveCursor(d);else if(['ink','ink-cancel','ink-saved'].includes(d?.type))receiveInk(d);else if(d?.type==='cursor-hide'){const c=cursors.get(d.id);if(c)c.el.remove();cursors.delete(d.id)}};ws.onclose=()=>{if(socket===ws)retryLive()};ws.onerror=()=>{if(socket===ws)retryLive()};}catch{if(epoch===liveEpoch)retryLive()}finally{if(epoch===liveEpoch)connecting=false}}
+function onPointer(e){if(!shareCursor||!liveReady||baseline===null||conflicted||!inWorkspace()||!e.isPrimary)return;const p=bridge()?.cursorAt(e);if(!p){hideCursor();return}if(ink?.told)return;const now=performance.now();if(now-lastCursor<125)return;lastCursor=now;cursorShown=sendLive({type:'cursor',...p,revision})||cursorShown}
 window.addEventListener('pointermove',onPointer,true);window.addEventListener('pointerdown',onPointer,true);window.addEventListener('pointerdown',e=>{if(inWorkspace())roomPointers.add(e.pointerId)},true);function finishRoomPointer(e){roomPointers.delete(e.pointerId);if(e.pointerType!=='mouse')hideCursor();if(inWorkspace()&&!stopped){if(!bridge()?.cursorAt(e))roomQuietUntil=performance.now()+120;requestSync();}}window.addEventListener('pointerup',finishRoomPointer,true);window.addEventListener('pointercancel',finishRoomPointer,true);window.addEventListener('blur',()=>{roomPointers.clear();roomQuietUntil=0;hideCursor()});window.addEventListener('mb-room-board-change',()=>{if(inWorkspace()&&!stopped&&canEdit)requestSync()});window.addEventListener('pagehide',stopLive);window.addEventListener('pageshow',()=>{if(inWorkspace()&&!stopped)startLive()});document.addEventListener('visibilitychange',()=>{if(document.hidden){hideCursor();stopLive()}else if(inWorkspace()&&!stopped){startLive();requestSync()}});
 function paintTeacherMenuButton(){
  const b=document.getElementById('mb-teacher-menu-login');if(!b)return;

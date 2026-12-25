@@ -3,6 +3,16 @@
 import {createInterface} from 'node:readline';
 import worker,{Room,signTeacherSession} from '../room-worker/worker.mjs';
 const origin='https://mathboard.example', rooms=new Map();
+// Node has no server side of a WebSocket: keep what the room sends until the test collects it.
+const RealResponse=globalThis.Response,outbox=[],sockets=new Map();
+globalThis.Response=class extends RealResponse{constructor(body,opts={}){super(opts.status===101?null:body,opts.status===101?{status:200,headers:opts.headers}:opts);if(opts.status===101)this.webSocket=opts.webSocket}};
+class Socket{
+ readyState=1;
+ send(data){if(this.readyState!==1)throw Error('closed');outbox.push({socket:this.key,data})}
+ serializeAttachment(a){this.saved=structuredClone(a)}deserializeAttachment(){return structuredClone(this.saved)}
+ close(){if(this.readyState===1){this.readyState=3;outbox.push({socket:this.key,closed:true})}}
+}
+globalThis.WebSocketPair=class{constructor(){this[0]={};this[1]=new Socket()}};
 const env={ALLOWED_ORIGIN:origin,ROOM_CREATE_KEY:'test-only-in-memory-0123456789',GOOGLE_CLIENT_ID:'test.apps.googleusercontent.com',ROOMS:{
  idFromName:id=>id,
  get(id){
@@ -18,8 +28,8 @@ const env={ALLOWED_ORIGIN:origin,ROOM_CREATE_KEY:'test-only-in-memory-0123456789
     list:async({prefix=''}={})=>new Map([...map].filter(([key])=>key.startsWith(prefix)).map(([key,v])=>[key,structuredClone(v)])),
     setAlarm:async()=>{},deleteAlarm:async()=>{},deleteAll:async()=>map.clear()
    };
-   let lock=Promise.resolve();
-   rooms.set(id,new Room({storage,blockConcurrencyWhile(fn){
+   let lock=Promise.resolve();const accepted=[];
+   rooms.set(id,new Room({storage,acceptWebSocket:s=>accepted.push(s),getWebSockets:()=>accepted.filter(s=>s.readyState===1),blockConcurrencyWhile(fn){
     const next=lock.then(fn);lock=next.catch(()=>{});return next;
    }},env));
   }
@@ -39,10 +49,22 @@ const now=Date.now;let shift=0;Date.now=()=>now()+shift;
 for await(const line of createInterface({input:process.stdin})){
  const body=JSON.parse(line);
  if(body.action==='fixture-clock'){shift=body.ms;process.stdout.write('{"status":200,"body":{}}\n');continue}
+ if(body.action==='fixture-socket'){
+  // The first line of a socket carries its ticket, the others are messages from the page.
+  let socket=sockets.get(body.key);
+  if(body.ticket){
+   const room=rooms.get(body.room),known=new Set(room.sockets()),mark=outbox.length;
+   await worker.fetch(new Request('https://rooms.example/api/rooms/ws/'+body.room,{headers:{Origin:origin,Upgrade:'websocket','Sec-WebSocket-Protocol':'mb-room-v1, '+body.ticket}}),env);
+   socket=room.sockets().find(s=>!known.has(s));
+   if(socket){socket.key=body.key;socket.room=room;sockets.set(body.key,socket);for(const m of outbox.slice(mark))m.socket??=body.key}
+  }else if(socket&&body.closed){socket.readyState=3;socket.room.webSocketClose(socket)}
+  else if(socket)await socket.room.webSocketMessage(socket,body.data);
+  process.stdout.write(JSON.stringify({sockets:outbox.splice(0)})+'\n');continue;
+ }
  if(body.action==='create'||body.teacherToken==='fixture')body.teacherToken=(await signTeacherSession('fixture-account',env.ROOM_CREATE_KEY)).teacherToken;
  if(body.credential?.startsWith?.('fixture:'))body.credential=await googleCredential(body.credential.slice(8));
  const response=await worker.fetch(new Request('https://rooms.example/api/rooms',{
   method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)
  }),env);
- process.stdout.write(JSON.stringify({status:response.status,body:await response.json()})+'\n');
+ process.stdout.write(JSON.stringify({status:response.status,body:await response.json(),sockets:outbox.splice(0)})+'\n');
 }

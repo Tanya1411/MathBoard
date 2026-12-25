@@ -5,7 +5,7 @@ const file=fs.existsSync('public/rooms.js')?'public/rooms.js':'rooms.js';
 const src=fs.readFileSync(file,'utf8');
 const raw=(...objects)=>JSON.stringify({pi:0,pages:[objects],imgs:{}});
 const a={_id:1,type:'line',x:1},b={_id:2,type:'line',x:2},c={_id:3,type:'line',x:3};
-let local=raw(a,b), applied=null;const ctx={TextEncoder,canonical:x=>x,checked:x=>x,bridge:()=>({read:()=>local,apply:x=>{applied=local=x;return true}}),accept:()=>{throw Error('unexpected accept')},baseline:null,revision:1,lastSent:raw(a),conflicted:false,pushPending:false,paintSync(){}};
+let local=raw(a,b), applied=null;const ctx={TextEncoder,canonical:x=>x,checked:x=>x,bridge:()=>({read:()=>local,apply:x=>{applied=local=x;return true}}),accept:()=>{throw Error('unexpected accept')},baseline:null,revision:1,lastSent:raw(a),conflicted:false,pushPending:false,paintSync(){},settleInk(){}};
 vm.createContext(ctx);vm.runInContext(src.slice(src.indexOf('function roomRebase('),src.indexOf('async function writeLocal(')),ctx);
 assert.equal(ctx.finishMerged(raw(a),raw(a,c),2),true);assert.equal(ctx.baseline,raw(a,c));assert.equal(ctx.revision,2);assert.equal(ctx.pushPending,true);assert.deepEqual(JSON.parse(applied).pages[0].map(o=>o._id),[1,3,2]);
 assert.equal(ctx.roomRebase(raw(a),raw({...a,x:5}),raw({...a,x:9})),null);assert.equal(ctx.roomRebase(raw(a),raw(a,b),raw(a,{...c,base:{$id:2}})),null);
