@@ -47,7 +47,7 @@ try:
             page.wait_for_function("typeof window.mb19?.selectTool==='function' && !!window.mbStudents")
             page.click("#mb-students-open")
             name = page.get_by_label("Ім’я учня")
-            add = page.get_by_role("button", name="Додати учня")
+            add = page.get_by_role("button", name="Додати", exact=True)
             add.click()
             assert name.evaluate("n=>n.validationMessage") == "Заповніть це поле."
             name.hover()
