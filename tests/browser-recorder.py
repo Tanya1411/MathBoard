@@ -61,7 +61,8 @@ def inspect(page, file):
 
 with sync_playwright() as p:
     # The full browser is needed: the headless shell cannot capture a tab.
-    browser = p.chromium.launch(channel="chromium", args=["--auto-accept-this-tab-capture", "--use-fake-device-for-media-stream"])
+    # Older Chromium crashes on closing a tab capture when Playwright turns its information bars off.
+    browser = p.chromium.launch(channel="chromium", ignore_default_args=["--disable-infobars"], args=["--auto-accept-this-tab-capture", "--use-fake-device-for-media-stream"])
     ctx = context(browser, viewport={"width": 1366, "height": 768}, permissions=["microphone"])
     page = board(ctx)
     button = page.locator("#mb-recorder")
@@ -83,7 +84,8 @@ with sync_playwright() as p:
     file = work / ("lesson" + Path(download.suggested_filename).suffix)
     download.save_as(file)
     info = inspect(page, file)
-    assert (info["w"], info["h"]) == (1366, 768), info
+    # The browser's own information bars may take part of the height.
+    assert info["w"] == 1366 and 560 <= info["h"] <= 768, info
     assert info["peak"] > 0.01, ("microphone is missing", info)
     if file.suffix == ".mp4":
         assert 4 < info["duration"] < 12, info

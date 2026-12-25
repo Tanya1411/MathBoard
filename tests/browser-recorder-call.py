@@ -53,7 +53,8 @@ PEAK = """async url=>{const v=document.createElement('video');v.src=url;v.muted=
 
 with sync_playwright() as p:
     # Playwright mutes the browser by default, which would also silence the captured tab.
-    browser = p.chromium.launch(channel="chromium", ignore_default_args=["--mute-audio"], args=["--auto-accept-this-tab-capture", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"])
+    # Older Chromium also crashes on closing a tab capture when information bars are turned off.
+    browser = p.chromium.launch(channel="chromium", ignore_default_args=["--mute-audio", "--disable-infobars"], args=["--auto-accept-this-tab-capture", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"])
     pages, errors = [], []
     for role in ["owner", "guest"]:
         ctx = browser.new_context(service_workers="block", locale="uk-UA", viewport={"width": 1366, "height": 768}, permissions=["camera", "microphone"])
