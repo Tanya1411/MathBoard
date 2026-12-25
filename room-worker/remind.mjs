@@ -106,8 +106,9 @@ function cleanPlan(d){
  if(typeof d.zone!=='string'||!/^[\w+/-]{1,64}$/.test(d.zone)||!valid(d.mark)||!Array.isArray(d.sids)||d.sids.length>MAX_LINKS||!d.sids.every(validSid)||!Array.isArray(d.lessons)||d.lessons.length>MAX_LESSONS)return null;
  try{local(Date.now(),d.zone)}catch{return null}
  const horizon=Date.now()+100*24*HOUR;
- // Lesson: index of the pupil, start in minutes since 1970, length in minutes.
- if(!d.lessons.every(l=>Array.isArray(l)&&l.length===3&&whole(l[0],0,d.sids.length-1)&&whole(l[1],1,horizon/MINUTE)&&whole(l[2],5,600)))return null;
+ // Lesson: index of the pupil, start in minutes since 1970, length in minutes. For a member of a group also
+ // the index of the group: its board is used and the teacher, who hears about the group, gets no second message.
+ if(!d.lessons.every(l=>Array.isArray(l)&&[3,4].includes(l.length)&&whole(l[0],0,d.sids.length-1)&&whole(l[1],1,horizon/MINUTE)&&whole(l[2],5,600)&&(l.length===3||whole(l[3],0,d.sids.length-1))))return null;
  const names={};if(d.names&&typeof d.names==='object')for(const sid of d.sids){const n=Object.hasOwn(d.names,sid)?line(d.names[sid],80):'';if(n)names[sid]=n}
  return {zone:d.zone,mark:d.mark,sids:d.sids,lessons:d.lessons,names};
 }
@@ -243,17 +244,22 @@ async function collect(storage,state,now){
  const plan=await storage.get('remind-plan')||emptyPlan,all=await links(storage),me=await storage.get('me'),out=(await storage.get('remind-out')||[]).filter(m=>m.at>now);
  const nearest=Math.min(...state.leads),first=new Map();
  for(const [i,at] of plan.lessons){const t=at*MINUTE,sid=plan.sids[i],given=all.get(sid)?.homework?.at||0;if(t>given&&t>now&&!(first.get(sid)<t))first.set(sid,t)}
- for(const [i,start,min] of plan.lessons){
+ for(const [i,start,min,group] of plan.lessons){
   const at=start*MINUTE,sid=plan.sids[i];if(at<=now)continue;
   const due=state.leads.filter(lead=>{const t=at-lead*MINUTE;return t>state.cursor&&t<=now});if(!due.length)continue;
-  const last=due.includes(nearest),link=all.get(sid),m={at,min,zone:plan.zone};
+  const last=due.includes(nearest),link=all.get(sid),m={at,min,zone:plan.zone,...(group===undefined?{}:{board:plan.sids[group]})};
   if(link){
    const homework=link.homework&&first.get(sid)===at?link.homework:null;
-   for(const chat of link.chats)out.push({...m,sid,chat,...(homework?{homework:{id:homework.id,title:homework.title}}:{})});
+   for(const chat of link.chats){
+    const extra=homework?{homework:{id:homework.id,title:homework.title}}:{};
+    // Somebody may have opened both the link of the group and their own: one lesson, one message.
+    const twin=out.find(x=>!x.teacher&&x.chat===chat&&x.at===at&&(x.board||x.sid)===(m.board||sid));
+    if(!twin)out.push({...m,sid,chat,...extra});else if(!twin.homework)Object.assign(twin,extra);
+   }
    // Homework is mentioned up to the next lesson only.
    if(homework&&last){delete link.homework;await storage.put('link:'+sid,link)}
   }
-  if(last&&me)for(const chat of me.chats)out.push({...m,sid,teacher:true,chat,...(state.names&&plan.names[sid]?{name:plan.names[sid]}:{})});
+  if(last&&me&&group===undefined)for(const chat of me.chats)out.push({...m,sid,teacher:true,chat,...(state.names&&plan.names[sid]?{name:plan.names[sid]}:{})});
  }
  const next={...state,cursor:Math.max(state.cursor,now)};
  // Saved before sending: after a crash the remaining messages are still sent.
@@ -266,10 +272,10 @@ export async function remindAlarm(storage,env,lock){
  const batch=await lock(async()=>{const state=await storage.get('remind');return state?(await collect(storage,state,Date.now())).slice(0,BATCH):[]});
  if(!batch.length)return true;
  const {subject}=await storage.get('remind')||{},boards=new Map();
- for(const sid of new Set(batch.filter(m=>!m.teacher).map(m=>m.sid))){
+ for(const sid of new Set(batch.filter(m=>!m.teacher).map(m=>m.board||m.sid))){
   try{const {row}=await (await inside(env,'lasting-boards:'+subject,'lasting-row-read',{sid})).json();if(row?.code)boards.set(sid,siteOf(env)+'/#'+row.code)}catch{}
  }
- const results=await Promise.all(batch.map(m=>send(env,m.chat,lessonText(m,env,Date.now(),boards.get(m.sid)))));
+ const results=await Promise.all(batch.map(m=>send(env,m.chat,lessonText(m,env,Date.now(),boards.get(m.board||m.sid)))));
  const id=m=>[m.at,m.chat,m.sid||'',!!m.teacher].join();
  const finished=new Set(batch.filter((m,i)=>results[i]!=='retry').map(id));
  await lock(async()=>{
