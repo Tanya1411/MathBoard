@@ -45,13 +45,14 @@ PLAY = """async url => {
   const v=document.createElement('video');v.src=url;v.muted=true;
   await new Promise((ok,no)=>{v.onloadeddata=ok;v.onerror=()=>no(Error('file does not play: '+v.error?.message))});
   const d=await new OfflineAudioContext(1,48000,48000).decodeAudioData(await (await fetch(url)).arrayBuffer());
+  // The whole decoded sound gives the length: the player's own figure grows while the parts of the file are still loading.
   let peak=0;for(const x of d.getChannelData(0))peak=Math.max(peak,Math.abs(x));
   // The window is narrower than 16:9 by the end, so the sides are the added part.
   v.currentTime=4;await new Promise(ok=>v.onseeked=ok);
   const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;const g=c.getContext('2d');g.drawImage(v,0,0);
   const light=(x,y)=>{const d=g.getImageData(x,y,1,1).data;return d[0]+d[1]+d[2]};
   const corners=[light(2,2),light(c.width-3,2),light(2,c.height-3),light(c.width-3,c.height-3)];
-  return {corners,w:v.videoWidth,h:v.videoHeight,duration:v.duration,peak};
+  return {corners,w:v.videoWidth,h:v.videoHeight,duration:d.duration,peak};
 }"""
 
 
