@@ -62,7 +62,8 @@ function closed(P){
 }
 
 /* Corners of a closed line */
-function corners(P,tolerance){
+// With `limit`, the least noticeable corners go first until so many are left: waves on a side and rounded corners.
+function corners(P,tolerance,limit=0){
  const n=P.length,c=center(P);let start=0;P.forEach((p,i)=>{if(dist(p,c)>dist(P[start],c))start=i});
  const Q=[...P.slice(start),...P.slice(0,start+1)];
  let ids=simplify(Q,tolerance).slice(0,-1);
@@ -79,7 +80,12 @@ function corners(P,tolerance){
   }
   ids.splice(weakest,1);
  }
- const k=ids.length;if(k<3||k>9)return null;
+ while(limit&&ids.length>limit){
+  let least=Infinity,weakest=0;
+  for(let i=0;i<ids.length;i++){const k=ids.length,a=Q[ids[(i+k-1)%k]],v=Q[ids[i]],b=Q[ids[(i+1)%k]],area=Math.abs(cross(sub(v,a),sub(b,a)));if(area<least){least=area;weakest=i}}
+  ids.splice(weakest,1);
+ }
+ const k=ids.length;if(k<3||k>9||limit&&k<limit)return null;
  // Each side is the best line through its middle part, so rounded or crossed corners do not move it.
  const lines=ids.map((id,i)=>{
   const to=i+1<k?ids[i+1]:ids[0]+n,m=to-id,pad=Math.max(1,Math.floor(m*.16)),part=[];
@@ -256,7 +262,16 @@ function recognise(points,options={}){
  let figure=null;
  if(fits&&V.length<=4&&off<roundOff){const W=oriented(V);figure=W.length===3?triangle(W):quadrilateral(W)}
  else if(fits&&V.length>=5&&off<roundOff*.6)figure=regular(oriented(V));
- else if(round&&roundOff<=b.d*.03){
+ // An untidy drawing: a figure with fewer corners may still follow it closely, and better than an oval does.
+ if(!figure&&V)for(const n of [4,3]){
+  if(V.length<=n)continue;
+  const W=corners(C,b.d*.045,n),d=W?offPolygon(C,W):Infinity;
+  if(d>b.d*.03||d>=roundOff*.75)continue;
+  // One very short side is a cut-off corner of a triangle.
+  if(n===4){const l=measure(W).sides;if(Math.min(...l)<Math.max(...l)*.22)continue}
+  figure=n===4?quadrilateral(oriented(W)):triangle(oriented(W));if(figure)break;
+ }
+ if(!figure&&round&&roundOff<=b.d*.03&&!(fits&&V.length<=4&&off<roundOff)){
   if(round.type==='circle')figure={type:'circle',a:round.c,b:{x:round.c.x+round.r,y:round.c.y}};
   else figure={type:'ellipse',a:{x:round.c.x-round.r[0],y:round.c.y-round.r[1]},b:{x:round.c.x+round.r[0],y:round.c.y+round.r[1]},rot:round.rot};
  }
