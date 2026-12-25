@@ -1,7 +1,7 @@
 // MathBoard v78 — Cloudflare canonical routes.
 const PREFIX='mmco-mathboard:'+self.registration.scope+':';
-const CACHE=PREFIX+'v740-shell-collaboration-26';
-const ASSETS=["./", "./board", "./board-core-v718.js", "./board-layout-v715.css", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./site.css", "./site.js", "./action-dialogs.js", "./assets/board.webp", "./assets/export.webp", "./assets/geometry.webp", "./assets/graphs.webp", "./assets/help.webp", "./assets/import.webp", "./assets/mobile.webp", "./assets/practice.webp", "./assets/presentation.webp", "./assets/writing.webp", "./assets/current.webp", "./assets/mmco-logo.svg", "./site.js?v=740", "./google-config.js", "./google-drive.js", "./google-workspace.js", "./privacy", "./terms", "./rooms.js", "./students.js", "./topic-tasks.js", "./task-check.js", "./task-panel.js", "./homework.js", "./rooms-config.js", "./livekit-video.js", "./realtime-peer.js"];
+const CACHE=PREFIX+'v740-shell-collaboration-27';
+const ASSETS=["./", "./board", "./board-core-v718.js", "./board-layout-v715.css", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./site.css", "./site.js", "./action-dialogs.js", "./assets/board.webp", "./assets/export.webp", "./assets/geometry.webp", "./assets/graphs.webp", "./assets/help.webp", "./assets/import.webp", "./assets/mobile.webp", "./assets/practice.webp", "./assets/presentation.webp", "./assets/writing.webp", "./assets/current.webp", "./assets/mmco-logo.svg", "./site.js?v=740", "./google-config.js", "./google-drive.js", "./google-workspace.js", "./privacy", "./terms", "./rooms.js", "./students.js", "./lesson-recorder.js", "./topic-tasks.js", "./task-check.js", "./task-panel.js", "./homework.js", "./rooms-config.js", "./livekit-video.js", "./realtime-peer.js"];
 const url=p=>new URL(p,self.registration.scope).href;
 const allowed=new Set(ASSETS.map(url));
 // PDF.js is loaded only when a document is opened. Cache the engine, never a user's file.
@@ -14,7 +14,7 @@ for(const asset of ['core.js','ukr.traineddata','eng.traineddata'])allowed.add(u
 const aliases=new Map([['./index.html','./'],['./board.html','./board'],['./privacy.html','./privacy'],['./terms.html','./terms']].map(([a,b])=>[url(a),url(b)]));
 // The HTML shell and its unversioned core/layout URLs must be revalidated together.
 // Otherwise an active older worker can serve obsolete code to a newly deployed shell.
-const fresh=new Set(['./','./board','./board-core-v718.js','./board-layout-v715.css','./privacy','./terms','./manifest.webmanifest','./google-config.js','./google-drive.js','./google-workspace.js','./site.js','./site.js?v=740','./action-dialogs.js','./site.css','./rooms.js','./students.js','./topic-tasks.js','./task-check.js','./task-panel.js','./homework.js','./rooms-config.js','./livekit-video.js','./realtime-peer.js'].map(url));
+const fresh=new Set(['./','./board','./board-core-v718.js','./board-layout-v715.css','./privacy','./terms','./manifest.webmanifest','./google-config.js','./google-drive.js','./google-workspace.js','./site.js','./site.js?v=740','./action-dialogs.js','./site.css','./rooms.js','./students.js','./lesson-recorder.js','./topic-tasks.js','./task-check.js','./task-panel.js','./homework.js','./rooms-config.js','./livekit-video.js','./realtime-peer.js'].map(url));
 // Install atomically for the essential application; a missing optional illustration
 // or integration script must not prevent the new worker from installing.
 const CORE=['./','./board','./board-core-v718.js','./board-layout-v715.css','./site.css','./site.js','./site.js?v=740','./action-dialogs.js','./manifest.webmanifest','./icon-192.png','./icon-512.png'];

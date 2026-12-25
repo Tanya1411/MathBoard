@@ -1,0 +1,179 @@
+"""Lesson recording: one click, a real playable file on disk, recovery after a crash, limits for pupils."""
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1] / "public"
+SHOTS = Path(sys.argv[1]) if len(sys.argv) > 1 else None
+
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, *_args):
+        pass
+
+
+server = ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=str(ROOT)))
+threading.Thread(target=server.serve_forever, daemon=True).start()
+base = f"http://127.0.0.1:{server.server_port}"
+work = Path(tempfile.mkdtemp())
+
+
+def board(ctx, path="/board.html"):
+    page = ctx.new_page()
+    page.errors = []
+    page.on("pageerror", lambda e: page.errors.append(str(e)))
+    page.goto(base + path, wait_until="domcontentloaded")
+    page.wait_for_function("typeof window.mb19?.selectTool==='function' && !!window.mbLessonRecorder")
+    return page
+
+
+def context(browser, **options):
+    ctx = browser.new_context(service_workers="block", locale="uk-UA", accept_downloads=True, **options)
+    ctx.route("**/*", lambda r: r.continue_() if r.request.url.startswith((base + "/", "blob:")) else r.abort())
+    return ctx
+
+
+# Reads the file the way a player does: size, length and the sound level.
+PLAY = """async url => {
+  const v=document.createElement('video');v.src=url;v.muted=true;
+  await new Promise((ok,no)=>{v.onloadeddata=ok;v.onerror=()=>no(Error('file does not play: '+v.error?.message))});
+  const d=await new OfflineAudioContext(1,48000,48000).decodeAudioData(await (await fetch(url)).arrayBuffer());
+  let peak=0;for(const x of d.getChannelData(0))peak=Math.max(peak,Math.abs(x));
+  return {w:v.videoWidth,h:v.videoHeight,duration:v.duration,peak};
+}"""
+
+
+def inspect(page, file):
+    name = "**/recording-under-test"
+    page.route(name, lambda r: r.fulfill(path=str(file), content_type="video/mp4" if file.suffix == ".mp4" else "video/webm"))
+    try:
+        return page.evaluate(PLAY, base + "/recording-under-test")
+    finally:
+        page.unroute(name)
+
+
+with sync_playwright() as p:
+    # The full browser is needed: the headless shell cannot capture a tab.
+    browser = p.chromium.launch(channel="chromium", args=["--auto-accept-this-tab-capture", "--use-fake-device-for-media-stream"])
+    ctx = context(browser, viewport={"width": 1366, "height": 768}, permissions=["microphone"])
+    page = board(ctx)
+    button = page.locator("#mb-recorder")
+    expect(button).to_be_visible()
+    expect(button).to_have_text("Запис")
+
+    button.click()
+    expect(button).to_contain_text("Стоп 00:0")
+    page.wait_for_timeout(2500)
+    if SHOTS:
+        page.screenshot(path=str(SHOTS / "zapys.png"))
+    # Resizing the window used to corrupt the video.
+    page.set_viewport_size({"width": 1000, "height": 900})
+    page.wait_for_timeout(2500)
+    with page.expect_download() as got:
+        button.click()
+    download = got.value
+    assert download.suggested_filename.startswith("Урок 20"), download.suggested_filename
+    file = work / ("lesson" + Path(download.suggested_filename).suffix)
+    download.save_as(file)
+    info = inspect(page, file)
+    assert (info["w"], info["h"]) == (1366, 768), info
+    assert info["peak"] > 0.01, ("microphone is missing", info)
+    if file.suffix == ".mp4":
+        assert 4 < info["duration"] < 12, info
+    if shutil.which("ffmpeg"):
+        check = subprocess.run(["ffmpeg", "-v", "error", "-i", str(file), "-f", "null", "-"], capture_output=True, text=True)
+        # The null output complains about uneven frame times, which are normal here; damaged frames are not.
+        damaged = [x for x in check.stderr.splitlines() if "[null @" not in x and "Last message" not in x]
+        assert check.returncode == 0 and not damaged, damaged[:5]
+    expect(page.locator("#mb-recorder-note")).to_contain_text("збережено")
+    expect(button).to_have_text("Запис")
+    with page.expect_download():
+        page.locator("#mb-recorder-note button", has_text="Зберегти ще раз").click()
+    assert not page.evaluate("document.body.classList.contains('mb-recording')")
+    if SHOTS:
+        shutil.copy(file, SHOTS / file.name)
+    print("PASS one click records a playable file with sound, also when the window is resized", json.dumps(info))
+
+    # The call: its sound is mixed when the browser gives no tab sound, and its mute switch is respected.
+    page.evaluate("""() => {
+      const real=navigator.mediaDevices.getDisplayMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getDisplayMedia=o=>real({...o,audio:false});
+      const ctx=new AudioContext(),osc=ctx.createOscillator(),out=ctx.createMediaStreamDestination();
+      osc.connect(out);osc.start();window.call={inCall:true,mic:false,tracks:[]};window.tone=out.stream.getAudioTracks()[0];
+      window.mbLivekitPanel={callAudio:()=>window.call};
+    }""")
+    for tracks, silent in [("[]", True), ("[tone]", False)]:
+        page.evaluate(f"call.tracks={tracks}")
+        button.click()
+        expect(button).to_contain_text("Стоп")
+        page.wait_for_timeout(2500)
+        with page.expect_download() as got:
+            button.click()
+        file = work / ("call" + Path(got.value.suggested_filename).suffix)
+        got.value.save_as(file)
+        info = inspect(page, file)
+        assert (info["peak"] < 0.01) == silent, (tracks, info)
+    print("PASS muted microphone is not recorded, the call's sound is")
+
+    # A closed tab keeps the lesson; the next visit offers it. A tab that is still recording is left alone.
+    button.click()
+    expect(button).to_contain_text("Стоп 00:11", timeout=20000)
+    other = board(ctx)
+    other.wait_for_timeout(4000)
+    expect(other.locator("#mb-recorder-note")).to_have_count(0)
+    assert not page.errors, page.errors
+    page.close(run_before_unload=False)
+    other.reload(wait_until="domcontentloaded")
+    offer = other.locator("#mb-recorder-note")
+    expect(offer).to_contain_text("незбережений запис", timeout=15000)
+    with other.expect_download() as got:
+        offer.locator("button", has_text="Зберегти на ПК").click()
+    file = work / ("crash" + Path(got.value.suggested_filename).suffix)
+    got.value.save_as(file)
+    assert inspect(other, file)["w"] == 1000
+    other.reload(wait_until="domcontentloaded")
+    other.wait_for_timeout(4000)
+    expect(offer).to_have_count(0)
+    assert not other.errors, other.errors
+    ctx.close()
+    print("PASS an interrupted recording can be saved on the next visit")
+
+    # No microphone: the recording still works and says so.
+    ctx = context(browser, viewport={"width": 1366, "height": 768})
+    page = board(ctx)
+    page.evaluate("() => {navigator.mediaDevices.getUserMedia=async()=>{throw new DOMException('no','NotAllowedError')}}")
+    page.locator("#mb-recorder").click()
+    expect(page.locator("#mb-recorder-note")).to_contain_text("без вашого голосу")
+    with page.expect_download():
+        page.locator("#mb-recorder").click()
+    # Declined capture leaves nothing behind.
+    page.evaluate("() => {navigator.mediaDevices.getDisplayMedia=async()=>{throw new DOMException('no','NotAllowedError')}}")
+    page.locator("#mb-recorder").click()
+    expect(page.locator("#mb-recorder-note")).to_contain_text("Запис не почато")
+    expect(page.locator("#mb-recorder")).to_have_text("Запис")
+    # Pupils: shared copies, student mode and rooms where they are not the owner.
+    page.evaluate("document.body.classList.add('mb128-student-mode')")
+    expect(page.locator("#mb-recorder")).to_be_hidden()
+    page.evaluate("document.body.classList.remove('mb128-student-mode');window.mbRoomAccess=()=>({role:'viewer'});void history.replaceState(null,'','?mbOnlineRoom=x')")
+    expect(page.locator("#mb-recorder")).to_be_hidden()
+    page.evaluate("() => {window.mbRoomAccess=()=>({role:'owner'})}")
+    expect(page.locator("#mb-recorder")).to_be_visible()
+    ctx.close()
+    # A phone has no screen capture.
+    ctx = context(browser, viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    ctx.add_init_script("delete MediaDevices.prototype.getDisplayMedia")
+    page = ctx.new_page()
+    page.goto(base + "/board.html", wait_until="domcontentloaded")
+    page.wait_for_function("typeof window.mb19?.selectTool==='function' && !!window.mbStudents")
+    page.wait_for_timeout(1500)
+    assert page.locator("#mb-recorder").count() == 0
+    browser.close()
+    print("PASS limits for pupils and phones, refusals")
+shutil.rmtree(work, ignore_errors=True)
