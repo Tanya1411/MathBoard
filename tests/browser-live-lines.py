@@ -1,4 +1,4 @@
-"""A line is seen by the others while it is being written, both ways, against the real Worker code in memory."""
+"""Lines and text are seen by the others while they are being written, both ways, against the real Worker code in memory."""
 import itertools
 import json
 import os
@@ -206,6 +206,52 @@ try:
         pupil.wait_for_function("JSON.parse(mb311RoomBoard.read()).pages[0].length===7", timeout=8000)
         print("PASS cancelled line, straight line, neat writing and eraser", flush=True)
 
+        # Text is seen letter by letter, both ways; the finished text replaces it without a double.
+        def typing(page, x, y, text):
+            tool(page, "text")
+            page.mouse.click(*at(page, x, y))
+            page.wait_for_function("getComputedStyle(document.querySelector('#mb698-rich-text')).display!=='none'")
+            page.keyboard.type(text, delay=60)
+
+        saved = count(pupil)
+        for writer, reader, y in ((teacher, pupil, 60), (pupil, teacher, 110)):
+            box = (330, y + 20, 420, 50)  # the words stand on the grid line below the click
+            assert ink(reader, *box) == 0
+            typing(writer, 340, y, "Розв")
+            part = until(reader, box, lambda v: v > 60, "text in progress")
+            assert count(reader) == saved, "unfinished text must not become an object"
+            writer.keyboard.type("’яжіть √(16)", delay=60)
+            until(reader, box, lambda v: v > part * 1.6, "more text")
+            if SHOTS:
+                reader.screenshot(path=f"{SHOTS}/text-{y}.png")
+            writer.keyboard.press("Control+Enter")
+            saved += 1
+            reader.wait_for_function("n=>JSON.parse(mb311RoomBoard.read()).pages[0].length===n", arg=saved, timeout=8000)
+            writer.mouse.move(*at(writer, 900, 600))
+            tool(writer, "pen")
+            reader.wait_for_timeout(400)
+            assert abs(ink(reader, *box) - ink(writer, *box)) < 80, "the saved text looks the same on both boards"
+
+        # Escape removes it. Editing an existing text shows the new wording instead of the old one.
+        typing(teacher, 640, 160, "Зайве")
+        box = (630, 155, 420, 45)
+        until(pupil, box, lambda v: v > 60, "before Escape")
+        teacher.keyboard.press("Escape")
+        until(pupil, box, lambda v: v == 0, "abandoned text disappears")
+        assert count(pupil) == saved
+        box = (330, 80, 420, 50)
+        whole = ink(pupil, *box)
+        tool(teacher, "select")
+        teacher.mouse.dblclick(*at(teacher, 360, 105))
+        teacher.wait_for_function("getComputedStyle(document.querySelector('#mb698-rich-text')).display!=='none'")
+        teacher.keyboard.press("Control+A")
+        teacher.keyboard.type("Ні", delay=60)
+        until(pupil, box, lambda v: 0 < v < whole * .5, "edited text replaces the old one")
+        teacher.keyboard.press("Control+Enter")
+        pupil.wait_for_function("mb311RoomBoard.read().includes('Ні')", timeout=8000)
+        assert count(pupil) == saved
+        print("PASS text while it is typed, abandoned and edited", flush=True)
+
         # A pupil who may only watch sends nothing; the teacher's line still arrives during a demonstration.
         call(action="mode-set", mode="demo", **owner)
         pupil.wait_for_function("mbRoomAccess().canEdit===false", timeout=8000)
@@ -249,7 +295,7 @@ try:
         pupil.wait_for_function("n=>JSON.parse(mb311RoomBoard.read()).pages[0].length===n", arg=total + 1, timeout=20000)
         assert not errors, errors
         browser.close()
-    print("Lines are live on a shared board.")
+    print("Lines and text are live on a shared board.")
 finally:
     api.kill()
     server.shutdown()

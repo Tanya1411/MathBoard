@@ -2212,13 +2212,13 @@ function finishMerged(raw,remote,rev){
  baseline=server;revision=rev;settleInk();lastSent=null;conflicted=false;pushPending=true;
  paintSync('Очікують збереження локальні зміни.');return true;
 }
-async function writeLocal(local,old){const raw=checked(local);if(bridge().liveStroke?.()==null)finishInk();const written=inkDone;lastSent=raw;paintSync('Передавання змін…');const sent=await call('board-write',{...auth(),base:revision,raw,merge:true});if(old!==session||!inWorkspace())return false;if(!Number.isSafeInteger(sent.revision)||sent.revision<revision||(sent.merged===true&&typeof sent.raw!=='string'))throw Error('Сервер не підтвердив ревізію.');announceInk(written,sent.revision);if(sent.merged){if(!roomIdle()){pendingMerged={raw,remote:sent.raw,revision:sent.revision,room:session.room};pushPending=true;return false;}if(!finishMerged(raw,sent.raw,sent.revision)){conflict('Незалежні зміни об’єднано на сервері, але локальний стан змінився.');return false;}if(canonical(bridge().read())===baseline)paintSync('Синхронізовано · незалежні зміни об’єднано · версія '+revision);renderLocks();return false;}revision=sent.revision;baseline=raw;lastSent=null;return true;}
+async function writeLocal(local,old){const raw=checked(local);pumpText();if(bridge().liveStroke?.()==null)finishInk();const written=inkDone;lastSent=raw;paintSync('Передавання змін…');const sent=await call('board-write',{...auth(),base:revision,raw,merge:true});if(old!==session||!inWorkspace())return false;if(!Number.isSafeInteger(sent.revision)||sent.revision<revision||(sent.merged===true&&typeof sent.raw!=='string'))throw Error('Сервер не підтвердив ревізію.');announceInk(written,sent.revision);if(sent.merged){if(!roomIdle()){pendingMerged={raw,remote:sent.raw,revision:sent.revision,room:session.room};pushPending=true;return false;}if(!finishMerged(raw,sent.raw,sent.revision)){conflict('Незалежні зміни об’єднано на сервері, але локальний стан змінився.');return false;}if(canonical(bridge().read())===baseline)paintSync('Синхронізовано · незалежні зміни об’єднано · версія '+revision);renderLocks();return false;}revision=sent.revision;baseline=raw;lastSent=null;return true;}
 async function tick(){if(syncBusy||stopped||!inWorkspace())return;syncBusy=true;const old=session;let retry=false,blocked=false,rejoined;try{
  if(navigator.onLine===false){paintSync('Немає мережі · локальні зміни залишаються на дошці.');return;}
  if(document.visibilityState==='hidden'||!bridge())return;
  const idle=roomIdle();if(pendingMerged){if(!idle){blocked=true;return;}const m=pendingMerged;pendingMerged=null;if(m.room!==session.room)return;if(!finishMerged(m.raw,m.remote,m.revision)){conflict('Незалежні зміни об’єднано на сервері, але локальний стан змінився.');return;}if(canonical(bridge().read())===baseline)paintSync('Синхронізовано · незалежні зміни об’єднано · версія '+revision);renderLocks();}if(!idle&&canEdit&&baseline!==null){blocked=true;return;}
  const initialLocal=baseline===null&&idle?canonical(bridge().read()):null;
- if(idle&&baseline!==null){const current=canonical(bridge().read());if(current===baseline&&!ink)announceInk(inkDone,revision);if(canWriteFirst({baseline,canEdit,mode:roomMode,conflicted,lastSent,local:current})){if(!await writeLocal(current,old))return;if(!roomIdle()||canonical(bridge().read())!==baseline){pushPending=true;paintSync('Очікують збереження локальні зміни.');}else paintSync('Синхронізовано · версія '+revision);renderLocks();return;}}
+ if(idle&&baseline!==null){const current=canonical(bridge().read());pumpText();if(current===baseline&&!ink&&!typed)announceInk(inkDone,revision);if(canWriteFirst({baseline,canEdit,mode:roomMode,conflicted,lastSent,local:current})){if(!await writeLocal(current,old))return;if(!roomIdle()||canonical(bridge().read())!==baseline){pushPending=true;paintSync('Очікують збереження локальні зміни.');}else paintSync('Синхронізовано · версія '+revision);renderLocks();return;}}
  const readModeVersion=modeVersion;
  const d=await call('board-read',{...auth(),known:baseline===null?undefined:revision});if(old!==session||!inWorkspace())return;
  if(modeVersion!==readModeVersion){pushPending=true;return;}updatePolicy(d);if(!roomIdle()||(baseline===null&&initialLocal===null)){blocked=canEdit;return;}
@@ -2412,7 +2412,7 @@ for(const event of ['wheel','pointermove','pointerup','keyup','resize'])window.a
 // Lines are shown to the others while they are being written. Points travel eight times a second
 // through the socket that carries cursors; the board itself is still saved over HTTP.
 const INK_UNIT=20,INK_STEP=125,INK_BATCH=150;
-let inkAllowed=false,inkSeq=0,inkTimer=null,ink=null,inkDone=0,inkAnnounced=0,inkFrame=0,inkDrawn=0;
+let inkAllowed=false,textAllowed=false,typed=null,textTimer=null,inkSeq=0,inkTimer=null,ink=null,inkDone=0,inkAnnounced=0,inkFrame=0,inkDrawn=0;
 const strokes=new Map();
 function mayInk(){return inkAllowed&&liveReady&&baseline!==null&&!conflicted&&!stopped&&inWorkspace()&&(session.role==='owner'||canEdit)}
 function sendInk(end){
@@ -2440,10 +2440,11 @@ function finishInk(cancel=false){
  if(!ink)return;
  const n=ink.n;
  if(cancel){if(ink.told)sendLive({type:'ink-cancel',n})}
- else{sendInk(true);if(ink.told)inkDone=n}
+ else{sendInk(true);if(ink.told)inkDone=Math.max(inkDone,n)}
  ink=null;
 }
 function pumpInk(send=true){
+ pumpText();
  const s=mayInk()?bridge()?.liveStroke?.():null;
  if(ink&&s?.ref!==ink.stroke.ref)finishInk(!s);// Escape or a second finger drops the line; a new array continues it
  if(!s)return;
@@ -2451,7 +2452,48 @@ function pumpInk(send=true){
  ink.stroke=s;if(send)sendInk(false);
 }
 function stopInkTimer(){clearInterval(inkTimer);inkTimer=null}
-function resetInk(){stopInkTimer();ink=null;inkAllowed=false;inkDone=inkAnnounced=0;strokes.clear();if(inkFrame)cancelAnimationFrame(inkFrame);inkFrame=0;bridge()?.showLive?.([])}
+// Text goes whole every time it changes, at most four times a second, because any part of it may be edited.
+const TEXT_STEP=250,TEXT_ALIVE=15000,LOOK=['color','fs','ff','b','i','u','s'];
+function textLook(o){return o?Object.fromEntries(LOOK.filter(k=>o[k]).map(k=>[k,o[k]])):null}
+function sendText(t,end){
+ const runs=[];
+ if(t.styles.some(Boolean))for(let i=0;i<t.text.length;i++){
+  const look=textLook(t.styles[i]),last=runs.at(-1);
+  if(last&&JSON.stringify(last[1])===JSON.stringify(look))last[0]++;else runs.push([1,look]);
+ }
+ const message={type:'ink-text',n:typed.n,page:t.page,x:t.x,y:t.y,text:t.text,look:textLook(t),...(Number.isFinite(t.width)?{width:t.width}:{}),
+  ...(Number.isSafeInteger(t.edits)?{edits:t.edits}:{}),...(runs.length&&runs.length<=60?{runs}:{}),...(end?{end:true}:{})};
+ if(JSON.stringify(message).length>4000)delete message.runs;
+ // A very long text is shown again once it is finished and saved.
+ const key=JSON.stringify(message),now=performance.now();
+ if(key.length>4000||key===typed.key&&now-typed.at<TEXT_ALIVE)return;
+ if(sendLive(message))Object.assign(typed,{key,at:now,told:true});
+}
+function pumpText(){
+ const allowed=textAllowed&&mayInk(),t=allowed?bridge()?.liveText?.():null;
+ if(typed&&typed.ref!==t?.ref){
+  const done=bridge()?.textDone?.();
+  if(typed.told){
+   if(allowed&&done?.ref===typed.ref&&done.kept){if(typeof done.text==='string')sendText(done,true);inkDone=Math.max(inkDone,typed.n)}
+   else sendLive({type:'ink-cancel',n:typed.n});
+  }
+  typed=null;
+ }
+ if(!t){clearInterval(textTimer);textTimer=null;return}
+ if(!typed){if(!t.text.trim())return;typed={ref:t.ref,n:++inkSeq,key:'',at:0,told:false}}
+ sendText(t,false);
+}
+for(const type of ['focusin','input'])window.addEventListener(type,()=>{if(textTimer===null&&textAllowed&&mayInk()&&bridge()?.liveText?.())textTimer=setInterval(pumpText,TEXT_STEP)},true);
+function receiveText(d){
+ const look=d.look;
+ if(typeof d.text!=='string'||d.text.length>4096||!Number.isFinite(d.x)||!Number.isFinite(d.y)||!look||!/^#[0-9a-f]{6}$/i.test(look.color)||!(look.fs>0))return;
+ const key=d.id+':'+d.n;let s=strokes.get(key);
+ if(!s){if(strokes.size>=200)return;s={id:d.id,n:d.n,shown:0,points:[]};strokes.set(key,s)}
+ const styles=[];for(const [length,part] of d.runs||[])for(let i=0;i<length&&styles.length<d.text.length;i++)styles.push(part);
+ s.item={type:'text',page:d.page,a:{x:d.x,y:d.y},text:d.text,size:3,...look,...(styles.length?{mb698Styles:styles}:{}),...(Number.isFinite(d.width)?{mb698Width:d.width}:{}),...(Number.isSafeInteger(d.edits)?{edits:d.edits}:{})};
+ s.seen=performance.now();s.end=d.end===true;paintInk();
+}
+function resetInk(){stopInkTimer();clearInterval(textTimer);textTimer=typed=null;ink=null;inkAllowed=textAllowed=false;inkDone=inkAnnounced=0;strokes.clear();if(inkFrame)cancelAnimationFrame(inkFrame);inkFrame=0;bridge()?.showLive?.([])}
 // Everyone else keeps the finished line on screen until this revision reaches their board.
 function announceInk(n,rev){if(n>inkAnnounced&&sendLive({type:'ink-saved',n,revision:rev}))inkAnnounced=n}
 window.addEventListener('pointerdown',()=>{if(inkTimer===null&&mayInk())inkTimer=setInterval(pumpInk,INK_STEP)},true);
@@ -2472,7 +2514,9 @@ function receiveInk(d){
   if(Number.isSafeInteger(d.revision))for(const s of strokes.values())if(s.id===d.id&&s.n<=d.n)s.saved=d.revision;
   settleInk();return;
  }
- if(baseline===null||conflicted||stopped||!Array.isArray(d.p)||d.p.length>400||d.p.length%2||!d.p.every(Number.isFinite)||!Number.isInteger(d.page))return;
+ if(baseline===null||conflicted||stopped||!Number.isInteger(d.page))return;
+ if(d.type==='ink-text'){receiveText(d);return}
+ if(!Array.isArray(d.p)||d.p.length>400||d.p.length%2||!d.p.every(Number.isFinite)||!Number.isInteger(d.page))return;
  if(!['pen','marker','eraser','line','arrow'].includes(d.t)||typeof d.color!=='string'||!/^#[0-9a-f]{6}$/i.test(d.color)||!(d.size>0&&d.size<=400))return;
  const free=!['line','arrow'].includes(d.t),key=d.id+':'+d.n,now=performance.now();let s=strokes.get(key);
  if(!s){
@@ -2494,6 +2538,7 @@ function inkStep(now){
  for(const [key,s] of strokes){
   // A line that was never confirmed, or whose writer fell silent, does not stay for ever.
   if(performance.now()-s.seen>30000&&roomIdle()){strokes.delete(key);continue}
+  if(s.item.type==='text'){list.push(s.item);continue}
   if(s.shown<s.points.length){s.shown=Math.min(s.points.length,s.shown+Math.max(.5,s.rate*pass));if(s.shown<s.points.length)moving=true}
   const n=Math.max(1,Math.floor(s.shown));
   if(s.item.type==='line'||s.item.type==='arrow'){[s.item.a,s.item.b]=s.points;if(!s.item.b)continue}
@@ -2508,7 +2553,7 @@ function inkStep(now){
 function settleInk(){
  let gone=false;
  for(const [key,s] of strokes)if(s.saved!==undefined&&s.saved<=revision){strokes.delete(key);gone=true}
- if(gone)bridge()?.showLive?.([...strokes.values()].map(s=>s.item).filter(o=>o.pts||o.b));
+ if(gone)bridge()?.showLive?.([...strokes.values()].map(s=>s.item).filter(o=>o.type==='text'||o.pts||o.b));
 }
 function cursorColor(id){let n=0;for(const c of id)n=(n*31+c.charCodeAt(0))>>>0;return colors[n%colors.length]}
 function drawCursors(){frame=0;const view=bridge()?.cursorView();if(!view||!overlay)return;Object.assign(overlay.style,{left:view.left+'px',top:view.top+'px',width:view.width+'px',height:view.height+'px'});overlay.hidden=false;const now=performance.now();for(const [id,c] of cursors){if(now-c.seen>2500){c.el.remove();cursors.delete(id);continue}const p=c.page===view.page&&c.revision===revision&&!conflicted?bridge().cursorProject(c):null;const visible=p&&p.x>=0&&p.y>=0&&p.x<view.width&&p.y<view.height;c.el.hidden=!visible;c.el.style.display=visible?'flex':'none';if(visible)c.el.style.transform=`translate(${p.x}px,${p.y}px)`}if(cursors.size)frame=requestAnimationFrame(drawCursors)}
@@ -2521,7 +2566,7 @@ function receiveCursor(d){if(!valid(d.id)||typeof d.label!=='string'||!Number.is
  Object.assign(c,{x:d.x,y:d.y,page:d.page,revision:d.revision,seen:performance.now()});
  if(!frame)frame=requestAnimationFrame(drawCursors);
 }
-async function startLive(){if(connecting||socket||!inWorkspace()||stopped||navigator.onLine===false||document.visibilityState==='hidden'||!window.WebSocket)return;connecting=true;const epoch=++liveEpoch;try{const {ticket}=await call('socket-ticket',auth());if(epoch!==liveEpoch)return;if(!valid(ticket)||!inWorkspace())throw Error('Invalid ticket');const u=new URL(endpoint());u.protocol='wss:';u.pathname='/api/rooms/ws/'+session.room;const ws=new WebSocket(u.href,['mb-room-v1','ticket.'+ticket]);socket=ws;connectTimeout=setTimeout(()=>{if(socket===ws&&!liveReady)retryLive()},12000);ws.onmessage=e=>{if(socket!==ws||typeof e.data!=='string'||e.data.length>8192)return;let d;try{d=JSON.parse(e.data)}catch{return}if(d?.type==='ready'){liveReady=true;inkAllowed=d.ink===true;queueFeedback();lastPong=Date.now();clearTimeout(connectTimeout);paintLive();requestSync();clearInterval(heartbeat);heartbeat=setInterval(()=>{if(Date.now()-lastPong>45000){retryLive();return}sendLive({type:'ping'})},15000)}else if(!liveReady)return;else if(d?.type==='pong')lastPong=Date.now();else if(d?.type==='policy'){requestSync();window.mbLivekitPanel?.refreshAccess?.()}else if(d?.type==='feedback')queueFeedback();else if(d?.type==='revision'&&Number.isSafeInteger(d.revision)&&d.revision>revision){requestSync();queueFeedback();}else if(d?.type==='presenter-view')receiveBoardView(d);else if(d?.type==='cursor')receiveCursor(d);else if(['ink','ink-cancel','ink-saved'].includes(d?.type))receiveInk(d);else if(d?.type==='cursor-hide'){const c=cursors.get(d.id);if(c)c.el.remove();cursors.delete(d.id)}};ws.onclose=()=>{if(socket===ws)retryLive()};ws.onerror=()=>{if(socket===ws)retryLive()};}catch{if(epoch===liveEpoch)retryLive()}finally{if(epoch===liveEpoch)connecting=false}}
+async function startLive(){if(connecting||socket||!inWorkspace()||stopped||navigator.onLine===false||document.visibilityState==='hidden'||!window.WebSocket)return;connecting=true;const epoch=++liveEpoch;try{const {ticket}=await call('socket-ticket',auth());if(epoch!==liveEpoch)return;if(!valid(ticket)||!inWorkspace())throw Error('Invalid ticket');const u=new URL(endpoint());u.protocol='wss:';u.pathname='/api/rooms/ws/'+session.room;const ws=new WebSocket(u.href,['mb-room-v1','ticket.'+ticket]);socket=ws;connectTimeout=setTimeout(()=>{if(socket===ws&&!liveReady)retryLive()},12000);ws.onmessage=e=>{if(socket!==ws||typeof e.data!=='string'||e.data.length>8192)return;let d;try{d=JSON.parse(e.data)}catch{return}if(d?.type==='ready'){liveReady=true;inkAllowed=d.ink===true;textAllowed=d.inkText===true;queueFeedback();lastPong=Date.now();clearTimeout(connectTimeout);paintLive();requestSync();clearInterval(heartbeat);heartbeat=setInterval(()=>{if(Date.now()-lastPong>45000){retryLive();return}sendLive({type:'ping'})},15000)}else if(!liveReady)return;else if(d?.type==='pong')lastPong=Date.now();else if(d?.type==='policy'){requestSync();window.mbLivekitPanel?.refreshAccess?.()}else if(d?.type==='feedback')queueFeedback();else if(d?.type==='revision'&&Number.isSafeInteger(d.revision)&&d.revision>revision){requestSync();queueFeedback();}else if(d?.type==='presenter-view')receiveBoardView(d);else if(d?.type==='cursor')receiveCursor(d);else if(['ink','ink-text','ink-cancel','ink-saved'].includes(d?.type))receiveInk(d);else if(d?.type==='cursor-hide'){const c=cursors.get(d.id);if(c)c.el.remove();cursors.delete(d.id)}};ws.onclose=()=>{if(socket===ws)retryLive()};ws.onerror=()=>{if(socket===ws)retryLive()};}catch{if(epoch===liveEpoch)retryLive()}finally{if(epoch===liveEpoch)connecting=false}}
 function onPointer(e){if(!shareCursor||!liveReady||baseline===null||conflicted||!inWorkspace()||!e.isPrimary)return;const p=bridge()?.cursorAt(e);if(!p){hideCursor();return}if(ink?.told)return;const now=performance.now();if(now-lastCursor<125)return;lastCursor=now;cursorShown=sendLive({type:'cursor',...p,revision})||cursorShown}
 window.addEventListener('pointermove',onPointer,true);window.addEventListener('pointerdown',onPointer,true);window.addEventListener('pointerdown',e=>{if(inWorkspace())roomPointers.add(e.pointerId)},true);function finishRoomPointer(e){roomPointers.delete(e.pointerId);if(e.pointerType!=='mouse')hideCursor();if(inWorkspace()&&!stopped){if(!bridge()?.cursorAt(e))roomQuietUntil=performance.now()+120;requestSync();}}window.addEventListener('pointerup',finishRoomPointer,true);window.addEventListener('pointercancel',finishRoomPointer,true);window.addEventListener('blur',()=>{roomPointers.clear();roomQuietUntil=0;hideCursor()});window.addEventListener('mb-room-board-change',()=>{if(inWorkspace()&&!stopped&&canEdit)requestSync()});window.addEventListener('pagehide',stopLive);window.addEventListener('pageshow',()=>{if(inWorkspace()&&!stopped)startLive()});document.addEventListener('visibilitychange',()=>{if(document.hidden){hideCursor();stopLive()}else if(inWorkspace()&&!stopped){startLive();requestSync()}});
 function paintTeacherMenuButton(){

@@ -350,6 +350,24 @@ function inkPiece(d){
  if(!Number.isInteger(d.from)||d.from<0||d.from>1e5||!Array.isArray(d.p)||d.p.length>400||d.p.length%2||!d.p.every(v=>Number.isSafeInteger(v)&&Math.abs(v)<=4e8))return null;
  return {n:d.n,page:d.page,t:d.t,color:d.color,size:d.size,from:d.from,p:d.p,...(d.dash===true?{dash:true}:{}),...(d.infinite===true?{infinite:true}:{}),...(d.end===true?{end:true}:{})};
 }
+// Text while it is being typed. Styles come as runs: a length and the look of that part.
+function inkLook(v){
+ if(!v||typeof v!=='object')return null;
+ const out={};
+ if(typeof v.color==='string'&&/^#[0-9a-f]{6}$/i.test(v.color))out.color=v.color;
+ if(Number.isFinite(v.fs)&&v.fs>=6&&v.fs<=400)out.fs=v.fs;
+ if(typeof v.ff==='string'&&/^px [\w "',-]{1,80}$/.test(v.ff))out.ff=v.ff;
+ for(const k of ['b','i','u','s'])if(v[k])out[k]=1;
+ return out;
+}
+function inkText(d){
+ const at=v=>Number.isFinite(v)&&Math.abs(v)<=1e7,look=inkLook(d.look);
+ if(!Number.isInteger(d.page)||d.page<0||d.page>=100||!at(d.x)||!at(d.y)||typeof d.text!=='string'||!look?.color||!look.fs)return null;
+ const runs=d.runs;
+ if(runs!==undefined&&(!Array.isArray(runs)||runs.length>60||!runs.every(r=>Array.isArray(r)&&Number.isInteger(r[0])&&r[0]>0&&r[0]<=4096)))return null;
+ return {n:d.n,page:d.page,x:d.x,y:d.y,text:d.text,look,...(runs?{runs:runs.map(r=>[r[0],inkLook(r[1])])}:{}),
+  ...(Number.isFinite(d.width)&&d.width>0&&d.width<=1e6?{width:d.width}:{}),...(Number.isSafeInteger(d.edits)?{edits:d.edits}:{}),...(d.end===true?{end:true}:{})};
+}
 export class Room {
  constructor(ctx,env){this.ctx=ctx;this.env=env;this.storage=ctx.storage;this.requestBudget=new Map();this.codeBudget={at:0,count:0}}
  // Best-effort per-member HTTP token bucket. No durable writes for counters.
@@ -379,12 +397,12 @@ export class Room {
   if(this.sockets().filter(ws=>ws.readyState===1).length>=LIMIT)return err('Socket limit',409);
   const [client,server]=Object.values(new WebSocketPair());this.ctx.acceptWebSocket(server);
   server.serializeAttachment({id:m.id,label:m.label,alias:m.alias||'',owner:m.role==='owner',expires:s.expires,last:0});
-  const board=await this.storage.get('board');server.send(JSON.stringify({type:'ready',id:m.id,revision:board?.revision||0,ink:true}));
+  const board=await this.storage.get('board');server.send(JSON.stringify({type:'ready',id:m.id,revision:board?.revision||0,ink:true,inkText:true}));
   return new Response(null,{status:101,webSocket:client,headers:{'Sec-WebSocket-Protocol':'mb-room-v1'}});
  })}
  async webSocketMessage(ws,message){return this.ctx.blockConcurrencyWhile(async()=>{
   const a=ws.deserializeAttachment(),now=Date.now();if(ws.readyState!==1)return;if(!a||now>=a.expires){ws.close(1008,'Room expired');return}
-  if(typeof message!=='string'||message.length>(message.startsWith('{"type":"ink",')?4096:256)){ws.close(1008,'Invalid message');return}
+  if(typeof message!=='string'||message.length>(message.startsWith('{"type":"ink')?4096:256)){ws.close(1008,'Invalid message');return}
   let d;try{d=JSON.parse(message)}catch{return}if(!d||typeof d!=='object')return;
   if(d.type==='ping'){if(now-(a.ping||0)<5000)return;a.ping=now;ws.serializeAttachment(a);ws.send('{"type":"pong"}');return}
   // Live motion is transient. Only the settled view is saved by page-set.
@@ -398,17 +416,17 @@ export class Room {
    return;
   }
   // A line being written is passed on and never stored; board-write saves it once it is finished.
-  if(['ink','ink-cancel','ink-saved'].includes(d.type)){
+  if(['ink','ink-text','ink-cancel','ink-saved'].includes(d.type)){
    const tokens=Math.min(40,(a.ink??40)+Math.max(0,now-(a.inkAt||now))*.02);if(tokens<1)return;
    a.ink=tokens-1;a.inkAt=now;ws.serializeAttachment(a);
    if(!Number.isSafeInteger(d.n)||d.n<1)return;
    if(d.type==='ink-cancel'){this.broadcast({type:'ink-cancel',id:a.id,n:d.n},ws);return}
    if(d.type==='ink-saved'){if(Number.isSafeInteger(d.revision)&&d.revision>=0)this.broadcast({type:'ink-saved',id:a.id,n:d.n,revision:d.revision},ws);return}
-   const piece=inkPiece(d);if(!piece)return;
+   const piece=d.type==='ink'?inkPiece(d):inkText(d);if(!piece)return;
    const s=await this.storage.get('room'),m=s?.members.find(x=>x.id===a.id);
    if(!m||m.role==='pending'||!mayWrite(s,m))return;
    // The tip of the line moves the cursor too, so writing costs no extra messages.
-   this.broadcast({type:'ink',id:a.id,...piece,...(a.owner?{owner:true}:{}),...(d.cursor===true?{label:a.label}:{})},ws,d.cursor===true?a.alias:'');
+   this.broadcast({type:d.type,id:a.id,...piece,...(a.owner?{owner:true}:{}),...(d.cursor===true?{label:a.label}:{})},ws,d.cursor===true?a.alias:'');
    return;
   }
   if(d.type!=='cursor'||now-a.last<100)return;
