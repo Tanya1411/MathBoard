@@ -112,8 +112,9 @@ root.addEventListener?.('message',e=>{
  if(!d||typeof d!=='object')return;
  const first=!p.ready;p.ready=true;
  const was=p.state,before=now(p),info=d.info&&typeof d.info==='object'?d.info:null;
- if(Number.isFinite(info?.currentTime)){p.at=info.currentTime;p.seen=performance.now()}
- if(Number.isInteger(info?.playerState)){if(info.playerState!==p.state&&!Number.isFinite(info.currentTime)){p.at=before;p.seen=performance.now()}p.state=info.playerState}
+ const time=info?.currentTime??info?.progressState?.current;
+ if(Number.isFinite(time)){p.at=time;p.seen=performance.now()}
+ if(Number.isInteger(info?.playerState)){if(info.playerState!==p.state&&!Number.isFinite(time)){p.at=before;p.seen=performance.now()}p.state=info.playerState}
  if(p.led){if(first||p.state!==was)obey(p);return}
  // The others follow a start, a pause and a jump at once; the rest is kept together by the beat.
  if(p.state!==was||p.told&&Math.abs(now(p)-before)>1.5)tell(p);
