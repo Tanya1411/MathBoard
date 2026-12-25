@@ -126,6 +126,18 @@ await say(1,'/start '+token(url));await call({action:'remind-unlink',teacherToke
 assert.match((await say(1,'/start '+token(url))).text,/не діє/);
 const again=(await call({action:'remind-link',teacherToken,sid:a})).url;assert.notEqual(again,url);await say(1,'/start '+again.split('=')[1]);
 
+// A member of a group hears about its lesson once, even with both links, and gets the board of the group; the teacher hears once.
+const groupBoard=await call({action:'lasting-open',teacherToken,sid:b});
+await plan2([[1,at('2027-01-12T16:00'),60],[0,at('2027-01-12T16:00'),60,1]]);
+for(let i=0;i<2;i++){
+ const told=await until(i?'2027-01-13T15:00':'2027-01-12T15:00');
+ assert.deepEqual(told.map(([c])=>c).sort(),[1,9]);
+ assert.ok(told.find(([c])=>c===1)[1].endsWith(origin+'/#'+groupBoard.code));
+ await say(1,'/start '+token((await call({action:'remind-link',teacherToken,sid:b})).url));
+ await plan2([[1,at('2027-01-13T16:00'),60],[0,at('2027-01-13T16:00'),60,1]]);
+}
+await plan2([[1,at('2027-01-13T16:00'),60],[0,at('2027-01-13T16:00'),60,2]]).then(()=>assert.fail('unknown group'),()=>{});
+
 // Another teacher sees nothing of this; turning reminders off leaves nothing behind.
 const other='two';assert.equal((await call({action:'remind-read',teacherToken:other})).active,false);
 await call({action:'remind-unlink',teacherToken:other,sid:a});assert.equal((await call({action:'remind-read',teacherToken})).links[a],1);

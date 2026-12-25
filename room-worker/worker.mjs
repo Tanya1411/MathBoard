@@ -6,6 +6,7 @@ import {LASTING_ACTIONS,PERMANENT,BLANK_BOARD,lastingRequest,lastingRenew,lastin
 import {REMIND_ACTIONS,remindBodyLimit,remindRequest,remindWebhook,remindStorage,remindAlarm,remindWipe} from './remind.mjs';
 import {BoardStore,MAX_BOARD,MAX_IMAGE,expand,squeeze,tooLarge} from './board-store.mjs';
 import {REPLAY_ACTIONS,ReplayStore} from './replay.mjs';
+import {POLL_ACTIONS,pollView,pollChange} from './poll.mjs';
 // MathBoard room service. Google ID tokens accepted only at teacher-login; Drive tokens never accepted.
 // Published snapshots and task copies still travel whole, in one JSON body.
 const MAX_SNAPSHOT=512*1024, MAX_REQUEST=MAX_SNAPSHOT*6+4096, MAX_PACKED=MAX_BOARD+512*1024;
@@ -245,7 +246,7 @@ function personalLabel(m){return {myLabel:m.label,myAlias:m.alias||'',requested:
 function wantsEdit(s,m){return m.role!=='pending'&&!!m.requested&&!mayWrite(s,m)}
 function policy(s,m){
  const demo=boardDemonstration(s);
- return {role:roleOf(m),mode:demo?'demo':'edit',canEdit:mayWrite(s,m),roam:!s.roamOff,locks:s.locks||[],...(s.permanent?{replay:s.replay!==undefined}:{}),
+ return {role:roleOf(m),mode:demo?'demo':'edit',canEdit:mayWrite(s,m),roam:!s.roamOff,locks:s.locks||[],poll:pollView(s,m),...(s.permanent?{replay:s.replay!==undefined}:{}),
   ...(m.role==='owner'?{pendingCount:s.members.filter(x=>x.role==='pending'||wantsEdit(s,x)).length,editRequestCount:s.members.filter(x=>wantsEdit(s,x)).length,meetingActive:!!s.video&&!s.video.stopping,
    hands:s.members.filter(x=>x.hand).sort((a,b)=>a.hand-b.hand).map(x=>({id:x.id,label:x.label,alias:x.alias||''}))}:personalLabel(m)),
   presenterPage:Number.isInteger(s.presenterPage)?s.presenterPage:0,...(demo?{presenterView:s.presenterView||null}:{})};
@@ -351,8 +352,8 @@ export default {async fetch(req,env){
     if(denied)res=denied;
     else if(d.action==='create-task'&&(!['group','individual'].includes(d.kind)||typeof d.raw!=='string'||size(d.raw)>MAX_SNAPSHOT))res=err('Invalid task',400);
     else {const id=random();res=await env.ROOMS.get(env.ROOMS.idFromName(id)).fetch('https://room.internal/create',{method:'POST',body:JSON.stringify({id,...(d.action==='create-task'?{kind:d.kind,raw:d.raw}:d.mode==='demo'?{mode:'demo'}:{})})})}
-   }else if(!valid(d.room)||!['join','status','alias-set','edit-request','hand-set','leave','close','rotate','board-read','board-write','image-read',...REPLAY_ACTIONS,'socket-ticket','role-set','pending-reject','person-remove','mode-set','roam-set','lock-set','history-list','history-restore','page-set','task-submit','task-return','feedback-list','feedback-add','feedback-reply','feedback-resolve','feedback-delete','video-state','video-start','video-stop','video-admit','video-token',...REALTIME_ACTIONS].includes(d.action))res=err('Invalid room request');
-   else res=await env.ROOMS.get(env.ROOMS.idFromName(d.room)).fetch('https://room.internal/'+d.action,{method:'POST',body:JSON.stringify({token:d.token,...(d.action==='board-read'?{known:d.known,packed:d.packed===true}:d.action==='image-read'?{ref:d.ref}:REPLAY_ACTIONS.includes(d.action)?{id:d.id,part:d.part}:d.action==='board-write'?{base:d.base,raw:d.raw,merge:d.merge===true,packed:d.packed===true,presenterPage:d.presenterPage,view:d.view}:d.action==='alias-set'||d.action==='edit-request'?{alias:d.alias,requested:d.requested}:d.action==='role-set'?{id:d.id,role:d.role,writeNow:d.writeNow===true}:['pending-reject','person-remove'].includes(d.action)?{id:d.id}:d.action==='hand-set'?{id:d.id,raised:d.raised}:d.action==='mode-set'?{mode:d.mode}:d.action==='roam-set'?{allowed:d.allowed}:d.action==='lock-set'?{id:d.id,locked:d.locked,base:d.base}:d.action==='history-restore'?{base:d.base,revision:d.revision,packed:d.packed===true}:d.action==='page-set'?{base:d.base,page:d.page,view:d.view}:['task-submit','task-return'].includes(d.action)?{base:d.base}:d.action==='feedback-add'?{base:d.base,id:d.id,text:d.text}:d.action==='feedback-reply'?{thread:d.thread,text:d.text}:d.action==='feedback-resolve'?{thread:d.thread,resolved:d.resolved}:d.action==='feedback-delete'?{thread:d.thread}:d.action==='video-admit'?{id:d.id,allowed:d.allowed,generation:d.generation}:['video-stop','video-token'].includes(d.action)?{generation:d.generation}:REALTIME_ACTIONS.includes(d.action)?realtimeFields(d.action,d):{})})});
+   }else if(!valid(d.room)||!['join','status','alias-set','edit-request','hand-set','leave','close','rotate','board-read','board-write','image-read',...REPLAY_ACTIONS,...POLL_ACTIONS,'socket-ticket','role-set','pending-reject','person-remove','mode-set','roam-set','lock-set','history-list','history-restore','page-set','task-submit','task-return','feedback-list','feedback-add','feedback-reply','feedback-resolve','feedback-delete','video-state','video-start','video-stop','video-admit','video-token',...REALTIME_ACTIONS].includes(d.action))res=err('Invalid room request');
+   else res=await env.ROOMS.get(env.ROOMS.idFromName(d.room)).fetch('https://room.internal/'+d.action,{method:'POST',body:JSON.stringify({token:d.token,...(d.action==='board-read'?{known:d.known,packed:d.packed===true}:d.action==='image-read'?{ref:d.ref}:REPLAY_ACTIONS.includes(d.action)?{id:d.id,part:d.part}:POLL_ACTIONS.includes(d.action)?{id:d.id,size:d.size,answer:d.answer,right:d.right}:d.action==='board-write'?{base:d.base,raw:d.raw,merge:d.merge===true,packed:d.packed===true,presenterPage:d.presenterPage,view:d.view}:d.action==='alias-set'||d.action==='edit-request'?{alias:d.alias,requested:d.requested}:d.action==='role-set'?{id:d.id,role:d.role,writeNow:d.writeNow===true}:['pending-reject','person-remove'].includes(d.action)?{id:d.id}:d.action==='hand-set'?{id:d.id,raised:d.raised}:d.action==='mode-set'?{mode:d.mode}:d.action==='roam-set'?{allowed:d.allowed}:d.action==='lock-set'?{id:d.id,locked:d.locked,base:d.base}:d.action==='history-restore'?{base:d.base,revision:d.revision,packed:d.packed===true}:d.action==='page-set'?{base:d.base,page:d.page,view:d.view}:['task-submit','task-return'].includes(d.action)?{base:d.base}:d.action==='feedback-add'?{base:d.base,id:d.id,text:d.text}:d.action==='feedback-reply'?{thread:d.thread,text:d.text}:d.action==='feedback-resolve'?{thread:d.thread,resolved:d.resolved}:d.action==='feedback-delete'?{thread:d.thread}:d.action==='video-admit'?{id:d.id,allowed:d.allowed,generation:d.generation}:['video-stop','video-token'].includes(d.action)?{generation:d.generation}:REALTIME_ACTIONS.includes(d.action)?realtimeFields(d.action,d):{})})});
    // A lasting link is also kept in the teacher's list, so it is replaced there and not by the room.
    if(d.action==='rotate'&&res.ok){const answer=await res.json();res=answer.lasting?await lastingRenew(answer.lasting.subject,answer.lasting.sid,lastingTools(env)):json(answer);}
   }
@@ -416,6 +417,13 @@ export class Room {
   const raw=JSON.stringify(data),privateCursor=ownerAlias&&JSON.stringify({...data,alias:ownerAlias});
   for(const ws of this.sockets())if(ws!==exclude)try{
    ws.send(privateCursor&&ws.deserializeAttachment()?.owner===true?privateCursor:raw);
+  }catch{}
+ }
+ // Everyone receives their own view of a vote, so a class of phones answers without extra requests.
+ sendPoll(s,ownerOnly){
+  for(const ws of this.sockets())try{
+   const m=s.members.find(x=>x.id===ws.deserializeAttachment()?.id);
+   if(m&&(!ownerOnly||m.role==='owner'))ws.send(JSON.stringify({type:'poll',poll:pollView(s,m)}));
   }catch{}
  }
  closeSockets(id){for(const ws of this.sockets()){const a=ws.deserializeAttachment();if(!id||a?.id===id){try{ws.close(1008,'Room disconnected')}catch{}}}}
@@ -635,13 +643,17 @@ export class Room {
    if(!!target.hand!==d.raised){if(d.raised)target.hand=now;else delete target.hand;}
    member.seen=now;await this.storage.put('room',s);this.broadcast({type:'policy'});return json(policy(s,member));
   }
+  if(POLL_ACTIONS.includes(action)){
+   const done=pollChange(s,member,action,d,now);if(done instanceof Response)return done;
+   member.seen=now;await this.storage.put('room',s);this.sendPoll(s,done.silent);return json({poll:pollView(s,member,now)});
+  }
   if(action==='code-check'){if(member.role!=='owner'||!valid(d.invite)||await hash(d.invite)!==s.invite)return err('Access denied',403);return json({expires:s.expires});}
   if(action==='pending-reject'){if(member.role!=='owner')return err('Owner only',403);const target=s.members.find(m=>m.id===d.id&&m.role==='pending');if(!target)return err('Request unavailable',409);if(target.person)s.people=s.people.filter(p=>p.id!==target.person);s.members=s.members.filter(m=>m!==target&&!(target.person&&m.person===target.person));await this.storage.put('room',s);this.broadcast({type:'policy'});return json({removed:true});}
   // Takes the board away from one person on all their devices. A new visit needs the teacher's consent again.
   if(action==='person-remove'){
    if(member.role!=='owner'||!s.permanent)return err('Owner only',403);
    if(!s.people?.some(p=>p.id===d.id))return err('Participant unavailable',409);
-   s.people=s.people.filter(p=>p.id!==d.id);await this.storage.put('room',s);
+   s.people=s.people.filter(p=>p.id!==d.id);delete s.poll?.answers[d.id];await this.storage.put('room',s);
    for(const m of s.members.filter(m=>m.person===d.id)){
     if(s.video?.members?.[m.id]){try{await leaveVideo(this.storage,s,m,this.env)}catch{/* The meeting is already marked as stopping, so nobody keeps the call. */}}
     this.closeSockets(m.id);s.members=s.members.filter(x=>x!==m);

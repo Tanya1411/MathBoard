@@ -34,6 +34,7 @@ on:
       - 'tests/browser-lasting.py'
       - 'tests/browser-remind.py'
       - 'tests/browser-live-lines.py'
+      - 'tests/browser-poll.py'
       - 'public/students.js'
       - 'public/room-images.js'
       - 'public/figure-sketch.js'
@@ -78,6 +79,7 @@ jobs:
       - run: node --check room-worker/board-store.mjs
       - run: node --check room-worker/remind.mjs
       - run: node --check room-worker/replay.mjs
+      - run: node --check room-worker/poll.mjs
       - name: Validate isolated preview build scripts
         run: |
           node --check scripts/livekit-preview-config.mjs
@@ -133,6 +135,7 @@ jobs:
       - run: python tests/browser-lasting.py
       - run: python tests/browser-remind.py
       - run: python tests/browser-live-lines.py
+      - run: python tests/browser-poll.py
       - run: python tests/browser-large-board.py
       - run: python tests/browser-replay.py
       - run: python tests/browser-recorder.py

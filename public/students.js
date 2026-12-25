@@ -2,7 +2,8 @@
    Data stays in this browser and, after Google sign-in, in one private file on the teacher's own Drive.
    Nothing here is sent to the MathBoard server, to rooms or into lesson files, except the random id
    of an entry when the teacher opens its lasting board, and, once Telegram reminders are connected, the
-   times of coming lessons. An entry may be one pupil or a whole group. */
+   times of coming lessons. An entry may be one pupil or a whole group. A group either pays as one entry
+   or has members from the same list, and then every member pays the price of the lesson separately. */
 (()=>{'use strict';
 const KINDS=['students','lessons','payments'];
 const DAY=86400000,MAX_BYTES=4*1024*1024;
@@ -23,18 +24,23 @@ const localMoment=d=>localDay(d)+' '+pad(d.getHours())+':'+pad(d.getMinutes());
 function endTime(time,minutes){const [h,m]=time.split(':').map(Number),t=(h*60+m+minutes)%1440;return pad(Math.floor(t/60))+':'+pad(t%60);}
 
 const empty=()=>({students:new Map(),lessons:new Map(),payments:new Map()});
+function cleanMembers(list){
+ return Array.isArray(list)?list.filter(m=>m&&validId(m.sid)&&validDate(m.from)).slice(0,120).map(m=>({sid:m.sid,from:m.from,...(validDate(m.to)?{to:m.to}:{})})):[];
+}
+const cleanAway=list=>Array.isArray(list)?[...new Set(list.filter(validId))].sort().slice(0,60):[];
 function cleanRecord(kind,r){
  if(!r||typeof r!=='object'||!validId(r.id)||!whole(r.t,0,Number.MAX_SAFE_INTEGER))return null;
  // A deleted record keeps no personal data, only the fact of deletion for other devices.
  if(r.del===true)return {id:r.id,t:r.t,del:true};
  if(kind==='students'){
-  const name=line(r.name,80);
-  return name&&whole(r.price,0,1e6)?{id:r.id,t:r.t,name,price:r.price,note:line(r.note,300),...(r.board===true?{board:true}:{})}:null;
+  const name=line(r.name,80),members=cleanMembers(r.members);
+  return name&&whole(r.price,0,1e6)?{id:r.id,t:r.t,name,price:r.price,note:line(r.note,300),...(r.board===true?{board:true}:{}),...(members.length?{members}:{})}:null;
  }
  if(!validId(r.sid)||!validDate(r.date))return null;
  if(kind==='payments')return whole(r.amount,1,1e7)?{id:r.id,t:r.t,sid:r.sid,date:r.date,amount:r.amount,lid:validId(r.lid)?r.lid:''}:null;
  if(!validTime(r.time)||!whole(r.min,5,600)||!whole(r.price,0,1e6))return null;
- return {id:r.id,t:r.t,sid:r.sid,date:r.date,time:r.time,min:r.min,price:r.price,topic:line(r.topic,200),weekly:r.weekly===true,until:validDate(r.until)?r.until:''};
+ const away=cleanAway(r.away);
+ return {id:r.id,t:r.t,sid:r.sid,date:r.date,time:r.time,min:r.min,price:r.price,topic:line(r.topic,200),weekly:r.weekly===true,until:validDate(r.until)?r.until:'',...(away.length?{away}:{})};
 }
 function decode(raw){
  const v=JSON.parse(raw);
@@ -99,40 +105,78 @@ function splitWeekly(data,occurrence,next,newId,now){
  }
  for(const p of alive(data,'payments')){
   const [owner,day]=p.lid.split('@');
-  if(next&&owner===ruleId&&day&&day>=origin)put(data,'payments',{...p,sid:next.sid,lid:moved(day)},now);
+  if(next&&owner===ruleId&&day&&day>=origin)put(data,'payments',{...p,sid:p.sid===occurrence.sid?next.sid:p.sid,lid:moved(day)},now);
  }
  if(next)put(data,'lessons',{...next,id:newId,weekly:true,until:rule.until?addDays(rule.until,shift):''},now);
  if(origin<=rule.date)remove(data,'lessons',ruleId,now);
  else put(data,'lessons',{...rule,until:addDays(origin,-1)},now);
 }
+// Members are remembered with dates, so joining or leaving never changes the debts for earlier lessons.
+const activeMembers=(s,day)=>(s?.members||[]).filter(m=>m.from<=day&&(!m.to||day<m.to)).map(m=>m.sid);
+function setMember(data,gid,sid,on,moment,now){
+ const group=data.students.get(gid),day=moment.slice(0,10),members=(group.members||[]).map(m=>({...m})),last=members.findLast(m=>m.sid===sid);
+ if(on){if(last&&(!last.to||last.to>=day))delete last.to;else members.push({sid,from:day});}
+ else if(last&&!last.to){
+  const held=occurrences(data,day,day).some(l=>l.sid===gid&&day+' '+l.time<=moment);
+  last.to=held&&last.from<day?addDays(day,1):day;
+ }
+ put(data,'students',{...group,members:members.filter(m=>!m.to||m.from<m.to)},now);
+}
+// A new price for the lessons of one entry from the day on which its members start to pay separately.
+function repriceComing(data,sid,price,day,newId,now){
+ const done=new Set();
+ for(const l of occurrences(data,day,addDays(day,400))){
+  if(l.sid!==sid||l.price===price||done.has(l.rule))continue;
+  if(!l.rule||data.lessons.has(l.id)){put(data,'lessons',{...l,price},now);continue;}
+  done.add(l.rule);
+  // Lessons already moved to another day stay moved in the new series.
+  const from=l.id.split('@')[1],own=alive(data,'lessons').filter(r=>{const [rule,origin]=r.id.split('@');return rule===l.rule&&origin>from;}),rule=newId();
+  splitWeekly(data,l,{...l,price},rule,now);
+  for(const r of own)put(data,'lessons',{...r,id:rule+'@'+r.id.split('@')[1],price},now);
+ }
+}
 function removeStudent(data,id,now){
- for(const kind of ['lessons','payments'])for(const r of alive(data,kind))if(r.sid===id)remove(data,kind,r.id,now);
+ const own=new Set(alive(data,'lessons').filter(l=>l.sid===id).map(l=>l.id));
+ for(const p of alive(data,'payments'))if(p.sid===id||own.has(p.lid)||own.has(p.lid.split('@')[0]))remove(data,'payments',p.id,now);
+ for(const lid of own)remove(data,'lessons',lid,now);
+ const day=localDay(new Date(now??Date.now()));
+ for(const g of alive(data,'students'))if(g.members?.some(m=>m.sid===id&&!m.to))
+  put(data,'students',{...g,members:g.members.map(m=>m.sid===id&&!m.to?{...m,to:addDays(day,1)}:m)},now);
  remove(data,'students',id,now);
+}
+// Who pays for a lesson: the entry itself, or every member of the group who was there.
+function payers(data,l){
+ const members=activeMembers(data.students.get(l.sid),l.date);
+ return members.length?{group:true,sids:members.filter(id=>!l.away?.includes(id))}:{group:false,sids:[l.sid]};
 }
 // Payments marked on a lesson cover that lesson; the rest covers lessons in date order.
 function ledger(data,moment,horizon){
- const people=new Map(alive(data,'students').map(s=>[s.id,{pool:0,paid:0,debt:0,used:0}])),linked=new Map(),lessons=occurrences(data,'0000-01-01',horizon);
- const known=new Map(lessons.map(l=>[l.id,l.sid]));
+ const people=new Map(alive(data,'students').map(s=>[s.id,{pool:0,paid:0,debt:0,used:0}])),linked=new Map();
+ const lessons=occurrences(data,'0000-01-01',horizon).filter(l=>people.has(l.sid)).map(l=>{const {group,sids}=payers(data,l);return {...l,group,sids:sids.filter(id=>people.has(id))};});
+ const known=new Map(lessons.map(l=>[l.id,l.sids])),mark=(lid,sid)=>lid+'|'+sid;
  for(const p of alive(data,'payments')){
   const person=people.get(p.sid);if(!person)continue;
   person.paid+=p.amount;
-  if(known.get(p.lid)===p.sid)linked.set(p.lid,(linked.get(p.lid)||0)+p.amount);else person.pool+=p.amount;
+  if(known.get(p.lid)?.includes(p.sid))linked.set(mark(p.lid,p.sid),(linked.get(mark(p.lid,p.sid))||0)+p.amount);else person.pool+=p.amount;
  }
- for(const l of lessons){const extra=(linked.get(l.id)||0)-l.price;if(extra>0&&people.has(l.sid)){people.get(l.sid).pool+=extra;linked.set(l.id,l.price);}}
+ for(const l of lessons)for(const sid of l.sids){const extra=(linked.get(mark(l.id,sid))||0)-l.price;if(extra>0){people.get(sid).pool+=extra;linked.set(mark(l.id,sid),l.price);}}
  const rows=[];
- for(const l of lessons){
-  const person=people.get(l.sid);if(!person)continue;
-  const direct=linked.get(l.id)||0,fromPool=Math.min(person.pool,l.price-direct);person.pool-=fromPool;
-  const due=l.price-direct-fromPool,held=l.date+' '+l.time<=moment;
-  if(held){person.debt+=due;person.used+=l.price-due;}
-  rows.push({...l,due,direct,held});
+ for(const {sids,...l} of lessons){
+  const held=l.date+' '+l.time<=moment,parts=sids.map(sid=>{
+   const person=people.get(sid),direct=linked.get(mark(l.id,sid))||0,fromPool=Math.min(person.pool,l.price-direct);person.pool-=fromPool;
+   const due=l.price-direct-fromPool;
+   if(held){person.debt+=due;person.used+=l.price-due;}
+   return {sid,due,direct};
+  });
+  const sum=key=>parts.reduce((n,p)=>n+p[key],0);
+  rows.push({...l,parts,charge:l.price*parts.length,due:sum('due'),direct:sum('direct'),held});
  }
  for(const person of people.values())person.advance=person.paid-person.used;
  return {people,lessons:rows};
 }
 function monthTotals(data,book,month){
  const held=book.lessons.filter(l=>l.held&&l.date.startsWith(month));
- return {count:held.length,charged:held.reduce((n,l)=>n+l.price,0),
+ return {count:held.length,charged:held.reduce((n,l)=>n+l.charge,0),
   received:alive(data,'payments').filter(p=>p.date.startsWith(month)&&book.people.has(p.sid)).reduce((n,p)=>n+p.amount,0),
   debt:[...book.people.values()].reduce((n,p)=>n+p.debt,0)};
 }
@@ -141,13 +185,16 @@ function reminderPlan(data,day,names){
  const known=new Map(alive(data,'students').map(s=>[s.id,s.name])),lessons=[],sids=[];
  for(const l of occurrences(data,day,addDays(day,PLAN_DAYS))){
   if(!known.has(l.sid)||lessons.length>=1500)continue;
-  let i=sids.indexOf(l.sid);if(i<0){if(sids.length>=300)continue;i=sids.push(l.sid)-1;}
+  const place=id=>{const i=sids.indexOf(id);return i>=0?i:sids.length<300?sids.push(id)-1:-1;},i=place(l.sid);if(i<0)continue;
   // The teacher's own clock, daylight saving included.
-  lessons.push([i,Math.floor(new Date(l.date+'T'+l.time).getTime()/60000),l.min]);
+  const at=Math.floor(new Date(l.date+'T'+l.time).getTime()/60000);lessons.push([i,at,l.min]);
+  // A member with an own Telegram link hears about the lesson of the group too; the teacher hears about it once.
+  const {group,sids:who}=payers(data,l);
+  if(group)for(const id of who){const n=known.has(id)?place(id):-1;if(n>=0&&lessons.length<1500)lessons.push([n,at,l.min,i]);}
  }
  return {sids,lessons,...(names?{names:Object.fromEntries(sids.map(id=>[id,known.get(id)]))}:{})};
 }
-if(typeof module==='object'&&module.exports){module.exports={reminderPlan,empty,decode,encode,merge,put,remove,alive,occurrences,splitWeekly,removeStudent,ledger,monthTotals,addDays,weekStart,endTime};return;}
+if(typeof module==='object'&&module.exports){module.exports={setMember,repriceComing,activeMembers,reminderPlan,empty,decode,encode,merge,put,remove,alive,occurrences,splitWeekly,removeStudent,ledger,monthTotals,addDays,weekStart,endTime};return;}
 
 /* ---------- Storage ---------- */
 const PREFIX='mathboard-students-v1:',ACTIVE='mathboard-students-active-v1';
@@ -243,7 +290,7 @@ const remindFail=e=>window.mbDialogs.alert(e?.code===503?'Telegram зараз н
 const linkedCount=sid=>remindAccount===account&&remind?.links?.[sid]||0;
 
 /* ---------- Interface ---------- */
-let dialog=null,view='week',shownWeek='',shownMonth='',openStudent='',editing=null;
+let dialog=null,view='week',shownWeek='',shownMonth='',openStudent='',openGroup='',editing=null;
 const money=n=>n.toLocaleString('uk-UA')+' ₴';
 const dayDate=day=>new Date(day+'T12:00:00');
 const dayTitle=day=>dayDate(day).toLocaleDateString('uk-UA',{weekday:'short',day:'numeric',month:'long'});
@@ -298,7 +345,7 @@ function linkRow(s){
  return h('div',{class:'st-link-row'},copy,field,telegram);
 }
 async function deleteStudent(s){
- if(!await window.mbDialogs.confirm('Видалити «'+s.name+'» разом із розкладом, історією оплат'+(s.board?' і постійною дошкою':'')+'?'))return;
+ if(!await window.mbDialogs.confirm('Видалити «'+s.name+'» разом із розкладом, історією оплат'+(s.board?' і постійною дошкою':'')+'?'+(s.members?' Заняття групи та їх оплати зникнуть і в її учнів.':'')))return;
  if(s.board&&boards()){
   if(!signedIn()){await window.mbDialogs.alert('Увійдіть через Google, щоб разом видалити й постійну дошку.');return;}
   try{await boards().remove(s.id);}catch(e){await boardError(e);return;}
@@ -370,18 +417,18 @@ function payReminder(s,debt){
  },'',{'aria-label':'Нагадати про оплату: '+s.name});
 }
 
-function togglePaid(l){
+function togglePaid(l,part){
  change(d=>{
-  const own=alive(d,'payments').filter(p=>p.lid===l.id);
-  if(l.due>0)put(d,'payments',{id:uid(),sid:l.sid,date:today(),amount:l.due,lid:l.id});
-  else for(const p of own)remove(d,'payments',p.id);
+  if(part.due>0)put(d,'payments',{id:uid(),sid:part.sid,date:today(),amount:part.due,lid:l.id});
+  else for(const p of alive(d,'payments'))if(p.lid===l.id&&p.sid===part.sid)remove(d,'payments',p.id);
  });render();
 }
-function paidButton(l){
- if(!l.price)return null;
- if(l.due===0&&!l.direct)return h('span',{class:'st-paid st-chip',text:'✓ З авансу'});
- return button(l.due?'Оплачено?':'✓ Оплачено',()=>togglePaid(l),'st-chip '+(l.due?(l.held?'st-due':''):'st-paid'),
-  {'aria-pressed':String(!l.due),title:l.due?'Позначити оплату '+money(l.due):'Скасувати позначку оплати'});
+// In a group the button carries the name of the member.
+function paidButton(l,part,name=''){
+ if(!l.price||!part)return null;
+ if(part.due===0&&!part.direct)return h('span',{class:'st-paid st-chip',text:name?'✓ '+name:'✓ З авансу',title:'Оплачено з авансу'});
+ return button(name?(part.due?name+'?':'✓ '+name):part.due?'Оплачено?':'✓ Оплачено',()=>togglePaid(l,part),'st-chip '+(part.due?(l.held?'st-due':''):'st-paid'),
+  {'aria-pressed':String(!part.due),...(name?{'aria-label':name+(part.due?': позначити оплату '+money(part.due):': оплачено')}:{}),title:part.due?'Позначити оплату '+money(part.due):'Скасувати позначку оплати'});
 }
 function weekView(){
  const b=book(),now=today(),end=addDays(shownWeek,6),known=new Map(people().map(s=>[s.id,s])),names=new Map([...known].map(([id,s])=>[id,s.name]));
@@ -394,7 +441,8 @@ function weekView(){
    rows.map(l=>h('article',{class:'st-lesson'+(l.held?' st-held':'')},
     button('',()=>editLesson(l),'st-open',{'aria-label':'Змінити: '+names.get(l.sid)+', '+l.time}),
     h('b',{text:l.time+'–'+endTime(l.time,l.min)}),h('span',{class:'st-name',text:(l.rule?'↻ ':'')+names.get(l.sid)}),
-    l.topic&&h('small',{text:l.topic}),h('div',{class:'st-row'},h('span',{text:l.price?money(l.price):'Без оплати'}),paidButton(l)),day===now&&known.has(l.sid)&&startButton(known.get(l.sid),'st-main st-start')))));
+    l.topic&&h('small',{text:l.topic}),h('div',{class:'st-row'},h('span',{text:l.price?money(l.price)+(l.group?' × '+l.parts.length:''):'Без оплати'}),!l.group&&paidButton(l,l.parts[0])),
+    l.group&&l.price>0&&h('div',{class:'st-row st-members'},l.parts.map(p=>paidButton(l,p,names.get(p.sid)))),day===now&&known.has(l.sid)&&startButton(known.get(l.sid),'st-main st-start')))));
  }
  return [h('div',{class:'st-bar'},button('‹',go(-7),'',{'aria-label':'Попередній тиждень'}),h('strong',{text:shortDay(shownWeek)+' – '+shortDay(end)}),button('›',go(7),'',{'aria-label':'Наступний тиждень'}),
   shownWeek!==weekStart(now)&&button('Сьогодні',()=>{shownWeek=weekStart(today());render();}),
@@ -406,34 +454,64 @@ function addStudentForm(){
  return h('form',{class:'st-new',onsubmit:e=>{e.preventDefault();const id=uid();if(change(d=>put(d,'students',{id,name:name.value,price:Number(price.value||0),note:''}))){render();dialog.querySelector('.st-new input')?.focus();}}},name,price,h('button',{type:'submit',class:'st-main',text:'Додати'}));
 }
 function balance(p){return p.debt?h('span',{class:'st-chip st-due',text:'Борг '+money(p.debt)}):p.advance?h('span',{class:'st-chip st-paid',text:'Аванс '+money(p.advance)}):h('span',{class:'st-chip',text:'0 ₴'});}
+const pupilCount=n=>n+' '+(n%10===1&&n%100!==11?'учень':n%10>1&&n%10<5&&(n%100<12||n%100>14)?'учні':'учнів');
+const moment=()=>localMoment(new Date());
+// Any entry becomes a group by choosing its pupils. The price then means what each of them pays.
+async function toggleMember(s,sid,name=''){
+ const first=!activeMembers(s,today()).length,on=!sid||!activeMembers(s,today()).includes(sid);let price=s.price;
+ if(first&&on){
+  const answer=await window.mbDialogs.prompt('Скільки гривень платить кожен учень групи за одне заняття? Нова ціна діятиме від сьогодні.',String(s.price));
+  if(answer===null)return;
+  price=Number(String(answer).trim()||NaN);
+  if(!whole(price,0,1e6)){await window.mbDialogs.alert('Введіть ціну цілим числом, наприклад 300.');return;}
+ }
+ change(d=>{
+  if(!sid){sid=uid();put(d,'students',{id:sid,name,price,note:''});}
+  if(first&&on){put(d,'students',{...d.students.get(s.id),price});repriceComing(d,s.id,price,today(),uid);}
+  setMember(d,s.id,sid,on,moment());
+ });render();
+}
+function memberBox(s){
+ const mine=activeMembers(s,today()),others=people().filter(p=>p.id!==s.id&&(!p.members||mine.includes(p.id)));
+ if(!mine.length&&people().some(g=>activeMembers(g,today()).includes(s.id)))return null;
+ const name=h('input',{maxlength:80,required:true,placeholder:'Новий учень групи','aria-label':'Новий учень групи',autocomplete:'off'});
+ return h('details',{class:'st-group',open:mine.length>0||openGroup===s.id,ontoggle:e=>{openGroup=e.currentTarget.open?s.id:'';}},
+  h('summary',{text:mine.length?'Склад групи: '+pupilCount(mine.length):'Це група, де кожен платить окремо'}),
+  h('small',{text:mine.length?'Торкніться імені, щоб додати чи забрати учня. Минулі заняття та борги не зміняться.':'Оберіть учнів групи. Оплати й борги рахуватимуться для кожного.'}),
+  others.length>0&&h('div',{class:'st-chips',role:'group','aria-label':'Склад групи'},others.map(p=>button(p.name,()=>toggleMember(s,p.id),'st-chip',{'aria-pressed':String(mine.includes(p.id))}))),
+  h('form',{class:'st-new',onsubmit:e=>{e.preventDefault();if(line(name.value,80))void toggleMember(s,'',name.value);}},name,h('button',{type:'submit',text:'Додати до групи'})));
+}
 function studentDetails(s,b){
- const p=b.people.get(s.id),mine=b.lessons.filter(l=>l.sid===s.id),next=mine.find(l=>!l.held);
+ const grouped=activeMembers(s,today()).length>0;
+ const p=b.people.get(s.id),mine=b.lessons.filter(l=>l.sid===s.id||l.parts.some(x=>x.sid===s.id)),next=mine.find(l=>!l.held);
  const saveField=(key,input,read)=>{input.onchange=()=>{const value=read(input.value);if(value===''&&key==='name'){input.value=s.name;return;}change(d=>put(d,'students',{...d.students.get(s.id),[key]:value}));render();};return input;};
  const amount=h('input',{type:'number',min:1,max:10000000,step:1,required:true,inputmode:'numeric',value:String(p.debt||s.price||''),placeholder:'Сума, ₴','aria-label':'Сума оплати, ₴'});
  const when=h('input',{type:'date',value:today(),required:true,'aria-label':'Дата оплати'});
  const paid=alive(data,'payments').filter(x=>x.sid===s.id).sort((x,y)=>x.date<y.date?1:x.date>y.date?-1:y.t-x.t);
  return h('div',{class:'st-details'},
   boards()&&linkRow(s),
-  h('form',{class:'st-pay',onsubmit:e=>{e.preventDefault();change(d=>put(d,'payments',{id:uid(),sid:s.id,date:when.value,amount:Number(amount.value),lid:''}));render();}},amount,when,h('button',{type:'submit',class:'st-main',text:'Записати оплату'}),payReminder(s,p.debt)),
+  (!grouped||p.debt>0)&&h('form',{class:'st-pay',onsubmit:e=>{e.preventDefault();change(d=>put(d,'payments',{id:uid(),sid:s.id,date:when.value,amount:Number(amount.value),lid:''}));render();}},amount,when,h('button',{type:'submit',class:'st-main',text:'Записати оплату'}),payReminder(s,p.debt)),
   h('div',{class:'st-row'},h('span',{text:next?'Наступне заняття: '+dayTitle(next.date)+', '+next.time:'Занять не заплановано'}),button('+ Заняття',()=>startLesson(today(),s.id))),
+  memberBox(s),
   h('div',{class:'st-grid'},
    field('Ім’я або назва групи',saveField('name',h('input',{value:s.name,maxlength:80}),v=>line(v,80))),
-   field('Ціна заняття, ₴',saveField('price',h('input',{type:'number',min:0,max:1000000,step:1,value:String(s.price)}),v=>Number(v||0))),
+   field(grouped?'Ціна з кожного учня, ₴':'Ціна заняття, ₴',saveField('price',h('input',{type:'number',min:0,max:1000000,step:1,value:String(s.price)}),v=>Number(v||0))),
    field('Нотатка',saveField('note',h('input',{value:s.note,maxlength:300,placeholder:'Клас, контакт батьків…'}),v=>line(v,300)))),
   paid.length?h('ul',{class:'st-history','aria-label':'Оплати'},paid.slice(0,30).map(x=>h('li',{},h('span',{text:shortDay(x.date)+' '+x.date.slice(0,4)}),h('b',{text:'+'+money(x.amount)}),
    button('×',async()=>{if(await window.mbDialogs.confirm('Видалити оплату '+money(x.amount)+'?')){change(d=>remove(d,'payments',x.id));render();}},'st-x',{'aria-label':'Видалити оплату '+money(x.amount)})))):null,
   button('Видалити',()=>deleteStudent(s),'st-danger',{'aria-label':'Видалити: '+s.name}));
 }
 function peopleView(){
+ const membersOf=s=>activeMembers(s,today()).length;
  const b=book(),t=monthTotals(data,b,shownMonth);
  const go=n=>()=>{const [y,m]=shownMonth.split('-').map(Number),d=new Date(Date.UTC(y,m-1+n,1));shownMonth=d.toISOString().slice(0,7);render();};
  const stat=(label,value,cls='')=>h('div',{class:'st-stat '+cls},h('small',{text:label}),h('strong',{text:value}));
  const list=people();
  return [addStudentForm(),
   list.length?[h('div',{class:'st-bar'},button('‹',go(-1),'',{'aria-label':'Попередній місяць'}),h('strong',{text:dayDate(shownMonth+'-01').toLocaleDateString('uk-UA',{month:'long',year:'numeric'})}),button('›',go(1),'',{'aria-label':'Наступний місяць'})),
-   h('div',{class:'st-stats'},stat('Проведено занять',String(t.count)),stat('Нараховано',money(t.charged)),stat('Отримано',money(t.received)),stat('Борг зараз',money(t.debt),t.debt?'st-due':''))]:h('p',{class:'st-empty',text:'Додайте учня або групу: достатньо імені чи назви та ціни заняття. Для групи вкажіть ціну за все заняття разом.'}),
+   h('div',{class:'st-stats'},stat('Проведено занять',String(t.count)),stat('Нараховано',money(t.charged)),stat('Отримано',money(t.received)),stat('Борг зараз',money(t.debt),t.debt?'st-due':''))]:h('p',{class:'st-empty',text:'Додайте учня або групу: достатньо імені чи назви та ціни заняття. Склад групи можна вказати після додавання.'}),
   h('div',{class:'st-people'},list.map(s=>{const open=openStudent===s.id;return h('section',{},h('div',{class:'st-head-row'},
-   h('button',{type:'button',class:'st-person','aria-expanded':String(open),onclick:()=>{openStudent=open?'':s.id;render();}},h('span',{class:'st-name',text:s.name}),h('small',{text:s.price?money(s.price)+' / заняття':''}),balance(b.people.get(s.id))),startButton(s,'st-main st-start')),
+   h('button',{type:'button',class:'st-person','aria-expanded':String(open),onclick:()=>{openStudent=open?'':s.id;render();}},h('span',{class:'st-name',text:s.name}),h('small',{text:membersOf(s)?pupilCount(membersOf(s))+(s.price?' · по '+money(s.price):''):s.price?money(s.price)+' / заняття':''}),(!membersOf(s)||b.people.get(s.id).debt>0||b.people.get(s.id).advance>0)&&balance(b.people.get(s.id))),startButton(s,'st-main st-start')),
    open?studentDetails(s,b):null);}))];
 }
 function startLesson(day,sid=''){
@@ -449,8 +527,14 @@ function formView(){
  const min=h('input',{type:'number',min:5,max:600,step:5,required:true,inputmode:'numeric',value:String(draft.min)});
  const topic=h('input',{maxlength:200,value:draft.topic,placeholder:'Необов’язково'}),weekly=h('input',{type:'checkbox',checked:draft.weekly});
  let sid=draft.sid;
+ const away=new Set(draft.away||[]),present=h('div',{class:'st-group'}),priceText=h('span');
  const chips=h('div',{class:'st-chips',role:'group','aria-label':'Учень'},known.map(s=>button(s.name,()=>{sid=s.id;name.value='';price.value=String(s.price);paint();},'st-chip',{'data-sid':s.id})));
- const paint=()=>{for(const c of chips.children)c.setAttribute('aria-pressed',String(c.dataset.sid===sid));};
+ const paint=()=>{for(const c of chips.children)c.setAttribute('aria-pressed',String(c.dataset.sid===sid));
+  const group=validDate(date.value)?activeMembers(data.students.get(sid),date.value).map(id=>data.students.get(id)).filter(p=>p&&!p.del):[];
+  priceText.textContent=group.length?'Ціна з кожного, ₴':'Ціна, ₴';present.hidden=!group.length;
+  present.replaceChildren(...(group.length?[h('small',{text:'Хто був і платить за це заняття'}),h('div',{class:'st-chips',role:'group','aria-label':'Хто був'},group.map(p=>
+   button((away.has(p.id)?'':'✓ ')+p.name,e=>{if(!away.delete(p.id))away.add(p.id);const here=!away.has(p.id);e.currentTarget.textContent=(here?'✓ ':'')+p.name;e.currentTarget.setAttribute('aria-pressed',String(here));},'st-chip',{'aria-pressed':String(!away.has(p.id))})))]:[]));};
+ date.onchange=()=>paint();
  name.oninput=()=>{if(name.value.trim()){sid='';paint();}};paint();
  const done=()=>{const day=date.value;editing=null;view='week';if(validDate(day))shownWeek=weekStart(day);render();};
  function save(following){
@@ -460,10 +544,13 @@ function formView(){
    let who=sid;
    if(!who){who=uid();put(d,'students',{id:who,name:name.value,price:Number(price.value),note:''});}
    const record={sid:who,date:date.value,time:time.value,min:Number(min.value),price:Number(price.value),topic:topic.value,weekly:!series&&weekly.checked,until:''};
-   if(following){splitWeekly(d,source,record,uid());return;}
-   const id=source?.id||uid();put(d,'lessons',{...record,id});
+   const missed=activeMembers(d.students.get(who),record.date).filter(x=>away.has(x));
+   // Somebody's absence belongs to one lesson, never to the whole weekly series.
+   const once=rule=>missed.length&&put(d,'lessons',{...record,id:rule+'@'+record.date,weekly:false,away:missed});
+   if(following){const rule=uid();splitWeekly(d,source,record,rule);once(rule);return;}
+   const id=source?.id||uid();put(d,'lessons',{...record,id,...(record.weekly?{}:{away:missed})});if(record.weekly)once(id);
    // The mark of payment follows the lesson to its first weekly occurrence or to another student.
-   for(const p of alive(d,'payments'))if(source&&p.lid===source.id)put(d,'payments',{...p,sid:who,lid:record.weekly?id+'@'+record.date:id});
+   for(const p of alive(d,'payments'))if(source&&p.lid===source.id)put(d,'payments',{...p,sid:p.sid===source.sid?who:p.sid,lid:record.weekly?id+'@'+record.date:id});
   });
   if(ok)done();
  }
@@ -474,7 +561,7 @@ function formView(){
  const canFollow=series&&!!data.lessons.get(source.rule)&&!data.lessons.get(source.rule).del;
  const form=h('form',{class:'st-form',onsubmit:e=>{e.preventDefault();save(false);}},
   h('strong',{text:source?'Заняття':'Нове заняття'}),chips,name,
-  h('div',{class:'st-grid'},field('Дата',date),field('Час',time),field('Тривалість, хв',min),field('Ціна, ₴',price)),field('Тема',topic),
+  h('div',{class:'st-grid'},field('Дата',date),field('Час',time),field('Тривалість, хв',min),h('label',{},priceText,price)),present,field('Тема',topic),
   series?h('small',{text:'↻ Щотижневе заняття'}):h('label',{class:'st-check'},weekly,h('span',{text:'Повторювати щотижня'})),
   h('div',{class:'st-row st-actions'},h('button',{type:'submit',class:'st-main',text:canFollow?'Зберегти лише це':'Зберегти'}),canFollow&&button('Зберегти це й наступні',()=>save(true)),button('Скасувати',()=>{editing=null;view='week';render();})),
   source&&h('div',{class:'st-row st-actions'},button(canFollow?'Видалити лише це':'Видалити заняття',()=>drop(false),'st-danger'),canFollow&&button('Видалити це й наступні',()=>drop(true),'st-danger')));
@@ -558,6 +645,8 @@ function style(){
 #mb-students .st-link-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#mb-students .st-link-row input{flex:1 1 200px;width:auto}#mb-students .st-link-row a{color:var(--accent)}#mb-students [hidden]{display:none!important}
 #mb-students .st-remind-me>span{display:grid}#mb-students .st-remind-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px}#mb-students .st-remind-row .st-name{flex:1 1 140px}#mb-students .st-remind-row input{flex:1 1 100%}
 #mb-students .st-details{display:grid;gap:12px;padding:12px;border-top:1px solid var(--line)}#mb-students .st-details>.st-danger{justify-self:start}
+#mb-students .st-members{position:relative;z-index:1;justify-content:flex-start;pointer-events:none}#mb-students .st-members>*{pointer-events:auto;max-width:100%;text-align:left;overflow-wrap:anywhere}
+#mb-students .st-group{display:grid;gap:8px}#mb-students .st-group summary{padding:9px 0;cursor:pointer;font-weight:600}#mb-students .st-group>*+*{margin-top:8px}#mb-students div.st-group>*+*{margin-top:0}
 #mb-students .st-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
 #mb-students .st-history{list-style:none;margin:0;padding:0;max-height:180px;overflow:auto}#mb-students .st-history li{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line)}#mb-students .st-history .st-x{margin-left:auto;border:0}
 #mb-students .st-form{display:grid;gap:12px;width:100%;max-width:620px;margin:0 auto}#mb-students .st-form>strong{font-size:17px}#mb-students .st-empty{margin:8px 0;color:var(--muted)}
