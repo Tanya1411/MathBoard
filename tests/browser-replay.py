@@ -193,7 +193,7 @@ try:
         save()
         pupil.wait_for_function("mb311RoomBoard.read().includes('\"_id\":60,')", timeout=15000)
         pupil.get_by_label("Закрити повтор").click()
-        assert pupil.locator("#mb-replay").count() == 0
+        pupil.locator("#mb-replay").wait_for(state="detached")
 
         # The teacher: a failed connection offers another try; the red line far away is brought into view.
         teacher.locator("#mb-replay-open").wait_for()
