@@ -718,5 +718,11 @@ function callAudio(){
  for(const [track,el] of media)if(track.kind==='audio')tracks.push(...(el.srcObject?.getAudioTracks?.()||[]));
  return {inCall:inCall(),mic:!!room?.localParticipant?.isMicrophoneEnabled,tracks};
 }
-window.mbLivekitPanel=Object.freeze({open,close:shutdown,checkClient,refreshAccess,callAudio});
+// Pictures for the recording: cameras in the order of the call, and a shown screen.
+function callVideos(){
+ const list=[];
+ for(const [track,el] of media)if(track.kind==='video'&&el.videoWidth&&!track.isMuted)list.push({el,screen:!!el.dataset.screen});
+ return list;
+}
+window.mbLivekitPanel=Object.freeze({open,close:shutdown,checkClient,refreshAccess,callAudio,callVideos});
 })();

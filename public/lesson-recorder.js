@@ -1,10 +1,11 @@
-/* MathBoard: records the lesson (this tab, the call and the teacher's microphone) into a video file on the teacher's computer.
+/* MathBoard: records the lesson (the board, the call and the teacher's microphone) into a video file on the teacher's computer.
+   The picture is drawn here from the board itself. Capturing the tab would make Chrome show its sharing bar and shrink the board.
    The recording never leaves the browser. Parts are kept in IndexedDB while recording, so a crash does not lose the lesson. */
 (()=>{'use strict';
-const media=navigator.mediaDevices,root=document.documentElement;
-// Phones have no screen capture, so the button appears only on a computer.
+const media=navigator.mediaDevices;
+// Phones have no screen capture, which tells them from computers, so the button appears only on a computer.
 if(!window.isSecureContext||!media?.getDisplayMedia||typeof MediaRecorder!=='function'||!window.indexedDB)return;
-const MAX_W=1920,MAX_H=1080,FPS=30,PART_MS=4000;
+const WIDTH=1920,HEIGHT=1080,FPS=30,PART_MS=4000;
 const NOISE='./vendor/noise-0.4.2/',FILTERS=['gtcrn','rnnoise'];
 // H.264 in MP4 opens everywhere; WebM is for browsers that cannot write MP4.
 const TYPES=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1.640028,opus','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
@@ -91,44 +92,89 @@ async function recover(){
  }
 }
 
-// ---- Picture: the encoder corrupts the file when the window is resized, so every frame is fitted into one fixed size.
-// That size is 16:9 like the screen, so a player opened on the full screen adds no black bands of its own.
-function fixedPicture(track){
- const video=document.createElement('video');video.muted=true;video.playsInline=true;video.srcObject=new MediaStream([track]);
- const canvas=document.createElement('canvas'),c=canvas.getContext('2d',{alpha:false});
- let stopped=false,worker=null,url='';
+// ---- Picture: always 1920×1080, so a player adds no bands and a resized window does not corrupt the file.
+const ARROW=new Path2D('M0 0V20L5 15.5L8.5 23.5L12 22L8.5 14.5H15.5Z');
+function lessonPicture(){
+ const canvas=document.createElement('canvas'),c=canvas.getContext('2d',{alpha:false}),paper=document.createElement('canvas'),scene=document.createElement('canvas'),b=scene.getContext('2d',{alpha:false});
+ const board=document.getElementById('c');
+ canvas.width=scene.width=WIDTH;canvas.height=scene.height=HEIGHT;
+ let stopped=false,worker=null,url='',mouse=null,seen='',painted=0,shown='';
+ const move=e=>{mouse=e.pointerType==='touch'?null:{x:e.clientX,y:e.clientY};},leave=()=>{mouse=null;};
+ // Text is typed in a field above the board and gets onto it only when finished.
+ function typed(box,k){
+  for(const id of ['txt','mb19-sticky-editor']){
+   const el=document.getElementById(id);if(!el?.value||!el.offsetWidth)continue;
+   const r=el.getBoundingClientRect(),st=getComputedStyle(el),size=parseFloat(st.fontSize)||18,line=parseFloat(st.lineHeight)||size*1.25;
+   c.save();c.beginPath();c.rect((r.left-box.left)*k,(r.top-box.top)*k,r.width*k,r.height*k);c.clip();
+   c.scale(k,k);c.font=`${st.fontStyle} ${st.fontWeight} ${st.fontSize} ${st.fontFamily}`;c.fillStyle=st.color;c.textBaseline='middle';
+   if(st.filter!=='none')c.filter=st.filter;
+   const x=r.left-box.left+parseFloat(st.paddingLeft)+parseFloat(st.borderLeftWidth),y=r.top-box.top+parseFloat(st.paddingTop)+parseFloat(st.borderTopWidth)-el.scrollTop;
+   el.value.split('\n').forEach((text,i)=>c.fillText(text,x,y+(i+.5)*line));
+   c.restore();
+  }
+ }
+ function people(free){
+  const list=window.mbLivekitPanel?.callVideos?.()||[],cameras=list.filter(v=>!v.screen),screen=list.find(v=>v.screen);
+  // Cameras stand below the board when there is room, otherwise in its lower right corner.
+  const h=free>=170?Math.min(260,free-24):180,w=Math.round(h*4/3);
+  cameras.slice(0,Math.floor((WIDTH-12)/(w+12))).forEach(({el},i)=>{
+   const x=WIDTH-(i+1)*(w+12),y=HEIGHT-h-12,k=Math.max(w/el.videoWidth,h/el.videoHeight),sw=w/k,sh=h/k;
+   c.save();c.beginPath();c.roundRect(x,y,w,h,14);c.clip();
+   c.drawImage(el,(el.videoWidth-sw)/2,(el.videoHeight-sh)/2,sw,sh,x,y,w,h);c.restore();
+  });
+  if(screen){
+   const {el}=screen,k=Math.min(WIDTH*.45/el.videoWidth,HEIGHT*.6/el.videoHeight),w2=el.videoWidth*k,h2=el.videoHeight*k;
+   c.drawImage(el,WIDTH-w2-12,12,w2,h2);
+  }
+ }
+ // The colour filter of a dark board is costly, so the board is repainted only after a change, and twice a second to be sure.
+ function repaint(s,box,k){
+  const ink=document.getElementById('mb27-write'),writing=!!ink?.offsetWidth&&ink.width>0,now=performance.now();
+  const key=[window.mbBoardDraws,board.width,board.height,board.style.filter,document.getElementById('theme')?.value,writing].join('|');
+  if(now-painted<(key===seen&&!writing?500:45))return false;
+  seen=key;painted=now;
+  // Dark boards are the light one behind a colour filter of the page.
+  b.filter=board.style.filter||'none';
+  b.drawImage(paper,0,0,WIDTH,HEIGHT);b.drawImage(board,0,0,board.width*s,board.height*s);
+  if(writing){const r=ink.getBoundingClientRect();b.filter=getComputedStyle(ink).filter;b.drawImage(ink,(r.left-box.left)*k,(r.top-box.top)*k,r.width*k,r.height*k);}
+  b.filter='none';
+  if(document.getElementById('theme')?.value==='green'){b.globalCompositeOperation='screen';b.fillStyle='#1d5c3c';b.fillRect(0,0,WIDTH,HEIGHT);b.globalCompositeOperation='source-over';}
+  return true;
+ }
  function draw(){
-  const w=video.videoWidth,h=video.videoHeight;if(stopped||!w||!h)return;
-  const W=canvas.width,H=canvas.height,k=Math.min(W/w,H/h),dw=Math.round(w*k),dh=Math.round(h*k);
-  const x=Math.floor((W-dw)/2);
-  // The window was resized during the lesson: the page stays at the top, and the rest takes the colour of its corner.
-  if(H>dh)c.drawImage(video,0,h-1,1,1,0,dh-1,W,H-dh+1);
-  if(x>0){c.drawImage(video,0,0,1,h,0,0,x+1,H);c.drawImage(video,w-1,0,1,h,x+dw-1,0,W-x-dw+1,H);}
-  c.drawImage(video,x,0,dw,dh);
+  if(stopped||!board.width||!board.height)return;
+  window.mbLessonPaper(paper,WIDTH/HEIGHT);
+  const s=WIDTH/paper.width,box=board.getBoundingClientRect(),k=box.width?board.width*s/box.width:s;
+  const fresh=repaint(s,box,k),state=JSON.stringify([mouse,document.getElementById('txt')?.value,document.getElementById('mb19-sticky-editor')?.value]);
+  if(!fresh&&state===shown&&!window.mbLivekitPanel?.callVideos?.().length)return;
+  shown=state;c.drawImage(scene,0,0);
+  if(box.width)typed(box,k);
+  people(HEIGHT-board.height*s);
+  if(mouse&&mouse.x>=box.left&&mouse.x<=box.right&&mouse.y>=box.top&&mouse.y<=box.bottom){
+   c.save();c.translate((mouse.x-box.left)*k,(mouse.y-box.top)*k);c.scale(1.2,1.2);
+   c.fillStyle='#fff';c.strokeStyle='#111';c.lineWidth=1.6;c.fill(ARROW);c.stroke(ARROW);c.restore();
+  }
  }
  return {
-  async start(){
-   await video.play();
-   // The browser adds its sharing bar in a moment and the tab gets lower. The frame takes the size after that.
-   const now=()=>video.videoWidth+'x'+video.videoHeight;
-   for(let i=0,same=0,last=now();i<30&&(same<6||!video.videoWidth);i++){await new Promise(resolve=>setTimeout(resolve,100));same=now()===last?same+1:0;last=now();}
-   const w=video.videoWidth||1280,h=video.videoHeight||720,k=Math.min(1,MAX_W/w,MAX_H/h);
-   canvas.width=Math.round(w*k/2)*2;canvas.height=Math.round(h*k/2)*2;draw();
-   if(video.requestVideoFrameCallback){
-    const next=()=>{if(stopped)return;draw();video.requestVideoFrameCallback(next);};
-    video.requestVideoFrameCallback(next);
-   }
-   // Page timers are throttled in a hidden tab, worker timers are not. A still board also needs a frame now and then.
+  start(){
+   draw();
+   addEventListener('pointermove',move,true);document.addEventListener('pointerleave',leave);
+   let last=0;
+   const next=now=>{if(stopped)return;if(now-last>=1000/FPS-4){last=now;draw();}requestAnimationFrame(next);};
+   requestAnimationFrame(next);
+   // Page timers are throttled in a hidden tab, worker timers are not.
    url=URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),66)'],{type:'text/javascript'}));
-   worker=new Worker(url);let ticks=0;
-   worker.onmessage=()=>{if(document.hidden||!video.requestVideoFrameCallback||++ticks%15===0)draw();};
+   worker=new Worker(url);worker.onmessage=()=>{if(document.hidden)draw();};
    return canvas.captureStream(FPS).getVideoTracks()[0];
   },
-  stop(){stopped=true;worker?.terminate();if(url)URL.revokeObjectURL(url);video.srcObject=null;}
+  stop(){
+   stopped=true;worker?.terminate();if(url)URL.revokeObjectURL(url);
+   removeEventListener('pointermove',move,true);document.removeEventListener('pointerleave',leave);
+  }
  };
 }
 
-// ---- Sound: the tab (or the call itself when the browser gives no tab sound) and the microphone.
+// ---- Sound: the call and the microphone.
 // Browsers leave hiss, hum and clicks in the microphone. Two filters trained on speech keep the voice (GTCRN, then RNNoise,
 // both need 48 kHz), and the gate makes the pauses silent.
 async function voiceOnly(ctx){
@@ -145,10 +191,9 @@ async function voiceOnly(ctx){
  // Without it the lesson is still recorded, only with the noise.
  return Promise.race([get(),new Promise(resolve=>setTimeout(resolve,4000,null))]).catch(()=>null);
 }
-async function mixer(tabTracks,mic){
+async function mixer(mic){
  const ctx=new AudioContext({sampleRate:48000}),out=ctx.createMediaStreamDestination(),remote=new Map();
  const source=track=>ctx.createMediaStreamSource(new MediaStream([track]));
- for(const track of tabTracks)source(track).connect(out);
  const micGain=ctx.createGain();micGain.connect(out);
  if(mic){const clean=await voiceOnly(ctx);if(clean){source(mic).connect(clean[0]);clean.at(-1).connect(micGain);}else source(mic).connect(micGain);}
  function sync(){
@@ -156,7 +201,6 @@ async function mixer(tabTracks,mic){
   const call=window.mbLivekitPanel?.callAudio?.()||{inCall:false,mic:false,tracks:[]};
   // A microphone muted in the call must be silent in the recording too.
   micGain.gain.value=call.inCall&&!call.mic?0:1;
-  if(tabTracks.length)return;
   const now=new Set(call.tracks);
   for(const [track,node] of remote)if(!now.has(track)){node.disconnect();remote.delete(track);}
   for(const track of now)if(!remote.has(track)&&track.readyState==='live'){const node=source(track);node.connect(out);remote.set(track,node);}
@@ -168,34 +212,13 @@ async function mixer(tabTracks,mic){
 async function start(){
  if(active||starting)return;
  starting=true;paint();hush();
- const streams=[];let picture=null,sound=null;
- const release=()=>{picture?.stop();sound?.stop();for(const s of streams)for(const t of s.getTracks())t.stop();document.body.classList.remove('mb-recording');delete root.requestFullscreen;};
+ let picture=null,sound=null,mic=null;
+ const release=()=>{picture?.stop();sound?.stop();for(const t of mic?.getTracks()||[])t.stop();};
  try{
-  // Hide private names of pupils before the first captured frame.
-  document.body.classList.add('mb-recording');
-  let screen;
-  try{
-   screen=await media.getDisplayMedia({
-    video:{frameRate:{max:FPS},width:{max:MAX_W},height:{max:MAX_H}},
-    audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false},
-    preferCurrentTab:true,selfBrowserSurface:'include',surfaceSwitching:'exclude',systemAudio:'include'
-   });
-  }catch(e){
-   if(e?.name!=='NotAllowedError')throw e;
-   release();say('Запис не почато: браузер не отримав дозволу на показ цієї вкладки.');return;
-  }
-  streams.push(screen);
-  // Chrome does not open the full screen of a tab that is being recorded: it shrinks the page inside the window instead.
-  if(screen.getVideoTracks()[0]?.getSettings().displaySurface==='browser'){
-   root.requestFullscreen=async()=>{say('Під час запису браузер не відкриває повний екран, а зменшує дошку. Увімкніть повний екран перед записом.');};
-  }
-  let mic=null;
-  try{mic=await media.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});streams.push(mic);}catch{}
-  const view=screen.getVideoTracks()[0];
-  if(view.readyState!=='live')throw Error('Показ вкладки зупинено.');
-  picture=fixedPicture(view);
-  sound=await mixer(screen.getAudioTracks(),mic?.getAudioTracks()[0]);
-  const track=await picture.start();
+  try{mic=await media.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});}catch{}
+  picture=lessonPicture();
+  sound=await mixer(mic?.getAudioTracks()[0]);
+  const track=picture.start();
   const type=TYPES.find(t=>MediaRecorder.isTypeSupported(t));
   if(!type)throw Error('Цей браузер не вміє записувати відео.');
   // MP4 parts come out only at key frames; without a fixed interval a still board would keep the whole lesson in memory.
@@ -225,8 +248,6 @@ async function start(){
    finally{unlock();}
   };
   recorder.onerror=()=>{if(active)active.failed=true;if(recorder.state!=='inactive')recorder.stop();};
-  // «Stop sharing» in the browser bar also ends and saves the recording.
-  view.addEventListener('ended',stop);
   recorder.start(PART_MS);
   active={recorder,meta,failed:false,timer:setInterval(()=>{sound.sync();paint();},500)};
   if(!mic)say('Запис іде, але без вашого голосу: браузер не дав доступу до мікрофона.',[],true);
@@ -279,7 +300,6 @@ css.textContent=`
 #mb-recorder-note span{flex:1 1 240px;overflow-wrap:anywhere}
 #mb-recorder-note button{min-height:34px;padding:4px 11px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;font:600 13px system-ui;cursor:pointer}
 #mb-recorder-note button:hover{background:var(--accent-soft)}
-body.mb-recording #mb-livekit-panel [data-private-name]{display:none}
 `;
 document.head.append(css);
 window.addEventListener('beforeunload',e=>{if(active){e.preventDefault();e.returnValue='';}});
