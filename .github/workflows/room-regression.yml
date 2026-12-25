@@ -29,6 +29,7 @@ on:
       - 'tests/browser-properties.py'
       - 'tests/browser-homework.py'
       - 'tests/browser-lasting.py'
+      - 'tests/browser-live-lines.py'
       - 'public/students.js'
       - 'tests/browser-performance-baseline.py'
       - 'tests/browser-board-workload.py'
@@ -115,6 +116,7 @@ jobs:
       - run: python tests/browser-homework.py
       - run: python tests/browser-students.py
       - run: python tests/browser-lasting.py
+      - run: python tests/browser-live-lines.py
       - run: python tests/browser-recorder.py
       - run: python tests/browser-form-hints.py
       - uses: actions/setup-node@v4

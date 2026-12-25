@@ -69,6 +69,31 @@ try{await room.webSocketMessage(wa,JSON.stringify(move));}finally{Date.now=old}
 assert.equal(wb.messages.length,editCount);
 await call({...page,...owner},409);
 console.log('PASS teacher navigation, live throttling, validated final viewport, no extra revisions, role and mode guards');
+// A line is relayed while it is written, only for people who may write, and never stored.
+const stroke={type:'ink',n:1,page:0,t:'pen',color:'#1d2433',size:3,from:0,p:[200,400,20,-20]};
+const relayed=()=>wb.messages.filter(m=>m.type.startsWith('ink'));
+await room.webSocketMessage(wa,JSON.stringify({...stroke,label:'spoof',id:wb.a.id,extra:1}));
+assert.deepEqual(relayed().at(-1),{type:'ink',id:wa.a.id,n:1,page:0,t:'pen',color:'#1d2433',size:3,from:0,p:[200,400,20,-20],owner:true});
+await room.webSocketMessage(wa,JSON.stringify({...stroke,cursor:true,end:true}));
+assert.equal(relayed().at(-1).label,'Власник');assert.equal(relayed().at(-1).end,true);
+let relayCount=relayed().length;
+for(const bad of [{t:'img'},{color:'url(x)'},{size:0},{size:1e4},{p:[1]},{p:[1,'2']},{p:Array(402).fill(1)},{page:-1},{page:100},{n:0},{from:-1}])
+ await room.webSocketMessage(wa,JSON.stringify({...stroke,...bad}));
+assert.equal(relayed().length,relayCount);
+const fromPupil=()=>wa.messages.filter(m=>m.type==='ink').length;
+await room.webSocketMessage(wb,JSON.stringify(stroke));assert.equal(fromPupil(),1);
+await call({action:'role-set',...owner,id:wb.a.id,role:'viewer'});
+await room.webSocketMessage(wb,JSON.stringify({...stroke,n:2}));assert.equal(fromPupil(),1);
+await call({action:'role-set',...owner,id:wb.a.id,role:'editor'});
+await call({action:'mode-set',...owner,mode:'demo'});
+await room.webSocketMessage(wb,JSON.stringify({...stroke,n:3}));assert.equal(fromPupil(),1);
+await call({action:'mode-set',...owner,mode:'edit'});
+await room.webSocketMessage(wa,JSON.stringify({type:'ink-saved',n:1,revision:2}));assert.deepEqual(relayed().at(-1),{type:'ink-saved',id:wa.a.id,n:1,revision:2});
+relayCount=relayed().length;
+for(let i=0;i<60;i++)await room.webSocketMessage(wa,JSON.stringify({...stroke,n:5}));
+assert.ok(relayed().length-relayCount<45,'a flood is cut');
+assert.equal(wa.readyState,1);assert.equal(JSON.stringify([...data.values()]).includes('"p":[200'),false);
+console.log('PASS live lines: relay, server identity, validation, permissions, flood limit, nothing stored');
 await room.webSocketMessage(wa,'{"type":"ping"}');assert.equal(wa.messages.at(-1).type,'pong');
 const expired=(await call({action:'socket-ticket',...guest})).ticket;Date.now=()=>old()+31000;try{await open(a.room,expired,403)}finally{Date.now=old}
 await call({action:'leave',...guest});assert.equal(wb.readyState,3);await call({action:'close',...owner});assert.equal(wa.readyState,3);assert.equal(data.size,0);

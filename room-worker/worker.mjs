@@ -342,6 +342,14 @@ export default {async fetch(req,env){
  }catch{res=err('Request failed',400)}
  const headers=new Headers(res.headers);for(const [k,v] of Object.entries(cors))headers.set(k,v);return new Response(res.body,{status:res.status,headers});
 }};
+// A line on its way to the board. Only known fields with sane values are passed on.
+const INK_TYPES=['pen','marker','eraser','line','arrow'];
+function inkPiece(d){
+ if(!Number.isSafeInteger(d.n)||d.n<1||!Number.isInteger(d.page)||d.page<0||d.page>=100||!INK_TYPES.includes(d.t))return null;
+ if(typeof d.color!=='string'||!/^#[0-9a-f]{6}$/i.test(d.color)||!Number.isFinite(d.size)||d.size<=0||d.size>400)return null;
+ if(!Number.isInteger(d.from)||d.from<0||d.from>1e5||!Array.isArray(d.p)||d.p.length>400||d.p.length%2||!d.p.every(v=>Number.isSafeInteger(v)&&Math.abs(v)<=4e8))return null;
+ return {n:d.n,page:d.page,t:d.t,color:d.color,size:d.size,from:d.from,p:d.p,...(d.dash===true?{dash:true}:{}),...(d.infinite===true?{infinite:true}:{}),...(d.end===true?{end:true}:{})};
+}
 export class Room {
  constructor(ctx,env){this.ctx=ctx;this.env=env;this.storage=ctx.storage;this.requestBudget=new Map();this.codeBudget={at:0,count:0}}
  // Best-effort per-member HTTP token bucket. No durable writes for counters.
@@ -371,12 +379,12 @@ export class Room {
   if(this.sockets().filter(ws=>ws.readyState===1).length>=LIMIT)return err('Socket limit',409);
   const [client,server]=Object.values(new WebSocketPair());this.ctx.acceptWebSocket(server);
   server.serializeAttachment({id:m.id,label:m.label,alias:m.alias||'',owner:m.role==='owner',expires:s.expires,last:0});
-  const board=await this.storage.get('board');server.send(JSON.stringify({type:'ready',id:m.id,revision:board?.revision||0}));
+  const board=await this.storage.get('board');server.send(JSON.stringify({type:'ready',id:m.id,revision:board?.revision||0,ink:true}));
   return new Response(null,{status:101,webSocket:client,headers:{'Sec-WebSocket-Protocol':'mb-room-v1'}});
  })}
  async webSocketMessage(ws,message){return this.ctx.blockConcurrencyWhile(async()=>{
   const a=ws.deserializeAttachment(),now=Date.now();if(ws.readyState!==1)return;if(!a||now>=a.expires){ws.close(1008,'Room expired');return}
-  if(typeof message!=='string'||message.length>256){ws.close(1008,'Invalid message');return}
+  if(typeof message!=='string'||message.length>(message.startsWith('{"type":"ink",')?4096:256)){ws.close(1008,'Invalid message');return}
   let d;try{d=JSON.parse(message)}catch{return}if(!d||typeof d!=='object')return;
   if(d.type==='ping'){if(now-(a.ping||0)<5000)return;a.ping=now;ws.serializeAttachment(a);ws.send('{"type":"pong"}');return}
   // Live motion is transient. Only the settled view is saved by page-set.
@@ -389,6 +397,20 @@ export class Room {
    this.broadcast({type:'presenter-view',page:d.page,revision:d.revision,view},ws);
    return;
   }
+  // A line being written is passed on and never stored; board-write saves it once it is finished.
+  if(['ink','ink-cancel','ink-saved'].includes(d.type)){
+   const tokens=Math.min(40,(a.ink??40)+Math.max(0,now-(a.inkAt||now))*.02);if(tokens<1)return;
+   a.ink=tokens-1;a.inkAt=now;ws.serializeAttachment(a);
+   if(!Number.isSafeInteger(d.n)||d.n<1)return;
+   if(d.type==='ink-cancel'){this.broadcast({type:'ink-cancel',id:a.id,n:d.n},ws);return}
+   if(d.type==='ink-saved'){if(Number.isSafeInteger(d.revision)&&d.revision>=0)this.broadcast({type:'ink-saved',id:a.id,n:d.n,revision:d.revision},ws);return}
+   const piece=inkPiece(d);if(!piece)return;
+   const s=await this.storage.get('room'),m=s?.members.find(x=>x.id===a.id);
+   if(!m||m.role==='pending'||!mayWrite(s,m))return;
+   // The tip of the line moves the cursor too, so writing costs no extra messages.
+   this.broadcast({type:'ink',id:a.id,...piece,...(a.owner?{owner:true}:{}),...(d.cursor===true?{label:a.label}:{})},ws,d.cursor===true?a.alias:'');
+   return;
+  }
   if(d.type!=='cursor'||now-a.last<100)return;
   const validPage=Number.isInteger(d.page)&&d.page>=0&&d.page<100;
   if(d.hide!==true&&(!validPage||!Number.isSafeInteger(d.revision)||d.revision<0||!Number.isFinite(d.x)||!Number.isFinite(d.y)||Math.abs(d.x)>1e7||Math.abs(d.y)>1e7))return;
@@ -396,7 +418,7 @@ export class Room {
   if(d.hide===true)this.broadcast({type:'cursor-hide',id:a.id},ws);
   else this.broadcast({type:'cursor',id:a.id,label:a.label,page:d.page,revision:d.revision,x:d.x,y:d.y},ws,a.alias);
  })}
- webSocketClose(ws){const a=ws.deserializeAttachment();if(a&&!this.sockets().some(other=>other!==ws&&other.readyState===1&&other.deserializeAttachment()?.id===a.id))this.broadcast({type:'cursor-hide',id:a.id},ws);try{ws.close()}catch{}}
+ webSocketClose(ws){const a=ws.deserializeAttachment();if(a&&!this.sockets().some(other=>other!==ws&&other.readyState===1&&other.deserializeAttachment()?.id===a.id)){this.broadcast({type:'cursor-hide',id:a.id},ws);this.broadcast({type:'ink-cancel',id:a.id,n:0},ws)}try{ws.close()}catch{}}
  webSocketError(ws){this.webSocketClose(ws)}
  async alarm(){await this.ctx.blockConcurrencyWhile(async()=>{if(await homeworkAlarm(this.storage))return;const budget=await this.storage.get('teacher-budget');if(budget){if(Date.now()<budget.until){await this.storage.setAlarm(budget.until);return}await this.storage.deleteAll();await this.storage.deleteAlarm();return}const code=await this.storage.get('lesson-code');if(code){if(Date.now()<code.expires){await this.storage.setAlarm(code.expires);return}await this.storage.deleteAll();await this.storage.deleteAlarm();return}const s=await this.storage.get('room');
   // The only alarm of a lasting board ends a video call that somebody forgot to stop.
