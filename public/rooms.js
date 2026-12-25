@@ -1247,7 +1247,10 @@ function rememberLesson(d){
  lessonState={room:session.room,mode:d.mode,guests:d.members.filter(m=>m.role!=='owner'&&m.role!=='pending'&&valid(m.id))};
  if(dialog)renderRoomMode();
 }
-function rememberRoam(d){if(typeof d.roam==='boolean'){roamKnown=true;roamAllowed=d.roam}}
+function rememberRoam(d){
+ if(typeof d.roam==='boolean'){roamKnown=true;roamAllowed=d.roam}
+ if(typeof d.replay==='boolean')hasReplay=d.replay?session.room:'';
+}
 function lessonGuests(){return lessonState&&lessonState.room===session?.room?lessonState.guests:null}
 function lessonMode(){return lessonGuests()?(lessonState.mode==='demo'?'explain':'practice'):''}
 function lessonHint(mode){
@@ -2109,6 +2112,7 @@ async function squeeze(text){
 function syncDelay(live,urgent,retry,blocked=false){return retry>0?retry:urgent?60:blocked?180:live?2500:1000}
 function canWriteFirst({baseline,canEdit,mode,conflicted,lastSent,local}){return baseline!==null&&canEdit&&mode==='edit'&&!conflicted&&lastSent===null&&local!==baseline}
 let syncDue=0,roomPointers=new Set(),roomQuietUntil=0,pendingMerged=null;
+let hasReplay='';
 let canEdit=false,roomMode='edit',lockedIds=[],lockRenderKey='';
 // Other panels only read the confirmed right to write; the server checks every change.
 // Homework uses the same signed teacher session and never sees the token itself.
@@ -2162,6 +2166,14 @@ function renderLocks(){if(!dialog||!baseline)return;const sig=revision+'|'+locke
 // A viewer who does not follow the teacher may turn pages, zoom and drag the view, never edit.
 function roaming(){return inWorkspace()&&!canEdit&&confirmedModeRoom===session.room&&(roomMode!=='demo'||!followPresenter)}
 window.mbRoomRoam=roaming;
+// Lessons kept by a lasting board. The board's access token stays in this closure.
+window.mbRoomReplay=Object.freeze({
+ available:()=>hasReplay===session?.room&&session.role!=='pending'&&inWorkspace()&&!stopped,
+ owner:()=>session?.role==='owner',
+ lessons:async()=>(await call('replay-list',auth())).lessons,
+ read:(id,part)=>call('replay-read',{...auth(),id,part}),
+ remove:id=>call('replay-delete',{...auth(),id})
+});
 function heldByTeacher(){return roomMode==='demo'&&!roamAllowed}
 function turnPage(delta){if(heldByTeacher())return;followPresenter=false;render();bridge()?.viewPage(delta)}
 // Viewer guard is convenience only. The server authorizes every write.
