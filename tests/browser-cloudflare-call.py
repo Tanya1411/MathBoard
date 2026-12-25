@@ -105,6 +105,7 @@ VIDEO = "document.querySelectorAll('#mb-livekit-panel [data-tiles] video').lengt
 PLAYS = """()=>{const v=document.querySelector('#mb-livekit-panel .mb-lk-tile:not([data-local]) video');return !!v&&v.readyState>=2&&v.videoWidth>0&&v.currentTime>0}"""
 HEARS = """async()=>{const a=mbLivekitPanel.callAudio().tracks[0];if(!a||a.readyState!=='live')return false;
  const c=window.testAudio??=new AudioContext();await c.resume();const n=c.createAnalyser(),s=c.createMediaStreamSource(new MediaStream([a]));s.connect(n);
+ await new Promise(r=>setTimeout(r,900)); // sound from before the question is still in the buffer
  let top=0;for(let i=0;i<35&&top<.01;i++){await new Promise(r=>setTimeout(r,100));const d=new Float32Array(n.fftSize);n.getFloatTimeDomainData(d);for(const x of d)top=Math.max(top,Math.abs(x))}
  s.disconnect();return top>.01}"""
 
@@ -125,7 +126,8 @@ errors = []
 try:
     with sync_playwright() as pw:
         path = "/opt/pw-browsers/chromium"
-        browser = pw.chromium.launch(args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required"],
+        browser = pw.chromium.launch(args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required",
+                                           "--disable-features=WebRtcHideLocalIpsWithMdns"],
                                      **({"executable_path": path} if os.environ.get("MB_SANDBOX") and os.path.exists(path) else {}))
         room = call(action="create", teacherToken="fixture")
         owner = {"room": room["room"], "token": room["token"]}
