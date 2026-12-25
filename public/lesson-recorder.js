@@ -9,7 +9,7 @@ const MAX_W=1920,MAX_H=1080,FPS=30,PART_MS=4000;
 const TYPES=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1.640028,opus','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
 const pad=n=>String(n).padStart(2,'0');
 const lockName=id=>'mathboard-recording-'+id;
-let active=null,starting=false,button=null,note=null,noteTimer=0;
+let active=null,starting=false,leaving=null,button=null,note=null,noteTimer=0;
 
 // ---- Storage of parts: meta {id,started,type,saved}, parts [id,n] -> Blob
 let dbPromise=null;
@@ -91,22 +91,26 @@ async function recover(){
 }
 
 // ---- Picture: the encoder corrupts the file when the window is resized, so every frame is fitted into one fixed size.
+// That size is 16:9 like the screen, so a player opened on the full screen adds no black bands of its own.
 function fixedPicture(track){
  const video=document.createElement('video');video.muted=true;video.playsInline=true;video.srcObject=new MediaStream([track]);
  const canvas=document.createElement('canvas'),c=canvas.getContext('2d',{alpha:false});
  let stopped=false,worker=null,url='';
  function draw(){
   const w=video.videoWidth,h=video.videoHeight;if(stopped||!w||!h)return;
-  const k=Math.min(canvas.width/w,canvas.height/h),dw=Math.round(w*k),dh=Math.round(h*k);
-  if(dw<canvas.width||dh<canvas.height){c.fillStyle='#15181f';c.fillRect(0,0,canvas.width,canvas.height);}
-  c.drawImage(video,Math.floor((canvas.width-dw)/2),Math.floor((canvas.height-dh)/2),dw,dh);
+  const W=canvas.width,H=canvas.height,k=Math.min(W/w,H/h),dw=Math.round(w*k),dh=Math.round(h*k);
+  const x=Math.floor((W-dw)/2),y=Math.floor((H-dh)/2);
+  // The page is wider than 16:9 because of the browser's own bars. Its edge continues to the frame's edge, in any theme.
+  if(y>0){c.drawImage(video,0,0,w,1,0,0,W,y+1);c.drawImage(video,0,h-1,w,1,0,y+dh-1,W,H-y-dh+1);}
+  if(x>0){c.drawImage(video,0,0,1,h,0,0,x+1,H);c.drawImage(video,w-1,0,1,h,x+dw-1,0,W-x-dw+1,H);}
+  c.drawImage(video,x,y,dw,dh);
  }
  return {
-  async start(){
+  async start(atLeast){
    await video.play();
    if(!video.videoWidth)await new Promise(resolve=>{video.addEventListener('resize',resolve,{once:true});setTimeout(resolve,3000);});
-   const w=video.videoWidth||1280,h=video.videoHeight||720,k=Math.min(1,MAX_W/w,MAX_H/h);
-   canvas.width=Math.round(w*k/2)*2;canvas.height=Math.round(h*k/2)*2;draw();
+   const width=Math.min(MAX_W,Math.max(atLeast,video.videoWidth||1280,(video.videoHeight||720)*16/9));
+   canvas.width=Math.round(width/2)*2;canvas.height=Math.round(width*9/32)*2;draw();
    if(video.requestVideoFrameCallback){
     const next=()=>{if(stopped)return;draw();video.requestVideoFrameCallback(next);};
     video.requestVideoFrameCallback(next);
@@ -145,8 +149,8 @@ function mixer(tabTracks,mic){
 async function start(){
  if(active||starting)return;
  starting=true;paint();hush();
- const streams=[];let picture=null,sound=null;
- const release=()=>{picture?.stop();sound?.stop();for(const s of streams)for(const t of s.getTracks())t.stop();document.body.classList.remove('mb-recording');};
+ const streams=[];let picture=null,sound=null,ownFullscreen=false;
+ const release=()=>{picture?.stop();sound?.stop();for(const s of streams)for(const t of s.getTracks())t.stop();document.body.classList.remove('mb-recording');if(ownFullscreen&&document.fullscreenElement===document.documentElement)leaving=document.exitFullscreen().catch(()=>{});};
  try{
   // Hide private names of pupils before the first captured frame.
   document.body.classList.add('mb-recording');
@@ -162,13 +166,23 @@ async function start(){
    release();say('Запис не почато: браузер не отримав дозволу на показ цієї вкладки.');return;
   }
   streams.push(screen);
+  // On the full screen the board fills the whole 16:9 picture. The browser refuses if its question was answered slowly;
+  // then one more click offers the same, and the recording goes on either way.
+  // The previous recording may still be leaving the full screen.
+  await leaving;leaving=null;
+  const wholeTab=screen.getVideoTracks()[0]?.getSettings().displaySurface==='browser'&&document.fullscreenEnabled&&!document.fullscreenElement;
+  const expand=async()=>{
+   if(!document.fullscreenElement)ownFullscreen=await document.documentElement.requestFullscreen({navigationUI:'hide'}).then(()=>true,()=>false);
+  };
+  if(wholeTab)await expand();
   let mic=null;
   try{mic=await media.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});streams.push(mic);}catch{}
   const view=screen.getVideoTracks()[0];
   if(view.readyState!=='live')throw Error('Показ вкладки зупинено.');
   picture=fixedPicture(view);
   sound=mixer(screen.getAudioTracks(),mic?.getAudioTracks()[0]);
-  const track=await picture.start();
+  // The board may reach the full screen only later, so a small window does not limit the sharpness.
+  const track=await picture.start(wholeTab?window.screen.width*devicePixelRatio:0);
   const type=TYPES.find(t=>MediaRecorder.isTypeSupported(t));
   if(!type)throw Error('Цей браузер не вміє записувати відео.');
   // MP4 parts come out only at key frames; without a fixed interval a still board would keep the whole lesson in memory.
@@ -202,7 +216,9 @@ async function start(){
   view.addEventListener('ended',stop);
   recorder.start(PART_MS);
   active={recorder,meta,failed:false,timer:setInterval(()=>{sound.sync();paint();},500)};
-  if(!mic)say('Запис іде, але без вашого голосу: браузер не дав доступу до мікрофона.',[],true);
+  const offer=wholeTab&&!document.fullscreenElement?[['На весь екран',expand]]:[];
+  if(!mic)say('Запис іде, але без вашого голосу: браузер не дав доступу до мікрофона.',offer,true);
+  else if(offer.length)say('Розгорніть дошку, щоб вона заповнила все відео.',offer);
  }catch(e){
   release();say('Не вдалося почати запис. '+(e?.message&&/[а-яіїє]/i.test(e.message)?e.message:'Спробуйте ще раз у Chrome або Edge.'));
  }finally{starting=false;paint();}
