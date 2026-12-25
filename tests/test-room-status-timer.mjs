@@ -37,7 +37,7 @@ assert.ok(begin>0&&end>begin);
 const rooms=new Map();
 const local=JSON.stringify({pages:[[{_id:1,text:'saved'}]],pi:0});
 const edited=JSON.stringify({pages:[[{_id:1,text:'not yet saved'}]],pi:0});
-const state=vm.createContext({crypto:globalThis.crypto,TextEncoder,
+const state=vm.createContext({crypto:globalThis.crypto,TextEncoder,bridge:()=>({}),matchesStart:async()=>false,
  session:{room:'lesson'},inWorkspace:()=>true,revision:3,baseline:local,conflicted:false,
  sessionStorage:{getItem:k=>rooms.get(k)||null,setItem:(k,v)=>rooms.set(k,v)}});
 vm.runInContext(source.slice(begin,end),state);

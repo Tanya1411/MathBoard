@@ -7,6 +7,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from room_api import request_json
 
 ROOT = Path(__file__).resolve().parents[1]
 API = "https://rooms.fixture.invalid"
@@ -48,8 +49,8 @@ def route(r):
         headers = {"Access-Control-Allow-Origin": base, "Access-Control-Allow-Methods": "POST,OPTIONS", "Access-Control-Allow-Headers": "content-type", "Content-Type": "application/json"}
         if r.request.method == "OPTIONS":
             return r.fulfill(status=204, headers=headers, body="")
-        sent.append(r.request.post_data)
-        result = exchange(r.request.post_data_json)
+        sent.append(json.dumps(request_json(r.request), ensure_ascii=False))
+        result = exchange(request_json(r.request))
         return r.fulfill(status=result["status"], headers=headers, body=json.dumps(result["body"]))
     if url == "https://accounts.google.com/gsi/client":
         return r.fulfill(content_type="application/javascript", body=GSI)

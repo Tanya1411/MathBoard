@@ -1,6 +1,7 @@
 // Run the actual Worker behind Playwright routes with disposable, in-memory rooms.
 // No listening socket, credentials from the environment, external API or media calls.
 import {createInterface} from 'node:readline';
+import {gzipSync} from 'node:zlib';
 import worker,{Room,signTeacherSession} from '../room-worker/worker.mjs';
 const origin='https://mathboard.example', rooms=new Map();
 // Node has no server side of a WebSocket: keep what the room sends until the test collects it.
@@ -13,11 +14,12 @@ class Socket{
  close(){if(this.readyState===1){this.readyState=3;outbox.push({socket:this.key,closed:true})}}
 }
 globalThis.WebSocketPair=class{constructor(){this[0]={};this[1]=new Socket()}};
+const maps=new Map();
 const env={ALLOWED_ORIGIN:origin,ROOM_CREATE_KEY:'test-only-in-memory-0123456789',GOOGLE_CLIENT_ID:'test.apps.googleusercontent.com',ROOMS:{
  idFromName:id=>id,
  get(id){
   if(!rooms.has(id)){
-   const map=new Map();
+   const map=new Map();maps.set(id,map);
    const storage={
     get:async key=>structuredClone(map.get(key)),
     async put(key,value){
@@ -49,6 +51,9 @@ const now=Date.now;let shift=0;Date.now=()=>now()+shift;
 for await(const line of createInterface({input:process.stdin})){
  const body=JSON.parse(line);
  if(body.action==='fixture-clock'){shift=body.ms;process.stdout.write('{"status":200,"body":{}}\n');continue}
+ // A board as the previous version of the Worker stored it: whole, with photos and points inside.
+ if(body.action==='fixture-old-board'){await rooms.get(body.room).storage.put('board',{revision:body.revision,raw:body.raw,at:1,by:'Власник',kind:'edit',mergeFloor:0,history:[]});process.stdout.write('{"status":200,"body":{}}\n');continue}
+ if(body.action==='fixture-usage'){const map=maps.get(body.room);process.stdout.write(JSON.stringify({status:200,body:{photos:[...map.keys()].filter(k=>k.startsWith('image:')).length,board:map.get('board').bytes}})+'\n');continue}
  if(body.action==='fixture-socket'){
   // The first line of a socket carries its ticket, the others are messages from the page.
   let socket=sockets.get(body.key);
@@ -63,8 +68,10 @@ for await(const line of createInterface({input:process.stdin})){
  }
  if(body.action==='create'||body.teacherToken==='fixture')body.teacherToken=(await signTeacherSession('fixture-account',env.ROOM_CREATE_KEY)).teacherToken;
  if(body.credential?.startsWith?.('fixture:'))body.credential=await googleCredential(body.credential.slice(8));
- const response=await worker.fetch(new Request('https://rooms.example/api/rooms',{
-  method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)
+ // Large bodies arrive compressed on their own address.
+ const packed=body['fixture-packed'];delete body['fixture-packed'];
+ const response=await worker.fetch(new Request('https://rooms.example/api/rooms'+(packed?'/board/'+body.room:''),{
+  method:'POST',headers:{Origin:origin,'Content-Type':packed?'application/octet-stream':'application/json'},body:packed?gzipSync(JSON.stringify(body)):JSON.stringify(body)
  }),env);
  process.stdout.write(JSON.stringify({status:response.status,body:await response.json(),sockets:outbox.splice(0)})+'\n');
 }

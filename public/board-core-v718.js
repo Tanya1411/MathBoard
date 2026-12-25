@@ -229,7 +229,7 @@ function compile(src){
   else{var s=step();if(s){var d=Math.hypot(it.b.x-it.a.x,it.b.y-it.a.y)/s*(bg==='grid'?1:SX);if(d>.05&&!it.nl&&bg!=='grid'&&SX===SY){c.font='14px "Trebuchet MS",sans-serif';c.fillText((Math.round(d*10)/10).toString().replace('.',',')+(bg==='grid'?' кл.':' од.'),(it.a.x+it.b.x)/2+6,(it.a.y+it.b.y)/2-6)}}}}
  else if(t==='geo-construction'){drawGeoConstruction(c,it)}
  else if(PK[t]){drawPoly(c,it)}
- else if(t==='img'){var im=getImg(it.iid);if(im&&im.complete&&im.naturalWidth)c.drawImage(im,Math.min(it.a.x,it.b.x),Math.min(it.a.y,it.b.y),Math.abs(it.b.x-it.a.x),Math.abs(it.b.y-it.a.y))}
+ else if(t==='img'){var im=getImg(it.iid);if(im&&im.complete&&im.naturalWidth)c.drawImage(im,Math.min(it.a.x,it.b.x),Math.min(it.a.y,it.b.y),Math.abs(it.b.x-it.a.x),Math.abs(it.b.y-it.a.y));else if(im?.mbWait){c.save();c.globalAlpha=.45;c.strokeStyle='#8a93a6';c.lineWidth=1.5;c.setLineDash([6,5]);c.strokeRect(Math.min(it.a.x,it.b.x),Math.min(it.a.y,it.b.y),Math.abs(it.b.x-it.a.x),Math.abs(it.b.y-it.a.y));c.restore()}}
  else if(t==='angle'){c.lineWidth=it.size;c.beginPath();c.moveTo(it.p1.x,it.p1.y);c.lineTo(it.v.x,it.v.y);c.lineTo(it.p2.x,it.p2.y);c.stroke();
   drawAngleAnnotation(c,it.v,it.p1,it.p2,it.valueOff?'':fmt(Math.round(angleDegrees(it.v,it.p1,it.p2)*10)/10)+'°',it.angleColor||'#d92d20');}
  else if(t==='arc'){c.lineWidth=it.size;c.beginPath();c.arc(it.c.x,it.c.y,it.r,it.a0,it.a1,it.a1<it.a0);c.stroke()}
@@ -1170,11 +1170,32 @@ function mbRoomNextId(){
  while(!id||pages.some(pg=>pg.some(o=>o._id===id))||Object.hasOwn(IMGS,'i'+id));
  return id;
 }
-function snap(includeImages=false,meta){pages[pi]=items;const pageSet=new Set(pages);for(const pg of pages)for(const it of pg)if(!it._id)it._id=mbRoomNextId();
+// A room board: the server keeps lines in a short form and photos apart (room-worker/board-store.mjs has the same two functions).
+const mbOnlineBoard=!!mbBoardQuery().get('mbOnlineRoom')&&/^[a-f0-9]{32}$/.test(mbBoardQuery().get('mbWorkspace')||''),MB_INK=new Set(['pen','marker','eraser']);
+function mbBoardQuery(){return new URLSearchParams(globalThis.location?.search||'')}
+function mbPackPoints(pts){
+ let x=0,y=0,out='';
+ for(const p of pts){
+  if(!p||typeof p!=='object'||Object.keys(p).length!==2||!Number.isFinite(p.x)||!Number.isFinite(p.y)||Math.abs(p.x)>1e9||Math.abs(p.y)>1e9)return pts;
+  const nx=Math.round(p.x*100),ny=Math.round(p.y*100);
+  out+=(out?' ':'')+(nx-x)+' '+(ny-y);x=nx;y=ny;
+ }
+ return out||pts;
+}
+function mbUnpackPoints(text){
+ if(!/^-?\d+ -?\d+(?: -?\d+ -?\d+)*$/.test(text))throw Error('Некоректні точки лінії.');
+ const n=text.split(' '),pts=[];let x=0,y=0;
+ for(let i=0;i<n.length;i+=2){x+=Number(n[i]);y+=Number(n[i+1]);pts.push({x:x/100,y:y/100})}
+ return pts;
+}
+function mbUnpackLesson(d){if(Array.isArray(d?.pages))for(const pg of d.pages)if(Array.isArray(pg))for(const o of pg)if(o&&typeof o.pts==='string'&&MB_INK.has(o.type))o.pts=mbUnpackPoints(o.pts);return d}
+// The same precision on this screen and on the server, otherwise every reply would look like a change.
+function mbRoundInk(){for(const pg of pages)for(const it of pg)if(MB_INK.has(it.type)&&!it.face&&Array.isArray(it.pts))for(const p of it.pts){p.x=Math.round(p.x*100)/100;p.y=Math.round(p.y*100)/100}}
+function snap(includeImages=false,meta,shared=false){pages[pi]=items;const pageSet=new Set(pages);if(mbOnlineBoard)mbRoundInk();for(const pg of pages)for(const it of pg)if(!it._id)it._id=mbRoomNextId();
  const data={pi:pi,pages:pages};if(meta!==undefined)data.lessonV4=meta;if(includeImages){data.imgs=Object.create(null);for(const id of mbImageIds(pages))if(IMGS[id])data.imgs[id]=IMGS[id]}
- return JSON.stringify(data,function(k,v){if(k!==''&&v&&typeof v==='object'&&!Array.isArray(v)&&v._id&&!pageSet.has(this))return{$id:v._id};return v})}
+ return JSON.stringify(data,function(k,v){if(k!==''&&v&&typeof v==='object'&&!Array.isArray(v)&&v._id&&!pageSet.has(this))return{$id:v._id};if(shared&&k==='pts'&&Array.isArray(v)&&this._id&&MB_INK.has(this.type)&&!this.face)return mbPackPoints(v);return v})}
 function fixRefs(o,map){if(!o||typeof o!=='object')return o;if(Array.isArray(o)){for(var i=0;i<o.length;i++)o[i]=fixRefs(o[i],map);return o}if(o.$id!==undefined&&Object.keys(o).length===1)return map[o.$id];for(var k in o)o[k]=fixRefs(o[k],map);return o}
-function restore(s){globalThis.window?.mb645Drag?.cancel();var d=JSON.parse(s),map=Object.create(null);if(d.imgs)for(var q of Object.keys(d.imgs)){if(IMGS[q]!==d.imgs[q])delete imgC[q];IMGS[q]=d.imgs[q];}
+function restore(s){globalThis.window?.mb645Drag?.cancel();var d=mbUnpackLesson(JSON.parse(s)),map=Object.create(null);if(d.imgs)for(var q of Object.keys(d.imgs)){if(IMGS[q]!==d.imgs[q])delete imgC[q];IMGS[q]=d.imgs[q];}
  d.pages.forEach(function(pg){pg.forEach(function(i){map[i._id]=i})});
  d.pages.forEach(function(pg){pg.forEach(function(it){for(var k in it)it[k]=fixRefs(it[k],map)})});
  if(d.boardAppearance&&!mb138WorkspaceSuffix){const a=d.boardAppearance,t=mb719Theme(a.theme),b=mb719Background(a.bg);if(b){bg=b;document.getElementById('bg').value=b}if(t){if(window.mb719ApplyTheme)window.mb719ApplyTheme(t);else try{localStorage.setItem('mathboard-theme',t)}catch{}}}pages=d.pages;pi=Math.min(d.pi||0,pages.length-1);items=pages[pi];sel=null;FACE=null;AP=null;redo=[];geoConstructionState=null;editingStandardGraph=null;cur=null;tp=null;LK=null;LKq=null;if(txt){txt.value='';txt.style.display='none';}
@@ -1188,7 +1209,9 @@ function mb719Appearance(){return {theme:mb719Theme(document.getElementById('the
 function mb719Theme(v){return ['light','dark','green'].includes(v)?v:null}
 function mb719Background(v){return ['grid','blank','lines','coord','numline'].includes(v)?v:null}
 function mb719WithAppearance(raw){return mb138WorkspaceSuffix?raw:raw.slice(0,-1)+',"boardAppearance":'+JSON.stringify(mb719Appearance())+'}'}
-function full(){return mb719WithAppearance(snap(true))}
+// A copy that leaves the room carries its photos inside.
+function mbWholeBoard(){const raw=full();return mbOnlineBoard&&window.mbRoomImages?window.mbRoomImages.fill(raw):raw}
+function full(shared=false){return mb719WithAppearance(snap(true,undefined,shared))}
 // Retain resources needed by Undo/Redo, but release unused decoded images.
 var mbHistImageCache=new Map();
 // v622: history-only image resources are included in a separate retention budget.
@@ -1218,7 +1241,7 @@ function mbRemapImages(d){
  var mb138WorkspaceParam=new URLSearchParams(location.search).get('mbWorkspace')||'',mb138WorkspaceSuffix=/^[a-f0-9]{32}$/.test(mb138WorkspaceParam)?':workspace:'+mb138WorkspaceParam:'', mb709InitialTab=(!mb138WorkspaceSuffix&&/^[a-f0-9]{32}$/.test(new URLSearchParams(location.search).get('mbBoardTab')||''))?new URLSearchParams(location.search).get('mbBoardTab'):'default',MB_SAVE_KEY='mathboard-v1'+mb138WorkspaceSuffix+(mb709InitialTab==='default'?'':':board:'+mb709InitialTab),MB_BACKUP_KEY='mathboard-v1-before-import'+mb138WorkspaceSuffix+(mb709InitialTab==='default'?'':':board:'+mb709InitialTab),mbSaveState='idle',mbSaveDetail='',mbLastSaved='',mbStartupWarning='',mbDirty=false,mbRecoveryRaw=null,mbRecoveryBlocked=false,mb67Observed=undefined,mb67Conflict=false;
  function validFormulaTree(tree){const stack=[tree];while(stack.length){const seq=stack.pop();if(!Array.isArray(seq))return false;for(const n of seq){if(!n||typeof n!=='object'||Array.isArray(n)||typeof n.t!=='string')return false;if(n.t==='c'){if(typeof n.v!=='string'||n.s!=null)return false;continue}if(!Array.isArray(n.s)||!n.s.length)return false;const need=({f:2,m:3,nr:2,pw:2,sb:2})[n.t]||1;if(n.s.length<need)return false;if(['matrix','system','mb133-array'].includes(n.t)){const cols=n.t==='mb133-array'?n.cols:(n.cols??1);if(!Number.isInteger(cols)||cols<1||cols>n.s.length||n.s.length%cols!==0)return false;}for(const slot of n.s)stack.push(slot);}}return true;}
 function mbValidateLesson(raw){
-  var d=JSON.parse(raw);if(!d||typeof d!=='object'||!Array.isArray(d.pages)||!d.pages.length||!d.pages.every(Array.isArray))throw new Error('Файл не містить сторінок дошки.');
+  var d=mbUnpackLesson(JSON.parse(raw));if(!d||typeof d!=='object'||!Array.isArray(d.pages)||!d.pages.length||!d.pages.every(Array.isArray))throw new Error('Файл не містить сторінок дошки.');
   if(d.pi!=null&&(!Number.isInteger(d.pi)||d.pi<0||d.pi>=d.pages.length))throw new Error('Некоректний номер сторінки.');
   var ids=new Set();for(var pg of d.pages)for(var it of pg){if(!it||typeof it!=='object'||Array.isArray(it)||typeof it.type!=='string')throw new Error('Некоректний об’єкт дошки.');if(it._id!=null){if(!Number.isSafeInteger(it._id)||it._id<1||ids.has(it._id))throw new Error('Некоректні або повторні ідентифікатори.');ids.add(it._id)}}
   // V9.9.8: validate the required geometry before touching the current lesson.
@@ -1243,7 +1266,7 @@ function mbValidateLesson(raw){
    if(!valid)throw new Error('Некоректні дані об’єкта «'+t+'»: сторінка '+(pageNo+1)+', об’єкт '+(objNo+1)+'.');
   }
   if(d.imgs!=null&&(typeof d.imgs!=='object'||Array.isArray(d.imgs)))throw new Error('Некоректний список зображень.');
-  for(var id of mbImageIds(d.pages)){if(typeof id!=='string'||!/^i[0-9]+$/.test(id)||!d.imgs||!Object.prototype.hasOwnProperty.call(d.imgs,id)||typeof d.imgs[id]!=='string'||!/^data:image\/(?:png|jpeg|jpg|webp|gif|bmp|svg\+xml|avif|x-icon);/i.test(d.imgs[id]))throw new Error('Відсутнє або некоректне зображення у файлі.');} 
+  for(var id of mbImageIds(d.pages)){if(typeof id!=='string'||!/^i[0-9]+$/.test(id)||!d.imgs||!Object.prototype.hasOwnProperty.call(d.imgs,id)||typeof d.imgs[id]!=='string'||!(mbOnlineBoard&&/^mbimg:[a-f0-9]{64}$/.test(d.imgs[id]))&&!/^data:image\/(?:png|jpeg|jpg|webp|gif|bmp|svg\+xml|avif|x-icon);/i.test(d.imgs[id]))throw new Error('Відсутнє або некоректне зображення у файлі.');} 
   if(d.lessonV4!=null){const m=d.lessonV4;if(!m||typeof m!=='object'||Array.isArray(m)||m.pages!=null&&!Array.isArray(m.pages)||['title','grade','goal'].some(k=>m[k]!=null&&typeof m[k]!=='string'))throw new Error('Некоректний план уроку.');if(Array.isArray(m.pages)&&m.pages.some(p=>p!=null&&(typeof p!=='object'||Array.isArray(p)||['title','notes'].some(k=>p[k]!=null&&typeof p[k]!=='string'))))throw new Error('Некоректні дані сторінки уроку.');}
   var stack=[[d,0]];while(stack.length){var [v,depth]=stack.pop();if(typeof v==='number'&&!Number.isFinite(v))throw new Error('Недопустиме числове значення.');if(!v||typeof v!=='object')continue;if(depth>100)throw new Error('Надмірна вкладеність даних уроку.');if(Object.prototype.hasOwnProperty.call(v,'__proto__')||Object.prototype.hasOwnProperty.call(v,'constructor')||Object.prototype.hasOwnProperty.call(v,'prototype'))throw new Error('Недопустима властивість у файлі.');if(Object.keys(v).length===1&&Object.prototype.hasOwnProperty.call(v,'$id')){if(!ids.has(v.$id))throw new Error('У файлі відсутня вихідна фігура для залежної побудови.');continue;}for(var k of Object.keys(v))stack.push([v[k],depth+1]);}
   // Point and function references must address coordinate planes, curves must reference points.
@@ -1281,13 +1304,20 @@ function mbValidateLesson(raw){
  function mbStatus(state,detail){mbSaveState=state;mbSaveDetail=detail||'';var b=document.getElementById('mb932-save-status');if(b){b.dataset.state=state;b.hidden=state!=='warning'&&state!=='error';var label={idle:'Автозбереження',saved:'Збережено',pending:'Збереження…',error:'Не збережено',warning:'Перевірте збереження'}[state];b.textContent=label;b.title=mbSaveDetail||label;b.setAttribute('aria-label',label+(mbSaveDetail?'. '+mbSaveDetail:''));}}
  // v66: reuse the just-committed snapshot; serialize image resources only once.
  function mb66FullFromSnapshot(snapshot){const imgs=Object.create(null);for(const id of mbImageIds(pages))if(IMGS[id])imgs[id]=IMGS[id];return mb719WithAppearance(snapshot.slice(0,-1)+',"imgs":'+JSON.stringify(imgs)+'}')}
- function mbPersist(snapshot){if(mbRecoveryBlocked){mbDirty=true;mbStatus('warning',mbStartupWarning);window.mb309Cloud?.localFailure?.();return false}try{var raw=typeof snapshot==='string'?mb66FullFromSnapshot(snapshot):full();const existing=localStorage.getItem(MB_SAVE_KEY);
+ // The server holds the shared board. When this browser is full, give up the extra copies instead of stopping the lesson.
+ function mbStoreRoomCopy(raw){
+  try{localStorage.setItem(MB_SAVE_KEY,raw);return true}catch{}
+  localStorage.removeItem(MB_BACKUP_KEY);
+  try{localStorage.setItem(MB_SAVE_KEY,raw);return true}catch{}
+  localStorage.removeItem(MB_SAVE_KEY);return false;
+ }
+ function mbPersist(snapshot){if(mbRecoveryBlocked){mbDirty=true;mbStatus('warning',mbStartupWarning);window.mb309Cloud?.localFailure?.();return false}try{var raw=mbOnlineBoard?full(true):typeof snapshot==='string'?mb66FullFromSnapshot(snapshot):full();const existing=localStorage.getItem(MB_SAVE_KEY);
  if(existing!==raw&&(mb67Observed===undefined?existing!==null:existing!==mb67Observed)){mb67Conflict=true;mbRecoveryRaw=existing;mbDirty=true;mbStatus('warning','Локальна копія змінилася в іншій вкладці або після збою. Автоперезапис заблоковано. Завантажте поточний JSON або підтвердьте заміну через меню збереження.');window.mb309Cloud?.localFailure?.();return false;}
- if(existing!==raw){localStorage.setItem(MB_SAVE_KEY,raw);}mb67Observed=raw;mbLastSaved=raw;mb67Conflict=false;mbDirty=false;mbStatus(mbStartupWarning?'warning':'saved',mbStartupWarning||'Локальна копія в цьому браузері. Для перенесення збережіть JSON.');try{window.mb309Cloud?.changed(raw)}catch(e){}if(mb138WorkspaceSuffix&&existing!==raw)window.dispatchEvent(new Event('mb-room-board-change'));return true;}catch(e){mbDirty=true;mbStatus('error','Браузер не зберіг зміни. Збережіть урок у JSON.');window.mb309Cloud?.localFailure?.();return false;}}
+ if(existing!==raw){const stored=mbOnlineBoard?mbStoreRoomCopy(raw):localStorage.setItem(MB_SAVE_KEY,raw);if(stored===false)raw=null;}mb67Observed=raw;mbLastSaved=raw||'';mb67Conflict=false;mbDirty=false;if(raw===null)mbStatus('warning','У браузері бракує місця для копії цієї дошки. Вона зберігається на сервері; не закривайте вкладку, доки не побачите «Збережено».');else mbStatus(mbStartupWarning?'warning':'saved',mbStartupWarning||'Локальна копія в цьому браузері. Для перенесення збережіть JSON.');try{if(raw!==null)window.mb309Cloud?.changed(raw)}catch(e){}if(mb138WorkspaceSuffix&&existing!==raw)window.dispatchEvent(new Event('mb-room-board-change'));return true;}catch(e){mbDirty=true;mbStatus('error','Браузер не зберіг зміни. Збережіть урок у JSON.');window.mb309Cloud?.localFailure?.();return false;}}
  // Approximate UTF-16 history budget (excludes image resources). Always retain two latest states.
  function mb995TrimHistory(list,maxChars=16000000){let total=list.reduce((n,v)=>n+v.length,0);while(list.length>2&&(list.length>80||total>maxChars))total-=list.shift().length;return total}
  function commitHist(){var s=snap();if(s===HLAST)return;if(HLAST&&s.replace(/^\{"pi":\d+,/,'{')===HLAST.replace(/^\{"pi":\d+,/,'{')){const ids=mbHistImageCache.get(HLAST);hist[hpos]=HLAST=s;if(ids)mbHistImageCache.set(s,ids);mb622CleanHistoryCache();window.mb128?.recordHistory?.(s,hist);mbDirty=true;mbPersist(s);return}hist=hist.slice(0,hpos+1);hist.push(s);const live=mbImageIds(pages);mbHistImageCache.set(s,live);mb995TrimHistory(hist);mb622TrimImageHistory(hist,live,IMGS,mb622HistoryIds);hpos=hist.length-1;HLAST=s;window.mb128?.recordHistory?.(s,hist);mbDirty=true;mbPruneImages();mbPersist(s);}
- function mbCheckpoint(){try{var raw=full();localStorage.setItem(MB_BACKUP_KEY,raw);return true}catch(e){return false}}
+ function mbCheckpoint(){try{var raw=full(mbOnlineBoard);localStorage.setItem(MB_BACKUP_KEY,raw);return true}catch(e){if(!mbOnlineBoard)return false;try{localStorage.removeItem(MB_BACKUP_KEY)}catch{}return true}}
  function mbLoadLesson(raw,checkpoint){globalThis.window?.mb645Drag?.cancel();raw=JSON.stringify(mbRemapImages(mbValidateLesson(raw)));commitText();clearTimeout(htm);commitHist();var prev=full();if(mbRecoveryBlocked&&!confirm('Попередня локальна копія пошкоджена. Відкриття справного уроку замінить її. Пошкоджена копія буде доступна для завантаження до закриття цієї вкладки. Продовжити?'))return false;if(checkpoint&&!mbRecoveryBlocked&&!mbCheckpoint()&&!confirm('Не вдалося створити локальну резервну копію. Продовжити відкриття уроку?'))return false;try{window.mb309Cloud?.detach('Відкрито інший урок.');restore(raw);commitHist();mbRecoveryBlocked=false;mbStartupWarning='';mbPersist();return true}catch(e){restore(prev);throw e}}
 
 // v411: validate the target snapshot, restore it, then move the history cursor.
@@ -1322,7 +1352,11 @@ function undo(){return mb411HistoryStep(-1)}
 function redoF(){return mb411HistoryStep(1)}
 var mb622ImageFrame=0;
 function mb622QueueImageRefresh(){if(mb622ImageFrame)return;mb622ImageFrame=requestAnimationFrame(()=>{mb622ImageFrame=0;draw();window.mathboardRefreshPageStrip?.()})}
-function getImg(id){if(!imgC[id]&&IMGS[id]){const i=new Image();imgC[id]=i;i.onload=function(){if(imgC[id]===i)mb622QueueImageRefresh()};i.src=IMGS[id]}return imgC[id]}
+function getImg(id){if(!imgC[id]&&IMGS[id]){const i=new Image();imgC[id]=i;i.onload=function(){if(imgC[id]===i)mb622QueueImageRefresh()};const v=IMGS[id],store=window.mbRoomImages;
+ if(!store?.isRef(v))i.src=v;
+ else if(store.peek(v))i.src=store.peek(v);
+ else{i.mbWait=store.load(v).then(data=>{delete i.mbWait;i.src=data});i.mbWait.catch(()=>setTimeout(()=>{if(imgC[id]===i){delete imgC[id];mb622QueueImageRefresh()}},store.retryIn(v)+100))}
+}return imgC[id]}
 function mbOptimizeImage(im,url){
  // Preserve SVG and animated formats; preserve small raster originals when already efficient.
  if(!/^data:image\/(png|jpeg|jpg|webp);/i.test(url))return url;
@@ -1363,10 +1397,10 @@ let mbPhotoPending=false;
   if(mbPhotoPending){msg.textContent='Зачекайте, попередні фото ще додаються.';return}
   if(files.length>9){mbFileError('Виберіть до 9 фото за раз.');return}
   mbPhotoPending=true;
-  const room=!!mb138WorkspaceSuffix;
+  const room=!!mb138WorkspaceSuffix,store=mbOnlineBoard&&window.mbRoomImages?.limit?window.mbRoomImages:null;
   try{
    // Decode on-device before committing anything. Keep the source page and a single undo step.
-   const available=()=>room?512*1024-new Blob([full()]).size-4096:25*1024*1024;
+   const available=()=>store?store.limit*files.length:room?512*1024-new Blob([full()]).size-4096:25*1024*1024;
    const budget=Math.floor(available()/files.length)-512;
    if(budget<1024)throw Error('На спільній дошці бракує місця для фото.');
    const images=[];
@@ -1375,7 +1409,10 @@ let mbPhotoPending=false;
     images.push(await window.mb54Import.photoData(f,budget));
     if(!mb617ImageReady(target))return;
    }
-   if(room&&available()<images.reduce((sum,img)=>sum+img.url.length+512,0))throw Error('На спільній дошці бракує місця для фото.');
+   // On a shared board a photo is stored beside the board, never inside it.
+   if(store)for(const image of images)image.url=await store.keep(image.url);
+   if(!mb617ImageReady(target))return;
+   if(room&&!store&&available()<images.reduce((sum,img)=>sum+img.url.length+512,0))throw Error('На спільній дошці бракує місця для фото.');
    const cols=Math.ceil(Math.sqrt(images.length)),rows=Math.ceil(images.length/cols);
    const span=images.length===1 ? .6 : .86,cellW=target.w*span/cols,cellH=target.h*span/rows;
    mb86Start();
@@ -1406,7 +1443,7 @@ function dl(name,data){
  }catch(err){if(msg)msg.textContent='Не вдалося зберегти файл';return false}
  finally{if(a)try{a.remove()}catch{}if(url){if(started)setTimeout(()=>URL.revokeObjectURL(url),1500);else URL.revokeObjectURL(url)}}
 }
-function mb629ExportJson(){try{commitText();commitHist();return dl('urok.json',full())}catch(e){if(msg)msg.textContent='Не вдалося підготувати JSON: '+(e.message||'помилка');return false}}
+function mb629ExportJson(){try{commitText();commitHist();const raw=mbWholeBoard();if(mbOnlineBoard&&window.mbRoomImages?.refs(raw).length)throw Error('фото ще завантажуються, повторіть за кілька секунд');return dl('urok.json',raw)}catch(e){if(msg)msg.textContent='Не вдалося підготувати JSON: '+(e.message||'помилка');return false}}
 // Keep export coherent across asynchronous decoding and raster encoding.
 function mb629ExportGuard(){
  const raw=snap(),owner=items,order=pages.slice(),resources=new Map([...mbImageIds(pages)].map(id=>[id,IMGS[id]]));
@@ -1427,7 +1464,7 @@ function mb629Wait(p,cancelled=()=>false,limit=30000){
  Promise.resolve(p).then(v=>finish(resolve,v),e=>finish(reject,e));if(cancelled())finish(reject,new Error('Експорт скасовано.'));
  });
 }
-async function mbReadyImages(pg,opt,cancelled){await mb629Wait(Promise.all([...mb629VisibleImages(pg,opt)].map(async id=>{var im=getImg(id);if(!im)throw new Error('Відсутнє зображення');if(im.decode)await im.decode();if(!im.naturalWidth)throw new Error('Зображення пошкоджене')})),cancelled)}
+async function mbReadyImages(pg,opt,cancelled){await mb629Wait(Promise.all([...mb629VisibleImages(pg,opt)].map(async id=>{var im=getImg(id);if(!im)throw new Error('Відсутнє зображення');if(im.mbWait)await im.mbWait;if(im.decode)await im.decode();if(!im.naturalWidth)throw new Error('Зображення пошкоджене')})),cancelled)}
 function mb629Blob(canvas,type,quality,cancelled){return mb629Wait(new Promise((resolve,reject)=>canvas.toBlob(b=>b&&b.size?resolve(b):reject(new Error('Не вдалося створити зображення сторінки.')),type,quality)),cancelled)}
 // V9.3.5 — export on independent canvases; keep viewport and selection untouched.
 var mbExportBusy=false;
@@ -2210,7 +2247,7 @@ cv.addEventListener('dblclick',function(e){if(tool==='formula')return;var h=hit(
 (function(){
  var $=function(i){return document.getElementById(i)},wr=wrap;
  // автозбереження та історія
- try{var sv=localStorage.getItem(MB_SAVE_KEY);mb67Observed=sv;if(sv){mbValidateLesson(sv);restore(sv);mbLastSaved=sv}}catch(e){mbRecoveryRaw=typeof sv==='string'?sv:null;mbRecoveryBlocked=mbRecoveryRaw!==null;mbStartupWarning=mbRecoveryBlocked?'Попередню локальну копію не вдалося відкрити. Автозбереження призупинено, щоб не перезаписати дані. Завантажте пошкоджену копію в меню збереження або відкрийте справний JSON.':'Локальне сховище недоступне. Збережіть урок у JSON.';mbStatus('warning',mbStartupWarning)}
+ try{var sv=localStorage.getItem(MB_SAVE_KEY);mb67Observed=sv;if(mbOnlineBoard)window.mbRoomStartCopy=sv;if(sv){mbValidateLesson(sv);restore(sv);mbLastSaved=sv}}catch(e){mbRecoveryRaw=typeof sv==='string'?sv:null;mbRecoveryBlocked=mbRecoveryRaw!==null;mbStartupWarning=mbRecoveryBlocked?'Попередню локальну копію не вдалося відкрити. Автозбереження призупинено, щоб не перезаписати дані. Завантажте пошкоджену копію в меню збереження або відкрийте справний JSON.':'Локальне сховище недоступне. Збережіть урок у JSON.';mbStatus('warning',mbStartupWarning)}
  hist=[snap()];HLAST=hist[0];hpos=0;
  ['pointerup','click','keyup','change','input'].forEach(function(ev){document.addEventListener(ev,function(){clearTimeout(htm);htm=setTimeout(()=>{htm=null;commitHist()},80)},true)});
  // Flush the last completed gesture before starting the next one, even within the 80 ms debounce.
@@ -4134,7 +4171,7 @@ function mb651ScanZeros(fn,a,b,n=384){
   ensureLessonPages();
   // V9.3.1: lesson metadata belongs to each history snapshot.
   var _snapV931=snap;
-  snap=function(includeImages=false){ensureLessonPages();return _snapV931(includeImages,lessonMeta)};
+  snap=function(includeImages=false,_meta,shared=false){ensureLessonPages();return _snapV931(includeImages,lessonMeta,shared)};
   hist=[snap()];hpos=0;HLAST=hist[0];
 
   // Show page names in the filmstrip. Double-click a thumbnail to edit its title.
@@ -4967,7 +5004,7 @@ function manager346(){
  const roles={model:'Модель',table:'Таблиця',graph:'Графік'};
  function guard(list){if(owner!==items||!mb18v20CanEdit()||presenting||document.body.matches('.mb128-student-mode,.mb939-classroom,.lesson-presenting'))throw Error('Потрібна поточна особиста дошка в режимі редагування.');if(!list.length||list.some(o=>!items.includes(o)||mb65Locked(o)||!eligible(o)))throw Error('Відкрийте та розблокуйте всі компоненти.');}
  function finish(){redo=[];draw();commitHist();window.mathboardRefreshPageStrip?.();window.mathboardRefreshInspector?.();}
- function portable348(list,name){if(list.length>3||new Set(list.map(o=>o.mb344Role)).size!==list.length||list.some(o=>o.type!=='img'||!Object.hasOwn(roles,o.mb344Role)))throw Error('Некоректний комплект.');return {format:'mmco-research-1',name,parts:list.map(o=>({role:o.mb344Role,a:o.a,b:o.b,data:o.mb343Lab,image:IMGS[o.iid]}))};}
+ function portable348(list,name){if(list.length>3||new Set(list.map(o=>o.mb344Role)).size!==list.length||list.some(o=>o.type!=='img'||!Object.hasOwn(roles,o.mb344Role)))throw Error('Некоректний комплект.');return {format:'mmco-research-1',name,parts:list.map(o=>({role:o.mb344Role,a:o.a,b:o.b,data:o.mb343Lab,image:window.mbRoomImages?.peek(IMGS[o.iid])||IMGS[o.iid]}))};}
  function validate348(v){if(!v||v.format!=='mmco-research-1'||typeof v.name!=='string'||v.name.length>100||!Array.isArray(v.parts)||!v.parts.length||v.parts.length>3||new Set(v.parts.map(p=>p.role)).size!==v.parts.length)throw Error('Некоректний файл дослідження.');return v.parts.map(p=>{if(!Object.hasOwn(roles,p.role)||![p.a,p.b].every(q=>q&&Number.isFinite(q.x)&&Number.isFinite(q.y)&&Math.abs(q.x)<1e7&&Math.abs(q.y)<1e7)||p.a.x===p.b.x||p.a.y===p.b.y||typeof p.image!=='string'||!/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(p.image))throw Error('Некоректний компонент.');const t=p.data;if(!t||t.version!==1||!Array.isArray(t.samples)||t.samples.length>20||typeof t.hypothesis!=='string'||t.hypothesis.length>600||typeof t.conclusion!=='string'||t.conclusion.length>1000)throw Error('Некоректні дані лабораторії.');labModel333(t.kind,t.values);t.samples.forEach(x=>labModel333(t.kind,x));return {role:p.role,a:{x:p.a.x,y:p.a.y},b:{x:p.b.x,y:p.b.y},image:p.image,data:{version:1,kind:t.kind,values:t.values,samples:t.samples,hypothesis:t.hypothesis,conclusion:t.conclusion,fit:t.fit===true,x:Number.isInteger(t.x)?t.x:0,y:Number.isInteger(t.y)?t.y:0}}});}
  async function target348(){if(pages.length<2)throw Error('Створіть іншу сторінку.');const v=await window.mbDialogs.prompt('Номер сторінки призначення (1–'+pages.length+')',String(pi===0?2:1));if(v===null)return null;const j=Number(v)-1;if(!Number.isInteger(j)||j<0||j>=pages.length||j===pi)throw Error('Оберіть іншу наявну сторінку.');return j;}
  function independent348(list){const set=new Set(list);if(list.some(o=>o.boardGroup||o.mb329Ref||o.mb328Given||mbGroupRefs(o).size)||pages.flat().some(o=>!set.has(o)&&[...mbGroupRefs(o)].some(r=>set.has(r))))throw Error('Комплект має залежності або належить завданню.');}
@@ -8934,7 +8971,7 @@ const list=()=>tx('readonly',(s,done)=>{let r=s.getAll();r.onsuccess=()=>done(r.
 const get=id=>tx('readonly',(s,done)=>{let r=s.get(id);r.onsuccess=()=>done(r.result)});
 const remove=id=>tx('readwrite',s=>s.delete(id));
 function info(raw){let d=mbValidateLesson(raw);return {title:(d.lessonV4?.title||'Урок математики').slice(0,100),pages:d.pages.length,objects:d.pages.reduce((n,p)=>n+p.length,0),bytes:new Blob([raw]).size}}
-async function save(raw,kind='manual',name=''){let m=info(raw);if(m.bytes>MAXBYTES)throw Error('Копія перевищує 32 МіБ. Збережіть JSON на диск.');let rec={...m,title:String(name||m.title).slice(0,100),kind:kind==='auto'?'auto':'manual',time:Date.now(),id:typeof crypto.randomUUID==='function'?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2),raw};return tx('readwrite',(s,done)=>{let r=s.getAll();r.onsuccess=()=>{let a=r.result;if(rec.kind==='auto'){let old=a.filter(x=>x.kind==='auto').sort((x,y)=>y.time-x.time);if(old[0]?.raw===raw){done(old[0]);return}let bytes=rec.bytes;let keep=0;for(let x of old){if(keep>=MAX-1||bytes+x.bytes>MAXBYTES)s.delete(x.id);else{bytes+=x.bytes;keep++}}}s.put(rec);done(rec)}})}
+async function save(raw,kind='manual',name=''){if(mbOnlineBoard&&window.mbRoomImages)raw=JSON.stringify(mbUnpackLesson(JSON.parse(await window.mbRoomImages.whole(raw))));let m=info(raw);if(m.bytes>MAXBYTES)throw Error('Копія перевищує 32 МіБ. Збережіть JSON на диск.');let rec={...m,title:String(name||m.title).slice(0,100),kind:kind==='auto'?'auto':'manual',time:Date.now(),id:typeof crypto.randomUUID==='function'?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2),raw};return tx('readwrite',(s,done)=>{let r=s.getAll();r.onsuccess=()=>{let a=r.result;if(rec.kind==='auto'){let old=a.filter(x=>x.kind==='auto').sort((x,y)=>y.time-x.time);if(old[0]?.raw===raw){done(old[0]);return}let bytes=rec.bytes;let keep=0;for(let x of old){if(keep>=MAX-1||bytes+x.bytes>MAXBYTES)s.delete(x.id);else{bytes+=x.bytes;keep++}}}s.put(rec);done(rec)}})}
 // v414: retain the earliest scheduled deadline, even during continuous edits.
 function scheduleBackup(delay){const due=Date.now()+Math.max(0,delay);if(timer!==null&&deadline<=due)return;if(timer!==null)clearTimeout(timer);deadline=due;timer=setTimeout(()=>{timer=null;deadline=0;backupNow()},Math.max(0,due-Date.now()))}
 function cancelBackupTimer(){if(timer!==null)clearTimeout(timer);timer=null;deadline=0}
@@ -8944,7 +8981,7 @@ function queue(raw){if(!raw)return;if(!busy&&raw===lastAuto){pending=null;cancel
 function flushArchive(){if(!mbRecoveryBlocked&&pending)void backupNow()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flushArchive()});window.addEventListener('pagehide',flushArchive);
 const oldPersist=mbPersist;mbPersist=function(){let result=oldPersist.apply(this,arguments);if(!mbRecoveryBlocked){try{queue(result?mbLastSaved:full())}catch(e){lastError=e.message}}return result};
-function current(){commitText();clearTimeout(htm);commitHist();return full()}
+function current(){commitText();clearTimeout(htm);commitHist();return mbWholeBoard()}
 // v628: archive restoration is a transaction guarded against edits while awaiting IndexedDB.
 let mb628Restoring=false;
 async function restoreCopy(id,stillOpen=()=>true){
@@ -14041,7 +14078,7 @@ window.mbRelease112={algebra198,arithmetic193,applied188,mb233Valid,mb228Sequenc
  })();
 
 
- var mb309BeforeBinding=null;window.mb78CloudBoard={preview(raw){const oldImages=IMGS,oldCache=imgC,oldItems=items,oldBg=bg,oldCell=CELL,oldUnit=UNIT,oldSX=SX,oldSY=SY,oldGX=gridOriginX,oldGY=gridOriginY,root=document.documentElement,oldTheme=root.dataset.boardTheme;let c;try{const d=mbValidateLesson(raw),a=d.boardAppearance||{},theme=mb719Theme(a.theme)||mb719Theme(document.getElementById('theme')?.value)||'light',map=Object.create(null);bg=mb719Background(a.bg)||bg;const positive=(v,old,min=.001)=>Number.isFinite(v)&&v>=min&&v<=10000?v:old;CELL=positive(a.cell,CELL,4);UNIT=positive(a.unit,UNIT,4);SX=positive(a.sx,SX);SY=positive(a.sy,SY);gridOriginX=Number.isFinite(a.gridX)&&Math.abs(a.gridX)<1e7?a.gridX:gridOriginX;gridOriginY=Number.isFinite(a.gridY)&&Math.abs(a.gridY)<1e7?a.gridY:gridOriginY;root.dataset.boardTheme=theme;for(const p of d.pages)for(const o of p)if(o._id!=null)map[o._id]=o;for(const p of d.pages)for(const o of p)for(const k of Object.keys(o))o[k]=fixRefs(o[k],map);IMGS=d.imgs||{};imgC=Object.create(null);for(const k of Object.keys(IMGS))if(oldImages[k]===IMGS[k]&&oldCache[k]?.complete)imgC[k]=oldCache[k];const pg=d.pages.find(p=>{items=p;return p.some(o=>!layerHidden(o)&&!o.mb954Answer)})||d.pages[0];if(!pg)return null;items=pg;for(const width of [1600,1280,960]){c=mbExportCanvas(pg,{area:'fit',format:'screen',paper:'theme',theme,width,fitZoomMax:2.5,hideAnswers:true});const png=c.toDataURL('image/png');if(/^data:image\/png;base64,/.test(png)&&png.length<1900000)return png;for(const quality of [.96,.92,.86]){const jpg=c.toDataURL('image/jpeg',quality);if(/^data:image\/jpeg;base64,/.test(jpg)&&jpg.length<1900000)return jpg}c.width=c.height=1;c=null}return null}catch{return null}finally{if(c)c.width=c.height=1;items=oldItems;IMGS=oldImages;imgC=oldCache;bg=oldBg;CELL=oldCell;UNIT=oldUnit;SX=oldSX;SY=oldSY;gridOriginX=oldGX;gridOriginY=oldGY;if(oldTheme===undefined)delete root.dataset.boardTheme;else root.dataset.boardTheme=oldTheme}},markCloudBoundary(){mb309BeforeBinding=new Set(hist.filter((_,i)=>i!==hpos))},clearCloudBoundary(){mb309BeforeBinding=null},cloudReady(){return !mbRecoveryBlocked&&!mb67Conflict&&!mbDirty&&!document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom')},snapshot(){if(document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom'))throw Error('Вийдіть з режиму презентації або учня.');window.mb19?.finishStickyText?.();commitText();window.mb19?.finishStickyNeat?.();window.mb36Neat?.finish?.();return full()},validate(raw){mbValidateLesson(raw);return true},load(raw){if(document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom'))throw Error('Вийдіть з режиму презентації або учня.');return mbLoadLesson(raw,true)}};
+ var mb309BeforeBinding=null;window.mb78CloudBoard={preview(raw){const oldImages=IMGS,oldCache=imgC,oldItems=items,oldBg=bg,oldCell=CELL,oldUnit=UNIT,oldSX=SX,oldSY=SY,oldGX=gridOriginX,oldGY=gridOriginY,root=document.documentElement,oldTheme=root.dataset.boardTheme;let c;try{const d=mbValidateLesson(raw),a=d.boardAppearance||{},theme=mb719Theme(a.theme)||mb719Theme(document.getElementById('theme')?.value)||'light',map=Object.create(null);bg=mb719Background(a.bg)||bg;const positive=(v,old,min=.001)=>Number.isFinite(v)&&v>=min&&v<=10000?v:old;CELL=positive(a.cell,CELL,4);UNIT=positive(a.unit,UNIT,4);SX=positive(a.sx,SX);SY=positive(a.sy,SY);gridOriginX=Number.isFinite(a.gridX)&&Math.abs(a.gridX)<1e7?a.gridX:gridOriginX;gridOriginY=Number.isFinite(a.gridY)&&Math.abs(a.gridY)<1e7?a.gridY:gridOriginY;root.dataset.boardTheme=theme;for(const p of d.pages)for(const o of p)if(o._id!=null)map[o._id]=o;for(const p of d.pages)for(const o of p)for(const k of Object.keys(o))o[k]=fixRefs(o[k],map);IMGS=d.imgs||{};imgC=Object.create(null);for(const k of Object.keys(IMGS))if(oldImages[k]===IMGS[k]&&oldCache[k]?.complete)imgC[k]=oldCache[k];const pg=d.pages.find(p=>{items=p;return p.some(o=>!layerHidden(o)&&!o.mb954Answer)})||d.pages[0];if(!pg)return null;items=pg;for(const width of [1600,1280,960]){c=mbExportCanvas(pg,{area:'fit',format:'screen',paper:'theme',theme,width,fitZoomMax:2.5,hideAnswers:true});const png=c.toDataURL('image/png');if(/^data:image\/png;base64,/.test(png)&&png.length<1900000)return png;for(const quality of [.96,.92,.86]){const jpg=c.toDataURL('image/jpeg',quality);if(/^data:image\/jpeg;base64,/.test(jpg)&&jpg.length<1900000)return jpg}c.width=c.height=1;c=null}return null}catch{return null}finally{if(c)c.width=c.height=1;items=oldItems;IMGS=oldImages;imgC=oldCache;bg=oldBg;CELL=oldCell;UNIT=oldUnit;SX=oldSX;SY=oldSY;gridOriginX=oldGX;gridOriginY=oldGY;if(oldTheme===undefined)delete root.dataset.boardTheme;else root.dataset.boardTheme=oldTheme}},markCloudBoundary(){mb309BeforeBinding=new Set(hist.filter((_,i)=>i!==hpos))},clearCloudBoundary(){mb309BeforeBinding=null},cloudReady(){return !mbRecoveryBlocked&&!mb67Conflict&&!mbDirty&&!document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom')},snapshot(){if(document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom'))throw Error('Вийдіть з режиму презентації або учня.');window.mb19?.finishStickyText?.();commitText();window.mb19?.finishStickyNeat?.();window.mb36Neat?.finish?.();return mbWholeBoard()},validate(raw){mbValidateLesson(raw);return true},load(raw){if(document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom'))throw Error('Вийдіть з режиму презентації або учня.');return mbLoadLesson(raw,true)}};
 function mbRoomPatchPlan(before,after){
  if(before.pages.length!==after.pages.length)return null;
  const changes=[],adds=[];
@@ -14108,6 +14145,15 @@ window.mb311RoomBoard={
  cursorProject(p){const r=cv.getBoundingClientRect();if(!W||!H||p.page!==pi)return null;const q=worldToScreen(p);return {x:q.x*r.width/W,y:q.y*r.height/H}},
  idle(){return !window.mb645Drag?.active?.()&&!geoConstructionState&&!LK&&!odrag&&!cur&&!drag&&!panDrag&&!idrag&&!rdrag&&!edrag&&!cdrag&&!pdrag&&!kdrag&&!fdrag&&!adrag&&!tp&&!mbRecoveryBlocked&&!mb67Conflict&&!document.querySelector('dialog[open]:not(#mb310-rooms), [contenteditable="true"]:focus')&&!document.activeElement?.matches('input,textarea,select')&&!document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom')},
  read(){return full()},
+ // What the server and the other participants hold: compact lines and references to photos.
+ shared(){return full(true)},
+ hasInlineImages(){for(const id of mbImageIds(pages))if(typeof IMGS[id]==='string'&&IMGS[id].startsWith('data:'))return true;return false},
+ async storeImages(){
+  const store=window.mbRoomImages;if(!mbOnlineBoard||!store)return;
+  for(const id of mbImageIds(pages)){const data=IMGS[id];if(typeof data!=='string'||!data.startsWith('data:'))continue;const ref=await store.keep(data);if(IMGS[id]===data)IMGS[id]=ref}
+  if(this.idle())mbPersist();
+ },
+ kept(){return !mbOnlineBoard||!!localStorage.getItem(MB_SAVE_KEY)},
  apply(raw){if(!mb138WorkspaceSuffix||!this.idle())return false;const d=mbValidateLesson(raw),old=full(),before=JSON.parse(old);if(!mbCheckpoint())throw Error('Не вдалося створити резервну копію кімнати.');d.pi=Math.min(pi,d.pages.length-1);const plan=mbRoomPatchPlan(before,d),nextHistory=mbRoomHistoryAppend(hist,hpos,before,d,plan);try{
  clearTimeout(htm);htm=null;
  if(plan){

@@ -33,7 +33,7 @@ assert.equal((await call({action:'board-read',...owner})).revision,2);
 await call({action:'board-write',...editor,base:1,raw:updated(40)},409);
 assert.equal((await call({action:'board-write',...editor,base:2,raw:updated(40)})).revision,3);
 await call({action:'board-write',...editor,base:3,raw:'{"pi":0,"pages":[[{"type":"text","_id":1,"__proto__":{}}]]}'},400);
-await call({action:'board-write',...editor,base:3,raw:'x'.repeat(524289)},413);
+await call({action:'board-write',...editor,base:3,raw:'x'.repeat(2*1024*1024+1)},413);
 await call({action:'board-read',room:r.room,token:r.invite},403);
 await call({action:'close',...owner});assert.equal(await rooms.get(r.room).storage.get('board'),undefined);
 console.log('PASS: owner initial publish, guest read/write, unchanged poll, concurrent CAS, stale write rejection, unsafe key, size limit, invite denial, snapshot cleanup');
@@ -103,7 +103,13 @@ assert.deepEqual(JSON.parse(mergeBoards(base,make(1,2,3,[addA]),make(1,2,3,[addB
 assert.equal(mergeBoards(base,make(1,2,3,[addA]),make(1,2,3,[{_id:4,type:'point'}])),null);
 const reordered=JSON.parse(base);reordered.pages[0].reverse();assert.equal(mergeBoards(base,JSON.stringify(reordered),make(2,2)),null);
 const extraPage=JSON.parse(base);extraPage.pages.push([]);assert.equal(mergeBoards(base,JSON.stringify(extraPage),make(2,2)),null);
-const image=JSON.parse(base);image.imgs.i1='test';assert.equal(mergeBoards(base,JSON.stringify(image),make(2,2)),null);
+// A photo from one person and a line from another do not conflict; two different photos under one key do.
+const photo=(iid,data,id=9)=>{const d=JSON.parse(base);d.pages[0].push({_id:id,type:'img',iid});d.imgs[iid]=data;return JSON.stringify(d)};
+assert.deepEqual(JSON.parse(mergeBoards(base,photo('i1','A'),make(2,2))).imgs,{i1:'A'});
+assert.deepEqual(JSON.parse(mergeBoards(base,photo('i1','A'),photo('i2','B',10))).imgs,{i2:'B',i1:'A'});
+assert.equal(mergeBoards(base,photo('i1','A'),photo('i1','B',10)),null);
+const titled=(title,raw=base)=>JSON.stringify({...JSON.parse(raw),lessonV4:{title}});
+assert.equal(JSON.parse(mergeBoards(base,titled('A'),make(2,2))).lessonV4.title,'A');assert.equal(JSON.parse(mergeBoards(base,titled('A'),titled('A',make(2,2)))).lessonV4.title,'A');assert.equal(mergeBoards(base,titled('A'),titled('B')),null);
 const numeric=JSON.stringify({pi:0,pages:[[{_id:1,type:'plane',x:0},{_id:2,type:'value-table',mb86PlaneId:1,x:0}]]});const na=JSON.parse(numeric),nb=JSON.parse(numeric);na.pages[0][0].x=1;nb.pages[0][1].x=2;assert.equal(mergeBoards(numeric,JSON.stringify(na),JSON.stringify(nb)),null);
 const grouped=JSON.stringify({pi:0,pages:[[{_id:1,type:'point',x:0,boardGroup:'g'},{_id:2,type:'point',x:0,boardGroup:'g'}]]});const ga=JSON.parse(grouped),gb=JSON.parse(grouped);ga.pages[0][0].x=1;gb.pages[0][1].x=2;assert.equal(mergeBoards(grouped,JSON.stringify(ga),JSON.stringify(gb)),null);
 console.log('PASS: distinct additions, ID collision, reorder, page count, image metadata, numeric dependencies and group conflicts');
