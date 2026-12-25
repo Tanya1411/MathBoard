@@ -131,6 +131,7 @@ jobs:
       - run: python tests/browser-figure-sketch.py
       - run: python tests/browser-video.py
       - run: python tests/browser-properties.py
+      - run: python tests/browser-constructions.py
       - run: python tests/browser-homework.py
       - run: python tests/browser-nmt.py
       - run: python tests/browser-students.py

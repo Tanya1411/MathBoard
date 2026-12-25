@@ -426,7 +426,7 @@ function initV917Group(){
  function startBox(e,p){if(!mb18v20CanEdit()||NOUI||tool!=='select'||handMode||spaceHeld||e.button!==0)return false;gesture={id:e.pointerId,start:p,last:p,it:null,drag:false,dx:0,dy:0,automatic:true,additive:e.shiftKey||e.ctrlKey||e.metaKey};try{cv.setPointerCapture(e.pointerId)}catch{}e.preventDefault();return true;}
  function down(e){if(tool!=='select'||handMode||spaceHeld||e.button!==0||(!enabled&&!e.ctrlKey&&!e.metaKey&&!hit(pos(e,false))?.boardGroup))return false;let p0=pos(e,false);if(rulerEdgeAt(insts.ruler,p0)||insts.ruler&&near(p0,rulPos(insts.ruler),14)||hitInst(p0))return false;if(insts.prot){let pp=insts.prot,l=toLocal(pp,p0);if(Math.hypot(l.x,l.y)<=PR&&l.y<=24||Object.values(protPts(pp)).some(q=>near(p0,q,16)))return false;}if(insts.comp){let cg=compG(insts.comp);if([cg.P,cg.Q,...Object.values(compPts(insts.comp,cg))].some(q=>near(p0,q,16)))return false;}if(enabled&&bar.dataset.mb46Auto==='true'&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&hit(p0)&&!selected.has(hit(p0))){activate(false);return false;}if(!enabled)activate(true);const p=pos(e,false),it=hit(p);gesture={id:e.pointerId,start:p,last:p,it:selectable(it)?it:null,was:selected.has(it),drag:false,dx:0,dy:0,automatic:bar.dataset.mb46Auto==='true',additive:e.shiftKey||e.ctrlKey||e.metaKey};try{cv.setPointerCapture(e.pointerId)}catch{}e.preventDefault();e.stopImmediatePropagation();return true;}
  function motion(e){if(!gesture||gesture.id!==e.pointerId)return false;const g=gesture,p=pos(e,false);if(!g.drag&&Math.hypot(p.x-g.start.x,p.y-g.start.y)*viewZoom>5){g.drag=true;if(!g.it&&g.automatic){enabled=true;bar.dataset.mb46Auto='true';delete bar.dataset.mb46Menu;if(!g.additive)selected.clear();sel=null;window.mathboardRefreshInspector?.();}if(g.it){if(!g.was)addUnit(g.it);g.moving=movable();if(g.moving.length!==selected.size){g.moving=[];msg.textContent='Спільне переміщення недоступне: вибрано залежні або закріплені об’єкти.';}const bs=g.moving.map(bounds).filter(Boolean);if(bs.length)g.base=[Math.min(...bs.map(b=>b[0])),Math.min(...bs.map(b=>b[1])),Math.max(...bs.map(b=>b[2])),Math.max(...bs.map(b=>b[3]))];commitHist();}}if(g.drag&&g.it){let [x,y]=snapDelta(g,p);g.moving.forEach(it=>move(it,x-g.dx,y-g.dy));g.dx=x;g.dy=y;}g.last=p;draw();e.preventDefault();e.stopImmediatePropagation();return true;}
- function end(e,cancel=false){if(!gesture||gesture.id!==e.pointerId)return false;const g=gesture;gesture=null;if(cancel){if(g.drag&&g.it)g.moving.forEach(it=>move(it,-g.dx,-g.dy));draw();}else if(g.drag&&g.it){finish();}else if(g.drag){const x=Math.min(g.start.x,g.last.x),y=Math.min(g.start.y,g.last.y),X=Math.max(g.start.x,g.last.x),Y=Math.max(g.start.y,g.last.y);items.filter(selectable).forEach(it=>{const b=bounds(it);if(b&&b[0]>=x&&b[1]>=y&&b[2]<=X&&b[3]<=Y)addUnit(it)});draw();}else{if(g.it){if(g.was)removeUnit(g.it);else addUnit(g.it)}else {selected.clear();if(g.automatic){enabled=false;delete bar.dataset.mb46Auto;delete bar.dataset.mb46Menu;sel=null;window.mathboardRefreshInspector?.();}}draw();}e.preventDefault();e.stopImmediatePropagation();return true;}
+ function end(e,cancel=false){if(!gesture||gesture.id!==e.pointerId)return false;const g=gesture;gesture=null;if(cancel){if(g.drag&&g.it)g.moving.forEach(it=>move(it,-g.dx,-g.dy));draw();}else if(g.drag&&g.it){finish();}else if(g.drag){const x=Math.min(g.start.x,g.last.x),y=Math.min(g.start.y,g.last.y),X=Math.max(g.start.x,g.last.x),Y=Math.max(g.start.y,g.last.y);items.filter(selectable).forEach(it=>{const b=bounds(it);if(b&&b[0]>=x&&b[1]>=y&&b[2]<=X&&b[3]<=Y)addUnit(it)});if(g.automatic&&!selected.size){enabled=false;delete bar.dataset.mb46Auto;delete bar.dataset.mb46Menu}draw();}else{if(g.it){if(g.was)removeUnit(g.it);else addUnit(g.it)}else {selected.clear();if(g.automatic){enabled=false;delete bar.dataset.mb46Auto;delete bar.dataset.mb46Menu;sel=null;window.mathboardRefreshInspector?.();}}draw();}e.preventDefault();e.stopImmediatePropagation();return true;}
  function paint(){update();if(!enabled||NOUI)return;ctx.save();ctx.setTransform(dpr*viewZoom,0,0,dpr*viewZoom,dpr*viewPanX,dpr*viewPanY);ctx.strokeStyle='#2563eb';ctx.fillStyle='#2563eb18';ctx.lineWidth=1.8/viewZoom;ctx.setLineDash([5/viewZoom,4/viewZoom]);const pad=5/viewZoom;selected.forEach(it=>{let b=bounds(it);if(b){ctx.strokeStyle=it.groupLocked?'#d97706':'#2563eb';let g=it.type==='geo-construction'?geoConstructionGeometry(it):null;if(g?.localA&&g?.localB){ctx.beginPath();ctx.moveTo(g.localA.x,g.localA.y);ctx.lineTo(g.localB.x,g.localB.y);ctx.lineWidth=5/viewZoom;ctx.stroke();ctx.lineWidth=1.8/viewZoom;return}ctx.strokeRect(b[0]-pad,b[1]-pad,b[2]-b[0]+2*pad,b[3]-b[1]+2*pad)}});if(gesture?.drag&&gesture.it&&gesture.guides){ctx.save();ctx.strokeStyle='#0d9488';ctx.lineWidth=1/viewZoom;ctx.setLineDash([4/viewZoom,3/viewZoom]);const a=screenToWorld({x:0,y:0}),b=screenToWorld({x:W,y:H});ctx.beginPath();if(Number.isFinite(gesture.guides[0])){ctx.moveTo(gesture.guides[0],a.y);ctx.lineTo(gesture.guides[0],b.y)}if(Number.isFinite(gesture.guides[1])){ctx.moveTo(a.x,gesture.guides[1]);ctx.lineTo(b.x,gesture.guides[1])}ctx.stroke();ctx.restore()}if(gesture?.drag&&!gesture.it){let g=gesture;ctx.fillRect(g.start.x,g.start.y,g.last.x-g.start.x,g.last.y-g.start.y);ctx.strokeRect(g.start.x,g.start.y,g.last.x-g.start.x,g.last.y-g.start.y)}ctx.restore();}
  document.addEventListener('keydown',e=>{if(enabled&&e.key==='Escape'&&!document.querySelector('dialog[open]')&&!Array.from(document.querySelectorAll('[aria-modal="true"]')).some(d=>d.getClientRects().length)){activate(false);e.preventDefault();e.stopImmediatePropagation()}},true);
  const old=draw;draw=function(){let r=old.apply(this,arguments);paint();return r};
@@ -457,7 +457,9 @@ cv.addEventListener('lostpointercapture',e=>{v917Group?.end(e,true)},true);
  // A resting hand shifts a little: a single finger moves the board only after a clear drag.
  let slop=null;
  function navigate(){if(!nav||!fingers.size)return;const m=measure();if(slop){if(fingers.size<2&&Math.hypot(m.x-nav.x,m.y-nav.y)<12)return;slop=null;rebase();return}if(fingers.size>=2&&nav.d<4){if(m.d>=4)rebase();return}const next=mb650PinchTransform(m,nav,fingers.size,viewZoom,viewPanX,viewPanY);if(!next)return;viewZoom=next.z;viewPanX=next.x;viewPanY=next.y;const label=Math.round(viewZoom*100)+'%';if(zoomReadout&&zoomReadout.textContent!==label)zoomReadout.textContent=label;mb995MotionDraw()}
- function down(e){clearHold();tapGeneration++;if(!isCanvas(e)){tap=null;return}const id=e.pointerId;if(ignored.has(id)){stop(e);return}
+ function down(e){clearHold();tapGeneration++;if(!isCanvas(e)){tap=null;return}const id=e.pointerId;
+  // A press that never got its end (a window over the board, a lost pen) must not hold the board.
+  if(owner?.id===id)cancelOwner();if(fingers.delete(id))rebase();ignored.delete(id);if(panDrag?.pointerId===id){panDrag=null;cv.classList.remove('is-panning')}
   // A pupil who only watches may still move their own view of the shared board.
   if(window.mbRoomRoam?.()){if(owner||fingers.size>=2||e.button!==0){ignored.add(id);capture(e);stop(e);return}slop=null;fingers.set(id,coords(e));capture(e);rebase();stop(e);return}
   if(e.pointerType==='pen')window.mb159?.stylus();
@@ -480,7 +482,7 @@ cv.addEventListener('lostpointercapture',e=>{v917Group?.end(e,true)},true);
    const candidate=owner;holdTimer=setTimeout(()=>{holdTimer=null;if(owner!==candidate||candidate.moved||candidate.page!==items||candidate.tool!==tool||!mb18v20CanEdit()||handMode||spaceHeld||candidate.instrumentDrag||idrag||rsizeDrag||kdrag||fdrag||adrag||pdrag||rdrag||cdrag||edrag||odrag||drag||mb304Drag||vertexDrag)return;const p=last||candidate.start;cancelOwner();tap=null;fingers.set(id,p);rebase();cv.classList.add('mb299-hold-pan');showHoldIndicator(true);},500);
   }
  }
- function motion(e){const id=e.pointerId;if(e.pointerType==='pen'&&isCanvas(e)&&stylusOnly())penQuietUntil=Math.max(penQuietUntil,performance.now()+250);if(ignored.has(id)){stop(e);return}if(slop===id&&palm(e)){slop=null;fingers.delete(id);ignored.add(id);rebase();stop(e);return}if(fingers.has(id)){const waiting=slop===id;fingers.set(id,coords(e));navigate();if(waiting&&slop===null&&fingers.size===1)window.mb159?.fingerMoved();stop(e);return}if(!isCanvas(e)&&owner?.id!==id)return;if(nav||(owner&&owner.id!==id)||(!owner&&e.pointerType==='touch')){stop(e);return}if(owner?.id===id){last=coords(e);if(Math.hypot(last.x-owner.start.x,last.y-owner.start.y)>6){owner.moved=true;clearHold();}if(owner.instrumentDrag){mb295InstrumentMove(e);stop(e);return}if(owner.mathDrag){window.mb645Drag?.move(e);stop(e);return}}}
+ function motion(e){const id=e.pointerId;if(e.pointerType==='mouse'&&e.buttons===0&&owner?.id===id)cancelOwner();if(e.pointerType==='pen'&&isCanvas(e)&&stylusOnly())penQuietUntil=Math.max(penQuietUntil,performance.now()+250);if(ignored.has(id)){stop(e);return}if(slop===id&&palm(e)){slop=null;fingers.delete(id);ignored.add(id);rebase();stop(e);return}if(fingers.has(id)){const waiting=slop===id;fingers.set(id,coords(e));navigate();if(waiting&&slop===null&&fingers.size===1)window.mb159?.fingerMoved();stop(e);return}if(!isCanvas(e)&&owner?.id!==id)return;if(nav||(owner&&owner.id!==id)||(!owner&&e.pointerType==='touch')){stop(e);return}if(owner?.id===id){last=coords(e);if(Math.hypot(last.x-owner.start.x,last.y-owner.start.y)>6){owner.moved=true;clearHold();}if(owner.instrumentDrag){mb295InstrumentMove(e);stop(e);return}if(owner.mathDrag){window.mb645Drag?.move(e);stop(e);return}}}
  function finish(e){const id=e.pointerId;if(owner?.id===id)clearHold();if(ignored.delete(id)){stop(e);return}if(fingers.delete(id)){tap=null;if(!fingers.size)cv.classList.remove('mb299-hold-pan');rebase();stop(e);return}if(owner?.id===id){const o=owner;if(o.type==='pen')penQuietUntil=performance.now()+(stylusOnly()?500:250);owner=null;last=null;
    if(o.instrumentDrag){if(e.type==='pointercancel')cur=null;up(e);draw();stop(e);return}
    if(o.mathDrag)window.mb645Drag?.finish(e);
@@ -2347,7 +2349,7 @@ document.addEventListener('keydown',function(e){
    return;
  }
  if((k==='delete'||k==='backspace')&&!e.ctrlKey&&!e.metaKey&&!e.altKey){if(mb851HistoryShortcutBlocked(e)||e.target?.closest?.('.page-card')||e.repeat)return;if(mb686RulerSelected&&insts.ruler&&tool==='select'&&mb686HideRuler()){e.preventDefault();e.stopPropagation();return}if((v917Group?.active()&&v917Group.selection().length)||(sel&&items.includes(sel))){e.preventDefault();e.stopPropagation();mb410DeleteSelected();return}}
- if(mb999ShortcutBlocked(e)||document.body.classList.contains('lesson-presenting'))return;
+ if(mb999ShortcutBlocked(e)&&!(k.length===1&&k!==' '&&!e.altKey&&mbToolbarFocus(e))||document.body.classList.contains('lesson-presenting'))return;
  if(k==='h'&&!e.ctrlKey&&!e.metaKey){e.preventDefault();setHandMode(!handMode);return}
  var m={s:'select',p:'pen',l:'line',r:'rect',v:'tri',e:'ellipse',t:'text',x:'eraser',f:'formula',a:'arrow',c:'circle'};if(m[k]&&!e.ctrlKey&&!e.metaKey)setTool(m[k])});
 function typingTarget(el){return !!(el&&(el===txt||/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)||el.isContentEditable))}
@@ -2356,6 +2358,8 @@ function mb851HistoryShortcutBlocked(e){
  const editor=el=>!!(el&&(el.isContentEditable||el.closest?.('textarea,[contenteditable=true],dialog,[role=textbox]')||(el.tagName==='INPUT'&&!['button','submit','reset','checkbox','radio','range','color'].includes(el.type))));
  return e.defaultPrevented||e.isComposing||editor(t)||editor(a)||document.body.classList.contains('lesson-presenting')||!!document.querySelector('dialog[open]')||Array.from(document.querySelectorAll('[aria-modal=true]')).some(d=>d.getClientRects().length>0);
 }
+// After a click the focus stays on the toolbar button; a letter should still choose a tool there.
+function mbToolbarFocus(e){const b=e.target;return b?.tagName==='BUTTON'&&!e.defaultPrevented&&!!b.closest('.bar,.top,.tabs,#mb19-quick-dock')&&!b.matches('[role=menuitem]')&&!b.closest('[role=menu],dialog')&&!document.querySelector('dialog[open]')&&!Array.from(document.querySelectorAll('[aria-modal=true]')).some(d=>d.getClientRects().length>0)}
 function mb999ShortcutBlocked(e){const t=e.target,a=document.activeElement;return e.defaultPrevented||typingTarget(t)||typingTarget(a)||!!t?.closest?.('button,summary,[role=tab],[role=menuitem],dialog,[contenteditable=true]')||!!document.querySelector('dialog[open]')||Array.from(document.querySelectorAll('[aria-modal=true]')).some(d=>d.getClientRects().length>0);}
 document.addEventListener('keydown',function(e){if(e.code==='Space'&&!mb999ShortcutBlocked(e)&&!document.body.classList.contains('lesson-presenting')&&!e.repeat){spaceHeld=true;e.preventDefault();updateViewUI()}});
 document.addEventListener('keyup',function(e){if(e.code==='Space'){spaceHeld=false;updateViewUI()}});
@@ -2657,6 +2661,8 @@ function initBoardV3(){
   }
 
   function refreshInspector(){
+    window.mb45InspectorKeep?.();
+    if(window.mb45InspectorWaits?.())return;
     var it=sel&&items.indexOf(sel)>=0?sel:null;
     if(!it){inspector.classList.remove('open');inspector.querySelector('.oi-title').textContent='Об’єкт не вибрано';oiContent.innerHTML='<div class="oi-empty">Оберіть об’єкт на полотні, щоб змінити його властивості.</div>';return}
     inspector.classList.toggle('open',!!window.mb45InspectorAllowed?.(it));inspector.querySelector('.oi-title').textContent=typeName(it);
@@ -5794,6 +5800,8 @@ cv.addEventListener('pointerup',finishVertexDrag,true);cv.addEventListener('poin
 
 // V6.6: dependency-aware geometric constructions linked to existing points and edges.
 var geoConstructionState=null,geoConstructionPrompt=null;
+// Raised when a point is moved for a trial (a locus sample), so that worked out geometry is not reused.
+var mbGeoEpoch=0,mbGeoBatch=fn=>fn();
 // V9.9.3: use relative coordinates to avoid cancellation far from the origin.
 function mb993Circumcenter(A,B,C){
  const finite=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y);
@@ -5980,8 +5988,20 @@ function geoStart(kind){
  }
  geoSetPrompt();
 }
+// The same construction from the same points and lines, when it is already on the page.
+function mbGeoTwin(o){
+ const near=(a,b)=>!!a&&!!b&&Math.hypot(a.x-b.x,a.y-b.y)<1e-6*Math.max(1,Math.abs(a.x),Math.abs(a.y)),ref=(a,b)=>!a&&!b||!!a&&!!b&&a.kind===b.kind&&a.item===b.item&&a.index===b.index&&a.key===b.key;
+ const P=(o.anchors||[]).map(geoResolveAnchor),all=(a,b)=>a.length===b.length&&a.every((q,i)=>near(q,b[i]));
+ return items.find(q=>{if(q===o||q.type!==o.type||q.kind!==o.kind||layerHidden(q)||(q.which||null)!==(o.which||null)||(q.parameter??null)!==(o.parameter??null)||!ref(q.base,o.base)||(q.refs||o.refs)&&!(q.refs?.length===o.refs?.length&&q.refs.every((x,i)=>ref(x,o.refs[i]))))return false;
+  const Q=(q.anchors||[]).map(geoResolveAnchor);if(all(P,Q))return true;
+  if(['midperp','mb161-mid'].includes(o.kind))return all(P,Q.slice().reverse());
+  if(o.kind==='bisector'&&Q.length===3)return all(P,[Q[0],Q[2],Q[1]]);
+  return ['circumcircle','incircle'].includes(o.kind)&&P.length===3&&Q.length===3&&P.every(a=>Q.some(b=>near(a,b)));
+ })||null;
+}
 function geoFinish(){var st=geoConstructionState,obj={type:'geo-construction',kind:st.kind,parameter:st.parameter,anchors:st.anchors,base:st.base,color:color,size:Math.max(2,size),dash:true};if(['circumcircle','incircle','triangle-centers','triangle-research'].includes(st.kind))obj.dash=false;if(st.kind==='triangle-research')Object.assign(obj,{showCircumcircle:true,showIncircle:true,showNinePoint:true,showEuler:true,showResearchCentres:true,showAngleSum:true});var g=geoConstructionGeometry(obj);
  if(!g){msg.textContent=st.kind==='circumcircle'?'Точки лежать на одній прямій. Спробуйте ще раз і виберіть три точки, що не лежать на одній прямій.':'Побудова неможлива: вибрані точки збігаються або утворюють вироджену конфігурацію. Спробуйте ще раз.';st.anchors=[];st.step=0;st.base=null;geoSetPrompt();return false}
+ var twin=mbGeoTwin(obj);if(twin){sel=twin;geoConstructionState=null;geoSetPrompt();setTool('select');draw();if(window.mathboardRefreshInspector)window.mathboardRefreshInspector();msg.textContent=geoConstructionLabel(obj.kind)+': уже є на дошці.';return true}
  items.push(obj);mb18v18Init(obj);redo=[];sel=obj;geoConstructionState=null;geoSetPrompt();setTool('select');draw();if(window.mathboardRefreshInspector)window.mathboardRefreshInspector();if(window.mathboardCommitHistory)window.mathboardCommitHistory();if(window.mathboardRefreshPageStrip)window.mathboardRefreshPageStrip();msg.textContent=geoConstructionLabel(obj.kind)+' побудовано.';return true;
 }
 function geoConstructionClick(p){var st=geoConstructionState;if(!st)return;var k=st.kind;
@@ -6251,7 +6271,8 @@ window.mb18SelectionBox=function(){
   return oldResolveAnchor(a);
  }
  geoResolveAnchor=geoResolveAnchorV67;
- function geoFindSnap(p,threshold){
+ function geoFindSnap(p,threshold){return mbGeoBatch(function(){return geoFindSnapNow(p,threshold)})}
+ function geoFindSnapNow(p,threshold){
   var best=null,bd=threshold||16/Math.max(.05,viewZoom);
   function add(q,anchor,label,kind){if(!q)return;var d=Math.hypot(p.x-q.x,p.y-q.y);if(d<bd){bd=d;best={point:{x:q.x,y:q.y},anchor:anchor,label:label,kind:kind,distance:d}}}
   items.forEach(function(it){
@@ -6310,6 +6331,7 @@ window.mb18SelectionBox=function(){
  function geoAddCustom(kind,props){
   var obj={type:'geo-construction',kind:kind,anchors:props.anchors||[],base:props.base||null,refs:props.refs||null,branch:props.branch||0,color:color,size:Math.max(2,size),dash:false};
   if(!geoConstructionGeometry(obj))return false;
+  var twin=mbGeoTwin(obj);if(twin){sel=twin;draw();if(window.mathboardRefreshInspector)window.mathboardRefreshInspector();return true}
   items.push(obj);mb18v18Init(obj);sel=obj;redo=[];draw();if(window.mathboardRefreshInspector)window.mathboardRefreshInspector();if(window.mathboardCommitHistory)window.mathboardCommitHistory();if(window.mathboardRefreshPageStrip)window.mathboardRefreshPageStrip();return true;
  }
  function geoCustomFinishIntersection(st){
@@ -7500,7 +7522,8 @@ const pageBox=document.createElement('div');pageBox.innerHTML='<hr><strong>Ві�
    }
   });return out;
  }
- function nearest(p){let limit=16/Math.max(.05,viewZoom),best=null;for(const o of options()){let d=Math.hypot(p.x-o.q.x,p.y-o.q.y);if(d<limit){limit=d;best=o}}let fallback=A(p);if(fallback?.kind!=='static'){let q=geoResolveAnchor(fallback);if(finite(q)&&Math.hypot(q.x-p.x,q.y-p.y)<limit)best={a:fallback,q,label:'Точка прив’язки'}}return best;}
+ function nearest(p){return mbGeoBatch(()=>nearestNow(p))}
+ function nearestNow(p){let limit=16/Math.max(.05,viewZoom),best=null;for(const o of options()){let d=Math.hypot(p.x-o.q.x,p.y-o.q.y);if(d<limit){limit=d;best=o}}let fallback=A(p);if(fallback?.kind!=='static'){let q=geoResolveAnchor(fallback);if(finite(q)&&Math.hypot(q.x-p.x,q.y-p.y)<limit)best={a:fallback,q,label:'Точка прив’язки'}}return best;}
  geoAnchorFromCanvas=function(p){if(forced)return forced;const hit=nearest(p)?.a;if(hit)return hit;const g=step();if(snapOn.checked&&g>0){const ox=bg==='coord'||bg==='numline'?gridOriginX:0,oy=bg==='coord'||bg==='numline'?gridOriginY:0;return {kind:'static',x:ox+Math.round((p.x-ox)/g)*g,y:oy+Math.round((p.y-oy)/g)*g};}return {kind:'static',x:p.x,y:p.y}};
  function finishPoint(it){commitHist();items.push(it);redo=[];sel=it;geoConstructionState=null;geoSetPrompt();setTool('select');draw();window.mathboardRefreshInspector?.();window.mathboardCommitHistory?.();window.mathboardRefreshPageStrip?.();msg.textContent='Точку створено. Переміщуйте її інструментом «Вибір».'}
  geoStart=function(k){owner=items;makeNew=false;hover=null;notice='';Start(k);geoSetPrompt();};
@@ -7793,7 +7816,7 @@ function mb949Resolve(template,values){
  const driverOK=o=>o?.kind==='bound-point'&&!o.boundRatio&&Number.isFinite(o.boundT)&&items.includes(o)&&!layerHidden(o);
  function dependencies(o,seen=new Set(),page=new Set(items)){if(!o||seen.has(o))return seen;seen.add(o);for(const r of mbGroupRefs(o,page))dependencies(r,seen,page);return seen}
  function resolvePoint(o){if(!o||!items.includes(o)||layerHidden(o))return null;if(o.type==='pt')return pxy(o);if(o.type==='geo-construction'&&o.kind!==K&&o.kind!==M){const g=geoConstructionGeometry(o);return g?.type==='transform-point'?g.q:g?.point||null}return null}
- function sample(driver,read,count=96){const saved=driver.boundT,angle=['object-circle','geo-circle'].includes(driver.base?.kind),parts=[];let part=[];try{for(let i=0;i<=count;i++){driver.boundT=angle?2*Math.PI*i/count:i/count;let p=read();if(finite(p)){part.push({x:p.x,y:p.y})}else if(part.length){parts.push(part);part=[]}}if(part.length)parts.push(part);return parts;}finally{driver.boundT=saved}}
+ function sample(driver,read,count=96){const saved=driver.boundT,angle=['object-circle','geo-circle'].includes(driver.base?.kind),parts=[];let part=[];try{for(let i=0;i<=count;i++){driver.boundT=angle?2*Math.PI*i/count:i/count;mbGeoEpoch++;let p=read();if(finite(p)){part.push({x:p.x,y:p.y})}else if(part.length){parts.push(part);part=[]}}if(part.length)parts.push(part);return parts;}finally{driver.boundT=saved;mbGeoEpoch++}}
  const cache=new WeakMap();
  const locusIdentity=new WeakMap();let locusSequence=0;function identity(o){if(!locusIdentity.has(o))locusIdentity.set(o,++locusSequence);return locusIdentity.get(o)}
  function signature(driver,target){try{const page=new Set(items);return JSON.stringify([...dependencies(target)].map(o=>{const q={...o};if(o===driver)delete q.boundT;return [identity(o),q]}),(k,v)=>v&&typeof v==='object'&&page.has(v)?{ref:identity(v)}:v)}catch{return null}}
@@ -11448,7 +11471,45 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
   ]);
   var inspectorPinned = false, inspectorOwner = null;
   function selectionValid(){return !!(!NOUI && (tool==='select'||(FACE?.s===sel&&mb80Poly(sel)&&mb80Visible(FACE))) && !handMode && sel && items.includes(sel) && !layerHidden(sel) && !stickyEditingItem && !document.body.classList.contains('lesson-presenting') && !document.body.classList.contains('mb128-student-mode'));}
-  window.mb45InspectorAllowed=function(it){return it?.kind!=='sticky-note' && inspectorPinned && inspectorOwner===it && sel===it && selectionValid()};
+  // Open properties stay open: they follow the selection and survive tools, undo and shared edits
+  // until the user closes them or clicks an empty place.
+  var inspectorPress = new Map();
+  function inspectorFits(it){return !!(it && it.kind!=='sticky-note' && items.includes(it) && !layerHidden(it) && !mb65Locked(it) && !mbRoomLocked(it) && !stickyEditingItem && !document.body.classList.contains('lesson-presenting') && !document.body.classList.contains('mb128-student-mode'));}
+  function inspectorKeep(){
+    if(!inspectorPinned||NOUI)return;
+    var same=o=>o===inspectorOwner||!!inspectorOwner?._id&&o?._id===inspectorOwner._id;
+    if(sel&&items.includes(sel)){if(inspectorFits(sel))inspectorOwner=sel;return}
+    var owner=items.find(same);
+    if(!owner){if(!pages.some(page=>page.some(same))){inspectorPinned=false;inspectorOwner=null}return}
+    if(mb65Locked(owner)||layerHidden(owner)){inspectorPinned=false;inspectorOwner=null;return}
+    inspectorOwner=owner;
+    if(!inspectorPress.size&&!v917Group?.active()&&inspectorFits(owner))sel=owner;
+  }
+  window.mb45InspectorKeep=inspectorKeep;window.mb45InspectorWaits=inspectorWaits;
+  window.mb45InspectorAllowed=function(it){return inspectorPinned && inspectorOwner===it && sel===it && inspectorFits(it)};
+  // While a press lasts, a cleared selection is not yet a decision to close.
+  function inspectorWaits(){return inspectorPinned&&inspectorPress.size>0&&!sel&&inspectorFits(inspectorOwner)}
+  window.addEventListener('pointerdown',function(e){
+    if(!inspectorPinned||e.target!==cv)return;
+    // A value still being typed belongs to the object it was typed for.
+    if(inspectorNode?.contains(document.activeElement))document.activeElement.blur();
+    if(e.isPrimary)inspectorPress.clear();
+    inspectorPress.set(e.pointerId,{x:e.clientX,y:e.clientY,many:inspectorPress.size>0});
+    if(inspectorPress.size>1)inspectorPress.forEach(function(press){press.many=true});
+  },true);
+  function inspectorRelease(e){
+    var press=inspectorPress.get(e.pointerId);if(!press)return;
+    var click=e.type==='pointerup'&&!press.many&&Math.hypot(e.clientX-press.x,e.clientY-press.y)<6;
+    setTimeout(function(){
+      if(inspectorPress.get(e.pointerId)!==press)return;
+      inspectorPress.delete(e.pointerId);
+      if(click&&(handMode?!hit(pos(e,false)):tool==='select'&&!sel)){inspectorPinned=false;inspectorOwner=null}
+      window.mathboardRefreshInspector?.();
+      draw();
+    },0);
+  }
+  window.addEventListener('pointerup',inspectorRelease,true);
+  window.addEventListener('pointercancel',inspectorRelease,true);
   var inspectorNode = document.getElementById('object-inspector');
   if (inspectorNode) {
     inspectorNode.querySelector('.oi-close')?.addEventListener('click', function(){
@@ -11461,7 +11522,6 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
   if (typeof origRefreshInspector === 'function') {
     window.mathboardRefreshInspector = function(){
       origRefreshInspector.apply(this, arguments);
-      if (!window.mb45InspectorAllowed(sel)) { inspectorPinned=false; inspectorOwner=null; inspectorNode?.classList.remove('open'); }
       syncContextBar(true);
     };
   }
@@ -11511,7 +11571,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     redo = [];
     draw();
     commitHist();
-    if (inspectorPinned) origRefreshInspector?.();
+    if (inspectorPinned) window.mathboardRefreshInspector?.();
     window.mathboardRefreshPageStrip?.();
     syncContextBar(!!rebuild);
   }
@@ -11682,11 +11742,14 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
 
   var mb643LastSelected=null,mb643SelectionRevision=0;
   function syncContextBar(forceRebuild){
+    if(NOUI)return;
     ensureSelectionInspector();
+    inspectorKeep();
+    if(inspectorWaits())return;
     var selected = window.mb45InspectorAllowed(sel);
     var currentSelected=selected?sel:null;
-    if(currentSelected!==mb643LastSelected){mb643LastSelected=currentSelected;selectionDock.dataset.mb643Revision=String(++mb643SelectionRevision);}
-    if (!selected) {inspectorPinned=false;inspectorOwner=null;inspectorNode?.classList.remove('open');}
+    if(currentSelected!==mb643LastSelected){mb643LastSelected=currentSelected;selectionDock.dataset.mb643Revision=String(++mb643SelectionRevision);if(selected)window.mathboardRefreshInspector?.();}
+    inspectorNode?.classList.toggle('open',selected);
     if (selectionDock.dataset.selected !== String(selected)) selectionDock.dataset.selected = String(selected);
     // An explicitly opened dock stays stable while its object is dragged.
     var show = selected;
@@ -12061,7 +12124,10 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     window.dispatchEvent(new CustomEvent('mb-style-sync'));
   };
   var _prevSetTool20 = setTool;
+  // Any chosen tool ends «Рука», wherever it was chosen: ribbon, menu or keyboard.
   setTool = function(t){
+    if (handMode) setHandMode(false);
+    spaceHeld = false;
     _prevSetTool20(t);
     window.dispatchEvent(new CustomEvent('mb-style-sync'));
   };
@@ -12955,20 +13021,78 @@ function mb52SquareFrame(a,b,foot,end){
  const h=Math.max(D,L*.35),length=h/Math.sqrt(3),start={x:a.x+dx*.5,y:a.y+dy*.5};
  return {foot,end,u,n,h,length,start,sourceA:a,sourceB:b};
 }
-function mb18v26Plan(o,includeExtras=true){let p=plan(o),base=p.objects.filter(q=>q!==o),steps=[],all=[],point=(q)=>q&&Number.isFinite(q.x)&&Number.isFinite(q.y),same=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)<1e-6;
- function add(tool,note,action){if(action){if(action.kind==='point')all.push(action.p);if(action.kind==='line')all.push(action.a,action.b);if(action.kind==='arc')all.push(action.c)}steps.push({tool,note,action,shown:base.slice(),marks:all.slice()})}
- function dot(q,note,label){if(!point(q)||steps.some(s=>s.action?.kind==='point'&&same(s.action.p,q)))return;add('Олівець',note||'Позначаємо точку.',{kind:'point',p:q,label,guide:!!(label&&((PK[o.type]&&label==='O')||(['pyr','fpyr','prism','cube','box','cuboid','cyl','fcone','cone'].includes(o.type)&&(/^O[₁1]?$/.test(label)||o.type==='fpyr'&&label==='S')))||o.kind==='incircle'&&label==='D'||!label&&(['midperp','bisector','incircle','perpendicular','parallel'].includes(o.kind)))})}
- function line(a,b,note,tool='Лінійка та олівець',guide=false,keep=false){if(!point(a)||!point(b)||same(a,b))return;if(['cyl','fcone','cone','prism','fpyr','cube','box','cuboid'].includes(o.type))add('Лінійка','Встановлюємо лінійку для наступної побудови.',{kind:'ruler-place',a,b});add(tool,note,{kind:'line',a,b,guide,tool,keep})}
+// The point where the three medians, bisectors or altitudes meet.
+function mbTriangleMeet(V,kind){
+ const [A,B,C]=V,d=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y);
+ if(kind==='med')return {x:(A.x+B.x+C.x)/3,y:(A.y+B.y+C.y)/3};
+ if(kind==='bis'){const a=d(B,C),b=d(A,C),c=d(A,B),p=a+b+c;return p>0?{x:(a*A.x+b*B.x+c*C.x)/p,y:(a*A.y+b*B.y+c*C.y)/p}:null;}
+ const O=kind==='alt'?mb993Circumcenter(A,B,C):null;return O?{x:A.x+B.x+C.x-2*O.x,y:A.y+B.y+C.y-2*O.y}:null;
+}
+// What the drawing already has: given figures and everything drawn in earlier steps.
+// A demonstration asks here first, so that no point, side or bisector is found twice.
+function mbDrawn(){
+ const tol=1e-3,pts=[],lines=[],arcs=[],fin=q=>q&&Number.isFinite(q.x)&&Number.isFinite(q.y),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+ const at=q=>pts.find(e=>dist(e.q,q)<tol);
+ function put(q,label){if(!fin(q))return;const e=at(q);if(e)e.label=e.label||label;else pts.push({q:{x:q.x,y:q.y},label});}
+ function stroke(a,b,guide=false,inf=false){if(fin(a)&&fin(b)&&dist(a,b)>tol)lines.push({a:{x:a.x,y:a.y},b:{x:b.x,y:b.y},guide:!!guide,inf});}
+ // Position of q along a drawn line, or null when the line does not pass through q.
+ function on(l,q){const L=dist(l.a,l.b),x=(l.b.x-l.a.x)/L,y=(l.b.y-l.a.y)/L,t=(q.x-l.a.x)*x+(q.y-l.a.y)*y;if(Math.abs((q.x-l.a.x)*y-(q.y-l.a.y)*x)>=tol)return null;return l.inf||t>-tol&&t<L+tol?t:null;}
+ const covers=(a,b,ink=false)=>lines.some(l=>!(ink&&l.guide)&&on(l,a)!==null&&on(l,b)!==null);
+ // A line drawn from v towards q, even when it stops before q.
+ const towards=(v,q)=>lines.some(l=>{if(on(l,v)===null)return false;const L=dist(v,q),u={x:(q.x-v.x)/L,y:(q.y-v.y)/L};return [l.a,l.b].some(e=>{const w={x:e.x-v.x,y:e.y-v.y},t=w.x*u.x+w.y*u.y;return t>tol&&Math.abs(w.x*u.y-w.y*u.x)<tol});});
+ function object(o){
+  try{
+   if(PK[o.type]){const V=verts(o);V.forEach((q,i)=>{put(q,mb18v26VertexName(o,i));stroke(q,V[(i+1)%V.length])});}
+   else if(o.type==='line'||o.type==='arrow'){if(!o.face){put(o.a);put(o.b);stroke(o.a,o.b,false,o.infinite===true);}}
+   else if(o.type==='seg'){const e=segPts(o);if(e){put(e[0]);put(e[1]);stroke(e[0],e[1]);}}
+   else if(o.type==='pt')put(pxy(o));
+   else if(o.type==='angle'){if(!o.face)for(const q of [o.v,o.p1,o.p2]){put(q);if(q!==o.v)stroke(o.v,q);}}
+   else if(o.type==='geo-construction'){const g=geoConstructionGeometry(o);if(!g)return;
+    if(g.type==='point')put(g.point);else if(g.type==='transform-point')put(g.q);
+    else if(g.type==='line'||g.type==='ray')stroke(g.a,g.b);
+    else if(g.type==='circle')put(g.c);
+    else if(g.segments)for(const e of g.segments){put(e.a);put(e.b);stroke(e.a,e.b);}
+   }else if(mb80Poly(o)){const m=mesh(o.type==='box'?{...o,type:'cuboid'}:o),P=prj(o,m).P;for(const f of m.F)f.forEach((j,i)=>{put(P[j],mb80Name(o,m,j));stroke(P[j],P[f[(i+1)%f.length]])});}
+  }catch{}
+ }
+ function action(a){
+  if(a.kind==='point')put(a.p,a.label);
+  else if(a.kind==='measure-mid')put(a.p);
+  else if(a.kind==='line')stroke(a.a,a.b,a.guide);
+  else if(a.kind==='arc')arcs.push(a);
+  else if(a.kind==='given-triangle')a.V.forEach((v,i)=>{put(v);stroke(v,a.V[(i+1)%3],true)});
+  else if(a.kind==='perp-square'&&a.phase==='draw')stroke(a.from||a.geom.foot,a.geom.end,a.guide);
+ }
+ // The step would only repeat what is on the drawing.
+ function repeats(a){
+  if(a.kind==='point'){const e=at(a.p);return !!e&&!(a.label&&!e.label);}
+  if(a.kind==='measure-mid')return !!at(a.p);
+  if(a.kind==='line')return covers(a.a,a.b,!a.guide&&!a.keep);
+  if(a.kind==='arc')return arcs.some(b=>dist(a.c,b.c)<tol&&Math.abs(a.r-b.r)<tol&&Math.abs(a.start-b.start)<1e-6&&Math.abs(a.sweep-b.sweep)<1e-6);
+  return false;
+ }
+ return {has:q=>!!at(q),covers,towards,object,action,repeats};
+}
+function mb18v26Plan(o,includeExtras=true,drawn=null){let p=plan(o),base=p.objects.filter(q=>q!==o),steps=[],all=[],skipped=false,point=(q)=>q&&Number.isFinite(q.x)&&Number.isFinite(q.y),same=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)<1e-6;
+ const shared=!!drawn;if(!drawn){drawn=mbDrawn();for(const q of base)drawn.object(q);}
+ // Lines that were on the board before this object are used as they are, not built again.
+ function onBoard(test){if(test(drawn))return true;if(shared)return false;const page=new Set(items),end=items.indexOf(o),depends=(q,seen=new Set())=>{if(q===o)return true;if(seen.has(q))return false;seen.add(q);return [...mbGroupRefs(q,page)].some(r=>depends(r,seen));};
+  for(let i=0;i<end;i++){const q=items[i];if(base.includes(q)||q.face||layerHidden(q)||!['line','seg','pt','geo-construction'].includes(q.type)||q.mb693GuideOwner||q.mb693GuideKey||depends(q))continue;const one=mbDrawn();one.object(q);if(!test(one))continue;
+   const take=x=>{if(base.includes(x)||x===o)return;for(const y of mbGroupRefs(x,page))take(y);base.push(x);p.objects.push(x);drawn.object(x);};take(q);return true;}
+  return false;}
+ function add(tool,note,action){if(action){if(drawn.repeats(action)){skipped=true;return}drawn.action(action);if(action.kind==='point')all.push(action.p);if(action.kind==='line')all.push(action.a,action.b);if(action.kind==='arc')all.push(action.c)}steps.push({tool,note,action,shown:base.slice(),marks:all.slice()})}
+ function dot(q,note,label){if(!point(q))return;add('Олівець',note||'Позначаємо точку.',{kind:'point',p:q,label,guide:!!(label&&((PK[o.type]&&label==='O')||(['pyr','fpyr','prism','cube','box','cuboid','cyl','fcone','cone'].includes(o.type)&&(/^O[₁1]?$/.test(label)||o.type==='fpyr'&&label==='S')))||o.kind==='incircle'&&label==='D'||!label&&(['midperp','bisector','incircle','perpendicular','parallel'].includes(o.kind)))})}
+ function line(a,b,note,tool='Лінійка та олівець',guide=false,keep=false){if(!point(a)||!point(b)||same(a,b))return;if(drawn.repeats({kind:'line',a,b,guide,keep})){skipped=true;return}if(['cyl','fcone','cone','prism','fpyr','cube','box','cuboid'].includes(o.type))add('Лінійка','Встановлюємо лінійку для наступної побудови.',{kind:'ruler-place',a,b});add(tool,note,{kind:'line',a,b,guide,tool,keep})}
  function arc(c,r,start=0,sweep=2*Math.PI,note='Встановлюємо ніжку циркуля в центр і проводимо коло.',guide=false){if(!point(c)||!Number.isFinite(r)||r<=0)return;add('Циркуль',note,{kind:'arc',c,r,start,sweep,guide})}
- function circle(c,r,q){dot(c,'Олівцем позначаємо центр O.','O');let angle=point(q)?Math.atan2(q.y-c.y,q.x-c.x):0;arc(c,r,angle,2*Math.PI)}
- function squareRay(a,b,foot,end,note,guide=false,slide=false){let geom=mb52SquareFrame(a,b,foot,end);if(!geom)return;
+ function circle(c,r,q){if(!drawn.has(c))dot(c,'Олівцем позначаємо центр O.','O');let angle=point(q)?Math.atan2(q.y-c.y,q.x-c.x):0;arc(c,r,angle,2*Math.PI)}
+ function squareRay(a,b,foot,end,note,guide=false,slide=false,from=null){let geom=mb52SquareFrame(a,b,foot,end);if(!geom)return;if(drawn.covers(from||foot,end,!guide)){skipped=true;return}
   all.push(foot,end,{x:foot.x+geom.u.x*geom.length,y:foot.y+geom.u.y*geom.length},{x:foot.x+geom.n.x*geom.h,y:foot.y+geom.n.y*geom.h});
   add('Косинець','Прикладаємо один катет косинця до вихідної сторони. Другий катет перпендикулярний до неї.',{kind:'perp-square',phase:'align',geom,slide});
   if(slide)add('Косинець','Ковзаємо косинцем уздовж вихідної прямої, не повертаючи його, доки другий катет не пройде через задану точку.',{kind:'perp-square',phase:'slide',geom});
-  add('Косинець та олівець',note,{kind:'perp-square',phase:'draw',geom,guide});
+  add('Косинець та олівець',note,{kind:'perp-square',phase:'draw',geom,guide,...(from?{from}:{})});
  }
- function givenTriangle(V){let tri=base.find(q=>PK[q.type]&&verts(q).length===3&&V.every(v=>verts(q).some(x=>same(v,x))));if(!tri)tri=items.find(q=>q!==o&&!layerHidden(q)&&PK[q.type]&&verts(q).length===3&&V.every(v=>verts(q).some(x=>same(v,x))));if(tri&&!base.includes(tri)){base.push(tri);p.objects.push(tri)}
- if(!tri)add('Вихідні дані','Маємо три задані вершини. Показуємо допоміжний контур трикутника без повторної побудови.',{kind:'given-triangle',V});else add('Вихідні дані','Трикутник уже побудовано. Використовуємо його сторони для подальшої побудови.',null);
+ function givenTriangle(V){let tri=base.find(q=>PK[q.type]&&verts(q).length===3&&V.every(v=>verts(q).some(x=>same(v,x))));if(!tri)tri=items.find(q=>q!==o&&!layerHidden(q)&&PK[q.type]&&verts(q).length===3&&V.every(v=>verts(q).some(x=>same(v,x))));if(tri&&!base.includes(tri)){base.push(tri);p.objects.push(tri);drawn.object(tri)}
+ if(!V.every((v,i)=>drawn.covers(v,V[(i+1)%3])))add('Вихідні дані','Маємо три задані вершини. Показуємо допоміжний контур трикутника без повторної побудови.',{kind:'given-triangle',V});
  }
 
  if(o.type==='line'||o.type==='arrow'){let a=o.a,b=o.b;dot(a,'Олівцем позначаємо першу точку.',o.namesOff?undefined:o.mb18EndpointNames?.[0]);dot(b,'Олівцем позначаємо другу точку.',o.namesOff?undefined:o.mb18EndpointNames?.[1]);if(o.infinite){let e=mb18v28LineEnds(a,b);if(e)line(e[0],e[1],'Прикладаємо лінійку до двох точок і проводимо пряму, продовжуючи її в обидва боки.')}else line(a,b,'Прикладаємо лінійку до двох точок і проводимо '+(o.type==='arrow'?'вектор від першої точки до другої.':'відрізок між ними.'))}
@@ -13000,9 +13124,9 @@ function mb18v26Plan(o,includeExtras=true){let p=plan(o),base=p.objects.filter(q
  line(A,B,'З’єднуємо '+nm(A)+' і знайдену вершину '+nm(B)+'.');line(B,C,'Проводимо останню сторону '+nm(B)+nm(C)+'.');
  }else{p.title='Вироджений трикутник';for(let i=0;i<n;i++)mark(i);sides()}
  }
- else if(regular&&n>=4){dot(O,'Задаємо центр майбутнього многокутника.','O');mark(0,'Задаємо вершину '+name(0)+' на відстані R від центра. Це визначає радіус і напрям.');rad(0,'Лінійкою проводимо початковий радіус O'+name(0)+'.');arc(O,R,angle(O,V[0]),2*Math.PI,'Встановлюємо голку циркуля в O, розхил дорівнює радіусу. Креслимо допоміжне коло.',true);
+ else if(regular&&n>=4){dot(O,'Задаємо центр майбутнього многокутника.','O');mark(0,'Задаємо вершину '+name(0)+' на відстані R від центра. Це визначає радіус і напрям.');if(n!==4&&n!==8)rad(0,'Лінійкою проводимо початковий радіус O'+name(0)+'.');arc(O,R,angle(O,V[0]),2*Math.PI,'Встановлюємо голку циркуля в O, розхил дорівнює радіусу. Креслимо допоміжне коло.',true);
  if(n===8||n===4){let k=n/4;diam(0,2*k);mark(2*k,'Другий перетин діаметра з колом — вершина '+name(2*k)+'.');angleStep(0,k,'Прикладаємо транспортир до першого радіуса та відкладаємо 90°.');diam(k,3*k,'Через O проводимо перпендикулярний діаметр.');mark(k,'Перетин другого діаметра з колом — вершина '+name(k)+'.');mark(3*k,'Протилежний перетин — вершина '+name(3*k)+'.');
- if(n===8)for(let i of [0,2]){let j=i+2,m=i+1,op=m+4,a=V[i],b=V[j],q={x:a.x+b.x-O.x,y:a.y+b.y-O.y};for(let [center,idx] of [[a,i],[b,j]])arc(center,R,angle(center,q)-.30,.60,'Не змінюючи розхилу R, проводимо допоміжну дугу з вершини '+name(idx)+'.',true);dot(q,'Знаходимо зовнішній перетин двох дуг.');line(q,O,'Через перетин дуг і центр проводимо бісектрису прямого кута: 45°.','Лінійка та олівець',true);diam(m,op,'Продовжуємо бісектрису до протилежного краю кола.');mark(m,'Перетин бісектриси з колом — вершина '+name(m)+'.');mark(op,'Протилежний перетин — вершина '+name(op)+'.');}}
+ if(n===8)for(let i of [0,2]){let j=i+2,m=i+1,op=m+4,a=V[i],b=V[j],q={x:a.x+b.x-O.x,y:a.y+b.y-O.y};for(let [center,idx] of [[a,i],[b,j]])arc(center,R,angle(center,q)-.30,.60,'Не змінюючи розхилу R, проводимо допоміжну дугу з вершини '+name(idx)+'.',true);line(q,V[op],'Через перетин дуг і центр O проводимо бісектрису прямого кута (45°) до протилежного краю кола.','Лінійка та олівець',true);mark(m,'Перетин бісектриси з колом — вершина '+name(m)+'.');mark(op,'Протилежний перетин — вершина '+name(op)+'.');}}
  else if(n===6){for(let i=1;i<n;i++){let a=V[i-1],b=V[i];arc(a,R,angle(a,b)-.30,.60,'Зберігаємо розхил циркуля R та робимо засічку від вершини '+name(i-1)+'.',true);mark(i,'Наступна засічка на колі визначає вершину '+name(i)+'.');}}
  else{let deg=Number((360/n).toFixed(4)).toLocaleString('uk-UA',{maximumFractionDigits:4});for(let i=1;i<n;i++){angleStep(i-1,i,'Від попереднього радіуса відкладаємо центральний кут 360° / '+n+' ≈ '+deg+'°.');rad(i,'Проводимо новий радіус за позначкою транспортира.');mark(i,'Перетин нового радіуса з колом визначає вершину '+name(i)+'.');}}
  sides();}
@@ -13082,8 +13206,7 @@ function mb18v26Plan(o,includeExtras=true){let p=plan(o),base=p.objects.filter(q
   const ratio=Math.hypot(m.V[T[0]][0],m.V[T[0]][2])/Math.hypot(m.V[B[0]][0],m.V[B[0]][2]),S={x:O.x+(U.x-O.x)/(1-ratio),y:O.y+(U.y-O.y)/(1-ratio)};
   line(O,S,'Від центра основи відкладаємо проєкцію висоти повної піраміди.','Лінійка та олівець',true);dot(S,'Позначаємо допоміжну вершину S повної піраміди.','S');
   for(let k=0;k<N;k++)line(P[B[k]],S,'Проводимо допоміжне бічне ребро до вершини S.','Лінійка та олівець',true);
-  line(O,U,'На осі визначаємо рівень площини зрізу, паралельної нижній основі.','Лінійка та олівець',true);
-  dot(U,'Позначаємо центр перерізу O₁.','O₁');
+  dot(U,'На висоті позначаємо центр перерізу O₁ — рівень площини зрізу, паралельної нижній основі.','O₁');
   line(U,P[T[0]],'Через центр перерізу проводимо проєкцію радіуса, паралельного відповідному радіусу нижньої основи.','Лінійка та олівець',true);
   mark(T[0],'Перетин з допоміжним бічним ребром визначає '+name(T[0])+'.');
   for(let k=1;k<N;k++){edge(T[k-1],T[k],'Через '+name(T[k-1])+' проводимо ребро перерізу, паралельне відповідному ребру нижньої основи.');mark(T[k],'Перетин з наступним бічним ребром визначає '+name(T[k])+'.');}
@@ -13098,22 +13221,23 @@ function mb18v26Plan(o,includeExtras=true){let p=plan(o),base=p.objects.filter(q
  }
  else if(o.type==='circle'){circle(o.a,Math.hypot(o.b.x-o.a.x,o.b.y-o.a.y),o.b)}
  else if(o.type==='angle'&&o.v&&o.p1&&o.p2){dot(o.v,'Позначаємо вершину кута.');line(o.v,o.p1,'Лінійкою проводимо першу сторону кута.');line(o.v,o.p2,'Лінійкою проводимо другу сторону кута.');add('Транспортир','Прикладаємо транспортир до вершини та першої сторони.',{kind:'angle',v:o.v,a:o.p1,b:o.p2})}
- else if(o.type==='geo-construction'){let g=geoConstructionGeometry(o),k=o.kind,anchors=(o.anchors||[]).map(r=>geoResolveAnchor(r)).filter(point);if(g){if(k==='midperp'&&point(g.sourceA)&&point(g.sourceB)){let a=g.sourceA,b=g.sourceB,r=Math.hypot(a.x-b.x,a.y-b.y)*.7,theta=Math.atan2(b.y-a.y,b.x-a.x);dot(a,'Позначаємо перший кінець відрізка.');dot(b,'Позначаємо другий кінець відрізка.');line(a,b,'Прикладаємо лінійку й будуємо вихідний відрізок.','Лінійка та олівець',false,true);arc(a,r,theta-Math.PI/2,Math.PI,'Розкриваємо циркуль більше ніж на половину відрізка. Проводимо дугу з першого кінця.',true);arc(b,r,theta+Math.PI/2,Math.PI,'Не змінюючи розхилу циркуля, проводимо дугу з другого кінця.',true);let mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2},d=Math.hypot(b.x-a.x,b.y-a.y),hh=Math.sqrt(r*r-d*d/4),dx=(b.x-a.x)/d,dy=(b.y-a.y)/d,u={x:mid.x-dy*hh,y:mid.y+dx*hh},v={x:mid.x+dy*hh,y:mid.y-dx*hh};dot(u,'Позначаємо першу точку перетину дуг.');dot(v,'Позначаємо другу точку перетину дуг.');line(u,v,'Прикладаємо лінійку до точок перетину та проводимо серединний перпендикуляр.')}
- else if(k==='bisector'&&g.vertex&&g.arm1&&g.arm2){let v=g.vertex,a=g.arm1,b=g.arm2,ra=Math.atan2(a.y-v.y,a.x-v.x),rb=Math.atan2(b.y-v.y,b.x-v.x),delta=Math.atan2(Math.sin(rb-ra),Math.cos(rb-ra)),r=Math.min(Math.hypot(a.x-v.x,a.y-v.y),Math.hypot(b.x-v.x,b.y-v.y))*.55;dot(v,'Позначаємо вершину кута.');line(v,a,'Проводимо першу сторону кута.','Лінійка та олівець',false,true);line(v,b,'Проводимо другу сторону кута.','Лінійка та олівець',false,true);arc(v,r,ra,delta,'З вершини кута проводимо циркулем дугу до перетину з обома сторонами.',true);let u={x:v.x+r*Math.cos(ra),y:v.y+r*Math.sin(ra)},t={x:v.x+r*Math.cos(rb),y:v.y+r*Math.sin(rb)},dist=Math.hypot(t.x-u.x,t.y-u.y),rr=Math.max(dist*.68,r*.55),mid={x:(u.x+t.x)/2,y:(u.y+t.y)/2},ab=Math.atan2(t.y-u.y,t.x-u.x),hh=Math.sqrt(rr*rr-dist*dist/4),dir={x:Math.cos(ra+delta/2),y:Math.sin(ra+delta/2)},q={x:mid.x+hh*dir.x,y:mid.y+hh*dir.y};dot(u,'Позначаємо перетин дуги з першою стороною.');dot(t,'Позначаємо перетин дуги з другою стороною.');arc(u,rr,Math.atan2(q.y-u.y,q.x-u.x)-.7,1.4,'Проводимо допоміжну дугу з першої точки.',true);arc(t,rr,Math.atan2(q.y-t.y,q.x-t.x)-.7,1.4,'Тим самим розхилом проводимо другу дугу.',true);dot(q,'Позначаємо точку перетину допоміжних дуг.');line(v,g.localB||q,'Лінійкою проводимо бісектрису через вершину та точку перетину дуг.')}
+ else if(o.type==='geo-construction'){let g=geoConstructionGeometry(o),k=o.kind,anchors=(o.anchors||[]).map(r=>geoResolveAnchor(r)).filter(point);if(g){if(k==='midperp'&&point(g.sourceA)&&point(g.sourceB)){let a=g.sourceA,b=g.sourceB,r=Math.hypot(a.x-b.x,a.y-b.y)*.7,theta=Math.atan2(b.y-a.y,b.x-a.x);dot(a,'Позначаємо перший кінець відрізка.');dot(b,'Позначаємо другий кінець відрізка.');line(a,b,'Прикладаємо лінійку й будуємо вихідний відрізок.','Лінійка та олівець',false,true);arc(a,r,theta-Math.PI/2,Math.PI,'Розкриваємо циркуль більше ніж на половину відрізка. Проводимо дугу з першого кінця.',true);arc(b,r,theta+Math.PI/2,Math.PI,'Не змінюючи розхилу циркуля, проводимо дугу з другого кінця.',true);let mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2},d=Math.hypot(b.x-a.x,b.y-a.y),hh=Math.sqrt(r*r-d*d/4),dx=(b.x-a.x)/d,dy=(b.y-a.y)/d,u={x:mid.x-dy*hh,y:mid.y+dx*hh},v={x:mid.x+dy*hh,y:mid.y-dx*hh};line(u,v,'Прикладаємо лінійку до двох точок перетину дуг та проводимо серединний перпендикуляр.')}
+ else if(k==='bisector'&&g.vertex&&g.arm1&&g.arm2){let v=g.vertex,a=g.arm1,b=g.arm2,ra=Math.atan2(a.y-v.y,a.x-v.x),rb=Math.atan2(b.y-v.y,b.x-v.x),delta=Math.atan2(Math.sin(rb-ra),Math.cos(rb-ra)),r=Math.min(Math.hypot(a.x-v.x,a.y-v.y),Math.hypot(b.x-v.x,b.y-v.y))*.55;dot(v,'Позначаємо вершину кута.');line(v,a,'Проводимо першу сторону кута.','Лінійка та олівець',false,true);line(v,b,'Проводимо другу сторону кута.','Лінійка та олівець',false,true);const meet=mbTriangleMeet([v,a,b],'bis'),third=!!meet&&drawn.covers(a,meet)&&drawn.covers(b,meet),far={x:v.x+Math.cos(ra+delta/2),y:v.y+Math.sin(ra+delta/2)};if(!third&&!onBoard(k=>k.towards(v,far))){arc(v,r,ra,delta,'З вершини кута проводимо циркулем дугу до перетину з обома сторонами.',true);let u={x:v.x+r*Math.cos(ra),y:v.y+r*Math.sin(ra)},t={x:v.x+r*Math.cos(rb),y:v.y+r*Math.sin(rb)},dist=Math.hypot(t.x-u.x,t.y-u.y),rr=Math.max(dist*.68,r*.55),mid={x:(u.x+t.x)/2,y:(u.y+t.y)/2},ab=Math.atan2(t.y-u.y,t.x-u.x),hh=Math.sqrt(rr*rr-dist*dist/4),dir={x:Math.cos(ra+delta/2),y:Math.sin(ra+delta/2)},q={x:mid.x+hh*dir.x,y:mid.y+hh*dir.y};arc(u,rr,Math.atan2(q.y-u.y,q.x-u.x)-.7,1.4,'Однаковим розхилом проводимо дві допоміжні дуги з точок перетину зі сторонами.',true);arc(t,rr,Math.atan2(q.y-t.y,q.x-t.x)-.7,1.4,'Однаковим розхилом проводимо дві допоміжні дуги з точок перетину зі сторонами.',true);line(v,g.localB||q,'Лінійкою проводимо бісектрису через вершину та точку перетину дуг.')}else line(v,g.localB||meet,third?'Третя бісектриса проходить через точку перетину двох попередніх.':'Продовжуємо наявну бісектрису цього кута.')}
  else if(k==='incircle'&&g.A&&g.B&&g.C&&point(g.incenter)&&point(g.incircleFoot)){
   const V=[g.A,g.B,g.C],O=g.incenter,F=g.incircleFoot;
   givenTriangle(V);
   // Two real compass-and-straightedge angle bisectors. Equal-radius arcs meet on the internal bisector.
-  for(let j=0;j<2;j++){
-   const v=V[j],a=V[(j+1)%3],b=V[(j+2)%3],name=['першого','другого'][j],d=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y),L=d(v,O);
+  const ready=[0,1,2].filter(j=>onBoard(k=>k.towards(V[j],O))),pick=[...ready,...[0,1,2].filter(j=>!ready.includes(j))].slice(0,2);
+  for(const j of pick){
+   if(ready.includes(j)){line(V[j],O,'Продовжуємо наявну бісектрису до центра.','Лінійка та олівець',true);continue;}
+   const v=V[j],a=V[(j+1)%3],b=V[(j+2)%3],name=ready.length?'ще одного':['першого','другого'][pick.indexOf(j)],d=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y),L=d(v,O);
    const ra=Math.atan2(a.y-v.y,a.x-v.x),rb=Math.atan2(b.y-v.y,b.x-v.x),delta=Math.atan2(Math.sin(rb-ra),Math.cos(rb-ra)),r=Math.min(d(v,a),d(v,b),L)*.35;
    const u={x:v.x+r*Math.cos(ra),y:v.y+r*Math.sin(ra)},t={x:v.x+r*Math.cos(rb),y:v.y+r*Math.sin(rb)};
    const q={x:v.x+(O.x-v.x)*.72,y:v.y+(O.y-v.y)*.72},rr=d(u,q);
    const da=d(v,a),db=d(v,b),end={x:(db*a.x+da*b.x)/(da+db),y:(db*a.y+da*b.y)/(da+db)};
-   arc(v,r,ra,delta,'З вершини '+name+' кута проводимо дугу до обох сторін.',true);
-   arc(u,rr,Math.atan2(q.y-u.y,q.x-u.x)-.45,.9,'З першої точки перетину проводимо допоміжну дугу.',true);
-   arc(t,rr,Math.atan2(q.y-t.y,q.x-t.x)-.45,.9,'Не змінюючи розхилу циркуля, проводимо другу допоміжну дугу.',true);
-   dot(q,'Позначаємо внутрішню точку перетину допоміжних дуг.');
+   arc(v,r,ra,delta,'З вершини '+name+' кута проводимо дугу до обох його сторін.',true);
+   arc(u,rr,Math.atan2(q.y-u.y,q.x-u.x)-.45,.9,'Однаковим розхилом проводимо дві допоміжні дуги з точок перетину зі сторонами.',true);
+   arc(t,rr,Math.atan2(q.y-t.y,q.x-t.x)-.45,.9,'Однаковим розхилом проводимо дві допоміжні дуги з точок перетину зі сторонами.',true);
    line(v,end,'Через вершину та перетин дуг проводимо бісектрису '+name+' кута.','Лінійка та олівець',true);
   }
   dot(O,'Перетин двох бісектрис — центр O вписаного кола.','O');
@@ -13123,8 +13247,11 @@ function mb18v26Plan(o,includeExtras=true){let p=plan(o),base=p.objects.filter(q
  }
  else if(k==='circumcircle'&&g.c&&g.through?.length===3){let [a,b,d]=g.through;givenTriangle(g.through);
  // Choose two non-degenerate perpendicular rays, including for right triangles.
- const sides=[[a,b],[b,d],[d,a]].map(([u,v])=>{const m={x:(u.x+v.x)/2,y:(u.y+v.y)/2},L=Math.hypot(v.x-u.x,v.y-u.y),n={x:-(v.y-u.y)/L,y:(v.x-u.x)/L},T=(g.c.x-m.x)*n.x+(g.c.y-m.y)*n.y;return {u,v,m,L,n,T};}).filter(s=>Math.abs(s.T)>Math.max(1e-8,s.L*1e-9)).slice(0,2);
- for(const {u,v,m,L,n,T} of sides){
+ const sides=[[a,b],[b,d],[d,a]].map(([u,v])=>{const m={x:(u.x+v.x)/2,y:(u.y+v.y)/2},L=Math.hypot(v.x-u.x,v.y-u.y),n={x:-(v.y-u.y)/L,y:(v.x-u.x)/L},T=(g.c.x-m.x)*n.x+(g.c.y-m.y)*n.y;return {u,v,m,L,n,T};}).filter(s=>Math.abs(s.T)>Math.max(1e-8,s.L*1e-9));for(const s of sides)s.ready=onBoard(k=>k.covers(s.m,{x:s.m.x+s.n.x*s.L*.05,y:s.m.y+s.n.y*s.L*.05}));for(const s of sides)if(!s.ready)s.mid=onBoard(k=>k.has(s.m));
+ // Existing perpendicular bisectors first, then sides whose midpoint is already marked.
+ const rank=s=>s.ready?0:s.mid?1:2;sides.sort((a,b)=>rank(a)-rank(b));sides.length=Math.min(2,sides.length);
+ for(const {u,v,m,L,n,T,ready} of sides){
+ if(ready){line(m,{x:g.c.x,y:g.c.y},'Продовжуємо наявний серединний перпендикуляр до центра кола.','Лінійка та олівець',true);continue;}
  add('Лінійка та олівець','Вимірюємо сторону лінійкою і позначаємо її середину: половину довжини.',{kind:'measure-mid',a:u,b:v,p:m});all.push(m);
  const sign=T<0?-1:1,e={x:m.x+n.x*(T+sign*L*.10),y:m.y+n.y*(T+sign*L*.10)};
  squareRay(u,v,m,e,'Через середину сторони проводимо серединний перпендикуляр за допомогою косинця.',true);
@@ -13134,9 +13261,11 @@ function mb18v26Plan(o,includeExtras=true){let p=plan(o),base=p.objects.filter(q
  if(t<0||t>1)line(t<0?a:b,m,'Продовжуємо вихідну сторону до місця перпендикуляра.','Лінійка та олівець',true);
  dot(g.through,'Позначаємо задану точку, через яку має пройти перпендикуляр.');
  let ends=[g.localA||g.a,g.localB||g.b].filter(q=>point(q)&&!same(q,m)).sort((u,v)=>Math.hypot(v.x-g.through.x,v.y-g.through.y)-Math.hypot(u.x-g.through.x,u.y-g.through.y)).reverse();
- for(let [i,e] of ends.entries())squareRay(a,b,m,e,i===0?'Проводимо перпендикуляр через задану точку по другому катету.':'Переставляємо косинець на протилежний бік і продовжуємо пряму.',false,i===0);
+ // A short tail beyond the base is drawn in the same stroke, without turning the square over.
+ if(ends.length===2&&Math.hypot(ends[1].x-m.x,ends[1].y-m.y)<.25*Math.hypot(ends[0].x-m.x,ends[0].y-m.y))squareRay(a,b,m,ends[0],'Проводимо перпендикуляр через задану точку по другому катету.',false,true,ends[1]);
+ else for(let [i,e] of ends.entries())squareRay(a,b,m,e,i===0?'Проводимо перпендикуляр через задану точку по другому катету.':'Переставляємо косинець на протилежний бік і продовжуємо пряму.',false,i===0);
  }
- else if(g.type==='circle'){for(let q of anchors)dot(q,'Позначаємо вихідну точку.');circle(g.c,g.r,g.radiusPoint||g.through?.[0])}
+ else if(g.type==='circle'){for(let q of anchors)dot(q,same(q,g.c)?'Позначаємо центр кола.':'Позначаємо точку, через яку проходить коло.');circle(g.c,g.r,g.radiusPoint||g.through?.[0])}
  else if(g.type==='point')dot(g.point,'Олівцем позначаємо '+(k==='intersection'?'точку перетину.':k==='mb161-mid'?'середину відрізка.':'точку.'));
  else if(k==='parallel'&&g.type==='line'&&point(g.foot)&&point(g.through)){
  let F=mb18v33Frame(g.localA||g.a,g.localB||g.b),a=F.start,b=F.end,dx=b.x-a.x,dy=b.y-a.y,L=Math.hypot(dx,dy);if(L>1e-9){
@@ -13153,17 +13282,17 @@ function mb18v26Plan(o,includeExtras=true){let p=plan(o),base=p.objects.filter(q
  else if(g.segments?.length){for(let q of anchors)dot(q,'Позначаємо задану точку.');for(let seg of g.segments)line(seg.a,seg.b,'Прикладаємо лінійку та проводимо дотичну.')}
  else if(g.vertex&&g.p1&&g.p2){add('Транспортир','Прикладаємо транспортир та визначаємо кут.',{kind:'angle',v:g.vertex,a:g.p1,b:g.p2})}
  }}
- if(!steps.length)return includeExtras?mb90DemoExtras(p):p;steps.push({tool:'Готово',note:'Побудову завершено. Зберігаємо готову фігуру та всі допоміжні побудови.',shown:['cyl','fcone','cone','sph'].includes(o.type)?p.objects.filter(q=>q!==o):p.objects.slice(),marks:[],action:null});let result={...p,steps,visual:true};return includeExtras?mb90DemoExtras(result):result;}
+ if(!steps.length&&!skipped)return includeExtras?mb90DemoExtras(p,drawn):p;for(const s of steps)s.shown=base.slice();if(includeExtras)drawn.object(o);
+ steps.push({tool:'Готово',note:!steps.length?'Усе потрібне вже є на кресленні.':'Побудову завершено. Зберігаємо готову фігуру та всі допоміжні побудови.',shown:['cyl','fcone','cone','sph'].includes(o.type)?p.objects.filter(q=>q!==o):p.objects.slice(),marks:[],action:null});let result={...p,steps,visual:true};return includeExtras?mb90DemoExtras(result,drawn):result;}
 // v90: replay dependent geometric objects in dependency order, without mutating the lesson.
-function mb90DemoExtras(p){
+function mb90DemoExtras(p,drawn){
  const page=new Set(items),root=p.target,initial=new Set(p.objects),known=new Set(initial),pending=items.filter(q=>!initial.has(q)&&!layerHidden(q)&&(q.type==='seg'||q.type==='geo-construction'||q.face&&['line','circle','angle','arrow'].includes(q.type)));
  const ordered=[],orderedSet=new Set(),pendingSet=new Set(pending),refMap=new Map(pending.map(q=>[q,[...mbGroupRefs(q,page)]]));let changed=true;while(changed){changed=false;for(let q of pending){if(known.has(q))continue;const refs=refMap.get(q);if(!refs.some(r=>r===root||orderedSet.has(r)))continue;if(refs.some(r=>r!==q&&(layerHidden(r)||pendingSet.has(r)&&!known.has(r))))continue;if(refs.includes(q))continue;ordered.push(q);orderedSet.add(q);known.add(q);changed=true;}}
  if(!ordered.length)return p;
  const done=new Set(initial),out=p.steps.slice(0,-1),all=new Set(initial),finalNote='Побудову завершено. Зберігаємо готову фігуру та всі допоміжні побудови.';
  const names={med:'Медіана',alt:'Висота',bis:'Бісектриса',mid:'Середня лінія',diag:'Діагональ',rad:'Радіус',apo:'Апофема',diam:'Діаметр',gen:'Твірна',dg:'Просторова діагональ',chord:'Хорда'};
- function given(q,seen=new Set()){if(seen.has(q)||done.has(q)||ordered.includes(q)||!page.has(q)||layerHidden(q))return;seen.add(q);for(const r of mbGroupRefs(q,page))given(r,seen);done.add(q);all.add(q);}
- function append(tool,note,action=null,start=out.length,marks=[]){out.push({tool,note,action,shown:[...done],marks,paintStart:start})}
- append('Вихідна фігура','Основну фігуру побудовано. Переходимо до додаткових побудов.');
+ function given(q,seen=new Set()){if(seen.has(q)||done.has(q)||ordered.includes(q)||!page.has(q)||layerHidden(q))return;seen.add(q);for(const r of mbGroupRefs(q,page))given(r,seen);done.add(q);all.add(q);drawn.object(q);}
+ function append(tool,note,action=null,start=out.length,marks=[]){if(action){if(drawn.repeats(action))return;drawn.action(action);}out.push({tool,note,action,shown:[...done],marks,paintStart:start})}
  for(const q of ordered){
   for(const r of mbGroupRefs(q,page))given(r);
   const mode=mb89FaceRenderMode(q);if(mode==='none')continue;
@@ -13171,24 +13300,25 @@ function mb90DemoExtras(p){
   if(q.type==='seg'){
    const ends=segPts(q);if(!ends||!ends.every(v=>Number.isFinite(v.x)&&Number.isFinite(v.y)))continue;
    const [a,b]=ends,src=q.src?.s,fi=q.src?.f,face=fi>=0&&mb80Poly(src)?mb80Faces(src)[fi]:null,loc=face?' на грані '+face.name:'',name=names[q.kind]||'Відрізок';
-   let V=fi>=0?facePoly({s:src,i:fi}):PK[src?.type]?verts(src):null,idx=q.mb959Index;
+   let third=false,V=fi>=0?facePoly({s:src,i:fi}):PK[src?.type]?verts(src):null,idx=q.mb959Index;
    if(V?.length===3&&!Number.isInteger(idx))idx=V.findIndex(v=>Math.hypot(v.x-a.x,v.y-a.y)<1e-5);
    if(V?.length===3&&idx>=0&&idx<3&&['med','alt','bis'].includes(q.kind)){
     const u=V[(idx+1)%3],v=V[(idx+2)%3];
-    if(q.kind==='med')append('Лінійка та олівець','Медіана'+loc+': знаходимо середину протилежної сторони.',{kind:'measure-mid',a:u,b:v,p:b,...style},start,[u,v,b]);
+    const meet=mbTriangleMeet(V,q.kind);third=!!meet&&drawn.covers(u,meet)&&drawn.covers(v,meet);
+    if(third||drawn.covers(a,b)){}
+    else if(q.kind==='med')append('Лінійка та олівець','Медіана'+loc+': знаходимо середину протилежної сторони.',{kind:'measure-mid',a:u,b:v,p:b,...style},start,[u,v,b]);
     else if(q.kind==='alt'){
-     let g=!face&&mb52SquareFrame(u,v,b,a);if(g){append('Косинець','Висота: суміщаємо катет косинця з протилежною стороною або її продовженням.',{kind:'perp-square',phase:'align',geom:g,slide:true,...style},start,[u,v,b]);append('Косинець','Пересуваємо косинець до положення, у якому другий катет проходить через вершину.',{kind:'perp-square',phase:'slide',geom:g,...style},start,[a,b]);}
-     append('Олівець','Висота'+loc+': визначаємо основу перпендикуляра'+(face?' у площині грані (на рисунку показана проєкція).':'.'),{kind:'point',p:b,...style},start,[b]);
+     const g=!face&&mb52SquareFrame(u,v,b,a);if(g){append('Косинець','Висота: суміщаємо катет косинця з протилежною стороною або її продовженням.',{kind:'perp-square',phase:'align',geom:g,slide:true,...style},start,[u,v,b]);append('Косинець','Пересуваємо косинець до положення, у якому другий катет проходить через вершину.',{kind:'perp-square',phase:'slide',geom:g,...style},start,[a,b]);append('Косинець та олівець','Висота: по другому катету проводимо перпендикуляр з вершини до протилежної сторони або її продовження.',{kind:'perp-square',phase:'draw',geom:g,...style},start,[a,b]);}
     }else{
-     if(!face){const ang=t=>Math.atan2(t.y-a.y,t.x-a.x),r=Math.min(Math.hypot(u.x-a.x,u.y-a.y),Math.hypot(v.x-a.x,v.y-a.y))*.45,d=Math.atan2(Math.sin(ang(v)-ang(u)),Math.cos(ang(v)-ang(u)));if(r>1e-6&&Math.abs(d)>1e-6){let e={x:a.x+r*Math.cos(ang(u)),y:a.y+r*Math.sin(ang(u))},f={x:a.x+r*Math.cos(ang(v)),y:a.y+r*Math.sin(ang(v))},rr=Math.hypot(f.x-e.x,f.y-e.y)*.75,mid={x:(e.x+f.x)/2,y:(e.y+f.y)/2},h=Math.sqrt(Math.max(0,rr*rr-Math.hypot(f.x-e.x,f.y-e.y)**2/4)),dir=ang(u)+d/2,j={x:mid.x+h*Math.cos(dir),y:mid.y+h*Math.sin(dir)};append('Циркуль','Бісектриса: проводимо дугу з вершини до обох сторін кута.',{kind:'arc',c:a,r,start:ang(u),sweep:d,guide:true},start,[e,f]);for(const k of [e,f])append('Циркуль','Однаковим розхилом проводимо допоміжну дугу.',{kind:'arc',c:k,r:rr,start:Math.atan2(j.y-k.y,j.x-k.x)-.45,sweep:.9,guide:true},start,[k,j]);append('Олівець','Позначаємо перетин дуг, через який проходить бісектриса.',{kind:'point',p:j,guide:true},start,[j]);}}
-     append('Олівець','Бісектриса'+loc+': визначаємо точку перетину бісектриси з протилежною стороною'+(face?' у площині грані.':'.'),{kind:'point',p:b,...style},start,[b]);
+     if(!face){const ang=t=>Math.atan2(t.y-a.y,t.x-a.x),r=Math.min(Math.hypot(u.x-a.x,u.y-a.y),Math.hypot(v.x-a.x,v.y-a.y))*.45,d=Math.atan2(Math.sin(ang(v)-ang(u)),Math.cos(ang(v)-ang(u)));if(r>1e-6&&Math.abs(d)>1e-6){let e={x:a.x+r*Math.cos(ang(u)),y:a.y+r*Math.sin(ang(u))},f={x:a.x+r*Math.cos(ang(v)),y:a.y+r*Math.sin(ang(v))},rr=Math.hypot(f.x-e.x,f.y-e.y)*.75,mid={x:(e.x+f.x)/2,y:(e.y+f.y)/2},h=Math.sqrt(Math.max(0,rr*rr-Math.hypot(f.x-e.x,f.y-e.y)**2/4)),dir=ang(u)+d/2,j={x:mid.x+h*Math.cos(dir),y:mid.y+h*Math.sin(dir)};append('Циркуль','Бісектриса: проводимо дугу з вершини до обох сторін кута.',{kind:'arc',c:a,r,start:ang(u),sweep:d,guide:true},start,[e,f]);for(const k of [e,f])append('Циркуль','Однаковим розхилом проводимо дві допоміжні дуги з точок перетину зі сторонами.',{kind:'arc',c:k,r:rr,start:Math.atan2(j.y-k.y,j.x-k.x)-.45,sweep:.9,guide:true},start,[k,j]);}}
     }
-   }else if(q.kind==='mid'){append('Олівець','Середня лінія'+loc+': позначаємо середини двох сторін.',{kind:'point',p:a,...style},start,[a]);append('Олівець','Позначаємо другу середину.',{kind:'point',p:b,...style},start,[b]);}
-   append('Лінійка та олівець',name+loc+': проводимо відрізок між визначеними точками.'+(style.dashed?' Невидиму лінію показуємо пунктиром.':''),{kind:'line',a,b,...style},start,[a,b]);
+   }else if(q.kind==='mid'){append('Олівець','Середня лінія'+loc+': позначаємо середини двох сторін.',{kind:'point',p:a,...style},start,[a]);append('Олівець','Середня лінія'+loc+': позначаємо середини двох сторін.',{kind:'point',p:b,...style},start,[b]);}
+   const traced=drawn.covers(a,b),how=third?': проводимо через вершину і точку перетину двох попередніх.':traced?': лінію вже проведено, обводимо її.':q.kind==='alt'&&face?': проводимо перпендикуляр до протилежної сторони (на рисунку показана проєкція).':q.kind==='bis'?': проводимо відрізок з вершини до протилежної сторони'+(face?'.':' через перетин дуг.'):': проводимо відрізок між визначеними точками.';
+   append('Лінійка та олівець',name+loc+how+(style.dashed?' Невидиму лінію показуємо пунктиром.':''),{kind:'line',a,b,...style},start,[a,b]);
   }else if(q.type==='geo-construction'&&eligible(q)){
-   let sub;try{sub=mb18v26Plan(q,false)}catch{continue}
+   let sub;try{sub=mb18v26Plan(q,false,drawn)}catch{continue}
    for(const r of sub.objects)if(r!==q)given(r);
-   if(sub.visual){for(const st of sub.steps.slice(0,-1)){const action=st.action?{...st.action,...style}:null;append(st.tool,st.note,action,start,st.marks)}}
+   if(sub.visual){for(const st of sub.steps.slice(0,-1)){const action=st.action?{...st.action,...style}:null;out.push({tool:st.tool,note:st.note,action,shown:[...done],marks:st.marks,paintStart:start})}}
    else{for(const st of sub.steps.slice(0,-1))append(st.tool,st.note,null,start,st.marks)}
   }else if(q.face&&q.a&&q.b&&['line','arrow','circle'].includes(q.type)){
    let T=tMat(q),P=v=>T?{x:T[0]*v.x+T[2]*v.y+T[4],y:T[1]*v.x+T[3]*v.y+T[5]}:v;
@@ -13196,7 +13326,7 @@ function mb90DemoExtras(p){
    else{let a=P(q.a),b=P(q.b);append('Лінійка та олівець','Проводимо доданий відрізок на грані.',{kind:'line',a,b,...style},start,[a,b]);}
   }else if(q.face&&q.type==='angle'){append('Транспортир','Показуємо доданий кут у площині грані.');}
   else continue;
-  done.add(q);all.add(q);append('Готово','Додаткову побудову завершено.');
+  done.add(q);all.add(q);drawn.object(q);
  }
  if(done.size===initial.size)return p;
  append('Готово',finalNote);return {...p,objects:[...all],steps:out,visual:true};
@@ -13293,12 +13423,12 @@ function mb18v26Paint(c,p,i,progress,px,py,z,w,h){let project=q=>({x:px+q.x*z,y:
  if(f==='draw')pencil(local(L*pencilProgress,D),1,.55);
  }
  function perpendicularSquare(a,t,tool){let g=a.geom,F=project(g.foot),E=project(g.end),start=project(g.start),phase=a.phase,move=phase==='align'&&a.slide?0:phase==='slide'?smooth(t):1,origin=mix(start,F,move),approach=phase==='align'?14*(1-smooth(t)):0;
-  if(phase==='draw'){let f=smooth((t-.12)/.82),q=mix(F,E,f);if(f>0){c.save();c.setLineDash([]);path(F,q,a.guide?'#a6a6a6':ink,a.guide?Math.max(1.8,Math.min(2.8,z*1.5)):Math.max(1.6,(p.target.size||2)*z));c.restore()}}
+  if(phase==='draw'){let f=smooth((t-.12)/.82),B0=a.from?project(a.from):F,q=mix(B0,E,f);if(f>0){c.save();c.setLineDash(a.dashed&&!a.guide?[5,5]:[]);path(B0,q,a.guide?'#a6a6a6':ink,a.guide?Math.max(1.8,Math.min(2.8,z*1.5)):Math.max(1.6,(p.target.size||2)*z));c.restore()}}
   if(!tool)return;
   origin={x:origin.x-g.n.x*approach,y:origin.y-g.n.y*approach};let L=g.length*z,H=g.h*z,P=(x,y)=>({x:origin.x+g.u.x*x+g.n.x*y,y:origin.y+g.u.y*x+g.n.y*y}),A=P(L,0),B=P(0,H);
   c.save();c.globalAlpha=.84;c.fillStyle='#ffe27a';c.strokeStyle='#967000';c.lineWidth=1.3;c.beginPath();c.moveTo(origin.x,origin.y);c.lineTo(A.x,A.y);c.lineTo(B.x,B.y);c.closePath();const {bx,by,hx,hy}=demoSquareFrame(L,H);let h1=P(bx,by),h2=P(hx,by),h3=P(bx,hy);c.moveTo(h1.x,h1.y);c.lineTo(h2.x,h2.y);c.lineTo(h3.x,h3.y);c.closePath();c.fill('evenodd');c.stroke();
   let r=Math.min(12,L*.2,H*.2),v1=P(r,0),v2=P(r,r),v3=P(0,r);path(v1,v2,'#967000',1);path(v2,v3,'#967000',1);demoScale(L,x=>Math.min(by,H*(1-x/L)),(x,y)=>P(x,y),false,r);demoScale(H,x=>Math.min(bx,L*(1-x/H)),(x,y)=>P(y,x),false,r);c.restore();
-  if(phase==='draw')pencil(mix(F,E,smooth((t-.12)/.82)),1,.55);
+  if(phase==='draw')pencil(mix(a.from?project(a.from):F,E,smooth((t-.12)/.82)),1,.55);
  }
  let mb55DemoBoxes=[];function paint(a,t,tool){if(!a)return;let k=a.kind;ink=a.color||p.target.color||'#172033';
  if(k==='ellipse-trace'){let q=project(a.c),rx=a.rx*z,ry=a.ry*z,f=smooth((t-.12)/.84),ang=a.start+a.sweep*f;c.save();c.strokeStyle=ink;c.lineWidth=Math.max(1.6,(p.target.size||2)*z);if(a.dashed)c.setLineDash([7,5]);if(f>0){c.beginPath();c.ellipse(q.x,q.y,rx,ry,0,a.start,ang);c.stroke()}c.restore();if(tool)pencil({x:q.x+rx*Math.cos(ang),y:q.y+ry*Math.sin(ang)},1,.55);return}
@@ -13352,7 +13482,14 @@ function mb693PublishedGuides(p){
  }
  return result;
 }
-function open(o){if(active||document.querySelector('dialog[open]')||document.getElementById('mb166-dock'))return;let p=mb18v26Plan(o),page=items,frameBounds=bounds(p),d=document.createElement('dialog');if(!p.steps.length)return;d.id='mb18v24-demo';d.setAttribute('aria-label','Покрокова демонстрація побудови');d.innerHTML='<header><div><small>ПОКРОКОВА ДЕМОНСТРАЦІЯ · '+(p.visual?'ІНСТРУМЕНТИ':'ПОСЛІДОВНІСТЬ')+'</small><h2 data-title></h2></div><button type="button" data-close class="mb664-close-x" aria-label="Закрити демонстрацію" title="Закрити">×</button></header><div class="mb18v24-layout"><canvas aria-label="Покрокове креслення"></canvas><section><p data-count></p><strong data-tool></strong><p data-note></p><h3 style="margin:8px 0 4px;font-size:14px">Алгоритм побудови</h3><ol data-steps aria-label="Алгоритм побудови"></ol><button type="button" data-publish-algorithm style="min-height:36px;white-space:normal;border:1px solid var(--accent,#60a5fa);border-radius:7px;padding:6px 8px">Опублікувати алгоритм на полотно</button><div class="mb18v24-controls"><button data-prev>← Назад</button><button data-next>Далі →</button><button data-play>Ⅱ Пауза</button></div><div class="mb-demo-tempo"><label>Темп <select data-speed><option value="1400">Швидко</option><option value="2600" selected>Звичайно</option><option value="4500">Повільно</option><option value="6500">Дуже повільно</option></select></label><button data-restart>↻ Спочатку</button></div><small></small></section></div>';document.body.append(d);let $=k=>d.querySelector('[data-'+k+']'),canvas=d.querySelector('canvas'),n=0,playing=true,one=false,progress=0,frame=0,last=0,rulerHold=0,closed=false;active=d;$('title').textContent=p.title;d.querySelector('header small').textContent+=' · v620';d.querySelector('section small').textContent=p.visual?'Інструменти рухаються за геометрією, а не за курсором. Оригінальне креслення не змінюється.':'Для цього виду фігури поки доступна лише послідовність кроків.';let mode='auto',quizOK=false;const teaching=document.createElement('div');teaching.className='mb273-teaching';teaching.innerHTML='<label>Режим <select data-mb273-mode><option value="auto">Автоматично</option><option value="teacher">Пояснення</option><option value="student">Самостійно</option></select></label><label><input type="checkbox" data-mb273-highlight checked> Виділяти крок</label><div data-mb273-quiz hidden><strong>Який інструмент потрібен для цього кроку?</strong><div data-mb273-options></div><p data-mb273-feedback role="status"></p></div>';d.querySelector('header').append(teaching);const modeSelect=teaching.querySelector('select'),quiz=teaching.querySelector('[data-mb273-quiz]'),options=teaching.querySelector('[data-mb273-options]'),feedback=teaching.querySelector('[data-mb273-feedback]');function ask(){quizOK=false;quiz.hidden=mode!=='student';options.replaceChildren();feedback.textContent='';if(mode!=='student')return;let correct=p.steps[n].tool;let choices=[...new Set([correct,'Олівець','Лінійка та олівець','Циркуль','Косинець','Транспортир'])].slice(0,4);choices.sort((a,b)=>a.localeCompare(b,'uk'));for(let t of choices){let b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=()=>{if(t!==correct){feedback.textContent='Спробуй інший інструмент.';return}quizOK=true;feedback.textContent='Правильно! Тепер відтвори крок.';ui()};options.append(b)}}modeSelect.onchange=()=>{mode=modeSelect.value;playing=false;one=false;stop();if(mode!=='auto'&&d.classList.contains('mb263-clean'))d.querySelector('.mb263-bar button')?.click();progress=0;ask();ui();paint()};teaching.querySelector('[data-mb273-highlight]').onchange=paint;const groups=[],mapping=[];const cylNotes=['Позначаємо центр нижньої основи O.','Проводимо вертикальну вісь і відкладаємо висоту OO₁.','Через центри основ проводимо рівні горизонтальні відрізки, що зображають діаметри.','Будуємо нижній еліпс: передня половина суцільна, задня — штрихова.','Будуємо верхній еліпс суцільною лінією.','З’єднуємо відповідні крайні точки основ вертикальними твірними.'];const notes=o.type==='fcone'?[...cylNotes.slice(0,2),'Через центри основ проводимо горизонтальні діаметри різної довжини.',cylNotes[3],'Будуємо менший верхній еліпс суцільною лінією.','З’єднуємо відповідні крайні точки основ похилими твірними.']:o.type==='cone'?[cylNotes[0],'Проводимо штрихову висоту OS і позначаємо вершину S.','Проводимо горизонтальний діаметр основи.',cylNotes[3],'З’єднуємо крайні точки основи з вершиною S.']:cylNotes;if(['cyl','fcone','cone'].includes(o.type)&&p.steps.some(s=>Number.isInteger(s.lessonGroup))){p.steps.forEach((s,j)=>{const id=Number.isInteger(s.lessonGroup)?s.lessonGroup:(o.type==='cone'?4:5);if(!groups[id])groups[id]={start:j,end:j,note:notes[id]};groups[id].end=j;mapping[j]=id})}else{let start=0;p.steps.forEach((s,j)=>{let a=s.action;if(j<p.steps.length-1&&(a?.kind==='ruler-place'||(a?.kind==='perp-square'&&['align','slide'].includes(a.phase))))return;let i=groups.length;groups.push({start,end:j,note:s.note});for(let k=start;k<=j;k++)mapping[k]=i;start=j+1})}let buttons=groups.map((s,j)=>{let li=document.createElement('li'),b=document.createElement('button');b.textContent=(j+1)+'. '+s.note;b.onclick=()=>{if(mode==='student')return;playing=false;go(s.start,true)};li.append(b);$('steps').append(li);return b});function canPublishAlgorithm(){return items===page&&mode!=='student'&&window.mb128?.getMode()!=='student'&&!document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom')}
+function open(o){if(active||document.querySelector('dialog[open]')||document.getElementById('mb166-dock'))return;let p=mb18v26Plan(o),page=items,frameBounds=bounds(p),d=document.createElement('dialog');if(!p.steps.length)return;d.id='mb18v24-demo';d.setAttribute('aria-label','Покрокова демонстрація побудови');d.innerHTML='<header><div><small>ПОКРОКОВА ДЕМОНСТРАЦІЯ · '+(p.visual?'ІНСТРУМЕНТИ':'ПОСЛІДОВНІСТЬ')+'</small><h2 data-title></h2></div><button type="button" data-close class="mb664-close-x" aria-label="Закрити демонстрацію" title="Закрити">×</button></header><div class="mb18v24-layout"><canvas aria-label="Покрокове креслення"></canvas><section><p data-count></p><strong data-tool></strong><p data-note></p><h3 style="margin:8px 0 4px;font-size:14px">Алгоритм побудови</h3><ol data-steps aria-label="Алгоритм побудови"></ol><button type="button" data-publish-algorithm style="min-height:36px;white-space:normal;border:1px solid var(--accent,#60a5fa);border-radius:7px;padding:6px 8px">Опублікувати алгоритм на полотно</button><div class="mb18v24-controls"><button data-prev>← Назад</button><button data-next>Далі →</button><button data-play>Ⅱ Пауза</button></div><div class="mb-demo-tempo"><label>Темп <select data-speed><option value="1400">Швидко</option><option value="2600" selected>Звичайно</option><option value="4500">Повільно</option><option value="6500">Дуже повільно</option></select></label><button data-restart>↻ Спочатку</button></div><small></small></section></div>';document.body.append(d);let $=k=>d.querySelector('[data-'+k+']'),canvas=d.querySelector('canvas'),n=0,playing=true,one=false,progress=0,frame=0,last=0,rulerHold=0,closed=false;active=d;$('title').textContent=p.title;d.querySelector('header small').textContent+=' · v620';d.querySelector('section small').textContent=p.visual?'Інструменти рухаються за геометрією, а не за курсором. Оригінальне креслення не змінюється.':'Для цього виду фігури поки доступна лише послідовність кроків.';let mode='auto',quizOK=false;const teaching=document.createElement('div');teaching.className='mb273-teaching';teaching.innerHTML='<label>Режим <select data-mb273-mode><option value="auto">Автоматично</option><option value="teacher">Пояснення</option><option value="student">Самостійно</option></select></label><label><input type="checkbox" data-mb273-highlight checked> Виділяти крок</label><div data-mb273-quiz hidden><strong>Який інструмент потрібен для цього кроку?</strong><div data-mb273-options></div><p data-mb273-feedback role="status"></p></div>';d.querySelector('header').append(teaching);const modeSelect=teaching.querySelector('select'),quiz=teaching.querySelector('[data-mb273-quiz]'),options=teaching.querySelector('[data-mb273-options]'),feedback=teaching.querySelector('[data-mb273-feedback]');function ask(){quizOK=false;quiz.hidden=mode!=='student';options.replaceChildren();feedback.textContent='';if(mode!=='student')return;let correct=p.steps[n].tool;let choices=[...new Set([correct,'Олівець','Лінійка та олівець','Циркуль','Косинець','Транспортир'])].slice(0,4);choices.sort((a,b)=>a.localeCompare(b,'uk'));for(let t of choices){let b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=()=>{if(t!==correct){feedback.textContent='Спробуй інший інструмент.';return}quizOK=true;feedback.textContent='Правильно! Тепер відтвори крок.';ui()};options.append(b)}}modeSelect.onchange=()=>{mode=modeSelect.value;playing=false;one=false;stop();if(mode!=='auto'&&d.classList.contains('mb263-clean'))d.querySelector('.mb263-bar button')?.click();progress=0;ask();ui();paint()};teaching.querySelector('[data-mb273-highlight]').onchange=paint;const groups=[],mapping=[];const cylNotes=['Позначаємо центр нижньої основи O.','Проводимо вертикальну вісь і відкладаємо висоту OO₁.','Через центри основ проводимо рівні горизонтальні відрізки, що зображають діаметри.','Будуємо нижній еліпс: передня половина суцільна, задня — штрихова.','Будуємо верхній еліпс суцільною лінією.','З’єднуємо відповідні крайні точки основ вертикальними твірними.'];const notes=o.type==='fcone'?[...cylNotes.slice(0,2),'Через центри основ проводимо горизонтальні діаметри різної довжини.',cylNotes[3],'Будуємо менший верхній еліпс суцільною лінією.','З’єднуємо відповідні крайні точки основ похилими твірними.']:o.type==='cone'?[cylNotes[0],'Проводимо штрихову висоту OS і позначаємо вершину S.','Проводимо горизонтальний діаметр основи.',cylNotes[3],'З’єднуємо крайні точки основи з вершиною S.']:cylNotes;
+// One row for one action: placing a tool, a repeated stroke and the closing frame get no rows of their own.
+{let start=0,known=-1;const last=p.steps.length-1;p.steps.forEach((s,j)=>{const a=s.action,open=groups.at(-1);
+ if(Number.isInteger(s.lessonGroup)){if(known!==s.lessonGroup){known=s.lessonGroup;groups.push({start:j,end:j,note:notes[known]});}}
+ else if(j===last&&open&&!a){}
+ else if(j<last&&(a?.kind==='ruler-place'||a?.kind==='perp-square'&&['align','slide'].includes(a.phase)))return;
+ else if(!open||open.note!==s.note||j-start>0&&a?.kind==='perp-square')groups.push({start,end:j,note:s.note});
+ for(let k=start;k<=j;k++)mapping[k]=groups.length-1;groups.at(-1).end=j;start=j+1;})}let buttons=groups.map((s,j)=>{let li=document.createElement('li'),b=document.createElement('button');b.textContent=(j+1)+'. '+s.note;b.onclick=()=>{if(mode==='student')return;playing=false;go(s.start,true)};li.append(b);$('steps').append(li);return b});function canPublishAlgorithm(){return items===page&&mode!=='student'&&window.mb128?.getMode()!=='student'&&!document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom')}
 $('publish-algorithm').onclick=()=>{if(!canPublishAlgorithm())return;try{
  const notes=groups.filter(g=>g&&!(g.start===g.end&&p.steps[g.start]?.tool==='Готово')).map(g=>String(g.note||'').trim()).filter(Boolean);
  if(!notes.length)throw Error('Алгоритм не містить кроків.');
@@ -13367,7 +13504,7 @@ $('publish-algorithm').onclick=()=>{if(!canPublishAlgorithm())return;try{
  if(!visible||b[0]<L.x||b[1]<L.y||b[2]>R.x||b[3]>R.y){const B=mb620DemoBounds([b,[x,y,x+tw,y+th]]),zz=Math.max(.01,Math.min(viewZoom,Math.max(1,W-40)/Math.max(1,B[2]-B[0]),Math.max(1,H-40)/Math.max(1,B[3]-B[1])));mb619ApplyView({z:zz,x:W/2-(B[0]+B[2])*zz/2,y:H/2-(B[1]+B[3])*zz/2})}else draw();
  window.mathboardRefreshInspector?.();window.mathboardRefreshPageStrip?.();msg.textContent='Алгоритм і креслення з допоміжними побудовами опубліковано на полотні.';
  }catch(e){$('note').textContent=e.message;msg.textContent=e.message}};
-function stop(){cancelAnimationFrame(frame);frame=0;last=0;rulerHold=0}function paint(){if(closed||!d.open)return false;if(items!==page){playing=false;one=false;stop();d.close();return false}try{render(p,n,canvas,progress,frameBounds)}catch(e){playing=false;one=false;stop();ui();$('note').textContent='Помилка відображення: '+e.message;return false}return true}function ui(){$('publish-algorithm').hidden=mode==='student';$('publish-algorithm').disabled=!canPublishAlgorithm();$('count').textContent='Крок '+(mapping[n]+1)+' / '+groups.length;$('tool').textContent='Інструмент: '+p.steps[n].tool;$('note').textContent=mode==='student'&&!quizOK?'Обери інструмент, перш ніж відтворювати крок.':groups[mapping[n]].note;if(mode==='student'&&!quizOK)$('tool').textContent='Інструмент: ?';$('prev').disabled=n===0||mode==='student';$('next').disabled=n===p.steps.length-1||mode==='student'&&progress<1;$('play').disabled=mode==='student'&&!quizOK;buttons.forEach((b,j)=>{b.setAttribute('aria-current',j===mapping[n]?'step':'false');b.parentElement.classList.toggle('mb394-done',j<mapping[n]||(j===mapping[n]&&n===groups[j].end&&progress>=1));});let list=$('steps'),li=buttons[mapping[n]]?.parentElement;if(li){let lr=list.getBoundingClientRect(),br=li.getBoundingClientRect();if(br.top<lr.top)list.scrollTop-=lr.top-br.top;else if(br.bottom>lr.bottom)list.scrollTop+=br.bottom-lr.bottom}$('play').textContent=playing||one?'Ⅱ Пауза':n===p.steps.length-1&&progress>=1?'▶ Повторити':'▶ Продовжити'}function tick(t){frame=0;if(closed||!d.open||(!playing&&!one))return;if(last)progress=Math.min(1,progress+Math.min(80,Math.max(0,t-last))/Math.max(250,Number($('speed').value)||2600));last=t;if(paint()===false)return;if(progress>=1){if(playing&&mode==='auto'&&p.target.type==='cyl'&&p.steps[n].action?.kind==='line'){if(!rulerHold)rulerHold=t;if(t-rulerHold<700){frame=requestAnimationFrame(tick);return}}rulerHold=0;if(playing&&mode==='auto'&&n<p.steps.length-1){n++;progress=0;ui()}else if(one&&mode!=='student'&&n<groups[mapping[n]].end){n++;progress=0;ui()}else if(playing&&mode==='auto'&&d.querySelector("[data-mb263-repeat]")?.checked){n=0;progress=0;ui()}else{playing=false;one=false;last=0;ui();return}}frame=requestAnimationFrame(tick)}function go(j,manual=false){stop();n=Math.max(0,Math.min(p.steps.length-1,j));if(mode==='student'){playing=false;one=false;progress=0;ask()}else{one=manual;progress=(playing||one)?0:1}ui();if(paint()!==false&&(playing||one))frame=requestAnimationFrame(tick)}$('close').onclick=()=>d.close();$('prev').onclick=()=>{playing=false;go(groups[Math.max(0,mapping[n]-1)].start,true)};$('next').onclick=()=>{playing=false;go(mode==='student'?n+1:groups[Math.min(groups.length-1,mapping[n]+1)].start,true)};$('play').onclick=()=>{if(mode==='student'&&!quizOK)return;if(mode!=='auto'&&!playing&&!one){if(progress>=1){if(mode==='student')return;go(n+1,true);return}one=true;ui();frame=requestAnimationFrame(tick);return}if(playing||one){playing=false;one=false;stop();ui()}else{playing=true;if(n===p.steps.length-1&&progress>=1)go(0);else{if(progress>=1&&n<p.steps.length-1){go(n+1)}else{ui();frame=requestAnimationFrame(tick)}}}};$('restart').onclick=()=>{playing=mode==='auto';go(0,mode==='teacher')};d.addEventListener('keydown',e=>{e.stopPropagation();if((e.key==='ArrowRight'||e.key==='ArrowLeft')&&!e.target.matches('select,input,button')){e.preventDefault();if(mode==='student'&&(e.key==='ArrowLeft'||progress<1))return;playing=false;go(n+(e.key==='ArrowRight'?1:-1),true)}});function pauseHidden(){if(document.hidden&&(playing||one)){playing=false;one=false;stop();ui()}}let ro=new ResizeObserver(paint);d.onclose=()=>{closed=true;playing=false;one=false;stop();ro.disconnect();document.removeEventListener('visibilitychange',pauseHidden);d.remove();if(active===d)active=null};d.classList.add("mb258-native");let detail=document.createElement("button");detail.type="button";detail.textContent="Кроки";detail.setAttribute("aria-expanded","false");detail.onclick=()=>{let on=d.classList.toggle("mb258-details");detail.setAttribute("aria-expanded",String(on));paint()};d.querySelector(".mb18v24-controls").append(detail);try{d.showModal();ro.observe(canvas);document.addEventListener('visibilitychange',pauseHidden);if(document.hidden||matchMedia("(prefers-reduced-motion: reduce)").matches)playing=false;go(0);}catch(e){closed=true;playing=false;one=false;stop();ro.disconnect();document.removeEventListener('visibilitychange',pauseHidden);d.remove();if(active===d)active=null;throw e}return {go,close:()=>d.close(),plan:p};}
+function stop(){cancelAnimationFrame(frame);frame=0;last=0;rulerHold=0}function paint(){if(closed||!d.open)return false;if(items!==page){playing=false;one=false;stop();d.close();return false}try{render(p,n,canvas,progress,frameBounds)}catch(e){playing=false;one=false;stop();ui();$('note').textContent='Помилка відображення: '+e.message;return false}return true}function ui(){$('publish-algorithm').hidden=mode==='student';$('publish-algorithm').disabled=!canPublishAlgorithm();$('count').textContent='Крок '+(mapping[n]+1)+' / '+groups.length;$('tool').textContent='Інструмент: '+p.steps[n].tool;$('note').textContent=mode==='student'&&!quizOK?'Обери інструмент, перш ніж відтворювати крок.':n===p.steps.length-1?p.steps[n].note:groups[mapping[n]].note;if(mode==='student'&&!quizOK)$('tool').textContent='Інструмент: ?';$('prev').disabled=n===0||mode==='student';$('next').disabled=n===p.steps.length-1||mode==='student'&&progress<1;$('play').disabled=mode==='student'&&!quizOK;buttons.forEach((b,j)=>{b.setAttribute('aria-current',j===mapping[n]?'step':'false');b.parentElement.classList.toggle('mb394-done',j<mapping[n]||(j===mapping[n]&&n===groups[j].end&&progress>=1));});let list=$('steps'),li=buttons[mapping[n]]?.parentElement;if(li){let lr=list.getBoundingClientRect(),br=li.getBoundingClientRect();if(br.top<lr.top)list.scrollTop-=lr.top-br.top;else if(br.bottom>lr.bottom)list.scrollTop+=br.bottom-lr.bottom}$('play').textContent=playing||one?'Ⅱ Пауза':n===p.steps.length-1&&progress>=1?'▶ Повторити':'▶ Продовжити'}function tick(t){frame=0;if(closed||!d.open||(!playing&&!one))return;if(last)progress=Math.min(1,progress+Math.min(80,Math.max(0,t-last))/Math.max(250,Number($('speed').value)||2600));last=t;if(paint()===false)return;if(progress>=1){if(playing&&mode==='auto'&&p.target.type==='cyl'&&p.steps[n].action?.kind==='line'){if(!rulerHold)rulerHold=t;if(t-rulerHold<700){frame=requestAnimationFrame(tick);return}}rulerHold=0;if(playing&&mode==='auto'&&n<p.steps.length-1){n++;progress=0;ui()}else if(one&&mode!=='student'&&n<groups[mapping[n]].end){n++;progress=0;ui()}else if(playing&&mode==='auto'&&d.querySelector("[data-mb263-repeat]")?.checked){n=0;progress=0;ui()}else{playing=false;one=false;last=0;ui();return}}frame=requestAnimationFrame(tick)}function go(j,manual=false){stop();n=Math.max(0,Math.min(p.steps.length-1,j));if(mode==='student'){playing=false;one=false;progress=0;ask()}else{one=manual;progress=(playing||one)?0:1}ui();if(paint()!==false&&(playing||one))frame=requestAnimationFrame(tick)}$('close').onclick=()=>d.close();$('prev').onclick=()=>{playing=false;go(groups[Math.max(0,mapping[n]-1)].start,true)};$('next').onclick=()=>{playing=false;go(mode==='student'?n+1:groups[Math.min(groups.length-1,mapping[n]+1)].start,true)};$('play').onclick=()=>{if(mode==='student'&&!quizOK)return;if(mode!=='auto'&&!playing&&!one){if(progress>=1){if(mode==='student')return;go(n+1,true);return}one=true;ui();frame=requestAnimationFrame(tick);return}if(playing||one){playing=false;one=false;stop();ui()}else{playing=true;if(n===p.steps.length-1&&progress>=1)go(0);else{if(progress>=1&&n<p.steps.length-1){go(n+1)}else{ui();frame=requestAnimationFrame(tick)}}}};$('restart').onclick=()=>{playing=mode==='auto';go(0,mode==='teacher')};d.addEventListener('keydown',e=>{e.stopPropagation();if((e.key==='ArrowRight'||e.key==='ArrowLeft')&&!e.target.matches('select,input,button')){e.preventDefault();if(mode==='student'&&(e.key==='ArrowLeft'||progress<1))return;playing=false;go(n+(e.key==='ArrowRight'?1:-1),true)}});function pauseHidden(){if(document.hidden&&(playing||one)){playing=false;one=false;stop();ui()}}let ro=new ResizeObserver(paint);d.onclose=()=>{closed=true;playing=false;one=false;stop();ro.disconnect();document.removeEventListener('visibilitychange',pauseHidden);d.remove();if(active===d)active=null};d.classList.add("mb258-native");let detail=document.createElement("button");detail.type="button";detail.textContent="Кроки";detail.setAttribute("aria-expanded","false");detail.onclick=()=>{let on=d.classList.toggle("mb258-details");detail.setAttribute("aria-expanded",String(on));paint()};d.querySelector(".mb18v24-controls").append(detail);try{d.showModal();ro.observe(canvas);document.addEventListener('visibilitychange',pauseHidden);if(document.hidden||matchMedia("(prefers-reduced-motion: reduce)").matches)playing=false;go(0);}catch(e){closed=true;playing=false;one=false;stop();ro.disconnect();document.removeEventListener('visibilitychange',pauseHidden);d.remove();if(active===d)active=null;throw e}return {go,close:()=>d.close(),plan:p};}
 function mount(host,o){if(!host||!eligible(o))return;let b=document.createElement('button');b.type='button';b.id='mb18v24-show';b.textContent='▶ Показати побудову';b.title='Автоматична покрокова демонстрація';b.onclick=()=>{try{open(o)}catch(e){msg.textContent=e.message}};host.prepend(b)}
 window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount,titleFor:o=>o.type==='geo-construction'?defs[o.kind]?.[0]:titles[o.type]};window.mb18v26={vertexName:mb18v26VertexName,edgeName:mb18v26EdgeName};
 })();
@@ -15114,6 +15251,12 @@ const kind='mb615-math-point',baseGeometry=geoConstructionGeometry,cache=new Wea
 function source(o,which=0){if(!o||!(['line','arrow','seg','circle','func','img','geo-construction'].includes(o.type)||(typeof PK!=='undefined'&&PK[o.type]))||!items.includes(o)||o.face||layerHidden(o))return null;if(o.type==='geo-construction')return native646(o,geoConstructionGeometry(o),which);if(o.type==='img'){try{const v=window.mb615ModelGeometry?.(o,which)||null;return which===0||v?.type==='graph'&&which===1?v:null}catch{return null}}if(which!==0)return null;if(o.type==='seg'){const v=segPts(o);return v?.length===2?native644({kind:'mb161-segment'},{type:'line',a:v[0],b:v[1]}):null}if(typeof PK!=='undefined'&&PK[o.type])return perimeter645(verts(o));if(['line','arrow'].includes(o.type)&&finite(o.a)&&finite(o.b)&&Math.hypot(o.a.x-o.b.x,o.a.y-o.b.y)>1e-9)return {type:'line',a:o.a,b:o.b,mode:o.infinite===true?'line':'segment',key:[o.a.x,o.a.y,o.b.x,o.b.y,o.infinite]};if(o.type==='circle'){const c=mb993CircleOf(o);if(c)return {type:'circle',...c,key:[c.c.x,c.c.y,c.r]}}if(o.type==='func'&&o.pl&&items.includes(o.pl)&&!o.pl.face&&!layerHidden(o.pl)){const p=pln(o.pl),f=compile(o.expr);if(!f||!(o.pl.sx>0&&o.pl.sy>0))return null;const y=x=>{const v=ev(o,f,(x-p.ox)*o.pl.sx/UNIT),w=p.oy-v*UNIT/o.pl.sy;return Number.isFinite(w)&&w>=p.y0-1e-7&&w<=p.y0+p.h+1e-7?w:NaN};return {type:'graph',lo:p.x0,hi:p.x0+p.w,origin:p.ox,scale:UNIT/o.pl.sx,y,key:[o.expr,o.tr,p,o.pl.sx,o.pl.sy]}}return null}
 function evaluate(o){if(!Array.isArray(o.refs)||!o.mb615)return null;const a=source(o.refs[0],o.mb615.whichA),b=o.mb615.mode==='cross'?source(o.refs[1],o.mb615.whichB):null;if(!a||o.mb615.mode==='cross'&&(!b||o.refs[0]===o.refs[1]&&(o.mb615.whichA||0)===(o.mb615.whichB||0)))return null;const key=JSON.stringify([a.key,b?.key,o.mb615]);const old=cache.get(o);if(old?.key===key)return old.point;const p=o.mb615.mode==='cross'?cross(a,b,window.mb363Geometry)[o.mb615.branch]:pointOn(a,o.mb615.t);const point=finite(p)?p:null;cache.set(o,{key,point});return point}
 geoConstructionGeometry=function(o){if(o?.type!=='geo-construction'||o.kind!==kind)return baseGeometry(o);if(active644.has(o)||active644.size>=128)return null;active644.add(o);try{const p=evaluate(o);return p?{type:'point',point:p,branch:o.mb615.branch??0}:null}catch{return null}finally{active644.delete(o)}};
+// A construction may reach the same source by many paths. Within one calculation each object is worked out once;
+// nothing is kept between calculations, and a locus sample starts a new one.
+{const full=geoConstructionGeometry,done=new Map();let depth=0,epoch=0,page=null;
+const run=fn=>{if(!depth)done.clear();depth++;try{return fn()}finally{if(!--depth)done.clear()}};
+geoConstructionGeometry=function(o){if(o?.type!=='geo-construction')return null;return run(()=>{if(epoch!==mbGeoEpoch||page!==items){done.clear();epoch=mbGeoEpoch;page=items}const old=done.get(o);if(old)return old;const at=epoch,g=full(o);if(g&&at===mbGeoEpoch&&page===items)done.set(o,g);return g})};
+mbGeoBatch=run;}
 const originalHidden=layerHidden;layerHidden=function(o,seen){if(o?.kind!==kind||o.type!=='geo-construction')return originalHidden(o,seen);if(hidden644.has(o)||hidden644.size>=128)return true;hidden644.add(o);try{return originalHidden(o,seen)||!geoConstructionGeometry(o)}finally{hidden644.delete(o)}};
 const oldLabel=geoConstructionLabel;geoConstructionLabel=function(k){return k===kind?'Залежна математична точка':oldLabel(k)};
 function open(edit=null){if(!mb18v20CanEdit()||edit&&mb65Locked(edit))return;const candidates=[],page=new Set(items),wouldCycle=o=>depends644(o,edit,q=>mbGroupRefs(q,page));for(const o of items){if(wouldCycle(o))continue;for(const [which,component] of choices646(o)){const v=source(o,which);if(v)candidates.push({o,which,v,component})}}const d=document.createElement('dialog');d.style.cssText='width:min(560px,94vw);max-height:85dvh;overflow:auto;background:#10142c;color:#f1f2fc;border:1px solid #454368;border-radius:12px;padding:16px;font:14px system-ui';const el=(tag,text='',parent=d)=>{const e=document.createElement(tag);e.textContent=text;parent.append(e);return e},field=(label,tag)=>{const l=el('label',label+' ');l.style.cssText='display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap';return el(tag,'',l)},btn=(name,fn)=>{const b=el('button',name);b.type='button';b.onclick=fn;return b};el('h2','Залежні точки на полотні');el('p','Виберіть пряму, відрізок, межу многокутника, коло, графік або криву. Точку на об’єкті можна перетягувати інструментом «Вибір».');const mode=field('Дія','select');mode.append(new Option('Точка на об’єкті','on'),new Option('Перетин об’єктів','cross'));mode.value=edit?.mb615?.mode||'on';const a=field('Перший об’єкт','select'),b=field('Другий об’єкт','select');a.append(new Option('— Виберіть джерело —','-1'));b.append(new Option('— Виберіть джерело —','-1'));for(const [i,{o,which,v,component}] of candidates.entries()){const title=(o.layerName||({line:o.infinite?'Пряма':'Відрізок',circle:'Коло',func:'y = '+o.expr,img:v.type==='graph'?'Модель '+(which?'g(x)':'f(x)'):'Крива','geo-construction':geoConstructionLabel(o.kind),seg:'Допоміжний відрізок',arrow:'Вектор'}[o.type]||'Межа многокутника'))+' · '+(items.indexOf(o)+1)+(component&&o.type==='geo-construction'?' · '+component:'');a.append(new Option(title,i));b.append(new Option(title,i))}a.value=edit?selection646(candidates,edit.refs?.[0],edit.mb615?.whichA||0):String(Math.max(0,candidates.findIndex(q=>q.o===sel)));b.value=edit?selection646(candidates,edit.refs?.[1],edit.mb615?.whichB||0):String(candidates.length>1?1:-1);if(!candidates.length)a.value='-1';const t=field('Параметр','input');t.type='number';t.step='any';t.value=edit?.mb615?.t??(candidates[Number(a.value)]?.v?.parametric?candidates[Number(a.value)].v.tMin:.5);const branch=field('Номер точки перетину','input');branch.type='number';branch.min=1;branch.max=128;branch.step=1;branch.value=(edit?.mb615?.branch??0)+1;const hint=el('p'),status=el('p');status.setAttribute('role','status');function config(){const A=candidates[Number(a.value)],B=candidates[Number(b.value)];if(!A||mode.value==='cross'&&(!B||A===B))throw Error('Виберіть наявне джерело; для перетину — два різні компоненти. Попереднє джерело може бути тимчасово недоступним.');if(!source(A.o,A.which)||mode.value==='cross'&&!source(B.o,B.which))throw Error('Вибраний компонент зараз недоступний');const refs=mode.value==='cross'?[A.o,B.o]:[A.o];if(refs.some(o=>!items.includes(o)||wouldCycle(o)))throw Error('Це джерело недоступне або створює циклічну залежність');const v=t.valueAsNumber,k=branch.valueAsNumber-1;if(mode.value==='on'&&!Number.isFinite(v)||mode.value==='cross'&&(!Number.isInteger(k)||k<0||k>=128))throw Error('Некоректний параметр');return {type:'geo-construction',kind,refs,mb615:{mode:mode.value,whichA:A.which,whichB:B?.which||0,t:Number.isFinite(v)?v:0,branch:Number.isInteger(k)&&k>=0&&k<128?k:0},color:'#6d28d9',size:2,layerName:'Залежна точка'}}function refresh(){const isCross=mode.value==='cross';b.parentElement.style.display=isCross?'flex':'none';branch.parentElement.style.display=isCross?'flex':'none';t.parentElement.style.display=isCross?'none':'flex';hint.textContent=isCross?'Номер відповідає порядку знайдених точок; графічні перетини наближені.':parameterHint646(candidates[Number(a.value)]?.v);try{const q=config(),p=evaluate(q);status.textContent=p?'Точку знайдено.':'У поточному положенні точка відсутня; з’явиться при зміні джерел.';return q}catch(e){status.textContent=e.message;return null}}mode.onchange=a.onchange=b.onchange=t.oninput=branch.oninput=refresh;btn(edit?'Зберегти':'Створити залежну точку',()=>{try{const q=refresh();if(!q)return;d.close();mb86Start();if(edit){if(!items.includes(edit)||mb65Locked(edit))throw Error('Точка недоступна');edit.refs=q.refs;edit.mb615=q.mb615;sel=edit}else{q.layerName=mb18v15NextLetter(mb18v15UsedNames(),true);items.push(q);sel=q}v917Group?.clear();setTool('select');mb86Finish()}catch(e){console.warn(e.message)}});btn('Закрити',()=>d.close());d.addEventListener('close',()=>d.remove(),{once:true});d.addEventListener('keydown',e=>e.stopPropagation());document.body.append(d);window.mb624Panels.open(d, 'Залежні точки на полотні');refresh()}
