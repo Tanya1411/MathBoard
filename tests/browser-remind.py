@@ -238,7 +238,12 @@ try:
         small.get_by_role("button", name="Нагадування", exact=True).click()
         small.get_by_text("✓ Підключено: 1").wait_for()
         shot(phone, "telefon")
-        assert phone.evaluate("(()=>{const b=document.querySelector('#mb-students'),c=document.querySelector('[data-st-body]');return c.scrollWidth<=c.clientWidth&&b.scrollWidth<=b.clientWidth})()")
+        # System fonts differ between devices, so a narrow phone with wide letters has to fit too.
+        phone.set_viewport_size({"width": 360, "height": 740})
+        phone.add_style_tag(content="#mb-students,#mb-students *{font-family:'DejaVu Sans',Verdana,sans-serif!important}")
+        wide = phone.evaluate("[document.querySelector('#mb-students'),document.querySelector('#mb-students .st-head'),document.querySelector('[data-st-body]')].filter(e=>e.scrollWidth>e.clientWidth).map(e=>[e.className||e.id,e.scrollWidth,e.clientWidth])")
+        shot(phone, "telefon-vuzkyi")
+        assert not wide, wide
         small.get_by_role("button", name="Учні та оплати").click()
         small.locator(".st-person", has_text="Андрій").click()
         small.get_by_role("button", name="Видалити: Андрій").click()
