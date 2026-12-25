@@ -66,6 +66,16 @@ await call({action:'hand-set',...host,id:student.id,raised:true},403);
 eq((await call({action:'hand-set',...host,id:student.id,raised:false})).hands.length,0,'teacher lowers the hand');
 eq((await call({action:'status',...first})).hand,false,'pupil sees it lowered');
 await call({action:'role-set',...first,id:student.id,role:'editor',writeNow:true},403);
+// The teacher decides whether pupils may leave the shown page; the choice outlives a mode change.
+eq((await call({action:'status',...first})).roam,true,'pupils may look around by default');
+await call({action:'roam-set',...first,allowed:false},403);
+await call({action:'roam-set',...host,allowed:'no'},400);
+eq((await call({action:'roam-set',...host,allowed:false})).roam,false,'teacher forbids it');
+eq((await call({action:'board-read',...first})).roam,false,'pupil learns about it');
+await call({action:'mode-set',...host,mode:'edit'});
+await call({action:'mode-set',...host,mode:'demo'});
+eq((await call({action:'status',...first})).roam,false,'choice is kept');
+eq((await call({action:'roam-set',...host,allowed:true})).roam,true,'teacher allows it again');
 const grant={action:'role-set',...host,id:student.id,role:'editor',writeNow:true};
 await call(grant);
 eq((await call({action:'status',...host})).pendingCount,0,'approval clears notice');
