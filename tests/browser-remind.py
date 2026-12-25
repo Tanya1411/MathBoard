@@ -1,0 +1,271 @@
+"""Telegram reminders from the teacher's window to the bot, against the real Worker code in memory."""
+import json
+import os
+import re
+import subprocess
+import threading
+from datetime import datetime, timedelta
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+from room_api import request_json
+
+ROOT = Path(__file__).resolve().parents[1]
+API = "https://rooms.fixture.invalid"
+SHOTS = os.environ.get("MB_SHOTS")
+
+
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=str(ROOT / "public")))
+threading.Thread(target=server.serve_forever, daemon=True).start()
+base = f"http://127.0.0.1:{server.server_port}"
+api = subprocess.Popen(["node", str(ROOT / "tests/room-browser-api.mjs")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+files, sent, opened = [], [], []
+
+
+def exchange(data):
+    api.stdin.write(json.dumps(data) + "\n")
+    api.stdin.flush()
+    return json.loads(api.stdout.readline())
+
+
+def telegram(**data):
+    return exchange({"action": "fixture-telegram", **data})["body"]
+
+
+def google(r):
+    """The teacher's Drive with one file of pupils."""
+    url, method = r.request.url, r.request.method
+    cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "*"}
+    data = {}
+    if "/about?" in url:
+        data = {"user": {"permissionId": "teacher"}}
+    elif "/upload/" in url and method == "POST" and "students-v1" in (r.request.post_data or ""):
+        files.append(r.request.post_data.split("\r\n\r\n")[2].split("\r\n--")[0])
+        data = {"id": "file0"}
+    elif "/upload/" in url and method == "PATCH":
+        files[0] = r.request.post_data
+        data = {"id": "file0"}
+    elif "alt=media" in url and files:
+        return r.fulfill(status=200, headers=cors, body=files[0])
+    elif "students-v1" in url:
+        data = {"files": [{"id": "file0", "name": "x"}] if files else []}
+    return r.fulfill(status=200, headers=cors, content_type="application/json", body=json.dumps(data))
+
+
+def route(r):
+    url = r.request.url
+    if url.endswith("/rooms-config.js"):
+        return r.fulfill(content_type="application/javascript", body="window.MB_ROOMS_CONFIG={endpoint:" + json.dumps(API) + "};")
+    if url.startswith(API + "/api/rooms"):
+        headers = {"Access-Control-Allow-Origin": base, "Access-Control-Allow-Methods": "POST,OPTIONS", "Access-Control-Allow-Headers": "content-type,x-requested-with", "Content-Type": "application/json"}
+        if r.request.method == "OPTIONS":
+            return r.fulfill(status=204, headers=headers, body="")
+        sent.append(request_json(r.request))
+        result = exchange(request_json(r.request))
+        return r.fulfill(status=result["status"], headers=headers, body=json.dumps(result["body"]))
+    if url.startswith("https://www.googleapis.com/"):
+        return google(r)
+    if url.startswith("https://t.me/"):
+        opened.append(url)
+        return r.fulfill(content_type="text/html", body="Telegram")
+    return r.continue_() if url.startswith(base) else r.abort()
+
+
+def shot(page, name):
+    if SHOTS:
+        page.wait_for_timeout(300)
+        page.screenshot(path=f"{SHOTS}/{name}.png")
+
+
+READY = "document.documentElement.dataset.mbStartup==='ready'&&window.mb142&&window.mbStudents&&window.mbHomework"
+TEACHER = "if(location.origin!=='null'&&!sessionStorage.fixtureOut)sessionStorage.setItem('mb-teacher-session-v1',JSON.stringify({endpoint:" + json.dumps(API) + ",teacherToken:'fixture',expires:Date.now()+3600000}))"
+DRIVE = "window.mbUnifiedDrive.accept({accessToken:'x',subject:'teacher',expiresIn:3600})"
+
+
+def ready(page):
+    page.goto(base + "/board.html", wait_until="domcontentloaded")
+    page.wait_for_function(READY, timeout=20000)
+    page.wait_for_timeout(1000)
+
+
+def plans():
+    return [d for d in sent if d["action"] == "remind-plan"]
+
+
+try:
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        errors = []
+
+        def context(width, height, signed=True):
+            ctx = browser.new_context(viewport={"width": width, "height": height}, has_touch=width < 500, is_mobile=width < 500, device_scale_factor=2, service_workers="block", locale="uk-UA", timezone_id="Europe/Kyiv")
+            ctx.set_default_timeout(8000)
+            ctx.route("**/*", route)
+            ctx.on("weberror", lambda e: errors.append(str(e.error)))
+            if signed:
+                ctx.add_init_script(TEACHER)
+            return ctx
+
+        # Until the owner has connected a bot, the window looks as before.
+        ctx = context(1366, 768)
+        ctx.grant_permissions(["clipboard-read", "clipboard-write"], origin=base)
+        page = ctx.new_page()
+        ready(page)
+        page.evaluate(DRIVE)
+        page.click("#mb-students-open")
+        box = page.locator("#mb-students")
+        for name in ("Андрій", "Софія"):
+            page.get_by_label("Ім’я учня").fill(name)
+            page.get_by_label("Ціна заняття, ₴").fill("500")
+            page.keyboard.press("Enter")
+        page.wait_for_timeout(1500)
+        assert not box.get_by_role("button", name="Нагадування", exact=True).is_visible()
+        assert not plans(), "nothing about lessons is sent before reminders are connected"
+
+        telegram()
+        ready(page)
+        page.evaluate(DRIVE)
+        page.click("#mb-students-open")
+        box.get_by_role("button", name="Нагадування", exact=True).click()
+        box.get_by_text("Мої нагадування").wait_for()
+        assert box.get_by_text("Не підключено").count() == 2
+        shot(page, "do-pidkliuchennia")
+
+        # The teacher connects in one click, and the tab notices it on return.
+        with ctx.expect_page() as popup:
+            box.get_by_role("button", name="Підключити мій Telegram").click()
+        popup.value.wait_for_url("https://t.me/**")
+        start = re.search(r"start=([a-f0-9]{64})$", opened[-1])[1]
+        telegram(chat=9, text="/start " + start)
+        popup.value.close()
+        box.get_by_role("button", name="Оновити").click()
+        box.get_by_text("Telegram підключено").wait_for()
+
+        # A pupil gets a personal link.
+        box.get_by_role("button", name="Скопіювати посилання: Андрій").click()
+        box.get_by_text("Скопійовано").wait_for()
+        link = page.evaluate("navigator.clipboard.readText()")
+        assert link.startswith("https://t.me/fixture_bot?start="), link
+        telegram(chat=1, text="/start " + link.split("=")[1])
+        box.get_by_role("button", name="Оновити").click()
+        box.get_by_text("✓ Підключено: 1").wait_for()
+        shot(page, "nahaduvannia")
+
+        # A lesson saved in the schedule reaches the server as a time only.
+        box.get_by_role("button", name="Розклад").click()
+        box.get_by_role("button", name="+ Заняття").click()
+        box.get_by_role("button", name="Андрій").click()
+        tomorrow = (datetime.now() + timedelta(days=2)).strftime("%Y-%m-%d")
+        box.get_by_label("Дата").fill(tomorrow)
+        box.get_by_label("Час").fill("16:00")
+        count = len(plans())
+        box.get_by_role("button", name="Зберегти", exact=True).click()
+        for _ in range(40):
+            if len(plans()) > count:
+                break
+            page.wait_for_timeout(200)
+        plan = plans()[-1]
+        assert len(plan["lessons"]) == 1 and "names" not in plan, plan
+        local = page.evaluate("d=>new Date(d+'T16:00').getTime()/60000", tomorrow)
+        assert plan["lessons"][0][1:] == [local, 60]
+        assert "Андрій" not in json.dumps(sent, ensure_ascii=False) and "Андрій" not in telegram()["stored"]
+
+        # Times are switched with one click; the last one cannot be removed.
+        box.get_by_role("button", name="Нагадування", exact=True).click()
+        box.get_by_role("button", name="За день").click()
+        page.wait_for_function("document.querySelector('#mb-students .st-chips button').getAttribute('aria-pressed')==='false'")
+        box.get_by_role("button", name="За годину").click()
+        page.locator("#mb-action-dialog").get_by_text("Залиште хоча б один").wait_for()
+        page.locator("#mb-action-dialog").get_by_role("button").last.click()
+
+        # Names are sent after an explicit choice and disappear with it.
+        names = box.get_by_label("Писати мені імена учнів")
+        names.check()
+        for _ in range(40):
+            if "Андрій" in telegram()["stored"]:
+                break
+            page.wait_for_timeout(200)
+        assert "Андрій" in telegram()["stored"]
+        page.wait_for_function("!document.querySelector('#mb-students .st-check input').disabled")
+        names.uncheck()
+        for _ in range(40):
+            if "Андрій" not in telegram()["stored"]:
+                break
+            page.wait_for_timeout(200)
+        assert "Андрій" not in telegram()["stored"]
+
+        # A debt: the button appears only for a connected pupil and asks before sending.
+        box.get_by_role("button", name="Розклад").click()
+        box.get_by_role("button", name="Попередній тиждень").click()
+        box.get_by_role("button", name="+ Заняття").click()
+        box.get_by_role("button", name="Андрій").click()
+        box.get_by_role("button", name="Зберегти", exact=True).click()
+        box.get_by_role("button", name="Учні та оплати").click()
+        box.locator(".st-person", has_text="Андрій").click()
+        box.get_by_role("button", name="Нагадати про оплату: Андрій").click()
+        page.locator("#mb-action-dialog").locator("[type=submit]").click()
+        box.get_by_text("Надіслано").wait_for()
+        shot(page, "oplata")
+        messages = telegram()["messages"]
+        assert len(messages) == 1 and messages[0]["chat_id"] == 1 and "500 ₴" in messages[0]["text"], messages
+        box.get_by_role("button", name="Закрити").click()
+
+        # Homework goes to the connected pupil in one tap.
+        page.evaluate("mbHomework.create([{text:'2+2',answer:'4',topic:'Додавання'}])")
+        work = page.locator("#mb-homework")
+        work.get_by_role("button", name="Отримати посилання").click()
+        work.get_by_text("Надіслати через бота:").wait_for()
+        assert work.get_by_role("button", name="Софія").count() == 0
+        work.get_by_role("button", name="Андрій").click()
+        work.get_by_role("button", name="✓ Андрій").wait_for()
+        shot(page, "domashnie")
+        messages = telegram()["messages"]
+        assert "«Додавання»" in messages[0]["text"] and "/homework.html#" in messages[0]["text"], messages
+        work.get_by_role("button", name="Закрити").click()
+
+        # Another device of the teacher, a phone: same state; deleting the pupil disconnects the chat.
+        phone = context(390, 844).new_page()
+        ready(phone)
+        phone.evaluate(DRIVE)
+        phone.click("#mb-students-open")
+        small = phone.locator("#mb-students")
+        small.get_by_role("button", name="Нагадування", exact=True).click()
+        small.get_by_text("✓ Підключено: 1").wait_for()
+        shot(phone, "telefon")
+        assert phone.evaluate("(()=>{const b=document.querySelector('#mb-students'),c=document.querySelector('[data-st-body]');return c.scrollWidth<=c.clientWidth&&b.scrollWidth<=b.clientWidth})()")
+        small.get_by_role("button", name="Учні та оплати").click()
+        small.locator(".st-person", has_text="Андрій").click()
+        small.get_by_role("button", name="Видалити: Андрій").click()
+        phone.locator("#mb-action-dialog").locator("[type=submit]").click()
+        for _ in range(40):
+            if any(d["action"] == "remind-unlink" for d in sent):
+                break
+            phone.wait_for_timeout(200)
+        phone.wait_for_timeout(300)
+        assert '"chats":[1]' not in telegram()["stored"]
+
+        # Turning everything off leaves nothing on the server.
+        small.get_by_role("button", name="Нагадування", exact=True).click()
+        small.get_by_role("button", name="Вимкнути всі нагадування").click()
+        phone.locator("#mb-action-dialog").locator("[type=submit]").click()
+        small.get_by_role("button", name="Підключити мій Telegram").wait_for()
+        assert all(len(row) == 1 for row in json.loads(telegram()["stored"])), telegram()["stored"]
+
+        # Signed out, the tab explains what it is for.
+        guest = context(1366, 768, signed=False).new_page()
+        ready(guest)
+        guest.click("#mb-students-open")
+        guest.locator("#mb-students").get_by_role("button", name="Нагадування", exact=True).click()
+        guest.locator("#mb-students").get_by_role("button", name="Увійти через Google").wait_for()
+        assert not errors, errors
+        browser.close()
+    print("Telegram reminders: connecting, schedule, payment, homework and switching off work in the browser.")
+finally:
+    api.kill()
+    server.shutdown()

@@ -1,10 +1,12 @@
 /* MathBoard: the teacher's private list of students, lessons and payments.
    Data stays in this browser and, after Google sign-in, in one private file on the teacher's own Drive.
    Nothing here is sent to the MathBoard server, to rooms or into lesson files, except the random id
-   of an entry when the teacher opens its lasting board. An entry may be one pupil or a whole group. */
+   of an entry when the teacher opens its lasting board, and, once Telegram reminders are connected, the
+   times of coming lessons. An entry may be one pupil or a whole group. */
 (()=>{'use strict';
 const KINDS=['students','lessons','payments'];
 const DAY=86400000,MAX_BYTES=4*1024*1024;
+const PLAN_DAYS=60;
 const validId=v=>typeof v==='string'&&/^[A-Za-z0-9][\w@-]{0,99}$/.test(v);
 const validDate=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&addDays(v,0)===v;
 const validTime=v=>typeof v==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
@@ -134,7 +136,18 @@ function monthTotals(data,book,month){
   received:alive(data,'payments').filter(p=>p.date.startsWith(month)&&book.people.has(p.sid)).reduce((n,p)=>n+p.amount,0),
   debt:[...book.people.values()].reduce((n,p)=>n+p.debt,0)};
 }
-if(typeof module==='object'&&module.exports){module.exports={empty,decode,encode,merge,put,remove,alive,occurrences,splitWeekly,removeStudent,ledger,monthTotals,addDays,weekStart,endTime};return;}
+// Coming lessons for Telegram reminders: random ids and times only. Names are added when the teacher asked for them.
+function reminderPlan(data,day,names){
+ const known=new Map(alive(data,'students').map(s=>[s.id,s.name])),lessons=[],sids=[];
+ for(const l of occurrences(data,day,addDays(day,PLAN_DAYS))){
+  if(!known.has(l.sid)||lessons.length>=1500)continue;
+  let i=sids.indexOf(l.sid);if(i<0){if(sids.length>=300)continue;i=sids.push(l.sid)-1;}
+  // The teacher's own clock, daylight saving included.
+  lessons.push([i,Math.floor(new Date(l.date+'T'+l.time).getTime()/60000),l.min]);
+ }
+ return {sids,lessons,...(names?{names:Object.fromEntries(sids.map(id=>[id,known.get(id)]))}:{})};
+}
+if(typeof module==='object'&&module.exports){module.exports={reminderPlan,empty,decode,encode,merge,put,remove,alive,occurrences,splitWeekly,removeStudent,ledger,monthTotals,addDays,weekStart,endTime};return;}
 
 /* ---------- Storage ---------- */
 const PREFIX='mathboard-students-v1:',ACTIVE='mathboard-students-active-v1';
@@ -190,11 +203,44 @@ function sync(){
   if(!isEmpty&&raw!==files[0]?.raw)await session.save(files[0]?.id||'',raw);
   syncState='saved';
   if(before!==raw||previous!==id)refreshView();
+  void updateReminders();
  })().catch(e=>{dirty=true;syncState='error';console.warn('MathBoard students sync:',e?.message);}).finally(()=>{
   syncing=null;paintSync();if(syncAgain){syncAgain=false;scheduleSync(300);}
  });
  return syncing;
 }
+
+/* ---------- Telegram reminders ---------- */
+// The server is the only record of what is connected, so every device of the teacher shows the same.
+const REMIND_HINT='mathboard-remind-v1:';
+let remind=null,remindAccount='',remindRun=null,remindAgain=false,remindError='';
+const remindCall=(action,extra={})=>window.mbTeacher.call('remind-'+action,extra);
+const remindHint=on=>{try{if(on===undefined)return localStorage.getItem(REMIND_HINT+account)==='1';if(on)localStorage.setItem(REMIND_HINT+account,'1');else localStorage.removeItem(REMIND_HINT+account);}catch{}return false;};
+async function readReminders(){
+ const who=account,d=await remindCall('read');if(who!==account)return;
+ remind=d;remindAccount=account;remindHint(!!d.active);
+}
+// Runs after a successful merge with Drive, so an old device cannot replace a newer schedule.
+function updateReminders(){
+ if(!window.mbTeacher?.active()||!driveReady())return Promise.resolve();
+ if(remindRun){remindAgain=true;return remindRun;}
+ remindRun=(async()=>{
+  if(remindAccount!==account)remind=null;
+  if(!remind)await readReminders();
+  if(!remind?.active)return;
+  for(const sid of Object.keys(remind.links))if(data.students.get(sid)?.del){await remindCall('unlink',{sid});delete remind.links[sid];}
+  if(!data.students.size)return;
+  const plan={...reminderPlan(data,localDay(new Date()),remind.names),zone:Intl.DateTimeFormat().resolvedOptions().timeZone||'Europe/Kyiv'};
+  const mark=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(plan)))),x=>x.toString(16).padStart(2,'0')).join('');
+  if(mark!==remind.mark){await remindCall('plan',{...plan,mark});if(remind)remind.mark=mark;}
+  remindError='';
+ })().catch(e=>{remindError=e?.message||'error';console.warn('MathBoard reminders:',e?.message);}).finally(()=>{
+  remindRun=null;paintSync();paintRemindTab();if(remindAgain){remindAgain=false;void updateReminders();}
+ });
+ return remindRun;
+}
+const remindFail=e=>window.mbDialogs.alert(e?.code===503?'Telegram зараз не відповідає. Спробуйте за хвилину.':e?.code===429?'Забагато повідомлень або підключень. Спробуйте за годину.':e?.code===404?'Telegram цього учня вже від’єднано.':e?.name==='TypeError'||e?.name==='TimeoutError'?'Немає зв’язку із сервером. Спробуйте ще раз.':e?.message||'Не вдалося виконати дію.');
+const linkedCount=sid=>remindAccount===account&&remind?.links?.[sid]||0;
 
 /* ---------- Interface ---------- */
 let dialog=null,view='week',shownWeek='',shownMonth='',openStudent='',editing=null;
@@ -229,6 +275,8 @@ function withTeacher(next){
  clearInterval(waiting);const until=Date.now()+300000;
  waiting=setInterval(()=>{if(Date.now()>until)clearInterval(waiting);else if(signedIn()&&!document.querySelector('dialog[open]')){clearInterval(waiting);next();}},400);
 }
+// Reminders also need the merged list from Drive, so an expired Drive access is renewed the same way.
+const withDrive=next=>{if(!signedIn()||driveReady())return withTeacher(next);dialog.close();window.mbUnifiedAccount?.open();};
 const boardError=e=>window.mbDialogs.alert(e?.code===429?'Забагато дошок або спроб. Спробуйте пізніше чи видаліть зайві записи.':e?.name==='TypeError'||e?.name==='TimeoutError'?'Немає зв’язку із сервером. Спробуйте ще раз.':e?.message||'Не вдалося відкрити дошку.');
 const markBoard=s=>s.board||change(d=>put(d,'students',{...d.students.get(s.id),board:true}));
 function startButton(s,cls=''){
@@ -256,6 +304,70 @@ async function deleteStudent(s){
   try{await boards().remove(s.id);}catch(e){await boardError(e);return;}
  }
  change(d=>removeStudent(d,s.id));openStudent='';render();
+}
+
+function paintRemindTab(){
+ // The tab appears once the owner of the site has connected a bot.
+ const tab=dialog?.querySelector('[data-st-tab=remind]');if(tab)tab.hidden=!remind?.bot||remind.bot.problem==='missing';
+}
+let remindAsked=false;
+async function askForBot(){
+ if(remind||remindAsked)return;remindAsked=true;
+ try{if(signedIn())await readReminders();else{const d=await window.mbTeacher.ask('remind-read');if(!remind)remind={bot:d.bot,active:false,links:{},leads:[]};}}
+ catch{remindAsked=false;}
+ paintRemindTab();
+}
+// Every action of the reminders tab: one at a time, then the server's own state is shown.
+function remindButton(text,action,cls='',props={}){
+ return button(text,async e=>{const b=e.currentTarget;b.disabled=true;try{await action(b);}catch(error){await remindFail(error);}finally{b.disabled=false;}},cls,props);
+}
+async function reloadReminders(){await readReminders();await updateReminders();if(view==='remind')render();}
+const LEADS=[[1440,'За день'],[180,'За 3 години'],[60,'За годину'],[15,'За 15 хвилин']];
+function remindView(){
+ if(!signedIn()||!driveReady())return [h('p',{class:'st-empty',text:'Бот у Telegram нагадає вам і учням про заняття, навіть коли дошку закрито. Щоб підключити його, увійдіть через Google.'}),
+  h('div',{class:'st-row'},button('Увійти через Google',()=>withDrive(()=>{open();view='remind';render();void loadRemindView();}),'st-main'))];
+ if(remindAccount!==account||!remind?.leads.length)return [h('p',{class:'st-empty',text:remindError?'Немає зв’язку із сервером.':'Завантаження…'}),remindError&&button('Спробувати ще раз',()=>{remindError='';void loadRemindView();})].filter(Boolean);
+ if(!remind.bot.name)return [h('p',{class:'st-empty',text:remind.bot.problem==='invalid'?'Telegram не приймає ключ бота. Перевірте секрет TELEGRAM_BOT_TOKEN у Cloudflare.':'Telegram зараз не відповідає. Спробуйте за хвилину.'}),remindButton('Спробувати ще раз',reloadReminders)];
+ const save=async change=>{const next={leads:remind.leads,names:remind.names,...change};await remindCall('set',next);await reloadReminders();};
+ const list=people(),names=h('input',{type:'checkbox',checked:remind.names});
+ names.onchange=async()=>{names.disabled=true;try{await save({names:names.checked});}catch(e){names.checked=!names.checked;await remindFail(e);}finally{names.disabled=false;}};
+ return [
+  h('div',{class:'st-row st-remind-me'},h('span',{},h('b',{text:'Мої нагадування'}),h('small',{text:remind.me?'Telegram підключено':'Бот писатиме вам перед заняттями'})),
+   remind.me?remindButton('Від’єднати мій Telegram',async()=>{await remindCall('unlink',{me:true});await reloadReminders();})
+    :remindButton('Підключити мій Telegram',async()=>{
+     // Opened at once, otherwise the browser blocks a window that appears after waiting.
+     const w=window.open('about:blank','_blank');
+     try{const {url}=await remindCall('link',{me:true});remind.active=true;await updateReminders();if(w){w.opener=null;w.location.replace(url);}else location.assign(url);}
+     catch(e){w?.close();throw e;}
+    },'st-main')),
+  h('div',{class:'st-chips',role:'group','aria-label':'Коли нагадувати'},LEADS.map(([lead,text])=>{const on=remind.leads.includes(lead);
+   return remindButton(text,async()=>{const leads=on?remind.leads.filter(x=>x!==lead):[...remind.leads,lead];if(!leads.length){await window.mbDialogs.alert('Залиште хоча б один час нагадування.');return;}await save({leads});},'st-chip',{'aria-pressed':String(on)});})),
+  h('small',{text:'Учням бот пише щоразу, вам — лише '+(LEADS.findLast(([lead])=>remind.leads.includes(lead))?.[1].toLowerCase()||'')+' до заняття.'}),
+  h('label',{class:'st-check'},names,h('span',{text:'Писати мені імена учнів (тоді їх зберігатиме й сервер дошки)'})),
+  h('strong',{text:'Учні та батьки'}),
+  h('small',{text:'Надішліть учневі його посилання. Він відкриє його в Telegram і натисне «Почати». Те саме посилання підходить батькам і всій групі.'}),
+  list.length?h('div',{class:'st-people'},list.map(s=>{
+   const n=linkedCount(s.id),field=h('input',{readonly:true,hidden:true,'aria-label':'Посилання на бота: '+s.name,onclick:()=>field.select()});
+   return h('section',{class:'st-remind-row'},h('span',{class:'st-name',text:s.name}),h('span',{class:'st-chip'+(n?' st-paid':''),text:n?'✓ Підключено: '+n:'Не підключено'}),
+    remindButton('Скопіювати посилання',async b=>{
+     const {url}=await remindCall('link',{sid:s.id});remind.active=true;remind.links[s.id]??=0;void updateReminders();
+     field.value=url;try{await navigator.clipboard.writeText(url);b.textContent='Скопійовано';}catch{field.hidden=false;field.focus();field.select();}
+    },n?'':'st-main',{'aria-label':'Скопіювати посилання: '+s.name}),
+    n>0&&remindButton('Від’єднати',async()=>{if(!await window.mbDialogs.confirm('Від’єднати Telegram: «'+s.name+'»? Старе посилання теж перестане діяти.'))return;await remindCall('unlink',{sid:s.id});await reloadReminders();},'',{'aria-label':'Від’єднати: '+s.name}),field);
+  })):h('p',{class:'st-empty',text:'Спершу додайте учня у вкладці «Учні та оплати».'}),
+  h('div',{class:'st-row st-actions'},remindButton('Оновити',reloadReminders),remind.active&&remindButton('Вимкнути всі нагадування',async()=>{
+   if(!await window.mbDialogs.confirm('Вимкнути нагадування для вас і всіх учнів? Щоб увімкнути їх знову, доведеться надіслати нові посилання.'))return;await remindCall('off');await reloadReminders();},'st-danger'))];
+}
+async function loadRemindView(){
+ if(signedIn()&&driveReady()){try{await readReminders();}catch(e){remindError=e?.message||'error';}}
+ paintRemindTab();if(view==='remind')render();
+}
+function payReminder(s,debt){
+ return debt>0&&linkedCount(s.id)>0&&signedIn()&&remindButton('Нагадати про оплату',async b=>{
+  if(!await window.mbDialogs.confirm('Надіслати в Telegram «'+s.name+'» нагадування про оплату '+money(debt)+'?'))return;
+  const {sent}=await remindCall('pay',{sid:s.id,sum:debt});
+  if(sent)b.textContent='Надіслано';else await window.mbDialogs.alert('Повідомлення не доставлено. Перевірте, чи учень не вимкнув бота.');
+ },'',{'aria-label':'Нагадати про оплату: '+s.name});
 }
 
 function togglePaid(l){
@@ -302,7 +414,7 @@ function studentDetails(s,b){
  const paid=alive(data,'payments').filter(x=>x.sid===s.id).sort((x,y)=>x.date<y.date?1:x.date>y.date?-1:y.t-x.t);
  return h('div',{class:'st-details'},
   boards()&&linkRow(s),
-  h('form',{class:'st-pay',onsubmit:e=>{e.preventDefault();change(d=>put(d,'payments',{id:uid(),sid:s.id,date:when.value,amount:Number(amount.value),lid:''}));render();}},amount,when,h('button',{type:'submit',class:'st-main',text:'Записати оплату'})),
+  h('form',{class:'st-pay',onsubmit:e=>{e.preventDefault();change(d=>put(d,'payments',{id:uid(),sid:s.id,date:when.value,amount:Number(amount.value),lid:''}));render();}},amount,when,h('button',{type:'submit',class:'st-main',text:'Записати оплату'}),payReminder(s,p.debt)),
   h('div',{class:'st-row'},h('span',{text:next?'Наступне заняття: '+dayTitle(next.date)+', '+next.time:'Занять не заплановано'}),button('+ Заняття',()=>startLesson(today(),s.id))),
   h('div',{class:'st-grid'},
    field('Ім’я або назва групи',saveField('name',h('input',{value:s.name,maxlength:80}),v=>line(v,80))),
@@ -373,18 +485,21 @@ function paintSync(){
  box.replaceChildren();
  if(storageError){box.append(h('span',{class:'st-due',text:storageError}));return;}
  if(!driveReady()){
+  if(remindHint()){box.append(h('span',{text:'Бот у Telegram дізнається про зміни в розкладі після вашого входу через Google. '}),button('Увійти',()=>withDrive(open),'st-link'));return;}
   box.append(h('span',{text:'🔒 Дані бачите лише ви. Зараз вони тільки в цьому браузері. '}));
   if(window.mbUnifiedAccount)box.append(button('Зберігати й у моєму Google Drive',()=>{dialog.close();window.mbUnifiedAccount.open();},'st-link'));
   return;
  }
+ const late=remindHint()&&(!signedIn()||remindError);
  if(syncState==='error'){box.append(h('span',{text:'Збережено в браузері, але не в Google Drive. '}),button('Повторити',sync,'st-link'));return;}
- box.append(h('span',{text:syncState==='saved'&&!dirty?'🔒 Дані бачите лише ви. Збережено у вашому Google Drive.':'Збереження у вашому Google Drive…'}));
+ box.append(h('span',{text:syncState==='saved'&&!dirty?(remind?.active?'🔒 Збережено у вашому Google Drive. Час занять є й на сервері дошки — для нагадувань.':'🔒 Дані бачите лише ви. Збережено у вашому Google Drive.'):'Збереження у вашому Google Drive…'}));
+ if(late)box.append(h('span',{class:'st-due',text:' Бот у Telegram ще не знає про останні зміни. '}),button('Повторити',()=>signedIn()?updateReminders():withTeacher(open),'st-link'));
 }
 function render(){
  if(!dialog?.open)return;
- for(const b of dialog.querySelectorAll('[data-st-tab]'))b.setAttribute('aria-pressed',String(b.dataset.stTab===(view==='people'?'people':'week')));
+ for(const b of dialog.querySelectorAll('[data-st-tab]'))b.setAttribute('aria-pressed',String(b.dataset.stTab===(['people','remind'].includes(view)?view:'week')));
  const body=dialog.querySelector('[data-st-body]'),scroll=body.scrollTop;
- body.replaceChildren(...(view==='form'?formView():view==='people'?peopleView():weekView()).flat());
+ body.replaceChildren(...(view==='form'?formView():view==='people'?peopleView():view==='remind'?remindView():weekView()).flat());
  if(view!=='form')body.scrollTop=scroll;paintSync();
 }
 // A background sync must not wipe what the teacher is typing.
@@ -397,12 +512,12 @@ function open(){
  if(!dialog){
   style();dialog=h('dialog',{id:'mb-students','aria-label':'Учні, розклад і оплати'});
   const tab=(id,text)=>button(text,()=>{view=id;editing=null;render();},'',{'data-st-tab':id});
-  dialog.append(h('header',{class:'st-head'},tab('week','Розклад'),tab('people','Учні та оплати'),button('×',()=>dialog.close(),'st-x',{'aria-label':'Закрити',title:'Закрити'})),h('div',{'data-st-body':true}),h('footer',{'data-st-sync':true,'aria-live':'polite'}));
+  dialog.append(h('header',{class:'st-head'},tab('week','Розклад'),tab('people','Учні та оплати'),button('Нагадування',()=>{view='remind';editing=null;render();void loadRemindView();},'',{'data-st-tab':'remind',hidden:true}),button('×',()=>dialog.close(),'st-x',{'aria-label':'Закрити',title:'Закрити'})),h('div',{'data-st-body':true}),h('footer',{'data-st-sync':true,'aria-live':'polite'}));
   // Board shortcuts must not react to typing here.
   for(const type of ['keydown','keyup','pointerdown','click','paste','copy','cut'])dialog.addEventListener(type,e=>e.stopPropagation());
   document.body.append(dialog);
  }
- dialog.showModal();render();showToday();sync();
+ dialog.showModal();render();showToday();sync();paintRemindTab();void askForBot();
 }
 function style(){
  document.head.append(h('style',{id:'mb-students-style',text:`
@@ -441,6 +556,7 @@ function style(){
 #mb-students .st-head-row{display:flex;align-items:center}#mb-students .st-head-row .st-person{flex:1;min-width:0}#mb-students .st-head-row .st-start{flex:none;margin-right:8px}
 #mb-students .st-lesson .st-start{position:relative;z-index:1;width:100%;padding:6px 4px;background:var(--panel)}
 #mb-students .st-link-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#mb-students .st-link-row input{flex:1 1 200px;width:auto}#mb-students .st-link-row a{color:var(--accent)}#mb-students [hidden]{display:none!important}
+#mb-students .st-remind-me>span{display:grid}#mb-students .st-remind-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px}#mb-students .st-remind-row .st-name{flex:1 1 140px}#mb-students .st-remind-row input{flex:1 1 100%}
 #mb-students .st-details{display:grid;gap:12px;padding:12px;border-top:1px solid var(--line)}#mb-students .st-details>.st-danger{justify-self:start}
 #mb-students .st-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
 #mb-students .st-history{list-style:none;margin:0;padding:0;max-height:180px;overflow:auto}#mb-students .st-history li{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line)}#mb-students .st-history .st-x{margin-left:auto;border:0}
@@ -464,7 +580,21 @@ function install(){
 window.addEventListener('storage',e=>{if(dialog?.open&&(e.key===ACTIVE||e.key===PREFIX+account)&&!syncing){load();refreshView();}});
 window.addEventListener('online',()=>{if(dirty)scheduleSync(1000);});
 // Google Drive calls this after sign-in or token renewal, also when this window is closed.
-window.mbStudents={open,driveChanged(){if(!driveReady()){paintSync();return;}if(!dialog?.open&&!dirty)return;scheduleSync(500);}};
+window.mbStudents={open,driveChanged(){
+ if(!driveReady()){paintSync();return;}
+ // Reminders need a fresh schedule even if this window stays closed all day.
+ if(!dialog?.open&&!dirty&&!(remindHint()&&!remind))return;
+ scheduleSync(500);
+},
+// Pupils who can receive homework in Telegram, for the homework window.
+async telegramPupils(){
+ if(!signedIn()||!driveReady())return [];
+ if(remindAccount!==account||!remind?.leads.length)await readReminders();
+ return remind?.active?people().filter(s=>linkedCount(s.id)).map(s=>({id:s.id,name:s.name})):[];
+},
+sendHomework:(sid,row)=>remindCall('homework',{sid,id:row.id,title:row.title})};
+// Back from Telegram: show that the chat is connected.
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&dialog?.open&&view==='remind')void loadRemindView();});
 load();
 new MutationObserver(install).observe(document.body,{childList:true,attributes:true,attributeFilter:['class']});
 let tries=0;const timer=setInterval(()=>{install();if(document.getElementById('mb-students-open')||++tries>100)clearInterval(timer);},100);

@@ -41,7 +41,16 @@ const env={ALLOWED_ORIGIN:origin,ROOM_CREATE_KEY:'test-only-in-memory-0123456789
 // Google answers with the public half of a disposable key; everything else stays offline.
 const keys=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
 const jwk={...await crypto.subtle.exportKey('jwk',keys.publicKey),kid:'fixture'},b64=d=>Buffer.from(JSON.stringify(d)).toString('base64url');
-globalThis.fetch=async url=>{if(url==='https://www.googleapis.com/oauth2/v3/certs')return Response.json({keys:[jwk]});throw Error('External requests disabled')};
+// Telegram is a list of sent messages; the bot exists only after fixture-telegram.
+const telegram=[];let hook=null;
+globalThis.fetch=async(url,o)=>{
+ if(url==='https://www.googleapis.com/oauth2/v3/certs')return Response.json({keys:[jwk]});
+ const method=env.TELEGRAM_BOT_TOKEN&&String(url).startsWith('https://api.telegram.org/bot'+env.TELEGRAM_BOT_TOKEN+'/')&&String(url).split('/').at(-1);
+ if(method==='getMe')return Response.json({ok:true,result:{username:'fixture_bot'}});
+ if(method==='setWebhook'){hook=JSON.parse(o.body);return Response.json({ok:true})}
+ if(method==='sendMessage'){telegram.push(JSON.parse(o.body));return Response.json({ok:true})}
+ throw Error('External requests disabled');
+};
 async function googleCredential(who){
  const iat=Math.floor(Date.now()/1000),body=b64({alg:'RS256',kid:'fixture'})+'.'+b64({iss:'https://accounts.google.com',aud:env.GOOGLE_CLIENT_ID,sub:who,name:who,email:'fixture@example.com',email_verified:true,iat,exp:iat+3600});
  return body+'.'+Buffer.from(await crypto.subtle.sign('RSASSA-PKCS1-v1_5',keys.privateKey,new TextEncoder().encode(body))).toString('base64url');
@@ -51,6 +60,11 @@ const now=Date.now;let shift=0;Date.now=()=>now()+shift;
 for await(const line of createInterface({input:process.stdin})){
  const body=JSON.parse(line);
  if(body.action==='fixture-clock'){shift=body.ms;process.stdout.write('{"status":200,"body":{}}\n');continue}
+ if(body.action==='fixture-telegram'){
+  env.TELEGRAM_BOT_TOKEN='123456789:'+'A'.repeat(35);
+  if(body.text)await worker.fetch(new Request(hook.url,{method:'POST',headers:{'Content-Type':'application/json','X-Telegram-Bot-Api-Secret-Token':hook.secret_token},body:JSON.stringify({message:{chat:{id:body.chat,type:'private'},text:body.text}})}),env);
+  process.stdout.write(JSON.stringify({status:200,body:{messages:telegram.splice(0),stored:JSON.stringify([...maps].filter(([id])=>id.startsWith('remind')).map(([id,map])=>[id,...map]))}})+'\n');continue;
+ }
  // A board as the previous version of the Worker stored it: whole, with photos and points inside.
  if(body.action==='fixture-old-board'){await rooms.get(body.room).storage.put('board',{revision:body.revision,raw:body.raw,at:1,by:'Власник',kind:'edit',mergeFloor:0,history:[]});process.stdout.write('{"status":200,"body":{}}\n');continue}
  if(body.action==='fixture-usage'){const map=maps.get(body.room);process.stdout.write(JSON.stringify({status:200,body:{photos:[...map.keys()].filter(k=>k.startsWith('image:')).length,board:map.get('board').bytes}})+'\n');continue}
