@@ -1,3 +1,4 @@
+import {realtimeConfig,startCall,endCall,endCallFor,callUsage,callView} from './cloudflare-video.mjs';
 const enc=new TextEncoder();
 const b64=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const part=value=>b64(enc.encode(JSON.stringify(value)));
@@ -77,9 +78,21 @@ async function revoke(config,video,row,signal){
  await service(config,'RemoveParticipant',{roomAdmin:true,room:video.name},
   {room:video.name,identity:row.identity,revoke_token_ts:Math.floor(Date.now()/1000)+5},signal);
 }
+const trial=video=>video?.provider==='cloudflare';
+// The trial service is chosen by the presence of its keys, and a call stays with the application it began in.
+export function trialConfig(env,video){
+ const config=realtimeConfig(env,cloudVideoOrigin(env));
+ return config&&(!trial(video)||video.appId===config.appId)?config:null;
+}
 export async function closeVideo(storage,room,env){
  const video=room.video;if(!video)return;
  video.stopping=true;await storage.put('room',room);
+ if(trial(video)){
+  const config=trialConfig(env,video);if(!config)throw Error('Call configuration unavailable');
+  try{await endCall(video,config)}finally{await storage.put('room',room)}
+  room.lastCall=callUsage(video,Date.now());
+  return forgetVideo(storage,room);
+ }
  const config=livekitConfig(env,true);
  if(!matches(video,config))throw Error('LiveKit configuration unavailable');
  // Bound all provider calls to a single deadline inside the Durable Object lock.
@@ -96,12 +109,24 @@ export async function closeVideo(storage,room,env){
  }
  // The local test server runs with auto_create disabled.
  await service(config,'DeleteRoom',{roomCreate:true},{room:video.name},signal);
+ await forgetVideo(storage,room);
+}
+async function forgetVideo(storage,room){
  delete room.video;
  if(!boardDemonstration(room))delete room.presenterView;
  await storage.put('room',room);
 }
 export async function leaveVideo(storage,room,member,env){
  const video=room.video,row=video?.members?.[member.id];if(!row)return;
+ if(trial(video)){
+  if(member.role==='owner'||video.stopping)return closeVideo(storage,room,env);
+  try{
+   const config=trialConfig(env,video);if(!config)throw Error('Call configuration unavailable');
+   await endCallFor(video,member.id,config);
+  }catch(e){video.stopping=true;throw e}
+  finally{await storage.put('room',room)}
+  return;
+ }
  if(!video.cloudUrl||member.role==='owner'||video.stopping)return closeVideo(storage,room,env);
  const config=livekitConfig(env,true);
  row.allowed=false;await storage.put('room',room);
@@ -120,12 +145,17 @@ export function boardDemonstration(room){
 }
 export async function videoAction(storage,room,member,action,d,env,now,boardAccess){
  const candidate=livekitConfig(env),owner=member.role==='owner';
- const config=matches(room.video,candidate)?candidate:null;
- const cloud=!!(room.video?.cloudUrl||config?.cloud);
+ const other=trialConfig(env,room.video),current=()=>trial(room.video);
+ // Both change when a call starts or ends, and the answer describes the room after that.
+ const own=()=>!current()&&matches(room.video,candidate)?candidate:null,chosen=()=>current()?other:own();
+ const config=chosen();
+ const cloud=!!(current()||room.video?.cloudUrl||config?.cloud);
  if(cloud&&['video-admit','video-token','video-stop'].includes(action)&&
     (!room.video||d.generation!==room.video.name))return err('Video meeting changed',409);
- const state=()=>json({configured:!!config,cloud,boardDemo:boardDemonstration(room),canShareScreen:owner&&!!config,
-  ...(config?.cloud?{cloudUrl:config.url}:{}),active:!!room.video&&!room.video.stopping,stopping:!!room.video?.stopping,allowed:!!config&&allowed(room.video,member),owner,
+ const state=()=>json({configured:!!chosen(),cloud,boardDemo:boardDemonstration(room),canShareScreen:owner&&!!chosen(),
+  ...(own()?.cloud?{cloudUrl:candidate.url}:{}),
+  ...(current()?{provider:'cloudflare',...callView(room.video,member,room,d,now),...(owner?{usage:callUsage(room.video,now)}:{})}:
+   owner?{trial:!!other&&!room.video,...(room.lastCall&&other?{lastCall:room.lastCall}:{})}:{}),active:!!room.video&&!room.video.stopping,stopping:!!room.video?.stopping,allowed:!!chosen()&&allowed(room.video,member),owner,
   // Only the owner may link a video tile to the board member. Names are never used as keys.
   ...(owner?{members:room.members.filter(m=>m.role!=='owner'&&m.role!=='pending').map(m=>{
    const admitted=allowed(room.video,m);
@@ -133,7 +163,18 @@ export async function videoAction(storage,room,member,action,d,env,now,boardAcce
     ...boardAccess?.(m),allowed:admitted,...(admitted?{videoIdentity:room.video.members[m.id].identity}:{})};
   })}:{}),
   generation:room.video?.name||''});
- if(action==='video-state')return state();
+ if(action==='video-state'){
+  const answer=state();
+  if(current())await storage.put('room',room);
+  return answer;
+ }
+ if(action==='video-start'&&d.provider==='cloudflare'){
+  if(!owner)return err('Owner only',403);
+  if(!other)return err('Video not configured',503);
+  if(room.video)return err('Video already started or stopping',409);
+  delete room.lastCall;room.video=startCall(other,member.id,now);
+  await storage.put('room',room);return state();
+ }
  if(!config&&action!=='video-stop')return err('Video not configured',503);
  if(action!=='video-token'&&!owner)return err('Owner only',403);
  try{
@@ -161,6 +202,7 @@ export async function videoAction(storage,room,member,action,d,env,now,boardAcce
    await storage.put('room',room);return state();
   }
   if(action==='video-token'){
+   if(current())return err('Video meeting changed',409);
    if(!allowed(video,member))return err('Video admission required',403);
    const row=video.members[member.id],{identity}=row;
    if(config.cloud&&!row.issued){row.issued=true;await storage.put('room',room);}

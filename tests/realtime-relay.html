@@ -1,0 +1,55 @@
+<!doctype html><title>relay</title><script>
+// Stand-in for the Cloudflare Realtime SFU: native WebRTC connections that pass tracks on, driven by the
+// same Connection API requests that the Worker sends to the real service.
+const sessions=new Map();let seq=0;
+window.log=[];
+const gather=pc=>new Promise(done=>{const look=()=>pc.iceGatheringState==='complete'&&done();pc.addEventListener('icegatheringstatechange',look);setTimeout(done,1500);look()});
+const local=async(pc,d)=>{await pc.setLocalDescription(d);await gather(pc);return {type:pc.localDescription.type,sdp:pc.localDescription.sdp}};
+const byMid=(pc,mid)=>pc.getTransceivers().find(t=>t.mid===mid);
+function stop(s,mid){
+ for(const [name,p] of s.published)if(p.mid===mid){s.published.delete(name);for(const o of sessions.values())for(const x of o.pc.getSenders())if(x.track===p.track)x.replaceTrack(null)}
+ byMid(s.pc,mid)?.sender.replaceTrack(null);
+}
+async function handle(path,body){
+ const [,id,what]=path.match(/\/sessions\/([^/]+)(\/.*)?$/);
+ if(id==='new'){const name='relay-'+(++seq),pc=new RTCPeerConnection({bundlePolicy:'max-bundle'});sessions.set(name,{pc,published:new Map()});return [201,{sessionId:name}]}
+ const s=sessions.get(id);
+ if(!s||['closed','failed'].includes(s.pc.connectionState))return [410,{errorCode:'session_error'}];
+ const {pc}=s;
+ if(what==='/tracks/new'){
+  if(pc.signalingState!=='stable')return [406,{errorCode:'invalid_session_description'}];
+  if(body.sessionDescription){
+   await pc.setRemoteDescription(body.sessionDescription);
+   const description=await local(pc,await pc.createAnswer());
+   for(const t of body.tracks)s.published.set(t.trackName,{mid:t.mid,track:byMid(pc,t.mid).receiver.track});
+   // Chromium decodes a received sound only while something plays it.
+   for(const t of body.tracks){const {track}=byMid(pc,t.mid).receiver;if(track.kind==='audio'){const a=new Audio();a.srcObject=new MediaStream([track]);a.muted=true;a.play();window.kept=[...(window.kept||[]),a]}}
+   return [200,{sessionDescription:description,tracks:body.tracks}];
+  }
+  if(pc.remoteDescription&&pc.connectionState!=='connected')return [425,{errorCode:'session_error'}];
+  const rows=[];
+  for(const t of body.tracks){
+   const from=sessions.get(t.sessionId),p=from?.pc.connectionState==='connected'&&from.published.get(t.trackName);
+   rows.push(p?{t,x:pc.addTransceiver(p.track,{direction:'sendonly'})}:{t});
+  }
+  if(!rows.some(r=>r.x))return [200,{tracks:rows.map(({t})=>({...t,errorCode:'not_found_track_error'}))}];
+  const description=await local(pc,await pc.createOffer());
+  return [200,{requiresImmediateRenegotiation:true,sessionDescription:description,tracks:rows.map(({t,x})=>x?{...t,mid:x.mid}:{...t,errorCode:'not_found_track_error'})}];
+ }
+ if(what==='/renegotiate'){await pc.setRemoteDescription(body.sessionDescription);return [200,{}]}
+ if(what==='/tracks/close'){
+  for(const t of body.tracks)stop(s,t.mid);
+  if(body.force)return [200,{tracks:body.tracks}];
+  await pc.setRemoteDescription(body.sessionDescription);
+  return [200,{sessionDescription:await local(pc,await pc.createAnswer()),tracks:body.tracks}];
+ }
+ return [404,{}];
+}
+window.breakAll=()=>{for(const s of sessions.values())s.pc.close()};
+window.flowing=()=>[...sessions.values()].reduce((n,s)=>n+(s.pc.connectionState==='connected'?s.pc.getSenders().filter(x=>x.track).length:0),0);
+(async()=>{for(;;){
+ const job=await (await fetch('/next')).json();if(!job.key)continue;
+ handle(job.path,job.body).catch(e=>[500,{errorCode:'internal_error',errorDescription:String(e)}])
+  .then(([status,body])=>{log.push([job.path,status,body.errorCode]);return fetch('/done',{method:'POST',body:JSON.stringify({key:job.key,status,body})})});
+}})();
+</script>

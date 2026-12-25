@@ -1,6 +1,8 @@
 // Run the actual Worker behind Playwright routes with disposable, in-memory rooms.
 // No listening socket, credentials from the environment, external API or media calls.
 import {createInterface} from 'node:readline';
+import {createServer} from 'node:http';
+import {readFileSync} from 'node:fs';
 import {gzipSync} from 'node:zlib';
 import worker,{Room,signTeacherSession} from '../room-worker/worker.mjs';
 const origin='https://mathboard.example', rooms=new Map();
@@ -55,11 +57,30 @@ async function googleCredential(who){
  const iat=Math.floor(Date.now()/1000),body=b64({alg:'RS256',kid:'fixture'})+'.'+b64({iss:'https://accounts.google.com',aud:env.GOOGLE_CLIENT_ID,sub:who,name:who,email:'fixture@example.com',email_verified:true,iat,exp:iat+3600});
  return body+'.'+Buffer.from(await crypto.subtle.sign('RSASSA-PKCS1-v1_5',keys.privateKey,new TextEncoder().encode(body))).toString('base64url');
 }
+// Calls through Cloudflare Realtime: a page of the same browser stands in for the media service.
+async function realtimeRelay(){
+ const jobs=[],answers=new Map();let waiting=null,n=0;
+ const hand=()=>{if(waiting&&jobs.length){const res=waiting;waiting=null;res.end(JSON.stringify(jobs.shift()))}};
+ const server=createServer(async(req,res)=>{
+  if(req.url==='/next'){waiting=res;setTimeout(()=>{if(waiting===res){waiting=null;res.end('{}')}},5000);return hand()}
+  if(req.url==='/done'){let text='';for await(const part of req)text+=part;const {key,...answer}=JSON.parse(text);answers.get(key)?.(answer);answers.delete(key);return res.end()}
+  res.setHeader('Content-Type','text/html');res.end(readFileSync(new URL('./realtime-relay.html',import.meta.url)));
+ });
+ await new Promise(done=>server.listen(0,'127.0.0.1',done));server.unref();
+ Object.assign(env,{ALLOWED_ORIGIN:'https://127.0.0.1:9000',REALTIME_APP_ID:'fixture-app',REALTIME_APP_SECRET:'fixture-secret-0123456789abcdef',
+  REALTIME_TEST_TRANSPORT:async(url,init)=>{
+   const key=++n,path=new URL(url).pathname;
+   const answer=await new Promise(done=>{answers.set(key,done);jobs.push({key,path,body:init.body&&JSON.parse(init.body)});hand()});
+   return Response.json(answer.body,{status:answer.status});
+  }});
+ return 'http://127.0.0.1:'+server.address().port+'/';
+}
 // Tests of lasting boards move the server's clock instead of waiting for a week.
 const now=Date.now;let shift=0;Date.now=()=>now()+shift;
 for await(const line of createInterface({input:process.stdin})){
  const body=JSON.parse(line);
  if(body.action==='fixture-clock'){shift=body.ms;process.stdout.write('{"status":200,"body":{}}\n');continue}
+ if(body.action==='fixture-realtime'){process.stdout.write(JSON.stringify({status:200,body:{relay:await realtimeRelay()}})+'\n');continue}
  if(body.action==='fixture-telegram'){
   env.TELEGRAM_BOT_TOKEN='123456789:'+'A'.repeat(35);
   if(body.text)await worker.fetch(new Request(hook.url,{method:'POST',headers:{'Content-Type':'application/json','X-Telegram-Bot-Api-Secret-Token':hook.secret_token},body:JSON.stringify({message:{chat:{id:body.chat,type:'private'},text:body.text}})}),env);
@@ -73,7 +94,7 @@ for await(const line of createInterface({input:process.stdin})){
   let socket=sockets.get(body.key);
   if(body.ticket){
    const room=rooms.get(body.room),known=new Set(room.sockets()),mark=outbox.length;
-   await worker.fetch(new Request('https://rooms.example/api/rooms/ws/'+body.room,{headers:{Origin:origin,Upgrade:'websocket','Sec-WebSocket-Protocol':'mb-room-v1, '+body.ticket}}),env);
+   await worker.fetch(new Request('https://rooms.example/api/rooms/ws/'+body.room,{headers:{Origin:env.ALLOWED_ORIGIN,Upgrade:'websocket','Sec-WebSocket-Protocol':'mb-room-v1, '+body.ticket}}),env);
    socket=room.sockets().find(s=>!known.has(s));
    if(socket){socket.key=body.key;socket.room=room;sockets.set(body.key,socket);for(const m of outbox.slice(mark))m.socket??=body.key}
   }else if(socket&&body.closed){socket.readyState=3;socket.room.webSocketClose(socket)}
@@ -85,7 +106,7 @@ for await(const line of createInterface({input:process.stdin})){
  // Large bodies arrive compressed on their own address.
  const packed=body['fixture-packed'];delete body['fixture-packed'];
  const response=await worker.fetch(new Request('https://rooms.example/api/rooms'+(packed?'/board/'+body.room:''),{
-  method:'POST',headers:{Origin:origin,'Content-Type':packed?'application/octet-stream':'application/json'},body:packed?gzipSync(JSON.stringify(body)):JSON.stringify(body)
+  method:'POST',headers:{Origin:env.ALLOWED_ORIGIN,'Content-Type':packed?'application/octet-stream':'application/json'},body:packed?gzipSync(JSON.stringify(body)):JSON.stringify(body)
  }),env);
  process.stdout.write(JSON.stringify({status:response.status,body:await response.json(),sockets:outbox.splice(0)})+'\n');
 }
