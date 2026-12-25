@@ -417,7 +417,7 @@ body.mb1708-mobile.mb1708-open:not(.lesson-presenting):not(.mb939-classroom) #mb
   </div>
   <div class="group"><button id="rl">Лінійка</button><button id="pt">Транспортир</button><button id="rotl" title="Повернути проти годинникової стрілки" aria-label="Повернути проти годинникової стрілки">⟲</button><button id="rotr" title="Повернути за годинниковою стрілкою" aria-label="Повернути за годинниковою стрілкою">⟳</button></div>
   <div class="group"><button id="pprev" aria-label="Попередня сторінка">‹</button><span id="pg" style="font-size:13px;min-width:38px;text-align:center">1 / 1</span><button id="pnext" aria-label="Наступна сторінка">›</button><button id="padd">+ Сторінка</button></div>
-  <div class="group"><label>Крок X <input type="text" id="sx" value="1" style="width:46px"></label><label>Y <input type="text" id="sy" value="1" style="width:46px"></label><button data-tool="plane" title="Окресліть область">Координатна площина</button><button data-tool="point">Точки</button><input type="text" id="ptin" placeholder="x; y" style="width:64px" aria-label="Координати точки"><button id="addpt">+ Точка</button><label><input type="checkbox" id="lab" checked> Підписи</label><label><input type="checkbox" id="smooth" checked> Плавно</label><button id="joinpts">З’єднати точки</button></div>
+  <div class="group"><label>Крок X <input type="text" id="sx" value="1" style="width:46px"></label><label>Y <input type="text" id="sy" value="1" style="width:46px"></label><button data-tool="plane" title="Окресліть область">Координатна площина</button><button data-tool="point">Точки</button><input type="text" id="ptin" placeholder="x; y" style="width:64px" aria-label="Координати точки"><button id="addpt">+ Точка</button><label><input type="checkbox" id="lab"> Координати</label><label><input type="checkbox" id="smooth" checked> Плавно</label><button id="joinpts">З’єднати точки</button></div>
   <div class="group" id="syms"><button class="sym" id="qroot" title="Корінь" aria-label="Корінь">√x</button><button class="sym" id="qnroot" title="Корінь n-го степеня" aria-label="Корінь n-го степеня">ⁿ√x</button><button class="sym" id="qfrac" title="Дріб" aria-label="Дріб">a/b</button></div>
   <div class="group">
     <button id="undo">Скасувати</button>
@@ -6155,6 +6155,18 @@ body.mb1708-mobile #wrap #mb18-page-pill [data-mb18-bg]{display:none!important}
 }
 body.mb1708-mobile:is(.lesson-presenting,.mb939-classroom,.mb128-student-mode) #wrap #mb18-page-pill{display:none!important}
 </style><style id="mb95-sticky-properties">
+#mb-vector-bar{position:absolute;z-index:46;display:flex;flex-direction:column;gap:5px;max-width:calc(100% - 16px);box-sizing:border-box;padding:5px;background:var(--panel,#172033);border:1px solid var(--line,#64748b);border-radius:10px;box-shadow:0 4px 14px #0003;touch-action:manipulation}
+#mb-vector-bar[hidden]{display:none!important}
+#mb-vector-bar>div{display:flex;flex-wrap:wrap;gap:5px}
+#mb-vector-bar span{display:flex;gap:3px}
+#mb-vector-bar button,#mb-vector-bar input{min-width:0;min-height:36px;height:36px;box-sizing:border-box;margin:0;padding:4px 10px 0;font:500 15px/1 Georgia,"Times New Roman",serif;color:var(--ink,#e2e8f0);background:transparent;border:1px solid var(--line,#64748b);border-radius:7px;white-space:nowrap}
+#mb-vector-bar button{cursor:pointer}
+#mb-vector-bar button:hover,#mb-vector-bar button:focus-visible{border-color:var(--accent,#60a5fa)}
+#mb-vector-bar button[aria-pressed=true]{border-color:var(--accent,#60a5fa);background:color-mix(in srgb,var(--accent,#60a5fa) 24%,transparent)}
+#mb-vector-bar input{width:46px;padding:0 4px;text-align:center}
+#mb-vector-bar input[aria-invalid]{border-color:#dc2626}
+#mb-vector-bar i{position:relative;display:inline-block;font-weight:600}
+#mb-vector-bar i::before{content:"→";position:absolute;left:50%;top:-.62em;transform:translateX(-50%);font:400 .72em/1 system-ui,sans-serif}
 #wrap > #mb95-sticky-gear{position:absolute;z-index:47;width:32px;height:30px;min-width:0;min-height:0;padding:0;display:grid;place-items:center;font:600 19px/1 system-ui;color:var(--ink,#e2e8f0);background:var(--panel,#172033);border:1px solid var(--line,#64748b);border-radius:7px;cursor:pointer;touch-action:manipulation;box-shadow:0 1px 4px #0003}
 #wrap > #mb95-sticky-gear[hidden]{display:none!important}
 #wrap > #mb95-sticky-gear[aria-expanded=true]{color:var(--accent,#60a5fa);border-color:var(--accent,#60a5fa)}
@@ -6650,6 +6662,27 @@ html body #mb34-selection-dock #object-inspector .oi-head{padding:8px 10px;gap:6
 html body #mb34-selection-dock #object-inspector .oi-close{border-radius:8px;display:grid;place-items:center;flex-shrink:0}
 html body #object-inspector .oi-field :is(input:not([type=color]):not([type=range]):not([type=checkbox]):not([type=radio]),select,textarea){border-radius:7px;padding:6px 8px;box-sizing:border-box;min-width:0;max-width:100%;font:inherit}
 html body .mb961-context{gap:4px;padding:6px 0}
+html body #mb-figure-marks label{display:flex;align-items:center;gap:8px;min-height:32px;font-size:13px;color:var(--ink);cursor:pointer}
+html body #mb-figure-marks input[type=checkbox]{width:18px;height:18px;margin:0;flex:none;accent-color:var(--accent)}
+html body #mb-figure-marks .mb-vector-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0}
+html body #mb-figure-marks .mb-vector-fields label{gap:6px;white-space:nowrap}
+html body #mb-figure-marks .mb-vector-fields input{width:100%;min-width:0;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink);font:inherit;box-sizing:border-box}
+html body #mb-figure-marks input[aria-invalid]{border-color:#dc2626}
+@media(pointer:coarse){html body #mb-figure-marks label{min-height:40px}}
+/* Phones: the options come first, and the close button stays in reach while the panel scrolls. */
+html body #mb34-selection-dock #object-inspector{overflow:visible}
+@media(max-width:799px),(max-height:500px){
+html body #mb34-selection-dock .mb34-selection-heading,html body #mb34-selection-dock #object-inspector .oi-head .oi-eyebrow{display:none}
+html body #mb34-selection-dock #mb19-ctx-bar{padding:0 3px}
+html body #mb34-selection-dock #object-inspector .oi-head{padding:0 4px 0 10px;top:-7px;align-items:center}
+html body #mb34-selection-dock #object-inspector .oi-content{padding:6px}
+html body #mb-figure-marks{padding:4px 10px;margin-top:0}
+html body #mb-figure-marks>strong{display:none}
+}
+@media(max-width:799px) and (min-width:340px){
+html body #mb-figure-marks{display:grid;grid-template-columns:1fr 1fr;column-gap:10px}
+html body #mb-figure-marks>:is(.mb-vector-fields,.metric-detail){grid-column:1/-1}
+}html body #object-inspector [data-mb306-kind]{display:block;width:100%;max-width:100%;box-sizing:border-box;margin-top:4px}
 html body .mb961-context button{border-radius:8px;overflow-wrap:anywhere}
 @media(pointer:coarse){html body .ddp.dd-portal-open button{min-height:44px}}
 </style><script id="mb355-placement">function mb355Place(bounds, target, w, h, preferred){
