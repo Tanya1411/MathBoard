@@ -207,6 +207,26 @@ try:
         pupil.wait_for_function("JSON.parse(mb311RoomBoard.read()).pages[0].length===7", timeout=8000)
         print("PASS cancelled line, straight line, neat writing and eraser", flush=True)
 
+        # A figure drawn by hand: the others see the line, then one exact figure and nothing under it.
+        for writer, reader, y in ((teacher, pupil, 200), (pupil, teacher, 360)):
+            box, saved = (870, y - 10, 180, 140), count(reader)
+            assert ink(reader, *box) == 0
+            tool(writer, "pen")
+            corners = [(880, y + 120), (1030, y + 118), (882, y), (881, y + 116)]
+            writer.mouse.move(*at(writer, *corners[0]))
+            writer.mouse.down()
+            for corner in corners[1:]:
+                writer.mouse.move(*at(writer, *corner), steps=14)
+            until(reader, box, lambda v: v > 250, "the drawing in progress")
+            writer.wait_for_timeout(850)
+            assert count(reader) == saved
+            writer.mouse.up()
+            reader.wait_for_function("n=>JSON.parse(mb311RoomBoard.read()).pages[0].slice(n).map(o=>o.type).join()==='rtri'", arg=saved, timeout=8000)
+            reader.wait_for_timeout(1500)
+            assert count(reader) == saved + 1
+            assert abs(ink(reader, *box) - ink(writer, *box)) < 60, "no handwriting is left under the figure"
+        print("PASS a figure drawn by hand reaches the others as one live figure", flush=True)
+
         # Text is seen letter by letter, both ways; the finished text replaces it without a double.
         def typing(page, x, y, text):
             tool(page, "text")

@@ -286,7 +286,7 @@ function draw(){
  mb306Refresh();
  var off=mbDrawBuffer;if(off.width!==cv.width)off.width=cv.width;if(off.height!==cv.height)off.height=cv.height;var o=off.getContext('2d');o.setTransform(1,0,0,1,0,0);o.clearRect(0,0,off.width,off.height);o.setTransform(dpr*viewZoom,0,0,dpr*viewZoom,dpr*viewPanX,dpr*viewPanY);
  if(cur&&FACE&&!cur.face){cur.face=fref();cur.m0=faceM(cur.face)}
- mb1271Begin(o,viewZoom,document.getElementById('theme')?.value!=='light');try{const live=mbRoomLiveHere(),retyped=new Set(live.map(it=>it.edits).filter(id=>id!==undefined));items.forEach(function(it){if(!NOUI&&(it===mb695InlineEdit?.item||retyped.has(it._id)))return;if(it.type==='eraser'||it.type==='img')mb1271Flush();drawItemF(o,it)});for(const it of live)drawItemF(o,it);if(cur){if(FACE&&!cur.face){cur.face=fref();cur.m0=faceM(cur.face)}if(cur.type==='eraser'||cur.type==='img')mb1271Flush();drawItemF(o,cur)}}finally{mb1271End()}
+ mb1271Begin(o,viewZoom,document.getElementById('theme')?.value!=='light');try{const live=mbRoomLiveHere(),retyped=new Set(live.map(it=>it.edits).filter(id=>id!==undefined));items.forEach(function(it){if(!NOUI&&(it===mb695InlineEdit?.item||retyped.has(it._id)||mbSketch?.hides(it)))return;if(it.type==='eraser'||it.type==='img')mb1271Flush();drawItemF(o,it)});for(const it of live)drawItemF(o,it);if(cur){if(FACE&&!cur.face){cur.face=fref();cur.m0=faceM(cur.face)}if(cur.type==='eraser'||cur.type==='img')mb1271Flush();drawItemF(o,mbSketch?.shown()||cur)}}finally{mb1271End()}
  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);mb357PaintBackground(ctx);
  ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(off,0,0);ctx.setTransform(dpr*viewZoom,0,0,dpr*viewZoom,dpr*viewPanX,dpr*viewPanY);if(!NOUI){mb1271Suppress=true;try{mb103SelectionPaint(()=>{drawSel();if(sel&&PK[sel.type]&&!mb65Locked(sel)){drawVertexHandles(sel);mb304DrawScale(sel)}})}finally{mb1271Suppress=false}drawFaceHL();drawOH();drawInst();drawComp();drawLaser();drawRot();drawLink()}
  hint.style.display=(items.length||cur||mbRoomLiveHere().length)?'none':'block';mb18AxisSync();if(!NOUI){mb80PanelSync();if(tp)mb695SyncEditor()}}
@@ -518,7 +518,8 @@ cv.addEventListener('pointerdown',function(e){
  if(FACE&&mb80Poly(FACE.s)&&['pen','line','text'].includes(tool)&&!pip(ip,facePoly(FACE)||[])){msg.textContent='Почніть запис усередині вибраної грані.';e.preventDefault();return}
  if(tool==='text'){if(window.mb19?.editStickyAt?.(ip)){e.preventDefault();return}commitText();startText(pos(e,true));e.preventDefault();return}
  cv.setPointerCapture(e.pointerId);var free=tool==='pen'||tool==='eraser'||tool==='marker',p=pos(e,!free);SE=(tool==='pen'||tool==='marker'||tool==='line')?edgeAt(p):null;if(SE)p=SE.pr(p);
- cur=free?{type:tool,color:color,size:tool==='eraser'?size*4:size,pts:[p]}:{type:tool==='disc'?'circle':tool==='straight-line'?'line':tool,infinite:tool==='straight-line'||undefined,color:color,size:size,a:p,b:{x:p.x,y:p.y},dash:dash,fill:fillOn||tool==='disc',disc:tool==='disc',sx:SX,sy:SY,aux:{},vl:false,showMarks:false,n:+((document.getElementById('ngn')||{}).value)||7,m:+((document.getElementById('n3d')||{}).value)||4,yaw:30,pit:25,hh:1,rot:0};draw()});
+ cur=free?{type:tool,color:color,size:tool==='eraser'?size*4:size,pts:[p]}:mbNewShape(tool,p);draw()});
+function mbNewShape(tool,p){return {type:tool==='disc'?'circle':tool==='straight-line'?'line':tool,infinite:tool==='straight-line'||undefined,color:color,size:size,a:p,b:{x:p.x,y:p.y},dash:dash,fill:fillOn||tool==='disc',disc:tool==='disc',sx:SX,sy:SY,aux:{},vl:false,showMarks:false,n:+((document.getElementById('ngn')||{}).value)||7,m:+((document.getElementById('n3d')||{}).value)||4,yaw:30,pit:25,hh:1,rot:0}}
 // Hover cursors share the same geometry and hit tolerances as the drag handlers.
 const mbHoverRotateCursor='url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28"><path d="M22 11A9 9 0 1 0 21 20M22 5v6h-6" fill="none" stroke="white" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 11A9 9 0 1 0 21 20M22 5v6h-6" fill="none" stroke="#202a38" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>')+'") 14 14, grab';
 function mbHoverDiagonal(dx,dy){return dx*dy>=0?'nwse-resize':'nesw-resize'}
@@ -559,7 +560,7 @@ function end(){if(!cur)return;
  if(cur.type==='eraser'&&!mbRoomPrepareEraser(cur)){
   cur=null;draw();msg.textContent='Цей запис заблоковано вчителем.';return;
  }
- if(cur.infinite===true&&cur.type==='line'){if(Math.hypot(cur.b.x-cur.a.x,cur.b.y-cur.a.y)<1e-6){cur=null;draw();msg.textContent='Задайте дві різні точки прямої.';return}}if(cur.type==='arc'&&Math.abs(cur.a1-cur.a0)<.03){cur=null;draw();return}if(cur.type==='plane'){var g=pln(cur);if(g.w<80||g.h<80){cur=null;msg.textContent='Окресліть більшу область для площини';draw();return}msg.textContent='';setAP(cur)}var lattice=mb694GridVertices(cur);if(lattice)mb303Store(cur,lattice);var nw=cur;mbMarks.fresh(cur);items.push(cur);if(window.loadFig&&(PK[cur.type]||S3[cur.type]))loadFig(cur);cur=null;redo=[];if(nw.face&&mb80Poly(nw.face.s)&&FACE?.s===nw.face.s&&FACE.i===nw.face.i){sel=nw.face.s}else if(autoSel(nw.type)){sel=nw;setTool('select')}draw();if(nw.type==='plane')refreshStandardGraphList()}
+ if(cur.infinite===true&&cur.type==='line'){if(Math.hypot(cur.b.x-cur.a.x,cur.b.y-cur.a.y)<1e-6){cur=null;draw();msg.textContent='Задайте дві різні точки прямої.';return}}if(cur.type==='arc'&&Math.abs(cur.a1-cur.a0)<.03){cur=null;draw();return}if(cur.type==='plane'){var g=pln(cur);if(g.w<80||g.h<80){cur=null;msg.textContent='Окресліть більшу область для площини';draw();return}msg.textContent='';setAP(cur)}var lattice=mb694GridVertices(cur);if(lattice)mb303Store(cur,lattice);var nw=cur;mbMarks.fresh(cur);items.push(cur);if(cur.type==='pen')mbSketch.finished(cur);if(window.loadFig&&(PK[cur.type]||S3[cur.type]))loadFig(cur);cur=null;redo=[];if(nw.face&&mb80Poly(nw.face.s)&&FACE?.s===nw.face.s&&FACE.i===nw.face.i){sel=nw.face.s}else if(autoSel(nw.type)){sel=nw;setTool('select')}draw();if(nw.type==='plane')refreshStandardGraphList()}
 function up(e){if(mb18v13End(e,e.type==='pointercancel')||mbVec.up(e,e.type==='pointercancel'))return;if(panDrag)return;if(rdrag?.textResize){const d=rdrag;rdrag=null;mb697Finish(d,e.type==='pointercancel')}if(e.type==='pointerup'&&Array.isArray(cur?.pts)){let p=pos(e,false);if(SE)p=SE.pr(p);mb650AppendInk(cur.pts,p)}drag=null;idrag=null;odrag=null;edrag=null;cdrag=null;rdrag=null;pdrag=null;kdrag=null;fdrag=null;adrag=null;rsizeDrag=null;SE=null;end()}cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',function(e){cur=null;up(e);draw()});
 cv.addEventListener('wheel',function(e){e.preventDefault();var r=cv.getBoundingClientRect(),sx=e.clientX-r.left,sy=e.clientY-r.top;
  var factor=mb619WheelFactor(e.deltaY,e.deltaMode);if(factor===null||mb619PointerBusy())return;
@@ -11709,8 +11710,9 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     var h=hit(pos(e,false));if(!h||!items.includes(h)||layerHidden(h))return;
     if(h.type==='text'&&!h.mb306Metric&&!h.mb18v14Label&&!mb65Locked(h)){e.preventDefault();e.stopImmediatePropagation();if(v917Group?.active())v917Group.clear();mb695EditText(h);return;}
     if(h.type==='model'&&h.kind==='sticky-note'){e.preventDefault();e.stopImmediatePropagation();if(v917Group?.active())v917Group.clear();sel=h;inspectorPinned=false;inspectorOwner=null;openStickyEditor(h);return;}
-    e.preventDefault();e.stopImmediatePropagation();if(v917Group?.active())v917Group.clear();sel=h;inspectorOwner=h;inspectorPinned=true;ensureSelectionInspector();window.mathboardRefreshInspector?.();syncContextBar(true);draw();
+    e.preventDefault();e.stopImmediatePropagation();window.mbShowProperties(h);
   },true);
+  window.mbShowProperties=function(o){if(v917Group?.active())v917Group.clear();sel=o;inspectorOwner=o;inspectorPinned=true;ensureSelectionInspector();window.mathboardRefreshInspector?.();syncContextBar(true);draw();};
   /* v95: explicit sticky properties control; selection and text editing remain separate. */
   var mb95Gear=document.createElement('button');mb95Gear.type='button';mb95Gear.id='mb95-sticky-gear';mb95Gear.hidden=true;mb95Gear.textContent='⚙';mb95Gear.title='Властивості стікера';mb95Gear.setAttribute('aria-label','Властивості стікера');mb95Gear.setAttribute('aria-expanded','false');wrap.appendChild(mb95Gear);
   mb95Gear.addEventListener('pointerdown',e=>{e.stopPropagation();e.preventDefault()});
@@ -12770,6 +12772,151 @@ const mbVec=(function(){
   o.b={x:o.a.x+x/u.x,y:o.a.y-y/u.y};return true;
  }
  return {down,motion,up,endAt,angleHit,dropHelpers,planeSnap,isVec,coords,lengthText,setName,setCoords};
+})();
+
+/* A figure drawn by hand becomes a live one. Hold the pen still at the end of the line, or press the
+   button that appears by a closed figure. Neat writing is a separate tool and never comes here. */
+var mbSketch=(function(){
+ const HOLD=600,STILL=5,LET_GO=30,GAP=6000,OFFER=7000;
+ const names={line:'відрізок',arrow:'вектор',circle:'коло',ellipse:'еліпс',tri:'рівнобедрений трикутник',eq:'рівносторонній трикутник',rtri:'прямокутний трикутник',scal:'трикутник',sq:'квадрат',rect:'прямокутник',par:'паралелограм',rhomb:'ромб',trap:'трапеція',rtrap:'прямокутна трапеція',kite:'дельтоїд',pent:'п’ятикутник',hex:'шестикутник',ngon:'семикутник',oct:'восьмикутник'};
+ const sketch=()=>window.mbFigureSketch;
+ let timer=null,anchor=null,held=null,recent=[],chip=null,chipTimer=null;
+ const clearHold=()=>{clearTimeout(timer);timer=null};
+ const free=()=>cur&&cur.type==='pen'&&!cur.face&&!FACE&&!SE&&tool==='pen'&&mb18v20CanEdit();
+
+ /* What was drawn */
+ // Strokes made one after another may be the sides of one figure.
+ function before(stroke){
+  const out=[];let time=recent.find(r=>r.it===stroke)?.from??performance.now();
+  for(let i=recent.length-1;i>=0&&out.length<8;i--){
+   const r=recent[i];if(r.it===stroke)continue;
+   if(r.page!==items||time-r.at>GAP||!items.includes(r.it)||mbRoomLocked(r.it)||mb65Locked(r.it)||r.it.color!==stroke.color)break;
+   out.push(r.it);time=r.from;
+  }
+  return out;
+ }
+ function read(stroke,offer){
+  const S=sketch();if(!S||stroke.pts.length<2)return null;
+  const alone=S.recognise(stroke.pts),open=alone&&['line','arrow'].includes(alone.type);
+  let found=alone&&!open?{figure:alone,inks:[stroke],path:stroke.pts}:null;
+  if(!found){
+   const earlier=before(stroke);
+   if(earlier.length){const all=[stroke,...earlier],c=S.chain(all.map(o=>o.pts)),figure=c&&S.recognise(c.path,{closed:true});if(figure)found={figure,inks:all.filter(o=>c.used.includes(o.pts)),path:c.path}}
+  }
+  if(!found&&open&&!offer)found={figure:alone,inks:[stroke],path:stroke.pts};
+  if(!found)return null;
+  const b=S.box(found.path);
+  // Small signs are writing. Without a hold only a clearly large closed figure is offered.
+  if(offer?Math.min(b.w,b.h)<Math.max(70/viewZoom,CELL*2.4):b.d<(open&&found.figure===alone?Math.max(90/viewZoom,CELL*3):Math.max(48/viewZoom,CELL*1.6)))return null;
+  return {...found,item:build(found.figure,stroke,b.d)};
+ }
+
+ /* The figure itself */
+ const moved=(V,Q)=>Math.max(...V.map((p,i)=>Math.hypot(p.x-Q[i].x,p.y-Q[i].y)));
+ // Vertices on the squares, as the shape tools place them, if the figure keeps its properties there.
+ function onGrid(type,V,size){
+  const S=mb694GridSpec();if(!S)return V;
+  const limit=Math.min(S.g,size*.2);
+  if(type==='eq'&&Math.abs(V[0].y-V[1].y)<1e-6){
+   const a=mb694SnapPoint(V[0],S),b=mb694SnapPoint(V[1],S),w=b.x-a.x,Q=[a,b,{x:(a.x+b.x)/2,y:a.y-w*Math.sqrt(3)/2}];
+   return w>0&&moved(V,Q)<=limit?Q:V;
+  }
+  if(V.length>4)return V;
+  const around=p=>{const out=[];for(const fx of [Math.floor,Math.ceil])for(const fy of [Math.floor,Math.ceil])out.push({x:S.ox+fx((p.x-S.ox)/S.g)*S.g,y:S.oy+fy((p.y-S.oy)/S.g)*S.g});return out.filter(q=>Math.hypot(q.x-p.x,q.y-p.y)<=limit)};
+  const choices=V.map(around);let best=null,least=Infinity;
+  (function pick(Q,sum){
+   if(sum>=least)return;
+   if(Q.length===V.length){if(sketch().exact(type,Q)){best=Q;least=sum}return}
+   const p=V[Q.length];for(const q of choices[Q.length])pick([...Q,q],sum+(q.x-p.x)**2+(q.y-p.y)**2);
+  })([],0);
+  return best||V;
+ }
+ function build(f,ink,size){
+  const it={...mbNewShape(f.type,f.a||{x:0,y:0}),color:ink.color,size:ink.size,dash:false,fill:false},S=mb694GridSpec();
+  if(f.vertices){if(f.n)it.n=f.n;mb303Store(it,onGrid(f.type,f.vertices,size));return it}
+  let {a,b}=f;const snap=p=>mbVec.planeSnap(p)||mb694SnapPoint(p,S),limit=S?Math.min(S.g,size*.2):0;
+  if(f.type==='circle'){
+   const c=snap(a),r=Math.hypot(b.x-a.x,b.y-a.y),R=S?Math.round(r/S.g)*S.g:r;
+   if(S&&R>0&&Math.hypot(c.x-a.x,c.y-a.y)<=limit&&Math.abs(R-r)<=limit){a=c;b={x:c.x+R,y:c.y}}
+  }else if(f.type==='ellipse'){
+   it.rot=Math.round(f.rot*10)/10;
+   if(S&&Math.abs(f.rot%90)<1e-6){
+    // Turned by a quarter: the same ellipse with its sides exchanged.
+    if(Math.abs(Math.round(f.rot/90))%2){const c={x:(a.x+b.x)/2,y:(a.y+b.y)/2},w=(b.x-a.x)/2,h=(b.y-a.y)/2;a={x:c.x-h,y:c.y-w};b={x:c.x+h,y:c.y+w}}
+    it.rot=0;const A=mb694SnapPoint(a,S),B=mb694SnapPoint(b,S);
+    if(B.x>A.x&&B.y>A.y&&moved([a,b],[A,B])<=limit){a=A;b=B}
+   }
+  }else{
+   const A=snap(a),B=snap(b);
+   if((A.x!==B.x||A.y!==B.y)&&(S||mbVec.planeSnap(a))&&moved([a,b],[A,B])<=Math.max(limit,UNIT*.71)){a=A;b=B}
+  }
+  it.a={x:a.x,y:a.y};it.b={x:b.x,y:b.y};return it;
+ }
+ const label=it=>names[it.type]||'фігура';
+
+ /* Replacing: the handwriting stays one step back in the history. */
+ function replace(found){
+  if(found.page!==items||!found.inks.every(o=>items.includes(o)&&!mbRoomLocked(o))||!mb18v20CanEdit())return hideChip();
+  clearTimeout(htm);commitHist();
+  for(const ink of found.inks)items.splice(items.indexOf(ink),1);
+  mbMarks.fresh(found.item);items.push(found.item);recent=[];mb86Finish();
+  msg.textContent='Готово: '+label(found.item)+'. «Скасувати» поверне рисунок від руки.';
+  showChip('Властивості','Властивості фігури: '+label(found.item),[found.item],()=>{
+   setTool('select');window.mbShowProperties?.(found.item);
+  });
+ }
+
+ /* One button by the figure. It goes away with the next touch of the board. */
+ const holder=document.createElement('button');holder.type='button';holder.id='mb-sketch-chip';holder.hidden=true;wrap.appendChild(holder);
+ for(const type of ['pointerdown','pointerup','dblclick','contextmenu'])holder.addEventListener(type,e=>e.stopPropagation());
+ holder.onclick=()=>{const c=chip;hideChip();if(c&&c.page===items&&c.about.every(o=>items.includes(o)))c.run()};
+ function hideChip(){clearTimeout(chipTimer);chip=null;holder.hidden=true}
+ function showChip(text,title,about,run){
+  clearTimeout(chipTimer);chip={about,run,page:items,tool};holder.textContent=text;holder.title=title;holder.setAttribute('aria-label',title);holder.hidden=false;place();chipTimer=setTimeout(hideChip,OFFER);
+ }
+ function place(){
+  if(!chip)return;
+  if(chip.page!==items||tool!==chip.tool||handMode||!mb18v20CanEdit()||!chip.about.every(o=>items.includes(o)))return hideChip();
+  const B=chip.about.map(bbox),p=worldToScreen({x:Math.min(...B.map(b=>b[0])),y:Math.min(...B.map(b=>b[1]))}),q=worldToScreen({x:Math.max(...B.map(b=>b[2])),y:Math.max(...B.map(b=>b[3]))}),w=holder.offsetWidth,h=holder.offsetHeight;
+  let top=p.y-h-14;if(top<8)top=q.y+14;if(top+h>H-70)top=Math.max(8,p.y+8);
+  holder.style.left=Math.round(Math.max(8,Math.min(W-w-8,(p.x+q.x-w)/2)))+'px';holder.style.top=Math.round(top)+'px';
+ }
+ const priorDraw=draw;
+ draw=function(){const r=priorDraw.apply(this,arguments);if(chip&&!NOUI)place();return r};
+
+ /* The pen */
+ function hold(){
+  timer=null;if(held||!free()||!anchor)return;
+  const found=read(cur,false);if(!found)return;
+  held={...found,page:items,stroke:cur,count:cur.pts.length,at:anchor};draw();
+ }
+ cv.addEventListener('pointerdown',e=>{
+  hideChip();clearHold();held=null;anchor=null;
+  if(!free())return;
+  anchor={x:e.clientX,y:e.clientY};
+  recent.push({it:cur,page:items,from:performance.now(),at:Infinity});if(recent.length>12)recent.shift();
+ });
+ cv.addEventListener('pointermove',e=>{
+  if(!anchor)return;if(!free()){clearHold();anchor=held=null;return}
+  const d=Math.hypot(e.clientX-anchor.x,e.clientY-anchor.y);
+  if(held){if(d<=LET_GO)return;held=null;draw()}
+  else if(d<=STILL&&timer)return;
+  anchor={x:e.clientX,y:e.clientY};clearHold();timer=setTimeout(hold,HOLD);
+ });
+ cv.addEventListener('pointercancel',()=>{clearHold();anchor=held=null;recent=recent.filter(r=>items.includes(r.it))});
+ // Called when a pen line has just been put on the page.
+ function finished(ink){
+  clearHold();anchor=null;const own=held&&held.stroke===ink?held:null;held=null;
+  const mark=recent.find(r=>r.it===ink);if(!mark)return;mark.at=performance.now();
+  // The lines shown to the others while being written are closed first (rooms.js).
+  if(own){ink.pts.length=own.count;setTimeout(()=>{if(own.page===items)replace(own)});return}
+  const page=items;setTimeout(()=>{
+   if(page!==items||cur||!items.includes(ink)||tool!=='pen'||!mb18v20CanEdit())return;
+   const found=read(ink,true);if(!found)return;
+   showChip('Зробити фігурою',label(found.item)[0].toUpperCase()+label(found.item).slice(1)+': зробити рівною фігурою',found.inks,()=>replace({...found,page}));
+  });
+ }
+ return {finished,shown:()=>held&&held.stroke===cur?held.item:null,hides:it=>!!held&&held.stroke===cur&&held.inks.includes(it)};
 })();
 
 // Reuse names from a previously unnamed segment when it becomes part of a construction.
