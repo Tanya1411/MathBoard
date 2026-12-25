@@ -2112,7 +2112,7 @@ let syncDue=0,roomPointers=new Set(),roomQuietUntil=0,pendingMerged=null;
 let canEdit=false,roomMode='edit',lockedIds=[],lockRenderKey='';
 // Other panels only read the confirmed right to write; the server checks every change.
 // Homework uses the same signed teacher session and never sees the token itself.
-window.mbTeacher={active:teacherActive,call:(action,data)=>call(action,{...data,...teacherCredentials()}),signIn(){
+window.mbTeacher={active:teacherActive,ask:action=>call(action),call:(action,data)=>call(action,{...data,...teacherCredentials()}),signIn(){
  // The sign-in card hangs under its button, which a phone keeps in the closed drawer.
  if(!document.getElementById('mb-teacher-menu-login')?.getClientRects().length)document.querySelector('#mb1708-toolbar [data-menu][aria-expanded=false]')?.click();
  open('auth');

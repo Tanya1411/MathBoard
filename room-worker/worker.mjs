@@ -3,6 +3,7 @@ import {boardDemonstration,videoAction,closeVideo,leaveVideo,cloudVideoOrigin,vi
 import {REALTIME_ACTIONS,realtimeFields,realtimeRoomAction,cleanupRealtimeRoom} from './realtime-routes.mjs';
 import {HOMEWORK_ACTIONS,homeworkBodyLimit,homeworkRequest,homeworkStorage,homeworkAlarm,homeworkWipe} from './homework.mjs';
 import {LASTING_ACTIONS,PERMANENT,BLANK_BOARD,lastingRequest,lastingRenew,lastingWipe,lastingStorage,lastingPerson,lastingDecide,lastingRow,lastingPeople,cleanName} from './lasting.mjs';
+import {REMIND_ACTIONS,remindBodyLimit,remindRequest,remindWebhook,remindStorage,remindAlarm,remindWipe} from './remind.mjs';
 import {BoardStore,MAX_BOARD,MAX_IMAGE,expand,tooLarge} from './board-store.mjs';
 // MathBoard room service. Google ID tokens accepted only at teacher-login; Drive tokens never accepted.
 // Published snapshots and task copies still travel whole, in one JSON body.
@@ -287,6 +288,8 @@ function taskProgress(s,b){
  return {state,revision,updatedAt:b?.at||null,submission};
 }
 export default {async fetch(req,env){
+ // Telegram is not a browser and has no origin; it proves itself with a secret header.
+ if(new URL(req.url).pathname==='/api/telegram'){try{return await remindWebhook(req,env)}catch{return new Response('',{status:503})}}
  const origin=req.headers.get('Origin'),allowed=String(env.ALLOWED_ORIGIN||'').split(',').map(s=>s.trim()).filter(s=>/^https:\/\/[^/]+$/.test(s));
  if(!origin||!allowed.includes(origin))return err('Origin not allowed',403);
  const cors={'Access-Control-Allow-Origin':origin,'Vary':'Origin','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, X-Requested-With','Access-Control-Max-Age':'600','Cache-Control':'no-store'};
@@ -310,13 +313,15 @@ export default {async fetch(req,env){
    const d=await smallJSON(req);
    if(env.LIVEKIT_MODE==='cloud'&&String(d.action).startsWith('video-')&&origin!==cloudVideoOrigin(env))
     return new Response(JSON.stringify({error:'Video origin not allowed'}),{status:403,headers:{...cors,'Content-Type':'application/json'}});
-   if(!['board-write','create-task','share-create','share-update'].includes(d.action)&&JSON.stringify(d).length>(d.action==='code-create'?14000:['teacher-login','google-login','lasting-join'].includes(d.action)?9000:['realtime-publish','realtime-answer'].includes(d.action)?300000:HOMEWORK_ACTIONS.includes(d.action)?homeworkBodyLimit(d.action):2048))throw Error('Body too large');
+   if(!['board-write','create-task','share-create','share-update'].includes(d.action)&&JSON.stringify(d).length>(d.action==='code-create'?14000:['teacher-login','google-login','lasting-join'].includes(d.action)?9000:['realtime-publish','realtime-answer'].includes(d.action)?300000:HOMEWORK_ACTIONS.includes(d.action)?homeworkBodyLimit(d.action):REMIND_ACTIONS.includes(d.action)?remindBodyLimit(d.action):2048))throw Error('Body too large');
    // Ordinary checks are local. An explicit production probe takes no user data.
    if(d.action==='video-availability')res=json(await videoAvailability(env,
     origin==='https://mathboard.pp.ua'&&d.verify===true&&Object.keys(d).length===2));
    else if(HOMEWORK_ACTIONS.includes(d.action)){
     const denied=d.action==='homework-create'?await authorizeCreation(d,env):null;
     res=denied||await homeworkRequest(d,env,sessionConfigured(env)?await teacherIdentity(d.teacherToken,sessionSecret(env)):null);
+   }else if(REMIND_ACTIONS.includes(d.action)){
+    res=await remindRequest(d,env,sessionConfigured(env)?await teacherIdentity(d.teacherToken,sessionSecret(env)):null,new URL('/api/telegram',req.url).href);
    }else if(LASTING_ACTIONS.includes(d.action)){
     res=d.action==='lasting-join'?await lastingJoin(d,env):await lastingRequest(d,sessionConfigured(env)?await teacherIdentity(d.teacherToken,sessionSecret(env)):null,lastingTools(env,{authorize:()=>authorizeCreation(d,env)}));
    }else if(['share-create','share-list','share-read','share-update','share-state','share-delete'].includes(d.action))res=await publicationRequest(d,env);
@@ -337,7 +342,7 @@ export default {async fetch(req,env){
    }else if(d.action==='account-delete'){
     if(req.headers.get('X-Requested-With')!=='MathBoard'||d.confirm!=='DELETE_ACCOUNT_DATA')res=err('Deletion confirmation required',403);
     else if(!sessionConfigured(env)||!driveConfigured(env))res=err('Google unified sign-in not configured',503);
-    else{const subject=await teacherIdentity(d.teacherToken,sessionSecret(env));if(!subject)res=err('Teacher sign-in required',401);else{res=await roomInternal(env,'drive-account:'+subject,'drive-delete-account',{subject});if(res.ok&&!await homeworkWipe(env,subject))res=err('Homework deletion not confirmed',503);if(res.ok&&!await lastingWipe(subject,lastingTools(env)))res=err('Board deletion not confirmed',503);}}
+    else{const subject=await teacherIdentity(d.teacherToken,sessionSecret(env));if(!subject)res=err('Teacher sign-in required',401);else{res=await roomInternal(env,'drive-account:'+subject,'drive-delete-account',{subject});if(res.ok&&!await homeworkWipe(env,subject))res=err('Homework deletion not confirmed',503);if(res.ok&&!await lastingWipe(subject,lastingTools(env)))res=err('Board deletion not confirmed',503);if(res.ok&&!await remindWipe(env,subject))res=err('Reminder deletion not confirmed',503);}}
    }else if(d.action==='teacher-login')res=await teacherLogin(d,env);
    else if(['code-create','code-join','code-revoke'].includes(d.action))res=await codeRequest(d,env);
    else if(d.action==='create'||d.action==='create-task'){
@@ -455,7 +460,7 @@ export class Room {
  })}
  webSocketClose(ws){const a=ws.deserializeAttachment();if(a&&!this.sockets().some(other=>other!==ws&&other.readyState===1&&other.deserializeAttachment()?.id===a.id)){this.broadcast({type:'cursor-hide',id:a.id},ws);this.broadcast({type:'ink-cancel',id:a.id,n:0},ws)}try{ws.close()}catch{}}
  webSocketError(ws){this.webSocketClose(ws)}
- async alarm(){await this.ctx.blockConcurrencyWhile(async()=>{if(await homeworkAlarm(this.storage))return;const budget=await this.storage.get('teacher-budget');if(budget){if(Date.now()<budget.until){await this.storage.setAlarm(budget.until);return}await this.storage.deleteAll();await this.storage.deleteAlarm();return}const code=await this.storage.get('lesson-code');if(code){if(Date.now()<code.expires){await this.storage.setAlarm(code.expires);return}await this.storage.deleteAll();await this.storage.deleteAlarm();return}const s=await this.storage.get('room');
+ async alarm(){if(await remindAlarm(this.storage,this.env,fn=>this.ctx.blockConcurrencyWhile(fn)))return;await this.ctx.blockConcurrencyWhile(async()=>{if(await homeworkAlarm(this.storage))return;const budget=await this.storage.get('teacher-budget');if(budget){if(Date.now()<budget.until){await this.storage.setAlarm(budget.until);return}await this.storage.deleteAll();await this.storage.deleteAlarm();return}const code=await this.storage.get('lesson-code');if(code){if(Date.now()<code.expires){await this.storage.setAlarm(code.expires);return}await this.storage.deleteAll();await this.storage.deleteAlarm();return}const s=await this.storage.get('room');
   // The only alarm of a lasting board ends a video call that somebody forgot to stop.
   if(s?.permanent){if(s.video){try{await closeVideo(this.storage,s,this.env);this.broadcast({type:'policy'})}catch{await this.storage.setAlarm(Date.now()+30000)}}return}
   if(s&&Date.now()<s.expires){await this.storage.setAlarm(s.expires);return}if(s?.video){try{await closeVideo(this.storage,s,this.env)}catch{await this.storage.setAlarm(Date.now()+30000);return}}if(s?.realtime&&!await cleanupRealtimeRoom(this.storage,s,this.env)){await this.storage.setAlarm(Date.now()+30000);return}this.closeSockets();await this.storage.deleteAll();await this.storage.deleteAlarm()})}
@@ -496,6 +501,7 @@ export class Room {
    if(!d||!['board-write','image-put'].includes(d.action))return err('Invalid room request');
    action=d.action;
   }else d=await req.json();
+  if(action.startsWith('remind-'))return this.ctx.blockConcurrencyWhile(()=>remindStorage(this.storage,action,d));
   if(action.startsWith('homework-'))return this.ctx.blockConcurrencyWhile(()=>homeworkStorage(this.storage,action,d,id=>this.allowMember(id,Date.now(),[{id}])));if(['share-create','share-list','share-read','share-update','share-state','share-delete'].includes(action))return this.ctx.blockConcurrencyWhile(()=>publicationStorage(this.storage,action,d));if(['drive-unified-store','drive-access','drive-delete-account'].includes(action))return this.ctx.blockConcurrencyWhile(()=>driveAccount(this.storage,this.env,action,d,verifyGoogleCredential));if(action==='teacher-budget')return this.ctx.blockConcurrencyWhile(async()=>{const now=Date.now();let b=await this.storage.get('teacher-budget');if(!b||now>=b.until)b={until:now+TEACHER_WINDOW,count:0};if(b.count>=TEACHER_LIMIT)return err('Teacher creation limit',429);b.count++;await this.storage.put('teacher-budget',b);await this.storage.setAlarm(b.until);return json({allowed:true});});if(['code-store','code-enter','code-remove'].includes(action))return this.lessonCode(action,d);if(action.startsWith('lasting-row-'))return this.ctx.blockConcurrencyWhile(()=>lastingStorage(this.storage,action,d));return this.ctx.blockConcurrencyWhile(async()=>{
   const now=Date.now();let s=await this.storage.get('room');
   if(action==='create'){
