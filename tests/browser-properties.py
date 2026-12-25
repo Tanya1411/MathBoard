@@ -152,6 +152,36 @@ def main():
         page.wait_for_timeout(2000)
         assert items()[0].get("mb18EndpointNames") == ["K", "L"], items()
         assert {"K", "L"} <= words()
+        # On a phone the options are in view at once, and the close button stays in reach.
+        phone = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True, service_workers="block")
+        phone.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base + "/") else route.abort())
+        page = phone.new_page()
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(base + "/board.html", wait_until="domcontentloaded")
+        page.wait_for_function("typeof window.mb311RoomBoard?.read==='function' && typeof window.mb19?.selectTool==='function' && !!window.mbRelease112")
+        page.wait_for_timeout(2000)
+        draw_figure("line", (120, 420), (260, 340))
+        page.evaluate("mb19.selectTool('select')")
+        # The ends snap to the grid, so the middle is taken from the segment itself.
+        middle = page.evaluate("""()=>{const o=JSON.parse(mb311RoomBoard.read()).pages[0][0],c=document.getElementById('c').getBoundingClientRect(),
+            q=mb311RoomBoard.cursorProject({page:0,x:(o.a.x+o.b.x)/2,y:(o.a.y+o.b.y)/2});return [c.left+q.x,c.top+q.y]}""")
+        page.touchscreen.tap(*middle)
+        page.wait_for_timeout(90)
+        page.touchscreen.tap(*middle)
+        page.wait_for_timeout(400)
+        dock = page.locator("#mb34-selection-dock").bounding_box()
+        assert options() == ["Назви кінців", "Довжина"]
+        for label in page.locator("#mb-figure-marks label").all():
+            spot = label.bounding_box()
+            assert spot["height"] >= 40 and spot["y"] + spot["height"] <= dock["y"] + dock["height"], (spot, dock)
+            label.tap()
+            page.wait_for_timeout(100)
+        assert items()[0]["mb18EndpointNames"] == ["A", "B"] and items()[0]["measureCm"]
+        page.locator("#mb34-selection-dock").evaluate("d=>{d.scrollTop=d.scrollHeight}")
+        close = page.locator("#object-inspector .oi-close").bounding_box()
+        assert close["y"] >= dock["y"] - 1 and close["y"] + close["height"] <= dock["y"] + dock["height"], (close, dock)
+        page.locator("#object-inspector .oi-close").tap()
+        assert not page.locator("#object-inspector").is_visible()
         assert not errors, errors
         browser.close()
     server.shutdown()

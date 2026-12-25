@@ -6668,7 +6668,21 @@ html body #mb-figure-marks .mb-vector-fields{display:grid;grid-template-columns:
 html body #mb-figure-marks .mb-vector-fields label{gap:6px;white-space:nowrap}
 html body #mb-figure-marks .mb-vector-fields input{width:100%;min-width:0;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink);font:inherit;box-sizing:border-box}
 html body #mb-figure-marks input[aria-invalid]{border-color:#dc2626}
-html body #object-inspector [data-mb306-kind]{display:block;width:100%;max-width:100%;box-sizing:border-box;margin-top:4px}
+@media(pointer:coarse){html body #mb-figure-marks label{min-height:40px}}
+/* Phones: the options come first, and the close button stays in reach while the panel scrolls. */
+html body #mb34-selection-dock #object-inspector{overflow:visible}
+@media(max-width:799px),(max-height:500px){
+html body #mb34-selection-dock .mb34-selection-heading,html body #mb34-selection-dock #object-inspector .oi-head .oi-eyebrow{display:none}
+html body #mb34-selection-dock #mb19-ctx-bar{padding:0 3px}
+html body #mb34-selection-dock #object-inspector .oi-head{padding:0 4px 0 10px;top:-7px;align-items:center}
+html body #mb34-selection-dock #object-inspector .oi-content{padding:6px}
+html body #mb-figure-marks{padding:4px 10px;margin-top:0}
+html body #mb-figure-marks>strong{display:none}
+}
+@media(max-width:799px) and (min-width:340px){
+html body #mb-figure-marks{display:grid;grid-template-columns:1fr 1fr;column-gap:10px}
+html body #mb-figure-marks>:is(.mb-vector-fields,.metric-detail){grid-column:1/-1}
+}html body #object-inspector [data-mb306-kind]{display:block;width:100%;max-width:100%;box-sizing:border-box;margin-top:4px}
 html body .mb961-context button{border-radius:8px;overflow-wrap:anywhere}
 @media(pointer:coarse){html body .ddp.dd-portal-open button{min-height:44px}}
 </style><script id="mb355-placement">function mb355Place(bounds, target, w, h, preferred){

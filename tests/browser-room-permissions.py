@@ -50,6 +50,13 @@ def check_layers(browser,base):
             page.mouse.move(x+48,y+27,steps=5)
             page.mouse.up()
         page.evaluate("mb19.selectTool('select')")
+        # A new segment has no names; they are added in the properties panel.
+        assert 'mb18EndpointNames' not in board()[3]
+        a,b=board()[3]['a'],board()[3]['b']
+        middle=page.evaluate('p=>mb311RoomBoard.cursorProject({page:0,...p})',{'x':(a['x']+b['x'])/2,'y':(a['y']+b['y'])/2})
+        page.mouse.dblclick(box['x']+middle['x'],box['y']+middle['y'])
+        page.locator('#mb-figure-marks [data-mark=names]').check()
+        click(page.locator('#object-inspector .oi-close'))
         open_layers()
         assert rows.count()==5 and rows.first.locator('b').inner_text()=='Трикутник'
         assert panel.evaluate("""d=>d.scrollHeight<=d.clientHeight+1&&d.scrollWidth<=d.clientWidth+1&&
