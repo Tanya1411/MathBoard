@@ -30,6 +30,7 @@ on:
       - 'tests/browser-homework.py'
       - 'tests/browser-nmt.py'
       - 'tests/browser-lasting.py'
+      - 'tests/browser-remind.py'
       - 'tests/browser-live-lines.py'
       - 'public/students.js'
       - 'public/room-images.js'
@@ -69,6 +70,7 @@ jobs:
       - run: node --check room-worker/livekit.mjs
       - run: node --check room-worker/lasting.mjs
       - run: node --check room-worker/board-store.mjs
+      - run: node --check room-worker/remind.mjs
       - name: Validate isolated preview build scripts
         run: |
           node --check scripts/livekit-preview-config.mjs
@@ -120,6 +122,7 @@ jobs:
       - run: python tests/browser-nmt.py
       - run: python tests/browser-students.py
       - run: python tests/browser-lasting.py
+      - run: python tests/browser-remind.py
       - run: python tests/browser-live-lines.py
       - run: python tests/browser-large-board.py
       - run: python tests/browser-recorder.py

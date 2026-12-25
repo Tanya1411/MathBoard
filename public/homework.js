@@ -77,7 +77,19 @@ function exam(){
 }
 function ready(row){
  body('Посилання готове',$('p',{textContent:'Надішліть учням посилання. Вони впишуть ім’я, '+(row.exam?'натиснуть «Почати» й матимуть '+window.mbNmt.minutes+' хвилин':'розв’яжуть задачі й натиснуть «Здати»')+'. Реєстрація їм не потрібна.'}),
-  linkBox(page(row.id),row.title),$('div',{className:'mbh-row'},button('Усі роботи',()=>open('works'))));
+  linkBox(page(row.id),row.title),telegram(row),$('div',{className:'mbh-row'},button('Усі роботи',()=>open('works'))));
+}
+// Pupils connected to the bot get the link in one tap; the bot repeats it before the next lesson.
+function telegram(row){
+ const place=$('div',{className:'mbh-row'});
+ window.mbStudents?.telegramPupils?.().then(list=>{
+  if(!list.length)return;
+  place.append($('span',{textContent:'Надіслати через бота:'}),...list.map(s=>button(s.name,async b=>{
+   const {sent}=await window.mbStudents.sendHomework(s.id,row);
+   if(sent){b.textContent='✓ '+s.name;note('Надіслано. Бот нагадає про роботу перед наступним заняттям.')}else note('Не доставлено: '+s.name+'. Можливо, учень вимкнув бота.');
+  })));
+ }).catch(()=>{});
+ return place;
 }
 async function open(next){
  if(next)tab=next;
@@ -148,7 +160,7 @@ async function report(id){
   $('tbody',{},...done.map(w=>$('tr',{},$('th',{},$('button',{type:'button',textContent:w.name,onclick:()=>detail(w)})),...order(cells(w).map(([kind,text,word])=>{const cell=$('td',{className:kind,textContent:text,title:word});cell.setAttribute('aria-label',word);return cell}),$('td',{textContent:total(w)})))))));
  paint();
  const repeat=()=>{const lib=window.mbTopicTasks,list=wrong.slice(0,10).map(({t})=>t.ref&&lib.similar(t.ref,t.text)||{...t});return list.map((s,i)=>({...s,topic:s.topic||wrong[i].t.topic}))};
- body(d.title,linkBox(page(id),d.title),
+ body(d.title,linkBox(page(id),d.title),telegram({id,title:d.title}),
   done.length?table:$('p',{textContent:'Поки ніхто не здав роботу.'}),
   done.length?$('p',{textContent:'Натисніть ім’я, щоб побачити відповіді.'+(wrong.length?' Найбільше помилок у задачах: '+wrong.slice(0,3).map(x=>x.i+1).join(', ')+'.':'')}):null,
   started.length?$('p',{textContent:(d.exam?'Пишуть зараз: ':'Почали, але не здали: ')+started.map(w=>w.name+' ('+(d.exam?'лишилося '+Math.max(0,Math.ceil((w.until-Date.now())/60000))+' хв, ':'')+w.filled+' з '+d.tasks.length+')').join(', ')+'.'}):null,
