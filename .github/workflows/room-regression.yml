@@ -11,6 +11,7 @@ on:
       - 'public/realtime-peer.js'
       - 'public/lesson-recorder.js'
       - 'tests/browser-recorder.py'
+      - 'tests/browser-recorder-call.py'
       - 'tests/browser-realtime.py'
       - 'scripts/build-livekit.sh'
       - 'scripts/build-livekit-preview.sh'
@@ -196,6 +197,7 @@ jobs:
           docker logs mathboard-livekit-test
           exit 1
       - run: python tests/browser-livekit-transport.py
+      - run: python tests/browser-recorder-call.py
       - name: Stop loopback test server
         if: always()
         run: |
