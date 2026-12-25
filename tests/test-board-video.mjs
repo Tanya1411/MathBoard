@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+vm.runInThisContext(readFileSync(new URL('../public/board-video.js',import.meta.url),'utf8'));
+const {parse}=globalThis.mbBoardVideo,id='dQw4w9WgXcQ';
+for(const link of ['https://www.youtube.com/watch?v='+id,'https://m.youtube.com/watch?app=desktop&v='+id+'&list=PL1','youtu.be/'+id,'https://youtu.be/'+id+'?si=abc','https://www.youtube.com/live/'+id,'https://www.youtube.com/embed/'+id,'  https://music.youtube.com/watch?v='+id+'\n'])assert.deepEqual(parse(link),{id,start:0},link);
+assert.deepEqual(parse('https://youtube.com/shorts/'+id+'?feature=share'),{id,start:0,tall:true});
+for(const [t,s] of [['90',90],['90s',90],['1m30s',90],['1h2m3s',3723],['x',0]])assert.equal(parse('https://youtu.be/'+id+'?t='+t).start,s,t);
+assert.equal(parse('https://www.youtube.com/embed/'+id+'?start=15').start,15);
+for(const text of ['','x²+1','https://example.com/watch?v='+id,'https://youtube.com.example.org/watch?v='+id,'https://www.youtube.com/@channel','https://youtu.be/short','дивись https://youtu.be/'+id,'https://www.youtube.com/watch?v='+id+'"><b>',undefined])assert.equal(parse(text),null,String(text));
+console.log('PASS YouTube links are recognised, other text is not');

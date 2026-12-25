@@ -100,6 +100,16 @@ for(let i=0;i<60;i++)await room.webSocketMessage(wa,JSON.stringify({...stroke,n:
 assert.ok(relayed().length-relayCount<45,'a flood is cut');
 assert.equal(wa.readyState,1);assert.equal(JSON.stringify([...data.values()]).includes('"p":[200'),false);
 console.log('PASS live lines: relay, server identity, validation, permissions, flood limit, nothing stored');
+// The teacher's video: only the owner leads, nothing but the known fields is passed on, nothing is stored.
+const film={type:'video',item:12,n:1766000000000,page:0,v:'dQw4w9WgXcQ',at:12.5,play:true},films=ws=>ws.messages.filter(m=>m.type==='video');
+await room.webSocketMessage(wb,JSON.stringify({...film,owner:true}));assert.equal(films(wa).length,0);
+for(const bad of [{item:0},{n:'1'},{page:-1},{v:'"><script>'},{v:'short'},{at:-1},{at:'5'},{at:undefined}])await room.webSocketMessage(wa,JSON.stringify({...film,...bad}));
+assert.equal(films(wb).length,0);
+await room.webSocketMessage(wa,JSON.stringify({...film,extra:'omit'}));assert.deepEqual(films(wb),[film]);assert.equal(films(wa).length,0);
+await room.webSocketMessage(wa,JSON.stringify(film));assert.equal(films(wb).length,1,'a flood is cut');
+const {at:_at,play:_play,...ended}=film;await room.webSocketMessage(wa,JSON.stringify({...ended,close:true}));assert.deepEqual(films(wb).at(-1),{...ended,close:true});
+assert.equal(JSON.stringify([...data.values()]).includes(film.v),false);
+console.log('PASS video: owner only, validation, flood limit, closing, nothing stored');
 await room.webSocketMessage(wa,'{"type":"ping"}');assert.equal(wa.messages.at(-1).type,'pong');
 const expired=(await call({action:'socket-ticket',...guest})).ticket;Date.now=()=>old()+31000;try{await open(a.room,expired,403)}finally{Date.now=old}
 await call({action:'leave',...guest});assert.equal(wb.readyState,3);await call({action:'close',...owner});assert.equal(wa.readyState,3);assert.equal(data.size,0);

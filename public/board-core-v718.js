@@ -289,7 +289,7 @@ function draw(){
  mb1271Begin(o,viewZoom,document.getElementById('theme')?.value!=='light');try{const live=mbRoomLiveHere(),retyped=new Set(live.map(it=>it.edits).filter(id=>id!==undefined));items.forEach(function(it){if(!NOUI&&(it===mb695InlineEdit?.item||retyped.has(it._id)||mbSketch?.hides(it)))return;if(it.type==='eraser'||it.type==='img')mb1271Flush();drawItemF(o,it)});for(const it of live)drawItemF(o,it);if(cur){if(FACE&&!cur.face){cur.face=fref();cur.m0=faceM(cur.face)}if(cur.type==='eraser'||cur.type==='img')mb1271Flush();drawItemF(o,mbSketch?.shown()||cur)}}finally{mb1271End()}
  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);mb357PaintBackground(ctx);
  ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(off,0,0);ctx.setTransform(dpr*viewZoom,0,0,dpr*viewZoom,dpr*viewPanX,dpr*viewPanY);if(!NOUI){mb1271Suppress=true;try{mb103SelectionPaint(()=>{drawSel();if(sel&&PK[sel.type]&&!mb65Locked(sel)){drawVertexHandles(sel);mb304DrawScale(sel)}})}finally{mb1271Suppress=false}drawFaceHL();drawOH();drawInst();drawComp();drawLaser();drawRot();drawLink()}
- hint.style.display=(items.length||cur||mbRoomLiveHere().length)?'none':'block';mb18AxisSync();if(!NOUI){mb80PanelSync();if(tp)mb695SyncEditor()}}
+ hint.style.display=(items.length||cur||mbRoomLiveHere().length)?'none':'block';mb18AxisSync();if(!NOUI){window.mbBoardVideo?.sync();mb80PanelSync();if(tp)mb695SyncEditor()}}
 // V9.1.7: explicit multi-object mode; dependent graphs/points/constructions remain single-object tools.
 var v917Group=null;
 // V9.3.0: persistent groups and conservative similarity transforms.
@@ -1375,7 +1375,7 @@ function mb617ImageReady(target){
  if(!target||!pages.includes(target.page)){msg.textContent='Сторінку для зображення вже видалено або замінено.';return false}
  try{mb86Guard(target.owner?.open?target.owner:undefined);return true}catch(e){msg.textContent='Вставлення скасовано: режим редагування недоступний.';return false}
 }
-function addImage(url,target){
+function addImage(url,target,extra){
  if(target===undefined)target=mb617ImageTarget();if(!mb617ImageReady(target))return false;
  var im=new Image();im.onerror=function(){msg.textContent='Не вдалося відкрити зображення.'};im.onload=function(){
  if(!mb617ImageReady(target))return;
@@ -1383,9 +1383,9 @@ function addImage(url,target){
  var data=url;try{data=mbOptimizeImage(im,url)}catch(e){}
  try{mb86Start(target.owner?.open?target.owner:undefined)}catch(e){msg.textContent=e.message;return}
  var id=Object.keys(IMGS).find(k=>IMGS[k]===data)||mbFreshImageId();IMGS[id]=data;
- var k=Math.min(1,target.w*.55/im.naturalWidth,target.h*.55/im.naturalHeight),w=im.naturalWidth*k,h=im.naturalHeight*k,cc=target.center;
- var it={type:'img',iid:id,a:{x:cc.x-w/2,y:cc.y-h/2},b:{x:cc.x+w/2,y:cc.y+h/2}};target.page.push(it);
- if(target.page===items){setTool('select');sel=it}mb86Finish();msg.textContent='Зображення вставлено'+(data.length<url.length?' · оптимізовано':'')};im.src=url;return true
+ var k=Math.min(1,target.w*(extra?.video&&W<700?.92:.55)/im.naturalWidth,target.h*.55/im.naturalHeight),w=im.naturalWidth*k,h=im.naturalHeight*k,cc=target.center;
+ var it={type:'img',iid:id,a:{x:cc.x-w/2,y:cc.y-h/2},b:{x:cc.x+w/2,y:cc.y+h/2},...extra};target.page.push(it);
+ if(target.page===items){setTool('select');sel=it}mb86Finish();msg.textContent=extra?.video?'Відео додано':'Зображення вставлено'+(data.length<url.length?' · оптимізовано':'')};im.src=url;return true
 }
 function readImg(f,target){if(!f)return false;if(target===undefined)target=mb617ImageTarget();if(!mb617ImageReady(target))return false;var r=new FileReader();r.onload=function(){if(typeof r.result==='string')addImage(r.result,target);else msg.textContent='Не вдалося прочитати зображення.'};r.onerror=function(){msg.textContent='Не вдалося прочитати зображення.'};r.readAsDataURL(f);return true}
 let mbPhotoPending=false;
@@ -2268,10 +2268,11 @@ cv.addEventListener('dblclick',function(e){if(tool==='formula')return;var h=hit(
   lf.click();
  },flI).id='mb-open-file';
  // зображення: Ctrl+V і перетягування
- document.addEventListener('paste',function(e){var cd=e.clipboardData,a=document.activeElement;if(!cd||!mb18v20CanEdit()||(a&&(a===txt||a.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(a.tagName))))return;for(var i=0;i<cd.items.length;i++){if(cd.items[i].type.indexOf('image')===0){if(readImg(cd.items[i].getAsFile()))e.preventDefault();break}}});
+ document.addEventListener('paste',function(e){var cd=e.clipboardData,a=document.activeElement;if(!cd||!mb18v20CanEdit()||(a&&(a===txt||a.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(a.tagName))))return;for(var i=0;i<cd.items.length;i++){if(cd.items[i].type.indexOf('image')===0){if(readImg(cd.items[i].getAsFile()))e.preventDefault();return}}if(window.mbBoardVideo?.take(cd.getData('text/plain')))e.preventDefault()});
  wr.addEventListener('dragover',function(e){e.preventDefault()});
  wr.addEventListener('drop',function(e){
-  e.preventDefault();if(mb18v20CanEdit())mbOpenFiles(Array.from(e.dataTransfer?.files||[]));
+  e.preventDefault();if(!mb18v20CanEdit())return;const files=Array.from(e.dataTransfer?.files||[]);
+  if(files.length||!window.mbBoardVideo?.take(e.dataTransfer?.getData('text/plain')))mbOpenFiles(files);
  });
  // тема полотна
  var th=document.createElement('select');th.id='theme';th.setAttribute('aria-label','Тема полотна');[['light','Світла'],['dark','Темна'],['green','Зелена дошка']].forEach(function(o){var op=document.createElement('option');op.value=o[0];op.textContent=o[1];th.appendChild(op)});
@@ -14320,6 +14321,19 @@ window.mb311RoomBoard={
  if(!mbPersist(HLAST))throw Error('Локальне збереження кімнати не підтверджено.');window.mathboardRefreshInspector?.();window.mathboardRefreshPageStrip?.();return true
  }catch(e){restore(old);hist=[snap()];hpos=0;HLAST=hist[0];throw e}}
 };
+// Videos lie above the canvas; public/board-video.js looks after their players.
+window.mbBoardVideo?.mount({
+ wrap:document.getElementById('wrap'),canvas:cv,canEdit:()=>mb18v20CanEdit(),target:()=>mb617ImageTarget(),insert:addImage,
+ list(){
+  const out=[];
+  for(const it of items){
+   if(it.type!=='img'||!it.video||!it._id||layerHidden(it))continue;
+   const k=cv.clientWidth/(W||1),a=worldToScreen({x:Math.min(it.a.x,it.b.x),y:Math.min(it.a.y,it.b.y)}),b=worldToScreen({x:Math.max(it.a.x,it.b.x),y:Math.max(it.a.y,it.b.y)});
+   out.push({item:it._id,page:pi,video:it.video,box:{x:cv.offsetLeft+a.x*k,y:cv.offsetTop+a.y*k,w:(b.x-a.x)*k,h:(b.y-a.y)*k}});
+  }
+  return out;
+ }
+});
 // A lesson is watched again on a canvas of its own (public/lesson-replay.js), drawn by the same code as the board.
 // The open board is not touched: its state is put aside for the moment of drawing.
 window.mbReplayStage=function(canvas){
