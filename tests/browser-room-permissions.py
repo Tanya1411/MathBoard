@@ -7,6 +7,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from functools import partial
 from playwright.sync_api import sync_playwright
+from room_api import request_json
 
 def check_layers(browser,base):
     for width,height in [(1366,850),(320,568)]:
@@ -401,11 +402,11 @@ try:
             if '/courseWork?' in route.request.url:
                 route.fulfill(json={'courseWork':[{'id':'old-assignment','title':'Existing assignment','workType':'ASSIGNMENT','state':'PUBLISHED','alternateLink':'https://classroom.google.com/c/Y2xhc3M/a/YXNzaWdubWVudA/details'}]})
             elif route.request.method=='POST' and route.request.url.endswith(('/courseWork','/announcements')):
-                body=route.request.post_data_json
+                body=request_json(route.request)
                 publication_posts.append((route.request.url,body))
                 route.fulfill(json={'id':'publication-'+str(len(publication_posts)),'state':body['state']})
             elif route.request.method=='POST':
-                body=route.request.post_data_json
+                body=request_json(route.request)
                 course_posts.append(body)
                 pending_course['accepted']=False
                 route.fulfill(json={'id':'created-course','name':body['name'],'courseState':'PROVISIONED','alternateLink':'https://classroom.google.com/c/Y3JlYXRlZA'})
@@ -577,7 +578,7 @@ try:
         def video_check(route):
             if route.request.method=='OPTIONS':
                 return route.fulfill(status=204,headers={'Access-Control-Allow-Origin':base,'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'content-type'})
-            checks.append(route.request.post_data_json)
+            checks.append(request_json(route.request))
             return route.fulfill(json=({'configured':False,'previewReady':True} if len(checks)==3 else {'configured':len(checks)>1}),headers={'Access-Control-Allow-Origin':base})
         def client_fixture(route):
             sdk_fetches.append(True)
@@ -787,7 +788,7 @@ try:
                 if url.startswith(ORIGIN+'/api/rooms'):
                     h={'Access-Control-Allow-Origin':base,'Access-Control-Allow-Methods':'POST,OPTIONS','Access-Control-Allow-Headers':'content-type','Content-Type':'application/json'}
                     if r.request.method=='OPTIONS':return r.fulfill(status=204,headers=h,body='')
-                    d=r.request.post_data_json
+                    d=request_json(r.request)
                     a=d.get('action');response=policy()
                     if a=='status':response.update(members=[],progress=None)
                     elif a=='board-read':
@@ -877,7 +878,7 @@ try:
                     own_view=p.evaluate(read_view)
                     assert own_view['x']>0,own_view
                     state.update(present=0,view=dict(x=351,y=-128,w=1050,h=650))
-                    with p.expect_response(lambda r:r.request.method=='POST' and r.url.endswith('/api/rooms') and r.request.post_data_json.get('action')=='board-read',timeout=10000):
+                    with p.expect_response(lambda r:r.request.method=='POST' and r.url.endswith('/api/rooms') and request_json(r.request).get('action')=='board-read',timeout=10000):
                         p.evaluate("window.dispatchEvent(new Event('resize'))")
                     assert p.evaluate(read_view)==own_view
                     assert p.evaluate('window.mb311RoomBoard.cursorView().page')==1
@@ -888,7 +889,7 @@ try:
                 else:
                     box=p.locator('#c').bounding_box()
                     p.mouse.move(box['x']+box['width']*.4,box['y']+box['height']*.4)
-                    with p.expect_response(lambda r:r.request.method=='POST' and r.url.endswith('/api/rooms') and r.request.post_data_json.get('action')=='page-set' and r.request.post_data_json['view']['w']<first_view['w']-.1,timeout=12000):
+                    with p.expect_response(lambda r:r.request.method=='POST' and r.url.endswith('/api/rooms') and request_json(r.request).get('action')=='page-set' and request_json(r.request)['view']['w']<first_view['w']-.1,timeout=12000):
                         p.mouse.wheel(0,-210)
                     assert state['views'][-1]==p.evaluate(read_view)
                 print('PASS presentation viewport, '+role+' on resized canvas with independent zoom and no lesson writes',flush=True)
@@ -1149,7 +1150,7 @@ try:
                 return r.continue_() if url.startswith(base) else r.abort()
             headers={'Access-Control-Allow-Origin':base,'Access-Control-Allow-Methods':'POST,OPTIONS','Access-Control-Allow-Headers':'content-type','Content-Type':'application/json'}
             if r.request.method=='OPTIONS':return r.fulfill(status=204,headers=headers,body='')
-            data=r.request.post_data_json
+            data=request_json(r.request)
             action=data['action']
             owner=data.get('token')==TOKEN
             resp=dict(role='owner' if owner else access_state['role'],mode=access_state['mode'],locks=[],canEdit=owner or access_state['role']=='editor' and access_state['mode']=='edit')
@@ -1393,7 +1394,7 @@ try:
                 if url.startswith(ORIGIN+'/api/rooms'):
                     headers={'Access-Control-Allow-Origin':base,'Access-Control-Allow-Methods':'POST,OPTIONS','Access-Control-Allow-Headers':'content-type','Content-Type':'application/json'}
                     if r.request.method=='OPTIONS':return r.fulfill(status=204,headers=headers,body='')
-                    result=exchange(r.request.post_data_json)
+                    result=exchange(request_json(r.request))
                     return r.fulfill(status=result['status'],headers=headers,body=json.dumps(result['body']))
                 return r.continue_() if url.startswith(base) else r.abort()
             def actual_context(width):
@@ -1785,7 +1786,7 @@ try:
             print('PASS Ctrl selection protected by one command, either deletion denied, no extra locks',flush=True)
             # Make the Worker reject only the second write, as on a revision conflict.
             def stale_second(route):
-                data=route.request.post_data_json
+                data=request_json(route.request)
                 if data and data.get('action')=='lock-set' and data.get('id')==fresh:
                     return route.fallback(post_data=json.dumps(dict(data,base=-1)))
                 return route.fallback()

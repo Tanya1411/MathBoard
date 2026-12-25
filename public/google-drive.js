@@ -461,7 +461,7 @@ const archiveReady=()=>authOK()&&!busy&&!syncing&&!archiving&&!new URLSearchPara
 async function archiveRooms(entries,progress=()=>{}){
  if(!archiveReady())throw Error('Google Drive не підключено або зайнято.');
  if(!Array.isArray(entries)||entries.length<1||entries.length>40)throw Error('Некоректний список кімнат.');
- for(const e of entries){if(typeof e.name!=='string'||typeof e.raw!=='string'||new Blob([e.raw]).size>512*1024||!Number.isSafeInteger(e.revision)||e.revision<1)throw Error('Некоректна копія кімнати.');window.mb78CloudBoard.validate(e.raw);}
+ for(const e of entries){if(typeof e.name!=='string'||typeof e.raw!=='string'||new Blob([e.raw]).size>max||!Number.isSafeInteger(e.revision)||e.revision<1)throw Error('Некоректна копія кімнати.');window.mb78CloudBoard.validate(e.raw);}
  archiving=true;refresh();const accountToken=token;let count=0,folder=null;const name='MathBoard — роботи '+new Date().toISOString().replace(/[:.]/g,'-');
  const ensure=()=>{if(token!==accountToken||!authOK())throw Error('Сеанс Google змінився.');};
  try{
@@ -473,7 +473,7 @@ async function archiveRooms(entries,progress=()=>{}){
    const meta={name:String(i+1).padStart(2,'0')+' — '+e.name.slice(0,90)+' — v'+e.revision+'.json',mimeType:'application/json',parents:[folder.id],appProperties:{mmcoMathBoard:'lesson-v1',mmcoRoomRevision:String(e.revision)}};
    const body=new Blob(['--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n',JSON.stringify(meta),'\r\n--'+boundary+'\r\nContent-Type: application/json\r\n\r\n',e.raw,'\r\n--'+boundary+'--\r\n']);
    const file=await(await request('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name&ignoreDefaultVisibility=true',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+boundary},body})).json();
-   ensure();if(!file.id)throw Error('Не отримано ID файла.');const saved=await bounded(await request(base+'/'+encodeURIComponent(file.id)+'?alt=media'),512*1024);
+   ensure();if(!file.id)throw Error('Не отримано ID файла.');const saved=await bounded(await request(base+'/'+encodeURIComponent(file.id)+'?alt=media'),max);
    const text=await saved.text();ensure();if(text!==e.raw)throw Error('Вміст копії не підтверджено.');count++;
   }
   return {count,name:folder.name||name};
