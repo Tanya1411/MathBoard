@@ -103,11 +103,13 @@ def member(browser, room, token, role, touch=False):
 PANEL = "#mb-livekit-panel"
 VIDEO = "document.querySelectorAll('#mb-livekit-panel [data-tiles] video').length"
 PLAYS = """()=>{const v=document.querySelector('#mb-livekit-panel .mb-lk-tile:not([data-local]) video');return !!v&&v.readyState>=2&&v.videoWidth>0&&v.currentTime>0}"""
+# One listening graph per track stays connected: a new one would first play old sound from the browser's buffer.
 HEARS = """async()=>{const a=mbLivekitPanel.callAudio().tracks[0];if(!a||a.readyState!=='live')return false;
- const c=window.testAudio??=new AudioContext();await c.resume();const n=c.createAnalyser(),s=c.createMediaStreamSource(new MediaStream([a]));s.connect(n);
- await new Promise(r=>setTimeout(r,900)); // sound from before the question is still in the buffer
- let top=0;for(let i=0;i<35&&top<.01;i++){await new Promise(r=>setTimeout(r,100));const d=new Float32Array(n.fftSize);n.getFloatTimeDomainData(d);for(const x of d)top=Math.max(top,Math.abs(x))}
- s.disconnect();return top>.01}"""
+ const c=window.testAudio??=new AudioContext();await c.resume();
+ if(window.ear?.track!==a){const n=c.createAnalyser(),g=c.createGain();g.gain.value=0;c.createMediaStreamSource(new MediaStream([a])).connect(n);n.fftSize=8192;n.connect(g);g.connect(c.destination);window.ear={track:a,n}}
+ await new Promise(r=>setTimeout(r,900));
+ let top=0;for(let i=0;i<35&&top<.01;i++){await new Promise(r=>setTimeout(r,40+i%3*10));const d=new Float32Array(ear.n.fftSize);ear.n.getFloatTimeDomainData(d);for(const x of d)top=Math.max(top,Math.abs(x))}
+ return top>.01}"""
 
 
 def opened(page):
@@ -185,7 +187,9 @@ try:
         pupil.wait_for_function(PLAYS, timeout=20000)
         t.locator("[data-mic]").click()
         expect(p.locator(".mb-lk-tile:not([data-local])")).to_have_attribute("data-muted", "", timeout=5000)
-        assert not pupil.evaluate(HEARS), "a muted microphone is heard"
+        # The stand-in decodes and encodes sound again, so the last of it can arrive late. After that there is silence.
+        heard = [pupil.evaluate(HEARS) for _ in range(3)]
+        assert not any(heard[1:]), "a muted microphone is heard"
         t.locator("[data-mic]").click()
         expect(p.locator(".mb-lk-tile:not([data-local])")).not_to_have_attribute("data-muted", "", timeout=5000)
         assert pupil.evaluate(HEARS)
