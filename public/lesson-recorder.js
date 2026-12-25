@@ -9,7 +9,7 @@ const MAX_W=1920,MAX_H=1080,FPS=30,PART_MS=4000;
 const TYPES=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1.640028,opus','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
 const pad=n=>String(n).padStart(2,'0');
 const lockName=id=>'mathboard-recording-'+id;
-let active=null,starting=false,button=null,note=null,noteTimer=0;
+let active=null,starting=false,leaving=null,button=null,note=null,noteTimer=0;
 
 // ---- Storage of parts: meta {id,started,type,saved}, parts [id,n] -> Blob
 let dbPromise=null;
@@ -150,7 +150,7 @@ async function start(){
  if(active||starting)return;
  starting=true;paint();hush();
  const streams=[];let picture=null,sound=null,ownFullscreen=false;
- const release=()=>{picture?.stop();sound?.stop();for(const s of streams)for(const t of s.getTracks())t.stop();document.body.classList.remove('mb-recording');if(ownFullscreen&&document.fullscreenElement===document.documentElement)document.exitFullscreen().catch(()=>{});};
+ const release=()=>{picture?.stop();sound?.stop();for(const s of streams)for(const t of s.getTracks())t.stop();document.body.classList.remove('mb-recording');if(ownFullscreen&&document.fullscreenElement===document.documentElement)leaving=document.exitFullscreen().catch(()=>{});};
  try{
   // Hide private names of pupils before the first captured frame.
   document.body.classList.add('mb-recording');
@@ -168,6 +168,8 @@ async function start(){
   streams.push(screen);
   // On the full screen the board fills the whole 16:9 picture. The browser refuses if its question was answered slowly;
   // then one more click offers the same, and the recording goes on either way.
+  // The previous recording may still be leaving the full screen.
+  await leaving;leaving=null;
   const wholeTab=screen.getVideoTracks()[0]?.getSettings().displaySurface==='browser'&&document.fullscreenEnabled&&!document.fullscreenElement;
   const expand=async()=>{
    if(!document.fullscreenElement)ownFullscreen=await document.documentElement.requestFullscreen({navigationUI:'hide'}).then(()=>true,()=>false);

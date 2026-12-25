@@ -165,6 +165,9 @@ with sync_playwright() as p:
     page.evaluate("() => {navigator.mediaDevices.getUserMedia=async()=>{throw new DOMException('no','NotAllowedError')}}")
     page.locator("#mb-recorder").click()
     expect(page.locator("#mb-recorder-note")).to_contain_text("без вашого голосу")
+    # The next recording may be started while the browser is still leaving the full screen.
+    page.evaluate("""() => {const real=document.exitFullscreen.bind(document);
+      document.exitFullscreen=()=>new Promise(r=>setTimeout(r,1500)).then(real)}""")
     with page.expect_download():
         page.locator("#mb-recorder").click()
     # A refused full screen is offered with one click and does not stop the recording.
