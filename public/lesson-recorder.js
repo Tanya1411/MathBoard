@@ -5,7 +5,7 @@ const media=navigator.mediaDevices;
 // Phones have no screen capture, so the button appears only on a computer.
 if(!window.isSecureContext||!media?.getDisplayMedia||typeof MediaRecorder!=='function'||!window.indexedDB)return;
 const MAX_W=1920,MAX_H=1080,FPS=30,PART_MS=4000;
-const NOISE='./vendor/rnnoise-0.4.2/';
+const NOISE='./vendor/noise-0.4.2/',FILTERS=['gtcrn','rnnoise'];
 // H.264 in MP4 opens everywhere; WebM is for browsers that cannot write MP4.
 const TYPES=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1.640028,opus','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
 const pad=n=>String(n).padStart(2,'0');
@@ -127,12 +127,18 @@ function fixedPicture(track){
 }
 
 // ---- Sound: the tab (or the call itself when the browser gives no tab sound) and the microphone.
-// Browsers leave hiss, hum and clicks in the microphone; this keeps the voice and silences the rest (RNNoise, needs 48 kHz).
+// Browsers leave hiss, hum and clicks in the microphone. Two filters trained on speech keep the voice (GTCRN, then RNNoise,
+// both need 48 kHz), and the gate makes the pauses silent.
 async function voiceOnly(ctx){
+ const make=(name,processorOptions)=>new AudioWorkletNode(ctx,name,{channelCount:1,channelCountMode:'explicit',outputChannelCount:[1],processorOptions});
  const get=async()=>{
-  const [wasm]=await Promise.all([fetch(NOISE+'rnnoise.wasm').then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer();}),ctx.audioWorklet.addModule(NOISE+'worklet.js')]);
-  await WebAssembly.compile(wasm);
-  return new AudioWorkletNode(ctx,'@sapphi-red/web-noise-suppressor/rnnoise',{channelCount:1,channelCountMode:'explicit',outputChannelCount:[1],processorOptions:{maxChannels:1,wasmBinary:wasm}});
+  const [first,second]=await Promise.all([...FILTERS.map(name=>fetch(NOISE+name+'.wasm').then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer();})),
+   ...FILTERS.map(name=>ctx.audioWorklet.addModule(NOISE+name+'.js')),ctx.audioWorklet.addModule('./voice-gate.js')]);
+  await Promise.all([first,second].map(wasm=>WebAssembly.compile(wasm)));
+  const nodes=[first,second].map((wasmBinary,i)=>make('@sapphi-red/web-noise-suppressor/'+FILTERS[i],{maxChannels:1,wasmBinary}));
+  nodes.push(make('mathboard-voice-gate'));
+  nodes.reduce((a,b)=>a.connect(b));
+  return nodes;
  };
  // Without it the lesson is still recorded, only with the noise.
  return Promise.race([get(),new Promise(resolve=>setTimeout(resolve,4000,null))]).catch(()=>null);
@@ -142,7 +148,7 @@ async function mixer(tabTracks,mic){
  const source=track=>ctx.createMediaStreamSource(new MediaStream([track]));
  for(const track of tabTracks)source(track).connect(out);
  const micGain=ctx.createGain();micGain.connect(out);
- if(mic){const clean=await voiceOnly(ctx);if(clean)source(mic).connect(clean).connect(micGain);else source(mic).connect(micGain);}
+ if(mic){const clean=await voiceOnly(ctx);if(clean){source(mic).connect(clean[0]);clean.at(-1).connect(micGain);}else source(mic).connect(micGain);}
  function sync(){
   if(ctx.state==='suspended')ctx.resume().catch(()=>{});
   const call=window.mbLivekitPanel?.callAudio?.()||{inCall:false,mic:false,tracks:[]};

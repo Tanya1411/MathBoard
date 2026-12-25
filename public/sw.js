@@ -10,7 +10,8 @@ allowed.add(url('./pdf-ocr-v1.js'));
 // Extra document engines are cached only after the corresponding format is opened.
 for(const asset of ['lesson-reader-v1.js','lesson-extended-v1.js'])allowed.add(url('./'+asset));
 for(const asset of ["heic.js","office.js","legacy.js","sheet.js","psd.js","tiff.js","djvu_rs.js","djvu_rs_bg.wasm"])allowed.add(url("./vendor/lesson-files-v1/"+asset));
-for(const asset of ['worklet.js','rnnoise.wasm'])allowed.add(url('./vendor/rnnoise-0.4.2/'+asset));
+for(const asset of ['gtcrn.js','gtcrn.wasm','rnnoise.js','rnnoise.wasm'])allowed.add(url('./vendor/noise-0.4.2/'+asset));
+allowed.add(url('./voice-gate.js'));
 for(const asset of ['core.js','ukr.traineddata','eng.traineddata'])allowed.add(url('./vendor/ocr-6.0.0/'+asset));
 const aliases=new Map([['./index.html','./'],['./board.html','./board'],['./privacy.html','./privacy'],['./terms.html','./terms']].map(([a,b])=>[url(a),url(b)]));
 // The HTML shell and its unversioned core/layout URLs must be revalidated together.

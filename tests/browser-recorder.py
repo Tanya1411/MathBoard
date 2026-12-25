@@ -12,6 +12,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
+from speech import write_speech
 
 ROOT = Path(__file__).resolve().parents[1] / "public"
 SHOTS = Path(sys.argv[1]) if len(sys.argv) > 1 else None
@@ -50,8 +51,8 @@ PLAY = """async url => {
   const d=await new OfflineAudioContext(1,48000,48000).decodeAudioData(await (await fetch(url)).arrayBuffer());
   // The whole decoded sound gives the length: the player's own figure grows while the parts of the file are still loading.
   const sound=d.getChannelData(0);let peak=0;for(const x of sound)peak=Math.max(peak,Math.abs(x));
-  // The usual background: the middle one of the quarter-second levels, so a single click does not decide it.
-  const levels=[];for(let i=96000;i+12000<=sound.length;i+=12000)levels.push(Math.sqrt(sound.subarray(i,i+12000).reduce((a,x)=>a+x*x,0)/12000));
+  // The background in the last two seconds: the middle one of the quarter-second levels, so a single click does not decide it.
+  const levels=[];for(let i=Math.max(0,sound.length-96000);i+12000<=sound.length;i+=12000)levels.push(Math.sqrt(sound.subarray(i,i+12000).reduce((a,x)=>a+x*x,0)/12000));
   const level=levels.sort((a,b)=>a-b)[levels.length>>1]||0;
   // The window is narrower than 16:9 by the end, so the sides are the added part.
   v.currentTime=4;await new Promise(ok=>v.onseeked=ok);
@@ -71,10 +72,14 @@ def inspect(page, file):
         page.unroute(name)
 
 
+voice = work / "voice.wav"
+write_speech(voice)
+
+
 with sync_playwright() as p:
     # The full browser is needed: the headless shell cannot capture a tab.
     # Older Chromium crashes on closing a tab capture when Playwright turns its information bars off.
-    browser = p.chromium.launch(channel="chromium", ignore_default_args=["--disable-infobars"], args=["--screen-info={1366x768}", "--auto-accept-this-tab-capture", "--use-fake-device-for-media-stream"])
+    browser = p.chromium.launch(channel="chromium", ignore_default_args=["--disable-infobars"], args=["--screen-info={1366x768}", "--auto-accept-this-tab-capture", "--use-fake-device-for-media-stream", f"--use-file-for-fake-audio-capture={voice}"])
     ctx = context(browser, viewport={"width": 1366, "height": 768}, permissions=["microphone"])
     page = board(ctx)
     button = page.locator("#mb-recorder")
@@ -103,7 +108,8 @@ with sync_playwright() as p:
     assert (info["w"], info["h"]) == (1366, 768), info
     # Around the page there is the page's own edge colour, never a black band.
     assert min(info["corners"]) > 0, info
-    assert info["peak"] > 0.01, ("microphone is missing", info)
+    # The noise filter lets the voice through.
+    assert info["level"] > 0.01, ("microphone is missing", info)
     if file.suffix == ".mp4":
         assert 4 < info["duration"] < 12, info
     if shutil.which("ffmpeg"):
@@ -222,22 +228,22 @@ with sync_playwright() as p:
     browser.close()
     print("PASS limits for pupils and phones, refusals")
 
-    # A hissing microphone: without the clean-up the noise is there, with it the recording is quiet.
+    # A hissing microphone, as loud as in a real recording. The filter needs some seconds to learn the noise. Without the clean-up the noise is there, with it the recording is quiet.
     hiss = work / "hiss.wav"
     rnd = random.Random(1)
     with wave.open(str(hiss), "wb") as w:
         w.setparams((1, 2, 48000, 0, "NONE", ""))
-        w.writeframes(array.array("h", [int(rnd.gauss(0, 900)) for _ in range(48000 * 10)]).tobytes())
-    assert (ROOT / "vendor/rnnoise-0.4.2/rnnoise.wasm").exists(), "run scripts/build-rnnoise.sh first"
+        w.writeframes(array.array("h", [int(rnd.gauss(0, 120)) for _ in range(48000 * 10)]).tobytes())
+    assert (ROOT / "vendor/noise-0.4.2/gtcrn.wasm").exists(), "run scripts/build-noise.sh first"
     browser = p.chromium.launch(channel="chromium", ignore_default_args=["--disable-infobars"], args=["--screen-info={1366x768}", "--auto-accept-this-tab-capture", "--use-fake-device-for-media-stream", f"--use-file-for-fake-audio-capture={hiss}"])
     levels = []
     for clean in (False, True):
         ctx = context(browser, viewport={"width": 1366, "height": 768}, permissions=["microphone"])
         if not clean:
-            ctx.route("**/vendor/rnnoise-*/**", lambda r: r.abort())
+            ctx.route("**/vendor/noise-*/**", lambda r: r.abort())
         page = board(ctx)
         page.locator("#mb-recorder").click()
-        expect(page.locator("#mb-recorder")).to_contain_text("Стоп 00:05", timeout=15000)
+        expect(page.locator("#mb-recorder")).to_contain_text("Стоп 00:08", timeout=20000)
         with page.expect_download() as got:
             page.locator("#mb-recorder").click()
         file = work / (f"hiss-{clean}" + Path(got.value.suggested_filename).suffix)
