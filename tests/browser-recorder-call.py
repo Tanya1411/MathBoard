@@ -47,19 +47,22 @@ server = ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=s
 Thread(target=server.serve_forever, daemon=True).start()
 base = f"http://127.0.0.1:{server.server_port}"
 work = Path(tempfile.mkdtemp())
-PEAK = """async url=>{const v=document.createElement('video');v.src=url;v.muted=true;
+PEAK = """async url=>{const v=document.createElement('video');v.src=URL.createObjectURL(await (await fetch(url)).blob());v.muted=true;
  await new Promise((ok,no)=>{v.onloadeddata=ok;v.onerror=()=>no(Error('file does not play'))});
+ v.currentTime=3;await new Promise(ok=>v.onseeked=ok);
  const d=await new OfflineAudioContext(1,48000,48000).decodeAudioData(await (await fetch(url)).arrayBuffer());
- let peak=0;for(const x of d.getChannelData(0).subarray(24000))peak=Math.max(peak,Math.abs(x));return peak}"""
+ let peak=0;for(const x of d.getChannelData(0).subarray(24000))peak=Math.max(peak,Math.abs(x));
+ // Both cameras stand in the lower right corner; the test camera is a green picture.
+ const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;const g=c.getContext('2d');g.drawImage(v,0,0);
+ const green=x=>{const p=g.getImageData(c.width-x,c.height-40,1,1).data;return p[1]>90&&p[0]<60&&p[2]<60};
+ return {peak,cameras:[60,310].filter(green).length}}"""
 
 # The noise filter of the recording removes everything that is not a voice, the usual test beep too.
 voice = Path(tempfile.mkdtemp()) / "voice.wav"
 write_speech(voice)
 
 with sync_playwright() as p:
-    # Playwright mutes the browser by default, which would also silence the captured tab.
-    # Older Chromium also crashes on closing a tab capture when information bars are turned off.
-    browser = p.chromium.launch(channel="chromium", ignore_default_args=["--mute-audio", "--disable-infobars"], args=["--auto-accept-this-tab-capture", "--use-fake-device-for-media-stream", f"--use-file-for-fake-audio-capture={voice}", "--autoplay-policy=no-user-gesture-required"])
+    browser = p.chromium.launch(channel="chromium", args=["--use-fake-device-for-media-stream", f"--use-file-for-fake-audio-capture={voice}", "--autoplay-policy=no-user-gesture-required"])
     pages, errors = [], []
     for role in ["owner", "guest"]:
         ctx = browser.new_context(service_workers="block", locale="uk-UA", viewport={"width": 1366, "height": 768}, permissions=["camera", "microphone"])
@@ -116,14 +119,10 @@ with sync_playwright() as p:
         mic(panel, teacher)
         mic(other, pupil)
         result[name] = record(name)
-    # Browsers without tab sound take the pupil's voice straight from the call.
-    owner.evaluate("()=>{const real=navigator.mediaDevices.getDisplayMedia.bind(navigator.mediaDevices);navigator.mediaDevices.getDisplayMedia=o=>real({...o,audio:false})}")
-    mic(panel, False)
-    mic(other, True)
-    result["pupil-direct"] = record("pupil-direct")
     print(result)
-    assert result["silent"] < 0.01, result
-    assert all(result[k] > 0.03 for k in ["pupil", "teacher", "pupil-direct"]), result
+    assert all(x["cameras"] == 2 for x in result.values()), result
+    assert result["silent"]["peak"] < 0.01, result
+    assert all(result[k]["peak"] > 0.03 for k in ["pupil", "teacher"]), result
     # Recording must not disturb the call.
     expect(panel.locator("[data-camera]")).to_have_attribute("aria-pressed", "true")
     expect(other.locator(".mb-lk-tile")).to_have_count(2)

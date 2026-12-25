@@ -281,6 +281,7 @@ function mbLiveText(){
  return {ref:mbTextRef,page:pi,x:tp.x,y:tp.y,text,color,fs:TX.fs,ff:TX.ff,b:TX.b,i:TX.i,u:TX.u,s:TX.s,styles:mb698Rebase(mb698Draft,text).styles,width:it?.mb698Width,edits:it?._id};
 }
 function draw(){
+ window.mbBoardDraws=(window.mbBoardDraws||0)+1; // a lesson recording repaints only a changed board
  mb390Sync(items);
  mb80FaceGuard();
  mb306Refresh();
@@ -1510,6 +1511,15 @@ function mbExportCanvas(pg,opt){
  if(opt.paper==='theme'){var th=opt.theme||(document.getElementById('theme')||{}).value||'light';if(th!=='light'){var t=document.createElement('canvas');t.width=ow;t.height=oh;var x=t.getContext('2d');x.filter='invert(1) hue-rotate(180deg)';x.drawImage(canvas,0,0);x.filter='none';if(th==='green'){x.globalCompositeOperation='screen';x.fillStyle='#1d5c3c';x.fillRect(0,0,ow,oh)}canvas.width=canvas.height=1;canvas=t}}
  return canvas;
 }
+// Lesson recording: the board's own paper on a canvas of another shape, continued to the right and down from the open view.
+window.mbLessonPaper=function(canvas,ratio){
+ const wide=cv.width/cv.height<ratio,w=wide?Math.round(cv.height*ratio):cv.width,h=wide?cv.height:Math.round(cv.width/ratio);
+ const key=[w,h,cv.width,W,dpr,viewZoom,viewPanX,viewPanY,bg,CELL,UNIT,SX,SY,gridOriginX,gridOriginY].join('|');
+ if(canvas.mbKey===key)return;
+ canvas.width=w;canvas.height=h;canvas.mbKey=key;
+ const old=[W,H,NOUI];
+ try{W=w/dpr;H=h/dpr;NOUI=true;drawBg(canvas.getContext('2d'));}finally{[W,H,NOUI]=old;}
+};
 function mbExportPageRange(raw,count){var set=new Set();for(var part of raw.split(',')){var m=part.trim().match(/^(\d+)(?:\s*[-–]\s*(\d+))?$/);if(!m)throw new Error('Введіть номери сторінок, наприклад 1, 3–5.');var a=Number(m[1]),b=m[2]?Number(m[2]):a;if(!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||a<1||b<a||b>count)throw new Error('Доступні сторінки: 1–'+count+'.');for(var i=a;i<=b;i++)set.add(i-1)}return [...set].sort((a,b)=>a-b)}
 function mbExportDialog(kind){
  if(mbExportBusy)return;commitText();var d=document.getElementById('mb935-export');

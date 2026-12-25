@@ -46,7 +46,9 @@ def context(browser, **options):
 
 # Reads the file the way a player does: size, length and the sound level.
 PLAY = """async url => {
-  const v=document.createElement('video');v.src=url;v.muted=true;
+  const v=document.createElement('video');
+  // The test server cannot serve parts of a file, and without them a seek shows the first picture.
+  v.src=URL.createObjectURL(await (await fetch(url)).blob());v.muted=true;
   await new Promise((ok,no)=>{v.onloadeddata=ok;v.onerror=()=>no(Error('file does not play: '+v.error?.message))});
   const d=await new OfflineAudioContext(1,48000,48000).decodeAudioData(await (await fetch(url)).arrayBuffer());
   // The whole decoded sound gives the length: the player's own figure grows while the parts of the file are still loading.
@@ -54,12 +56,12 @@ PLAY = """async url => {
   // The background in the last two seconds: the middle one of the quarter-second levels, so a single click does not decide it.
   const levels=[];for(let i=Math.max(0,sound.length-96000);i+12000<=sound.length;i+=12000)levels.push(Math.sqrt(sound.subarray(i,i+12000).reduce((a,x)=>a+x*x,0)/12000));
   const level=levels.sort((a,b)=>a-b)[levels.length>>1]||0;
-  // The window is narrower than 16:9 by the end, so the sides are the added part.
   v.currentTime=4;await new Promise(ok=>v.onseeked=ok);
   const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;const g=c.getContext('2d');g.drawImage(v,0,0);
   const light=(x,y)=>{const d=g.getImageData(x,y,1,1).data;return d[0]+d[1]+d[2]};
   const corners=[light(2,2),light(c.width-3,2),light(2,c.height-3),light(c.width-3,c.height-3)];
-  return {corners,w:v.videoWidth,h:v.videoHeight,duration:d.duration,peak,level};
+  let darkest=765;const all=g.getImageData(0,0,c.width,c.height).data;for(let i=0;i<all.length;i+=4)darkest=Math.min(darkest,all[i]+all[i+1]+all[i+2]);
+  return {corners,darkest,w:v.videoWidth,h:v.videoHeight,duration:d.duration,peak,level};
 }"""
 
 
@@ -77,32 +79,33 @@ write_speech(voice)
 
 
 with sync_playwright() as p:
-    # The full browser is needed: the headless shell cannot capture a tab.
-    # Older Chromium crashes on closing a tab capture when Playwright turns its information bars off.
-    browser = p.chromium.launch(channel="chromium", ignore_default_args=["--disable-infobars"], args=["--screen-info={1366x768}", "--auto-accept-this-tab-capture", "--use-fake-device-for-media-stream", f"--use-file-for-fake-audio-capture={voice}"])
-    # A real window: an emulated page size differs from the picture that the browser captures.
-    ctx = context(browser, no_viewport=True, permissions=["microphone"])
+    browser = p.chromium.launch(channel="chromium", args=["--screen-info={1366x768}", "--use-fake-device-for-media-stream", f"--use-file-for-fake-audio-capture={voice}"])
+    ctx = context(browser, viewport={"width": 1366, "height": 768}, permissions=["microphone"])
+    # Capturing the tab would show the browser's bar and shrink the board, so it must never be asked for.
+    ctx.add_init_script("MediaDevices.prototype.getDisplayMedia=()=>{window.captured=true;return Promise.reject(new Error('no'))}")
     page = board(ctx)
-    width = page.evaluate("innerWidth")
     button = page.locator("#mb-recorder")
     expect(button).to_be_visible()
     expect(button).to_have_text("Запис")
+    page.wait_for_timeout(1500)  # the page is still laying itself out
+    size = page.evaluate("[innerWidth,innerHeight,document.getElementById('c').width,document.getElementById('c').height]")
 
     button.click()
     expect(button).to_contain_text("Стоп 00:0")
-    # The board on the screen stays as it was: Chrome shrinks a recorded tab that asks for the full screen.
-    assert page.evaluate("[innerWidth,!!document.fullscreenElement]") == [width, False]
-    size = page.evaluate("[innerWidth,innerHeight]")
+    # The board on the screen stays exactly as it was.
+    now = page.evaluate("[innerWidth,innerHeight,document.getElementById('c').width,document.getElementById('c').height]")
+    assert now == size, (size, now)
     expect(page.locator("#mb-recorder-note")).to_have_count(0)
     page.wait_for_timeout(2500)
     if SHOTS:
         page.screenshot(path=str(SHOTS / "zapys.png"))
+    page.evaluate("mb19.selectTool('line')")
+    page.mouse.move(300, 300)
+    page.mouse.down()
+    page.mouse.move(700, 450, steps=6)
+    page.mouse.up()
     # Resizing the window used to corrupt the video.
-    cdp = ctx.new_cdp_session(page)
-    window = cdp.send("Browser.getWindowForTarget")["windowId"]
-    cdp.send("Browser.setWindowBounds", {"windowId": window, "bounds": {"windowState": "normal"}})
-    cdp.send("Browser.setWindowBounds", {"windowId": window, "bounds": {"width": 900, "height": 740}})
-    page.wait_for_function("w => innerWidth<w", arg=width)
+    page.set_viewport_size({"width": 1000, "height": 900})
     page.wait_for_timeout(2500)
     with page.expect_download() as got:
         button.click()
@@ -111,11 +114,10 @@ with sync_playwright() as p:
     file = work / ("lesson" + Path(download.suggested_filename).suffix)
     download.save_as(file)
     info = inspect(page, file)
-    # The frame has the proportions of the tab, so nothing is added around the board.
-    # Video sizes are even numbers.
-    assert abs(info["w"] - size[0]) <= 2 and abs(info["h"] - size[1]) <= 2, (size, info)
-    # Around the page there is the page's own edge colour, never a black band.
-    assert min(info["corners"]) > 0, info
+    # A usual video size, and the board's paper reaches every corner: no bands in a player.
+    assert (info["w"], info["h"]) == (1920, 1080), info
+    assert min(info["corners"]) > 500, info
+    assert info["darkest"] < 250, ("the drawn line is missing", info)
     # The noise filter lets the voice through.
     assert info["level"] > 0.01, ("microphone is missing", info)
     if file.suffix == ".mp4":
@@ -129,21 +131,20 @@ with sync_playwright() as p:
     expect(button).to_have_text("Запис")
     with page.expect_download():
         page.locator("#mb-recorder-note button", has_text="Зберегти ще раз").click()
-    assert not page.evaluate("document.body.classList.contains('mb-recording')")
+    assert not page.evaluate("!!window.captured")
     if SHOTS:
         shutil.copy(file, SHOTS / file.name)
     print("PASS one click records a playable file with sound, also when the window is resized", json.dumps(info))
 
-    # The call: its sound is mixed when the browser gives no tab sound, and its mute switch is respected.
+    # The call: its sound is mixed in, and its mute switch is respected.
     page.evaluate("""() => {
-      const real=navigator.mediaDevices.getDisplayMedia.bind(navigator.mediaDevices);
-      navigator.mediaDevices.getDisplayMedia=o=>real({...o,audio:false});
       const ctx=new AudioContext(),osc=ctx.createOscillator(),out=ctx.createMediaStreamDestination();
       osc.connect(out);osc.start();window.call={inCall:true,mic:false,tracks:[]};window.tone=out.stream.getAudioTracks()[0];
       window.mbLivekitPanel={callAudio:()=>window.call};
     }""")
     for tracks, silent in [("[]", True), ("[tone]", False)]:
         page.evaluate(f"call.tracks={tracks}")
+        page.evaluate("const t=document.getElementById('theme');t.value='dark';t.onchange()")
         button.click()
         expect(button).to_contain_text("Стоп")
         page.wait_for_timeout(2500)
@@ -153,6 +154,7 @@ with sync_playwright() as p:
         got.value.save_as(file)
         info = inspect(page, file)
         assert (info["peak"] < 0.01) == silent, (tracks, info)
+        assert max(info["corners"]) < 250, ("a dark board stays dark", info)
     print("PASS muted microphone is not recorded, the call's sound is")
 
     # A closed tab keeps the lesson; the next visit offers it. A tab that is still recording is left alone.
@@ -184,20 +186,13 @@ with sync_playwright() as p:
     page.evaluate("() => {navigator.mediaDevices.getUserMedia=async()=>{throw new DOMException('no','NotAllowedError')}}")
     page.locator("#mb-recorder").click()
     expect(page.locator("#mb-recorder-note")).to_contain_text("без вашого голосу")
-    # The full screen button must not shrink the board during a recording, and works again after it.
-    page.evaluate("mb72Fullscreen()")
-    expect(page.locator("#mb-recorder-note")).to_contain_text("перед записом")
-    assert not page.evaluate("!!document.fullscreenElement")
-    with page.expect_download():
-        page.locator("#mb-recorder").click()
+    # The full screen works as usual during a recording.
     page.evaluate("mb72Fullscreen()")
     page.wait_for_function("!!document.fullscreenElement")
     page.evaluate("mb72Fullscreen()")
     page.wait_for_function("!document.fullscreenElement")
-    # Declined capture leaves nothing behind.
-    page.evaluate("() => {navigator.mediaDevices.getDisplayMedia=async()=>{throw new DOMException('no','NotAllowedError')}}")
-    page.locator("#mb-recorder").click()
-    expect(page.locator("#mb-recorder-note")).to_contain_text("Запис не почато")
+    with page.expect_download():
+        page.locator("#mb-recorder").click()
     expect(page.locator("#mb-recorder")).to_have_text("Запис")
     # Pupils: shared copies, student mode and rooms where they are not the owner.
     page.evaluate("document.body.classList.add('mb128-student-mode')")
@@ -225,7 +220,7 @@ with sync_playwright() as p:
         w.setparams((1, 2, 48000, 0, "NONE", ""))
         w.writeframes(array.array("h", [int(rnd.gauss(0, 120)) for _ in range(48000 * 10)]).tobytes())
     assert (ROOT / "vendor/noise-0.4.2/gtcrn.wasm").exists(), "run scripts/build-noise.sh first"
-    browser = p.chromium.launch(channel="chromium", ignore_default_args=["--disable-infobars"], args=["--screen-info={1366x768}", "--auto-accept-this-tab-capture", "--use-fake-device-for-media-stream", f"--use-file-for-fake-audio-capture={hiss}"])
+    browser = p.chromium.launch(channel="chromium", args=["--screen-info={1366x768}", "--use-fake-device-for-media-stream", f"--use-file-for-fake-audio-capture={hiss}"])
     levels = []
     for clean in (False, True):
         ctx = context(browser, viewport={"width": 1366, "height": 768}, permissions=["microphone"])
