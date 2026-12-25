@@ -95,6 +95,7 @@ function show(fresh=true){
  panel.querySelector('[data-level]').value=String(level);
  const cards=tasks.map(card);
  if(!words&&mine)cards.push(ownForm());
+ if(!words&&grade==='НМТ'&&window.mbHomework?.exam)cards.unshift($('button',{type:'button',className:'mbtt-exam',textContent:'Пробний НМТ: 22 завдання, 60 хвилин',onclick:()=>window.mbHomework.exam()}));
  if(!tasks.length)cards.unshift($('p',{textContent:words?'Нічого не знайдено. Спробуйте одне слово, наприклад «конус».':mine?'Тут будуть ваші задачі та ті, які ви позначите зірочкою.':'У цій темі немає задач такого рівня. Оберіть інший рівень.'}));
  panel.querySelector('.mbtt-list').replaceChildren(...cards);
  paintBasket();
@@ -248,7 +249,7 @@ const css=`
 #mb-topic-tasks .mbtt-mark[aria-pressed=true] path{fill:currentColor;fill-opacity:.35}
 #mb-topic-tasks .mbtt-own{display:grid;gap:6px;flex:none}
 #mb-topic-tasks .mbtt-own textarea{resize:vertical;padding:8px 10px}
-#mb-topic-tasks .mbtt-basket button{width:100%;background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:700}
+#mb-topic-tasks :is(.mbtt-basket button,.mbtt-exam){flex:none;width:100%;background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:700}
 #mb-topic-tasks label{display:flex;align-items:center;gap:6px;min-height:36px;cursor:pointer}
 #mb-topic-tasks :focus-visible,#mb-task-bars :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 #mb-task-bars{position:absolute;z-index:17;overflow:hidden;pointer-events:none;font:14px/1.35 system-ui,sans-serif}

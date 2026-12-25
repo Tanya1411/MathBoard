@@ -28,6 +28,7 @@ on:
       - 'tests/browser-stylus.py'
       - 'tests/browser-properties.py'
       - 'tests/browser-homework.py'
+      - 'tests/browser-nmt.py'
       - 'tests/browser-lasting.py'
       - 'tests/browser-remind.py'
       - 'tests/browser-live-lines.py'
@@ -62,7 +63,7 @@ jobs:
         run: |
           set -euo pipefail
           core=$(node -e 'const s=require("node:fs").readFileSync("public/board.html","utf8"); const m=s.match(/src="\.\/(board-core-v\d+\.js)"/); if(!m) process.exit(1); console.log(m[1]);')
-          for file in "$core" room-images.js topic-tasks.js task-check.js task-panel.js homework.js homework-page.js rooms.js students.js lesson-recorder.js rooms-config.js livekit-video.js realtime-peer.js action-dialogs.js google-config.js google-drive.js google-workspace.js site.js sw.js; do
+          for file in "$core" room-images.js topic-tasks.js nmt-score.js nmt-variant.js task-check.js task-panel.js homework.js homework-page.js rooms.js students.js lesson-recorder.js rooms-config.js livekit-video.js realtime-peer.js action-dialogs.js google-config.js google-drive.js google-workspace.js site.js sw.js; do
             node --check "public/$file"
           done
       - run: node --check room-worker/worker.mjs
@@ -78,7 +79,7 @@ jobs:
         run: sh scripts/build-livekit.sh
       - run: |
           set -euo pipefail
-          for test in room-worker/test*.mjs tests/test-room*.mjs tests/test-lesson-error-review.mjs tests/test-topic-tasks.mjs tests/test-task-check.mjs; do
+          for test in room-worker/test*.mjs tests/test-room*.mjs tests/test-lesson-error-review.mjs tests/test-topic-tasks.mjs tests/test-nmt.mjs tests/test-task-check.mjs; do
             echo "::group::$test"
             node "$test"
             echo "::endgroup::"
@@ -118,6 +119,7 @@ jobs:
       - run: python tests/browser-stylus.py
       - run: python tests/browser-properties.py
       - run: python tests/browser-homework.py
+      - run: python tests/browser-nmt.py
       - run: python tests/browser-students.py
       - run: python tests/browser-lasting.py
       - run: python tests/browser-remind.py

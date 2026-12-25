@@ -800,6 +800,8 @@ function search(words){
   .sort((a,b)=>b.top-a.top).slice(0,24).map(({t,i})=>one(t,i));
 }
 const sets=exam.map(([title,refs])=>({title,refs,grade:'НМТ',key:'НМТ|'+title}));
-const api={topics,sets,generate,similar,search};
+// Building blocks for the mock НМТ in nmt-variant.js.
+const tools={int,pick,pair,nonzero,gcd,num,neg,frac,sup,sub,surd,sum,poly,point,triple,shuffled,seeded,picture,done,cone,plural};
+const api={topics,sets,generate,similar,search,tools};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.mbTopicTasks=api;
 })(typeof window==='object'?window:globalThis);

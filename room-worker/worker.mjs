@@ -1,7 +1,7 @@
 import {driveConfigured,driveAccount,unifiedGoogleGrant} from './drive.mjs';
 import {boardDemonstration,videoAction,closeVideo,leaveVideo,cloudVideoOrigin,videoAvailability} from './livekit.mjs';
 import {REALTIME_ACTIONS,realtimeFields,realtimeRoomAction,cleanupRealtimeRoom} from './realtime-routes.mjs';
-import {HOMEWORK_ACTIONS,homeworkBodyLimit,homeworkRequest,homeworkStorage,homeworkAlarm,homeworkWipe} from './homework.mjs';
+import {HOMEWORK_ACTIONS,homeworkBodyLimit,homeworkRequest,homeworkStorage,homeworkAlarm,homeworkSent,homeworkPush,homeworkWipe} from './homework.mjs';
 import {LASTING_ACTIONS,PERMANENT,BLANK_BOARD,lastingRequest,lastingRenew,lastingWipe,lastingStorage,lastingPerson,lastingDecide,lastingRow,lastingPeople,cleanName} from './lasting.mjs';
 import {REMIND_ACTIONS,remindBodyLimit,remindRequest,remindWebhook,remindStorage,remindAlarm,remindWipe} from './remind.mjs';
 import {BoardStore,MAX_BOARD,MAX_IMAGE,expand,tooLarge} from './board-store.mjs';
@@ -460,7 +460,17 @@ export class Room {
  })}
  webSocketClose(ws){const a=ws.deserializeAttachment();if(a&&!this.sockets().some(other=>other!==ws&&other.readyState===1&&other.deserializeAttachment()?.id===a.id)){this.broadcast({type:'cursor-hide',id:a.id},ws);this.broadcast({type:'ink-cancel',id:a.id,n:0},ws)}try{ws.close()}catch{}}
  webSocketError(ws){this.webSocketClose(ws)}
- async alarm(){if(await remindAlarm(this.storage,this.env,fn=>this.ctx.blockConcurrencyWhile(fn)))return;await this.ctx.blockConcurrencyWhile(async()=>{if(await homeworkAlarm(this.storage))return;const budget=await this.storage.get('teacher-budget');if(budget){if(Date.now()<budget.until){await this.storage.setAlarm(budget.until);return}await this.storage.deleteAll();await this.storage.deleteAlarm();return}const code=await this.storage.get('lesson-code');if(code){if(Date.now()<code.expires){await this.storage.setAlarm(code.expires);return}await this.storage.deleteAll();await this.storage.deleteAlarm();return}const s=await this.storage.get('room');
+ async alarm(){
+  if(await remindAlarm(this.storage,this.env,fn=>this.ctx.blockConcurrencyWhile(fn)))return;
+  // Results of mock exams leave outside of the lock. A failed one stays marked as unsent for the next alarm.
+  const results=await this.ctx.blockConcurrencyWhile(()=>homeworkAlarm(this.storage));
+  if(results){
+   const sent=[];let failed=false;
+   for(const r of results)try{if((await homeworkPush(this.env,r.data)).status>=500)throw Error('Result not stored');sent.push(r.work)}catch{failed=true}
+   if(results.length)await this.ctx.blockConcurrencyWhile(async()=>{await homeworkSent(this.storage,sent);if(failed)await this.storage.setAlarm(Date.now()+30000)});
+   return;
+  }
+  await this.ctx.blockConcurrencyWhile(async()=>{const budget=await this.storage.get('teacher-budget');if(budget){if(Date.now()<budget.until){await this.storage.setAlarm(budget.until);return}await this.storage.deleteAll();await this.storage.deleteAlarm();return}const code=await this.storage.get('lesson-code');if(code){if(Date.now()<code.expires){await this.storage.setAlarm(code.expires);return}await this.storage.deleteAll();await this.storage.deleteAlarm();return}const s=await this.storage.get('room');
   // The only alarm of a lasting board ends a video call that somebody forgot to stop.
   if(s?.permanent){if(s.video){try{await closeVideo(this.storage,s,this.env);this.broadcast({type:'policy'})}catch{await this.storage.setAlarm(Date.now()+30000)}}return}
   if(s&&Date.now()<s.expires){await this.storage.setAlarm(s.expires);return}if(s?.video){try{await closeVideo(this.storage,s,this.env)}catch{await this.storage.setAlarm(Date.now()+30000);return}}if(s?.realtime&&!await cleanupRealtimeRoom(this.storage,s,this.env)){await this.storage.setAlarm(Date.now()+30000);return}this.closeSockets();await this.storage.deleteAll();await this.storage.deleteAlarm()})}
