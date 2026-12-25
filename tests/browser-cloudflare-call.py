@@ -209,11 +209,14 @@ try:
         print("PASS screen next to the camera, ended from the browser", flush=True)
 
         # Every connection to the media service dies. Both sides rebuild the call on their own.
+        for page in (teacher, pupil):
+            # One side can be back before the test looks at it, so each page notes its own repair.
+            page.evaluate("""()=>{const s=document.querySelector('#mb-livekit-panel [data-status]');window.repaired=0;
+              new MutationObserver(()=>{if(s.textContent.includes('Відновлюємо'))window.repaired=1;else if(window.repaired===1&&s.textContent==='Ви у відеозустрічі.')window.repaired=2}).observe(s,{childList:true,characterData:true,subtree:true})}""")
         relay.evaluate("breakAll()")
         for page in (teacher, pupil):
-            page.wait_for_function("document.querySelector('#mb-livekit-panel [data-status]').textContent.includes('Відновлюємо')", timeout=40000)
-        for page in (teacher, pupil):
-            page.wait_for_function("document.querySelector('#mb-livekit-panel [data-status]').textContent==='Ви у відеозустрічі.'", timeout=60000)
+            page.wait_for_function("window.repaired===2", timeout=60000)
+            page.wait_for_function("!document.querySelector('#mb-livekit-panel [data-status]').textContent.includes('Відновлюємо')", timeout=60000)
             page.wait_for_function(PLAYS, timeout=30000)
         assert teacher.evaluate(HEARS)
         print("PASS a lost connection is restored with both cameras and sound", flush=True)
