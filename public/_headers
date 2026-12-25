@@ -92,3 +92,18 @@
 
 /realtime-peer.js
   Cache-Control: no-cache
+
+/doshka-dlia-repetytora
+  Cache-Control: no-cache
+/doshka-dlia-repetytora.html
+  Cache-Control: no-cache
+
+/probnyi-nmt
+  Cache-Control: no-cache
+/probnyi-nmt.html
+  Cache-Control: no-cache
+
+/hrafiky-i-heometriia
+  Cache-Control: no-cache
+/hrafiky-i-heometriia.html
+  Cache-Control: no-cache
