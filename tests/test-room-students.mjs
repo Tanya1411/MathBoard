@@ -55,6 +55,44 @@ assert.deepEqual(s.alive(joined,'students').map(x=>x.name),['Софія']);
 assert.ok(!s.encode(joined).includes('Андрій'));
 assert.equal(s.alive(joined,'payments').length,0);
 
+// A group whose members pay separately. Joining and leaving never touch earlier lessons.
+d=s.empty();
+for(const [id,price] of [['g',800],['a',500],['b',500],['c',500]])s.put(d,'students',{id,name:id.toUpperCase(),price,note:''},1);
+s.put(d,'lessons',lesson('w','2026-01-05',{sid:'g',price:800,weekly:true}),1);
+s.put(d,'lessons',lesson('w@2026-01-26','2026-01-27',{sid:'g',price:800}),1);
+s.remove(d,'lessons','w@2026-02-02',1);
+const at=moment=>s.ledger(d,moment,'2026-03-31'),debts=moment=>Object.fromEntries([...at(moment).people].map(([id,p])=>[id,p.debt]));
+let made=0;s.repriceComing(d,'g',300,'2026-01-10',()=>'n'+ ++made,2);
+for(const id of ['a','b'])s.setMember(d,'g',id,true,'2026-01-10 12:00',2);
+assert.deepEqual(s.occurrences(d,'2026-01-01','2026-02-10').map(l=>[l.date,l.price]),[['2026-01-05',800],['2026-01-12',300],['2026-01-19',300],['2026-01-27',300],['2026-02-09',300]]);
+assert.deepEqual(debts('2026-01-13 00:00'),{g:800,a:300,b:300,c:0},'the lesson before the group had members stays as it was');
+const group=at('2026-01-13 00:00').lessons.find(l=>l.date==='2026-01-12');
+assert.deepEqual([group.charge,group.due,group.parts.map(p=>p.sid)],[600,600,['a','b']]);
+// One payment covers one member only; an advance of a member also covers lessons of the group.
+s.put(d,'payments',{id:'ga',sid:'a',date:'2026-01-12',amount:300,lid:group.id},3);
+s.put(d,'payments',{id:'gb',sid:'b',date:'2026-01-12',amount:350,lid:''},3);
+assert.deepEqual(debts('2026-01-20 00:00'),{g:800,a:300,b:250,c:0});
+assert.equal(s.monthTotals(d,at('2026-01-20 00:00'),'2026-01').charged,800+600+600);
+// Somebody who was absent does not pay; the one who left keeps the old debt.
+s.put(d,'lessons',{...s.occurrences(d,'2026-01-19','2026-01-19')[0],away:['b']},4);
+assert.deepEqual(debts('2026-01-20 00:00'),{g:800,a:300,b:0,c:0});
+s.setMember(d,'g','a',false,'2026-01-19 18:00',5);s.setMember(d,'g','c',true,'2026-01-19 18:00',5);
+assert.deepEqual(debts('2026-01-28 00:00'),{g:800,a:300,b:250,c:600});
+s.setMember(d,'g','c',false,'2026-01-19 18:00',6);
+assert.deepEqual(s.activeMembers(d.students.get('g'),'2026-01-27'),['b'],'a slip is undone without a trace');
+assert.equal(debts('2026-01-28 00:00').c,0);
+// Payments of members follow a changed series.
+s.put(d,'payments',{id:'gc',sid:'b',date:'2026-01-20',amount:300,lid:'n1@2026-02-09'},6);
+s.splitWeekly(d,s.occurrences(d,'2026-02-09','2026-02-09')[0],{...lesson('x','2026-02-10',{sid:'g'}),price:300},'z',7);
+assert.deepEqual([d.payments.get('gc').sid,d.payments.get('gc').lid],['b','z@2026-02-10']);
+// The bot learns that the lesson of a member is the one of the group, so the teacher is told once.
+const plan=s.reminderPlan(d,'2026-02-10',false);
+assert.deepEqual(plan.sids,['g','b']);
+assert.deepEqual(plan.lessons.slice(0,2).map(l=>[l[0],l[3]]),[[0,undefined],[1,0]]);
+assert.equal(s.encode(s.decode(s.encode(d))),s.encode(d));
+s.removeStudent(d,'g',Date.parse('2026-02-11'));
+assert.deepEqual(s.alive(d,'payments').map(p=>p.id),['gb'],'payments for lessons of a deleted group go with them');
+
 // Damaged or foreign files are refused instead of being replaced by an empty list.
 assert.throws(()=>s.decode('{}'));assert.throws(()=>s.decode('{"format":"MathBoard-students","version":2}'));
 assert.throws(()=>s.put(d,'payments',{id:'z',sid:'a',date:'2026-02-30',amount:5,lid:''}));

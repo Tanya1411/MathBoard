@@ -692,7 +692,7 @@ async function copyTask(){await copyRoomInvite(selectedTask(),q('[data-task-link
 async function closeTask(){const d=selectedTask();if(!await window.mbDialogs.confirm('Закрити '+d.label+'? Серверну копію та історію буде видалено. Спочатку збережіть потрібний JSON.'))return;try{await call('close',{room:d.room,token:d.token})}catch(e){if(e.code!==410)throw e}writeTasks(taskList().filter(x=>x.room!==d.room));if(session?.room===d.room)save(null);roomOverview.delete(d.room);roomPreviews.delete(d.room);invalidateReview();persistReviewCache();note('Кімнату закрито.');}
 
 function restore(){if(!endpoint())return;try{const d=JSON.parse(sessionStorage.getItem(key));if(d?.endpoint===endpoint()&&valid(d.room)&&valid(d.token)&&['owner','guest','editor','viewer','pending'].includes(d.role)&&d.expires>Date.now())session=d;else sessionStorage.removeItem(key)}catch{}}
-function save(d){if(session?.room!==d?.room){roomDock?.close();waitingCount=0;editCount=0;accessFallback=false;confirmedModeRoom='';lessonState=null;modeVersion++;statusSeq++;window.mbLivekitPanel?.close?.();document.getElementById('mb-livekit-open')?.remove();pendingMerged=null;resetFeedback();presenterPage=0;followPresenter=true;roamAllowed=true;roamKnown=false;resetPresentation();taskProgressState=null;}if(!d){window.mb314RoomLocks=new Set();lockedIds=[];drawLockMarkers();stopLive();stopped=true;clearTimeout(syncTimer);syncDue=0;paintSync('Кімната від’єднана. Локальна копія залишилася.');}session=d;try{if(d){sessionStorage.setItem(key,JSON.stringify(d));if(d.role==='owner')rememberOwner(d)}else sessionStorage.removeItem(key)}catch{}}
+function save(d){if(session?.room!==d?.room){poll=null;pollKnown=false;roomDock?.close();waitingCount=0;editCount=0;accessFallback=false;confirmedModeRoom='';lessonState=null;modeVersion++;statusSeq++;window.mbLivekitPanel?.close?.();document.getElementById('mb-livekit-open')?.remove();pendingMerged=null;resetFeedback();presenterPage=0;followPresenter=true;roamAllowed=true;roamKnown=false;resetPresentation();taskProgressState=null;}if(!d){window.mb314RoomLocks=new Set();lockedIds=[];drawLockMarkers();stopLive();stopped=true;clearTimeout(syncTimer);syncDue=0;paintSync('Кімната від’єднана. Локальна копія залишилася.');}session=d;try{if(d){sessionStorage.setItem(key,JSON.stringify(d));if(d.role==='owner')rememberOwner(d)}else sessionStorage.removeItem(key)}catch{}}
 function invitation(){const m=location.hash.match(/^#mbroom=([a-f0-9]{64})\.([a-f0-9]{64})$/);return m?{room:m[1],token:m[2]}:null}
 function clearInvite(){if(invitation()||codeLink())history.replaceState(null,'',location.pathname+location.search)}
 // Only the server can approve a request. The URL carries the room ID, never the participant credential.
@@ -1249,6 +1249,7 @@ function rememberLesson(d){
 }
 function rememberRoam(d){
  if(typeof d.roam==='boolean'){roamKnown=true;roamAllowed=d.roam}
+ if(Object.hasOwn(d,'poll'))pollKnown=true;
  if(typeof d.replay==='boolean')hasReplay=d.replay?session.room:'';
 }
 function lessonGuests(){return lessonState&&lessonState.room===session?.room?lessonState.guests:null}
@@ -1437,6 +1438,103 @@ function paintHands(hands){
   return b;
  }));
 }
+// A quick vote: the teacher sees who chose what, a pupil answers with one tap and may change the answer until the end.
+let poll=null,pollKnown=false,pollClosed=0,pollWanted='',pollSending=false,pollNote='';
+const pollLetters='АБВГД',pollSizeKey='mb-poll-size';
+const pollSize=()=>{try{return localStorage.getItem(pollSizeKey)==='5'?5:4}catch{return 4}};
+function receivePoll(value){
+ pollKnown=true;
+ if(value?.id!==poll?.id){pollWanted='';pollNote=''}
+ poll=value&&Number.isSafeInteger(value.id)&&[4,5].includes(value.size)?value:null;paintPoll();
+}
+async function changePoll(action,fields={}){
+ const target=session;
+ try{
+  const d=await call(action,{...auth(),...fields});if(session!==target)return;
+  modeVersion++;receivePoll(d.poll);
+ }catch(e){if(session===target){pollNote=e.code===409?'Це голосування вже завершено.':e.message||'Немає зв’язку. Спробуйте ще раз.';requestSync();paintPoll()}}
+}
+function startPoll(size=pollSize()){
+ try{localStorage.setItem(pollSizeKey,String(size))}catch{}
+ return changePoll('poll-start',{size});
+}
+// The last tap wins, however fast the taps follow each other.
+async function votePoll(letter){
+ pollWanted=letter;pollNote='';paintPoll();if(pollSending)return;
+ pollSending=true;
+ try{while(pollWanted&&poll?.open&&poll.my!==pollWanted&&!pollNote)await changePoll('poll-vote',{id:poll.id,answer:pollWanted})}
+ finally{pollSending=false;pollWanted='';paintPoll()}
+}
+function pollElement(tag,text,props={}){
+ const el=document.createElement(tag);el.textContent=text;
+ for(const [k,v] of Object.entries(props))if(k==='onclick')el.onclick=v;else if(v!==false)el.setAttribute(k,v===true?'':v);
+ if(tag==='button')el.type='button';
+ return el;
+}
+function teacherPoll(){
+ const out=[],answers=poll.people.filter(p=>p.v),waiting=poll.people.filter(p=>!p.v),name=p=>p.alias||p.label;
+ const most=Math.max(1,...poll.votes);
+ out.push(pollElement('p',poll.open?'Відповіли '+answers.length+' з '+poll.people.length:'Завершено. Відповіли: '+answers.length,{role:'status','data-count':true}));
+ const list=pollElement('div','',{'data-letters':true});
+ poll.votes.forEach((n,i)=>{
+  const letter=pollLetters[i],right=poll.right===letter;
+  const b=pollElement('button','',{'data-letter':letter,'aria-pressed':String(right),title:'Позначити правильну відповідь',
+   'aria-label':letter+': '+n+(right?', правильна відповідь':'. Позначити правильною'),onclick:()=>changePoll('poll-finish',{id:poll.id,right:letter})});
+  const bar=pollElement('i','');bar.style.setProperty('--part',n/most*100+'%');
+  b.append(pollElement('b',(right?'✓ ':'')+letter),bar,pollElement('span',String(n),{'data-tally':true}));list.append(b);
+  const who=answers.filter(p=>p.v===letter).map(name).join(', ');
+  if(who)list.append(pollElement('small',who,{'data-names':true}));
+ });
+ out.push(list);
+ if(poll.open&&waiting.length)out.push(pollElement('small','Ще думають: '+waiting.map(name).join(', '),{'data-names':true}));
+ if(poll.open)out.push(pollElement('p','Натисніть правильну відповідь, щоб завершити й показати її учням.'));
+ const row=pollElement('div','',{'data-actions':true}),other=poll.size===4?5:4;
+ if(poll.open)row.append(pollElement('button','Завершити',{'data-finish':true,onclick:()=>changePoll('poll-finish',{id:poll.id})}),
+  pollElement('button',other===5?'Додати Д':'Без Д',{'data-size':true,onclick:()=>{try{localStorage.setItem(pollSizeKey,String(other))}catch{}changePoll('poll-size',{id:poll.id,size:other})}}));
+ else row.append(pollElement('button','Нове голосування',{'data-again':true,onclick:()=>startPoll(poll.size)}));
+ out.push(row);return out;
+}
+function pupilPoll(){
+ const my=poll.open&&pollWanted||poll.my,out=[],list=pollElement('div','',{'data-letters':true});
+ out.push(pollElement('p',poll.open?(my?'Вашу відповідь надіслано. Її можна змінити.':'Оберіть відповідь'):
+  !poll.right?'Голосування завершено.'+(my?' Ваша відповідь: '+my+'.':''):
+  my===poll.right?'✓ Правильно! Відповідь: '+my:'Правильна відповідь: '+poll.right+(my?'. Ваша: '+my:''),{role:'status'}));
+ for(let i=0;i<poll.size;i++){
+  const letter=pollLetters[i],b=pollElement('button',letter,{'data-letter':letter,'aria-pressed':String(my===letter),'aria-label':'Відповідь '+letter,
+   'data-right':!poll.open&&poll.right===letter,onclick:()=>votePoll(letter)});
+  b.disabled=!poll.open;
+  if(!poll.open)b.append(pollElement('small',String(poll.votes?.[i]||0)));
+  list.append(b);
+ }
+ out.push(list);return out;
+}
+function paintPoll(){
+ let box=document.getElementById('mb-room-poll');
+ const shown=poll&&inWorkspace()&&!stopped&&session.role!=='pending'&&(poll.open||pollClosed!==poll.id),owner=session?.role==='owner';
+ if(!shown||owner!==Array.isArray(poll.people)){box?.remove();return}
+ installParticipantStyle();
+ const mark=JSON.stringify([owner,poll,pollWanted,pollNote]);
+ if(box?.dataset.mark!==mark){
+  if(!box){box=document.createElement('section');box.id='mb-room-poll';box.setAttribute('aria-label','Голосування');document.body.append(box)}
+  const focused=box.contains(document.activeElement)&&document.activeElement.dataset.letter;
+  box.dataset.mark=mark;box.dataset.role=owner?'owner':'pupil';box.toggleAttribute('data-open',poll.open);
+  const head=pollElement('header','');head.append(pollElement('strong','Голосування'));
+  if(owner||!poll.open)head.append(pollElement('button','×',{'aria-label':'Закрити голосування',title:'Закрити',onclick:()=>{if(owner)changePoll('poll-clear');else{pollClosed=poll.id;paintPoll()}}}));
+  box.replaceChildren(head,...(owner?teacherPoll():pupilPoll()));
+  if(pollNote)box.append(pollElement('p',pollNote,{role:'alert'}));
+  if(focused)box.querySelector('[data-letter="'+focused+'"]')?.focus();
+ }
+ placePoll();
+}
+function placePoll(){
+ const box=document.getElementById('mb-room-poll');if(!box)return;
+ const area=document.getElementById('wrap')?.getBoundingClientRect(),controls=document.getElementById('mb-room-participant')?.getBoundingClientRect();
+ if(!area)return;
+ box.style.setProperty('--poll-left',Math.max(8,area.left+8)+'px');
+ if(box.dataset.role==='owner')box.style.top=Math.max(8,area.top+8)+'px';
+ else box.style.bottom=Math.max(8,innerHeight-(controls?.height?controls.top:area.bottom)+7)+'px';
+}
+window.addEventListener('resize',placePoll);
 async function saveParticipant(ask){
  const target=session,input=q('[data-alias]'),alias=input.value.trim().replace(/ +/g,' ');
  if(!target||target.role==='owner')return;
@@ -1463,7 +1561,7 @@ async function saveParticipant(ask){
  }
  else if(target.openOnApproval)await status();
 }
-function render(){paintTeacherMenuButton();if(session?.role!=='owner')paintHands();installRoomVideo();installAccessButton();paintParticipant();if(!dialog)return;const invite=invitation(),configured=!!endpoint(),pending=session?.role==='pending';q('[data-unconfigured]').hidden=configured;q('[data-idle]').hidden=!configured||!!session||new URLSearchParams(location.search).has('mbOnlineRoom');q('[data-join]').hidden=!configured||!!session||!invite||new URLSearchParams(location.search).has('mbOnlineRoom');const ws=new URLSearchParams(location.search).has('mbOnlineRoom');q('[data-active]').hidden=!session&&!ws;q('[data-board-enter]').hidden=!session||ws||pending;q('[data-pending-wait]').hidden=!pending;q('[data-code-join]').hidden=!configured||!!session||!!invite||ws;q('[data-sync-tools]').hidden=!ws;q('[data-board-reload]').disabled=!session;q('[data-history-tools]').hidden=!ws||session?.role!=='owner';q('[data-owner]').hidden=session?.role!=='owner';q('[data-close]').hidden=!!session?.permanent;q('[data-refresh]').hidden=!session;q('[data-leave]').hidden=!session||session.role==='owner';q('[data-role]').textContent=roleLabel(session?.role)+(session?.label?' · '+session.label:session?.kind==='individual'?' · Індивідуальне завдання':session?.kind==='group'?' · Групова кімната':'');renderRoomMode();q('[data-lock-tools]').hidden=!inWorkspace();q('[data-view-tools]').hidden=!inWorkspace()||canEdit||heldByTeacher();q('[data-follow-tools]').hidden=!inWorkspace()||roomMode!=='demo';q('[data-follow-label]').hidden=q('[data-view-hint]').hidden=session?.role==='owner'||!roamAllowed;q('[data-presenter-page]').textContent='Сторінка демонстратора: '+(presenterPage+1);q('[data-follow]').checked=followPresenter;q('[data-expiry]').textContent=session?.permanent?'Постійна дошка. Усе написане зберігається до наступного уроку.':session?'Діє до '+new Date(session.expires).toLocaleString('uk-UA'):'';renderRoomInvite();if(!session){q('[data-members]').replaceChildren();q('[data-members]').accessStamp=null;}for(const b of dialog.querySelectorAll('button[data-action]'))b.disabled=busy||(!session&&b.matches('[data-board-reload]'));renderTasks();renderSubmission();renderFeedback();renderRoomMenu();renderTeacherAuth();autoRoomInvite(); }
+function render(){paintTeacherMenuButton();if(session?.role!=='owner')paintHands();installRoomVideo();installAccessButton();paintParticipant();paintPoll();if(!dialog)return;const invite=invitation(),configured=!!endpoint(),pending=session?.role==='pending';q('[data-unconfigured]').hidden=configured;q('[data-idle]').hidden=!configured||!!session||new URLSearchParams(location.search).has('mbOnlineRoom');q('[data-join]').hidden=!configured||!!session||!invite||new URLSearchParams(location.search).has('mbOnlineRoom');const ws=new URLSearchParams(location.search).has('mbOnlineRoom');q('[data-active]').hidden=!session&&!ws;q('[data-board-enter]').hidden=!session||ws||pending;q('[data-pending-wait]').hidden=!pending;q('[data-code-join]').hidden=!configured||!!session||!!invite||ws;q('[data-sync-tools]').hidden=!ws;q('[data-board-reload]').disabled=!session;q('[data-history-tools]').hidden=!ws||session?.role!=='owner';q('[data-owner]').hidden=session?.role!=='owner';q('[data-close]').hidden=!!session?.permanent;q('[data-refresh]').hidden=!session;q('[data-leave]').hidden=!session||session.role==='owner';q('[data-role]').textContent=roleLabel(session?.role)+(session?.label?' · '+session.label:session?.kind==='individual'?' · Індивідуальне завдання':session?.kind==='group'?' · Групова кімната':'');renderRoomMode();q('[data-lock-tools]').hidden=!inWorkspace();q('[data-view-tools]').hidden=!inWorkspace()||canEdit||heldByTeacher();q('[data-follow-tools]').hidden=!inWorkspace()||roomMode!=='demo';q('[data-follow-label]').hidden=q('[data-view-hint]').hidden=session?.role==='owner'||!roamAllowed;q('[data-presenter-page]').textContent='Сторінка демонстратора: '+(presenterPage+1);q('[data-follow]').checked=followPresenter;q('[data-expiry]').textContent=session?.permanent?'Постійна дошка. Усе написане зберігається до наступного уроку.':session?'Діє до '+new Date(session.expires).toLocaleString('uk-UA'):'';renderRoomInvite();if(!session){q('[data-members]').replaceChildren();q('[data-members]').accessStamp=null;}for(const b of dialog.querySelectorAll('button[data-action]'))b.disabled=busy||(!session&&b.matches('[data-board-reload]'));renderTasks();renderSubmission();renderFeedback();renderRoomMenu();renderTeacherAuth();autoRoomInvite(); }
 // The collaboration dock follows the room roster, independent of video admission.
 let roomDock=null;
 function toggleRoomDock(){
@@ -1546,6 +1644,7 @@ function toggleRoomDock(){
  }
  function renderMembers(data){
   rememberLesson(data);paintMode();
+  if(voteButton)voteButton.hidden=!pollKnown;
   const members=data.members.filter(m=>!m.me).sort((a,b)=>Number(needsAttention(b))-Number(needsAttention(a))||Number(b.online)-Number(a.online));
   const key=JSON.stringify([members,data.mode,data.role]);
   if(stamp===key)return;
@@ -1596,7 +1695,7 @@ function toggleRoomDock(){
  el('[data-manage]').onclick=()=>route();
  panel.addEventListener('keydown',e=>{if(e.key==='Escape'){close();launcher?.focus()}});
  const tool=(label,screen)=>button(el('[data-tools]'),label,()=>route(screen));
- let protectedLayers;
+ let protectedLayers,voteButton;
  function updateLocks(){
   if(!protectedLayers)return;
   const count=window.mbRoomObjectAccess.lockedIds()?.length||0;
@@ -1609,6 +1708,11 @@ function toggleRoomDock(){
  }else{
   if(owner)tool('Запросити','access');
   if(owner&&inWorkspace()){
+   voteButton=button(el('[data-tools]'),'Голосування',()=>{
+    if(innerWidth<=840)close();
+    if(poll?.open)paintPoll();else startPoll();
+   });
+   voteButton.dataset.poll='';voteButton.title='Учні обирають А, Б, В або Г зі свого пристрою';voteButton.hidden=!pollKnown;
    protectedLayers=button(el('[data-tools]'),'Заблоковано',()=>{
     if(!current()||session.role!=='owner'||!inWorkspace())return;
     close();window.mb142?.open('room');
@@ -2138,6 +2242,7 @@ function updatePolicy(d){if(!session||!d)return;if(session.role==='owner'){
  const known=confirmedModeRoom===session.room,wasEditing=canEdit,hadRequest=session.requested;
  if(d.mode==='demo'&&roomMode!=='demo')followPresenter=true;// a new explanation starts with everyone at the teacher's page
  if(d.mode==='demo'||d.mode==='edit'){confirmedModeRoom=session.room;roomMode=d.mode}
+ if(Object.hasOwn(d,'poll'))receivePoll(d.poll);
  if(Object.hasOwn(d,'progress'))taskProgressState=d.progress;if(['owner','guest','editor','viewer','pending'].includes(d.role))session.role=d.role;canEdit=d.canEdit===true;applyMyStatus(d);
  if(known&&session.role!=='owner'&&typeof d.canEdit==='boolean'){
   if(wasEditing!==canEdit)writeFeedback(canEdit?'Тепер ви можете писати на дошці.':'Редагування завершено. Ви можете переглядати дошку.');
@@ -2186,7 +2291,7 @@ for(const type of ['pointerdown','mousedown','touchstart','click','dblclick','co
   if(turn&&type!=='click')return;
   if(turn&&!turn.disabled)turnPage(turn.matches('[data-mb18-prev]')?-1:1);
  }
- if(e.target?.closest?.('#mb-lasting-entry,#mb310-rooms,#mb311-sync-badge,#mb-room-participant,#mb-room-waiting,#mb-room-hands,#mb-room-panel,#mb-livekit-panel,#mb-livekit-open,#mb138-room-button,.mb670-service,#mb-task-bars,#mb-video-layer,#mb1708-toolbar [data-menu],#mb1708-shade'))return;if(type==='keydown'&&['Tab','Escape'].includes(e.key))return;e.preventDefault();e.stopImmediatePropagation()},{capture:true,passive:false});
+ if(e.target?.closest?.('#mb-lasting-entry,#mb310-rooms,#mb311-sync-badge,#mb-room-participant,#mb-room-waiting,#mb-room-hands,#mb-room-poll,#mb-room-panel,#mb-livekit-panel,#mb-livekit-open,#mb138-room-button,.mb670-service,#mb-task-bars,#mb-video-layer,#mb1708-toolbar [data-menu],#mb1708-shade'))return;if(type==='keydown'&&['Tab','Escape'].includes(e.key))return;e.preventDefault();e.stopImmediatePropagation()},{capture:true,passive:false});
 const bridge=()=>window.mb311RoomBoard;
 function inWorkspace(){const p=new URLSearchParams(location.search);return !!session&&p.get('mbOnlineRoom')===session.room&&p.get('mbWorkspace')===session.room.slice(0,32)}
 function canonical(raw){const d=JSON.parse(raw);d.pi=0;return JSON.stringify(d)}
@@ -2411,7 +2516,7 @@ function installParticipantStyle(){
  #mb-room-panel header button{flex:0 0 32px;width:32px;padding:0;font-size:22px}
  #mb-room-panel :is([data-grant="editor"],[data-tools]>button:first-child){color:#211c0e;background:#ffe27a;border-color:#ffe27a}
  #mb-room-panel [data-grant="reject"]{color:#ffbcbf}
- #mb-room-panel [data-protected-layers][hidden]{display:none}
+ #mb-room-panel :is([data-protected-layers],[data-poll])[hidden]{display:none}
  #mb-room-panel button:hover{filter:brightness(1.13)}
  #mb-room-panel button:focus-visible{outline:2px solid #83d9ff;outline-offset:-2px}
  #mb-room-panel #mb-room-list{flex:1 1 auto;min-height:64px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
@@ -2460,6 +2565,32 @@ function installParticipantStyle(){
  #mb-room-hands{position:fixed;left:12px;bottom:113px;z-index:1001;display:flex;flex-direction:column;align-items:flex-start;gap:5px;max-height:40vh;overflow:auto}
  #mb-room-hands button{margin:0;padding:7px 12px;min-height:40px;max-width:46vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 14px system-ui;background:#ffe27a;color:#211b0e;border:1px solid #dec150;border-radius:9px;box-shadow:0 2px 8px #070a1c26;cursor:pointer}
  #mb-room-participant [hidden]{display:none!important}
+ #mb-room-poll{position:fixed;z-index:1002;right:12px;box-sizing:border-box;padding:10px 12px;overflow:auto;background:var(--panel,#fff);color:var(--ink,#151525);border:1px solid var(--line,#8f98a4);border-radius:12px;box-shadow:0 4px 18px #070a1c40;font:500 14px/1.35 system-ui,sans-serif}
+ #mb-room-poll[data-role=owner]{width:min(270px,calc(100vw - var(--poll-left,8px) - 12px));max-height:min(480px,62dvh)}
+ #mb-room-poll[data-role=pupil]{left:var(--poll-left,8px);width:auto;max-width:440px;margin-left:auto}
+ #mb-room-poll header{display:flex;align-items:center;justify-content:space-between;min-height:30px}
+ #mb-room-poll :is(p,small){margin:4px 0 6px;overflow-wrap:anywhere}
+ #mb-room-poll small{display:block;font-size:13px}
+ #mb-room-poll button{margin:0;box-sizing:border-box;min-height:40px;padding:6px 10px;border:1px solid var(--line,#8f98a4);border-radius:9px;background:transparent;color:inherit;font:650 14px/1.2 system-ui;cursor:pointer}
+ #mb-room-poll button:focus-visible{outline:2px solid #4b9fe0;outline-offset:2px}
+ #mb-room-poll header button{width:36px;min-height:34px;padding:0;border:0;font-size:22px}
+ #mb-room-poll[data-role=owner] [data-letters]{display:grid;gap:5px}
+ #mb-room-poll[data-role=owner] [data-letters] small{margin:-1px 0 5px 11px}
+ #mb-room-poll[data-role=owner] [data-letter]{display:flex;align-items:center;gap:9px;width:100%;text-align:left}
+ #mb-room-poll[data-role=owner] [data-letter] b{min-width:20px;font-size:16px;white-space:nowrap}
+ #mb-room-poll i{flex:1;height:10px;border-radius:5px;background:linear-gradient(#2f7fd0,#2f7fd0) 0/var(--part,0%) 100% no-repeat,#8f98a433}
+ #mb-room-poll [aria-pressed=true]{background:#ffe27a;color:#211b0e;border-color:#dec150}
+ #mb-room-poll [data-actions]{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+ #mb-room-poll [data-again]{flex:1;background:#ffe27a;color:#211b0e;border-color:#dec150}
+ #mb-room-poll[data-role=pupil] [data-letters]{display:flex;gap:7px}
+ #mb-room-poll[data-role=pupil] [data-letter]{flex:1 1 0;min-width:0;min-height:54px;font-size:21px;font-weight:750}
+ #mb-room-poll[data-role=pupil] [data-letter]:disabled{opacity:1;cursor:default}
+ #mb-room-poll[data-role=pupil] [data-letter] small{margin:2px 0 0;font-size:12px}
+ #mb-room-poll[data-role=pupil] [data-right]{background:#1f8a5b;color:#fff;border-color:#1f8a5b}
+ #mb-room-poll [role=alert]{font-weight:700}
+ body:has(#mb310-rooms [data-cursor-names]:not(:checked),#mb-livekit-panel[data-starting-share],#mb-livekit-panel [data-share][aria-pressed="true"]) #mb-room-poll [data-names]{display:none}
+ /* While the teacher shows the screen, the course of an open vote stays hidden from the pupils. */
+ body:has(#mb-livekit-panel[data-starting-share],#mb-livekit-panel [data-share][aria-pressed="true"]) #mb-room-poll[data-open] :is(i,[data-tally]){visibility:hidden}
  #mb-room-write-feedback{position:absolute;right:0;bottom:calc(100% + 7px);width:max-content;max-width:min(330px,calc(100vw - 24px));box-sizing:border-box;pointer-events:none;font:600 14px/1.4 system-ui}
  #mb-room-write-feedback:not(:empty){background:var(--panel,#fff);color:var(--ink,#151525);padding:9px 12px;border:1px solid var(--line,#8f98a4);border-left:4px solid #efc336;border-radius:9px;box-shadow:0 2px 8px #070a1c26}
  #mb312-cursors .mb312-cursor span{display:flex;align-items:center;max-width:min(230px,65vw)}
@@ -2674,7 +2805,7 @@ function receiveCursor(d){if(!valid(d.id)||typeof d.label!=='string'||!Number.is
  Object.assign(c,{x:d.x,y:d.y,page:d.page,revision:d.revision,seen:performance.now()});
  if(!frame)frame=requestAnimationFrame(drawCursors);
 }
-async function startLive(){if(connecting||socket||!inWorkspace()||stopped||navigator.onLine===false||document.visibilityState==='hidden'||!window.WebSocket)return;connecting=true;const epoch=++liveEpoch;try{const {ticket}=await call('socket-ticket',auth());if(epoch!==liveEpoch)return;if(!valid(ticket)||!inWorkspace())throw Error('Invalid ticket');const u=new URL(endpoint());u.protocol='wss:';u.pathname='/api/rooms/ws/'+session.room;const ws=new WebSocket(u.href,['mb-room-v1','ticket.'+ticket]);socket=ws;connectTimeout=setTimeout(()=>{if(socket===ws&&!liveReady)retryLive()},12000);ws.onmessage=e=>{if(socket!==ws||typeof e.data!=='string'||e.data.length>8192)return;let d;try{d=JSON.parse(e.data)}catch{return}if(d?.type==='ready'){liveReady=true;inkAllowed=d.ink===true;textAllowed=d.inkText===true;queueFeedback();lastPong=Date.now();clearTimeout(connectTimeout);paintLive();requestSync();clearInterval(heartbeat);heartbeat=setInterval(()=>{if(Date.now()-lastPong>45000){retryLive();return}sendLive({type:'ping'})},15000)}else if(!liveReady)return;else if(d?.type==='pong')lastPong=Date.now();else if(d?.type==='policy'){requestSync();window.mbLivekitPanel?.refreshAccess?.()}else if(d?.type==='feedback')queueFeedback();else if(d?.type==='revision'&&Number.isSafeInteger(d.revision)&&d.revision>revision){requestSync();queueFeedback();}else if(d?.type==='presenter-view')receiveBoardView(d);else if(d?.type==='video')window.mbBoardVideo?.receive(d);else if(d?.type==='cursor')receiveCursor(d);else if(['ink','ink-text','ink-cancel','ink-saved'].includes(d?.type))receiveInk(d);else if(d?.type==='cursor-hide'){const c=cursors.get(d.id);if(c)c.el.remove();cursors.delete(d.id)}};ws.onclose=()=>{if(socket===ws)retryLive()};ws.onerror=()=>{if(socket===ws)retryLive()};}catch{if(epoch===liveEpoch)retryLive()}finally{if(epoch===liveEpoch)connecting=false}}
+async function startLive(){if(connecting||socket||!inWorkspace()||stopped||navigator.onLine===false||document.visibilityState==='hidden'||!window.WebSocket)return;connecting=true;const epoch=++liveEpoch;try{const {ticket}=await call('socket-ticket',auth());if(epoch!==liveEpoch)return;if(!valid(ticket)||!inWorkspace())throw Error('Invalid ticket');const u=new URL(endpoint());u.protocol='wss:';u.pathname='/api/rooms/ws/'+session.room;const ws=new WebSocket(u.href,['mb-room-v1','ticket.'+ticket]);socket=ws;connectTimeout=setTimeout(()=>{if(socket===ws&&!liveReady)retryLive()},12000);ws.onmessage=e=>{if(socket!==ws||typeof e.data!=='string'||e.data.length>8192)return;let d;try{d=JSON.parse(e.data)}catch{return}if(d?.type==='ready'){liveReady=true;inkAllowed=d.ink===true;textAllowed=d.inkText===true;queueFeedback();lastPong=Date.now();clearTimeout(connectTimeout);paintLive();requestSync();clearInterval(heartbeat);heartbeat=setInterval(()=>{if(Date.now()-lastPong>45000){retryLive();return}sendLive({type:'ping'})},15000)}else if(!liveReady)return;else if(d?.type==='pong')lastPong=Date.now();else if(d?.type==='policy'){requestSync();window.mbLivekitPanel?.refreshAccess?.()}else if(d?.type==='feedback')queueFeedback();else if(d?.type==='revision'&&Number.isSafeInteger(d.revision)&&d.revision>revision){requestSync();queueFeedback();}else if(d?.type==='presenter-view')receiveBoardView(d);else if(d?.type==='poll'){modeVersion++;receivePoll(d.poll)}else if(d?.type==='video')window.mbBoardVideo?.receive(d);else if(d?.type==='cursor')receiveCursor(d);else if(['ink','ink-text','ink-cancel','ink-saved'].includes(d?.type))receiveInk(d);else if(d?.type==='cursor-hide'){const c=cursors.get(d.id);if(c)c.el.remove();cursors.delete(d.id)}};ws.onclose=()=>{if(socket===ws)retryLive()};ws.onerror=()=>{if(socket===ws)retryLive()};}catch{if(epoch===liveEpoch)retryLive()}finally{if(epoch===liveEpoch)connecting=false}}
 function onPointer(e){if(!shareCursor||!liveReady||baseline===null||conflicted||!inWorkspace()||!e.isPrimary)return;const p=bridge()?.cursorAt(e);if(!p){hideCursor();return}if(ink?.told)return;const now=performance.now();if(now-lastCursor<125)return;lastCursor=now;cursorShown=sendLive({type:'cursor',...p,revision})||cursorShown}
 window.addEventListener('pointermove',onPointer,true);window.addEventListener('pointerdown',onPointer,true);window.addEventListener('pointerdown',e=>{if(inWorkspace())roomPointers.add(e.pointerId)},true);function finishRoomPointer(e){roomPointers.delete(e.pointerId);if(e.pointerType!=='mouse')hideCursor();if(inWorkspace()&&!stopped){if(!bridge()?.cursorAt(e))roomQuietUntil=performance.now()+120;requestSync();}}window.addEventListener('pointerup',finishRoomPointer,true);window.addEventListener('pointercancel',finishRoomPointer,true);window.addEventListener('blur',()=>{roomPointers.clear();roomQuietUntil=0;hideCursor()});window.addEventListener('mb-room-board-change',()=>{if(inWorkspace()&&!stopped&&canEdit)requestSync()});window.addEventListener('pagehide',stopLive);window.addEventListener('pageshow',()=>{if(inWorkspace()&&!stopped)startLive()});document.addEventListener('visibilitychange',()=>{if(document.hidden){hideCursor();stopLive()}else if(inWorkspace()&&!stopped){startLive();requestSync()}});
 function paintTeacherMenuButton(){
