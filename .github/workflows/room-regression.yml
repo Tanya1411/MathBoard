@@ -25,6 +25,7 @@ on:
       - 'tests/browser-room-permissions.py'
       - 'tests/browser-tools.py'
       - 'tests/browser-vectors.py'
+      - 'tests/browser-stylus.py'
       - 'tests/browser-properties.py'
       - 'tests/browser-homework.py'
       - 'tests/browser-lasting.py'
@@ -109,6 +110,7 @@ jobs:
       - run: python tests/browser-room-permissions.py
       - run: python tests/browser-tools.py
       - run: python tests/browser-vectors.py
+      - run: python tests/browser-stylus.py
       - run: python tests/browser-properties.py
       - run: python tests/browser-homework.py
       - run: python tests/browser-students.py
