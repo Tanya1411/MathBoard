@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from speech import write_speech
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -51,10 +52,14 @@ PEAK = """async url=>{const v=document.createElement('video');v.src=url;v.muted=
  const d=await new OfflineAudioContext(1,48000,48000).decodeAudioData(await (await fetch(url)).arrayBuffer());
  let peak=0;for(const x of d.getChannelData(0).subarray(24000))peak=Math.max(peak,Math.abs(x));return peak}"""
 
+# The noise filter of the recording removes everything that is not a voice, the usual test beep too.
+voice = Path(tempfile.mkdtemp()) / "voice.wav"
+write_speech(voice)
+
 with sync_playwright() as p:
     # Playwright mutes the browser by default, which would also silence the captured tab.
     # Older Chromium also crashes on closing a tab capture when information bars are turned off.
-    browser = p.chromium.launch(channel="chromium", ignore_default_args=["--mute-audio", "--disable-infobars"], args=["--auto-accept-this-tab-capture", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"])
+    browser = p.chromium.launch(channel="chromium", ignore_default_args=["--mute-audio", "--disable-infobars"], args=["--auto-accept-this-tab-capture", "--use-fake-device-for-media-stream", f"--use-file-for-fake-audio-capture={voice}", "--autoplay-policy=no-user-gesture-required"])
     pages, errors = [], []
     for role in ["owner", "guest"]:
         ctx = browser.new_context(service_workers="block", locale="uk-UA", viewport={"width": 1366, "height": 768}, permissions=["camera", "microphone"])
