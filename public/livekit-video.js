@@ -502,7 +502,12 @@ async function joinServer(){
  const data=await api().request('video-token',{generation:state?.generation});
  if(start!==epoch||host!==panel)return;
  if(!trustedEndpoint(data.url)||typeof data.token!=='string'||!data.token||data.generation!==state?.generation)throw Error('Не підтверджено параметри відеозустрічі.');
- const r=new LK.Room({adaptiveStream:true,dynacast:true});room=r;
+ const r=new LK.Room({
+  // Twice the size of the small window: otherwise the smallest and blurred version would be chosen for it.
+  adaptiveStream:{pixelDensity:Math.max(2,Math.min(3,window.devicePixelRatio||1))},dynacast:true,
+  // LiveKit still lowers the picture on a weak network. The limit keeps two cameras within the free traffic.
+  publishDefaults:{videoEncoding:{maxBitrate:1200000,maxFramerate:30},...(LK.VideoPreset?{videoSimulcastLayers:[new LK.VideoPreset(320,180,160000,20),new LK.VideoPreset(640,360,700000,30)]}:{})}
+ });room=r;
  const E=LK.RoomEvent;
  r.on(E.TrackSubscribed,(t,pub,p)=>{if(room===r)attach(t,p)});
  r.on(E.TrackUnsubscribed,t=>{if(room===r)detach(t)});
