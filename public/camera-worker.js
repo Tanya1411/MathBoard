@@ -27,7 +27,9 @@ function find(picture){
  return mask;
 }
 self.onmessage=async e=>{
- const {picture}=e.data;
+ const {picture,clock}=e.data;
+ // Coming closer without a background needs only the time, not the engine.
+ if(clock){setInterval(()=>self.postMessage({tick:true}),40);self.postMessage({ready:true});return}
  try{
   if(!segmenter){await load();self.postMessage({ready:true});setInterval(()=>self.postMessage({tick:true}),50);return}
   const mask=find(picture);self.postMessage({mask:mask.buffer},[mask.buffer]);

@@ -230,7 +230,7 @@ function attach(track,p,local=false){
    el.dataset.screen=p.identity;
    el.setAttribute('aria-label',local?'Ваш екран':'Екран власника');
    $('[data-screen]').append(el);
-  }else tile(p,local)?.prepend(el);
+  }else{tile(p,local)?.prepend(el);if(local)setTimeout(showSelf)}
  }
  else if(track.kind==='audio'){$('[data-audio]').append(el);listen(el);}
  else {track.detach(el);el.remove();return}
@@ -524,7 +524,7 @@ async function setCamera(r,on){
  if(r.peer){await cameraView();return p.setCameraEnabled(on)}
  if(!on){const own=r.ownCamera;r.ownCamera=null;return own?p.unpublishTrack(own,true):p.setCameraEnabled(false)}
  const view=await cameraView();
- if(!view||view.choice==='none'&&!view.live)return p.setCameraEnabled(true);
+ if(!view||view.plain&&!view.live)return p.setCameraEnabled(true);
  const track=(await view.open(HD)).getVideoTracks()[0];
  if(room!==r){track.stop();return}
  const plain=[...(p.trackPublications?.values?.()||[])].find(pub=>pub.source==='camera'&&pub.track);
@@ -553,7 +553,7 @@ async function startPreview(){
 }
 async function showPreview(p){
  const stream=await window.mbCamera.open(HD);if(preview!==p||!p.camera){if(!room)window.mbCamera.close();return}
- const el=$('[data-self]');el.srcObject=stream;el.play?.().catch(()=>{});
+ const el=$('[data-self]');el.srcObject=stream;el.play?.().catch(()=>{});showSelf();
  stream.getVideoTracks()[0].onended=()=>{if(preview===p){p.camera=false;el.srcObject=null;render()}};
 }
 function hearPreview(p){
@@ -605,16 +605,46 @@ async function paintBackgrounds(){
  }
  const own=box.querySelector('[data-choice="own"]');if(view.choice==='own')own.title='Натисніть ще раз, щоб змінити картинку';
 }
+// The own picture, before the lesson and in it, carries «− / +». In front of a ready background it is shown so that
+// the writing on the background can be read, although the person sees themselves as in a mirror.
+function showSelf(){
+ if(!panel)return;
+ const view=window.mbCamera,home=preview&&!room?$('[data-lobby]'):$('.mb-lk-tile[data-local]'),video=home?.querySelector('video');
+ if(!view||!video){panel.zoomBox?.remove();return}
+ let box=panel.zoomBox;
+ if(!box){
+  box=panel.zoomBox=document.createElement('div');box.dataset.zoom='';box.setAttribute('role','group');box.setAttribute('aria-label','Наближення відео');
+  for(const [by,name,sign] of [[-1,'Віддалити','−'],[1,'Наблизити','+']]){
+   const b=document.createElement('button');b.type='button';b.dataset.by=by;b.title=name;b.setAttribute('aria-label',name);b.textContent=sign;
+   b.onclick=()=>run(()=>zoomCamera(by));box.append(b);
+  }
+ }
+ if(box.parentElement!==home)home.append(box);
+ if(view.face&&view.face.previousElementSibling!==video)video.after(view.face);
+ panel.toggleAttribute('data-zoomed',view.zoom!==1);
+}
+async function zoomCamera(by){
+ const view=await cameraView();if(!view)return;
+ const done=await changeCamera(view,()=>view.step(by),()=>view.step(-by));
+ if(!panel)return;
+ if(done===false)say(by>0?'Ближче вже не можна.':view.far?'Далі вже не можна.':'Камера далі не бачить. Із готовим фоном можна віддалити себе ще.');
+ else say((view.zoom===1?'Звичайний розмір.':'Розмір '+Math.round(view.zoom*100)+' %. Картинку можна посунути.'));
+}
+// The camera may be checked, sent directly or sent by LiveKit. The new picture goes wherever the old one went.
+async function changeCamera(view,change,undo){
+ const host=panel,byLiveKit=!!room&&!room.peer&&!room.ownCamera&&!!room.localParticipant?.isCameraEnabled&&!view.live;
+ const track=await change(),r=room;
+ if(host!==panel||track===false)return track;
+ if(preview?.camera&&!r)await showPreview(preview);
+ else if(r&&byLiveKit){if(!view.plain)try{await setCamera(r,true)}catch(e){await undo();throw e}}
+ else if(r&&track){if(r.peer)await r.peer.swap(track);else await r.ownCamera?.replaceTrack?.(track,true)}
+ showSelf();
+}
 async function chooseBackground(id){
  const host=panel,view=await cameraView();if(!view)return;
  if(id!=='none')say('Готуємо фон…');
  try{
-  const plain=!!room&&!room.peer&&!room.ownCamera&&!!room.localParticipant?.isCameraEnabled&&!view.live;
-  const track=await view.choose(id),r=room;
-  if(host!==panel)return;
-  if(preview?.camera&&!r)await showPreview(preview);
-  else if(r&&plain){if(id!=='none')try{await setCamera(r,true)}catch(e){await view.choose('none');throw e}}
-  else if(r&&track){if(r.peer)await r.peer.swap(track);else await r.ownCamera?.replaceTrack?.(track,true)}
+  await changeCamera(view,()=>view.choose(id),()=>view.choose('none'));
   if(host===panel)say(preview&&!room?'Так вас побачать.':description());
  }finally{if(host===panel)paintBackgrounds()}
 }
@@ -859,6 +889,17 @@ function open(){
  $('[data-background]').addEventListener('toggle',e=>{if(e.target.open)paintBackgrounds()});
  $('[data-sound]').onclick=()=>run(async()=>{await room?.startAudio();});
  panel.addEventListener('keydown',e=>e.stopPropagation());
+ // Dragging the own picture chooses what stays in it. The picture is a mirror, so left and right change places.
+ let grip=null;
+ panel.addEventListener('pointerdown',e=>{
+  const at=e.target.closest?.('[data-self],[data-face],.mb-lk-tile[data-local] video');
+  if(at&&panel.hasAttribute('data-zoomed')){grip={x:e.clientX,y:e.clientY,at};at.setPointerCapture?.(e.pointerId);e.preventDefault()}
+ });
+ panel.addEventListener('pointermove',e=>{
+  if(!grip)return;const box=grip.at.getBoundingClientRect();
+  window.mbCamera?.move((grip.x-e.clientX)/box.width,(e.clientY-grip.y)/box.height);grip.x=e.clientX;grip.y=e.clientY;
+ });
+ for(const end of ['pointerup','pointercancel'])panel.addEventListener(end,()=>{grip=null});
  window.dispatchEvent(new Event('mb-call-panel'));
  cameraView();run(refresh);schedule();
 }
@@ -935,6 +976,13 @@ html body.mb-lk-docked>#mb-room-waiting{left:calc((100vw + var(--lk-offset))/2);
 #mb-livekit-panel [data-lobby]>*{grid-area:1/1}
 #mb-livekit-panel [data-lobby]{overflow:hidden}
 #mb-livekit-panel [data-self]{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);background:#12151a}
+#mb-livekit-panel [data-lobby]{position:relative}
+#mb-livekit-panel [data-face]{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+#mb-livekit-panel .mb-lk-tile [data-face]{position:absolute;inset:0;object-fit:contain;background:#12151a}
+#mb-livekit-panel [data-zoom]{position:absolute;right:4px;bottom:4px;z-index:1;display:flex;gap:4px}
+#mb-livekit-panel :is([data-lobby]:has([data-self][hidden]),.mb-lk-tile:not(:has(video:not([hidden])))) [data-zoom]{display:none}
+#mb-livekit-panel [data-zoom] button{width:30px;min-height:30px;padding:0;border-radius:50%;background:#0b0e16b8;font-size:20px;line-height:1}
+#mb-livekit-panel[data-zoomed] :is([data-self],[data-face],.mb-lk-tile[data-local] video){cursor:grab;touch-action:none}
 #mb-livekit-panel [data-level]{display:flex;align-items:center;gap:7px;color:var(--lk-muted)}
 #mb-livekit-panel [data-level] b{flex:1;height:8px;border-radius:4px;background:#2c323f;overflow:hidden}
 #mb-livekit-panel [data-level] i{display:block;height:100%;background:var(--lk-green);transform:scaleX(0);transform-origin:left;transition:transform .08s linear}
