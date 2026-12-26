@@ -177,6 +177,12 @@ def switch(panel, name, on=True):
 
 errors = []
 # The page can break its own connection and note when the call is back.
+# The fake camera is green and nobody is in it, so with a background the whole picture is that background.
+COLOUR = """()=>{const v=document.querySelector('#mb-livekit-panel .mb-lk-tile:not([data-local]) video');if(!v?.videoWidth)return null;
+ const c=document.createElement('canvas');c.width=c.height=8;const x=c.getContext('2d');x.drawImage(v,0,0,8,8);const d=x.getImageData(0,0,8,8).data;let r=0,g=0,b=0;
+ for(let i=0;i<256;i+=4){r+=d[i];g+=d[i+1];b+=d[i+2]}return r+g+b<900?null:g>r*1.5&&g>b*1.5?'room':b>g*1.2?'violet':'other'}"""
+# Looks at every frame from the first one on: the room must not flash by.
+WATCH = "()=>{window.shown=new Set();const f=(" + COLOUR + ");window.watch=setInterval(()=>{const c=f();if(c)shown.add(c)},40)}"
 KEEP = "{const N=RTCPeerConnection;window.peers=[];window.RTCPeerConnection=class extends N{constructor(o){super(o);peers.push(this)}}}"
 try:
     asked()
@@ -184,6 +190,52 @@ try:
         path = "/opt/pw-browsers/chromium"
         browser = pw.chromium.launch(args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required"],
                                      **({"executable_path": path} if os.environ.get("MB_SANDBOX") and os.path.exists(path) else {}))
+        # Before the lesson: the own picture, the loudness and a background. What is set there goes on into the call.
+        room = call(action="create", teacherToken="fixture")
+        call(action="board-write", base=0, raw=json.dumps({"pi": 0, "pages": [[]]}), room=room["room"], token=room["token"])
+        guest = call(action="join", room=room["room"], token=room["invite"])
+        teacher, pupil = member(browser, room, room["token"], "owner", script=KEEP + TRACKS), member(browser, room, guest["token"], "viewer", script=KEEP + TRACKS)
+        t, p = opened(teacher), pupil.locator(PANEL)
+        assert teacher.evaluate("taken.length") == 0, "the camera waits for a tap"
+        t.locator("[data-check]").click()
+        teacher.wait_for_function("document.querySelector('[data-self]').videoWidth>0", timeout=15000)
+        teacher.wait_for_function("/scaleX\\(0\\.[2-9]|scaleX\\(1/.test(document.querySelector('[data-level] i').style.transform)", timeout=15000)
+        assert teacher.evaluate("peers.length") == 0 and not [a for a, _ in actions if a == "video-start"], "nobody sees the check"
+        t.locator("[data-choice=violet]").click()
+        expect(t.locator("[data-choice=violet]")).to_have_attribute("aria-pressed", "true", timeout=60000)
+        switch(t, "mic", False)
+        shot(teacher, "perevirka")
+        pupil.evaluate(WATCH)
+        t.locator("[data-start]").click()
+        expect(t.locator("[data-leave]")).to_be_visible(timeout=20000)
+        pupil.locator("[data-call-enter]").click()
+        pupil.wait_for_function(PLAYS, timeout=20000)
+        pupil.wait_for_function("shown.has('violet')", timeout=10000)
+        assert pupil.evaluate("[...shown]") == ["violet"], "the room was seen"
+        expect(t.locator("[data-mic]")).to_have_attribute("aria-pressed", "false")
+        expect(t.locator("[data-camera]")).to_have_attribute("aria-pressed", "true")
+        # Another background and none at all, without leaving the call. Camera off and on keeps the choice.
+        t.locator("[data-background] summary").click()
+        t.locator("[data-choice=none]").click()
+        pupil.wait_for_function("shown.has('room')", timeout=15000)
+        t.locator("[data-choice=violet]").click()
+        expect(t.locator("[data-choice=violet]")).to_have_attribute("aria-pressed", "true", timeout=30000)
+        pupil.wait_for_function("(" + COLOUR + ")()==='violet'", timeout=10000)
+        switch(t, "camera", False)
+        assert teacher.evaluate("taken.every(x=>x.kind!=='video'||x.readyState==='ended')"), "the camera light stays on"
+        pupil.wait_for_function("document.querySelectorAll('#mb-livekit-panel .mb-lk-tile:not([data-local]) video').length===0", timeout=5000)
+        pupil.evaluate("shown.clear()")
+        switch(t, "camera")
+        pupil.wait_for_function("shown.has('violet')", timeout=30000)
+        assert pupil.evaluate("[...shown]") == ["violet"], "the room was seen after the camera came back"
+        t.locator("[data-leave]").click()
+        teacher.locator("#mb-action-dialog[open] .mb-action-primary").click()
+        expect(p).to_have_count(0, timeout=10000)
+        for page in (teacher, pupil):
+            assert page.evaluate("taken.every(x=>x.readyState==='ended')"), "a device stays on after the end"
+            page.context.close()
+        print("PASS camera check, level of the microphone, backgrounds before and during the call, the room is never seen", flush=True)
+
         room, teacher, pupil, t, p = lesson(browser, KEEP)
         # An open text editor is saved and closed on the way to the video panel.
         teacher.evaluate("mb19.selectTool('text')")

@@ -163,7 +163,7 @@ try:
         p.locator("[data-quiet]").click()
         expect(p.locator("[data-camera]")).to_be_visible(timeout=15000)
         for panel in (t, p):
-            assert panel.locator("video").count() == 0
+            assert panel.locator("video:not([data-self])").count() == 0
             for name in ("camera", "mic"):
                 expect(panel.locator(f"[data-{name}]")).to_have_attribute("aria-pressed", "false")
         for panel in (t, p):
@@ -239,7 +239,7 @@ try:
         t.locator("[data-members] button").click()
         teacher.locator("#mb-action-dialog[open] .mb-action-primary").click()
         expect(p.locator("[data-leave]")).to_be_hidden(timeout=5000)
-        assert p.locator("video,audio").count() == 0
+        assert p.locator("video:not([data-self]),audio").count() == 0
         expect(t.locator(".mb-lk-tile")).to_have_count(1, timeout=5000)
         assert relay.evaluate("flowing()") == 0
         refused = exchange({"action": "video-connect", "room": room["room"], "token": guest["token"], "generation": secret["generation"]})

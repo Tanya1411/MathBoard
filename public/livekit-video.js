@@ -15,7 +15,7 @@ const inCall=()=>connected()||!!room&&['reconnecting','signalReconnecting'].incl
 const ACCESS_GRACE=60000;
 let unverifiedSince=0,notice='';
 // The teacher ends the lesson for everyone. A pupil who has asked to come in waits here with the chosen devices.
-let waiting=null,prompting=false,soundBlocked=false,teacherSeen=false,teacherGone=0,relayWhy='';
+let preview=null,waiting=null,prompting=false,soundBlocked=false,teacherSeen=false,teacherGone=0,relayWhy='';
 const TEACHER_GRACE=120000;
 const refused=e=>!api()?.available()||[400,401,403,404,409,410].includes(e?.code);
 function trustedEndpoint(url){
@@ -60,15 +60,18 @@ function render(){
   ['trial',!!state?.owner&&!!state?.trial&&!active&&!state?.stopping,!busy],
   // In the call the red button already ends the lesson, so this one is for a teacher outside of it.
   ['end',!!state?.owner&&(active&&!room||state?.stopping),!busy],
-  ['join',ok&&active&&!online&&!waiting,!busy&&!room],['quiet',ok&&active&&!online&&!waiting,!busy&&!room],
+  ['join',ok&&active&&!online&&!waiting,!busy&&!room],['quiet',ok&&active&&!online&&!waiting&&!preview,!busy&&!room],
   ['leave',!!room,!busy||!!room],
   // During a reconnect media can only be switched off.
-  ['mic',online,!busy&&(steady||!!local?.isMicrophoneEnabled)],['camera',online,!busy&&(steady||!!local?.isCameraEnabled)],
+  ['mic',online||!!preview,!busy&&(!!preview||steady||!!local?.isMicrophoneEnabled)],['camera',online||!!preview,!busy&&(!!preview||steady||!!local?.isCameraEnabled)],
+  ['check',ok&&!room&&!preview&&!state?.stopping,!busy],
   ['share',canShare()||online&&!!local?.isScreenShareEnabled,!busy],['sound',online&&soundBlocked,!busy],['refresh',true,!busy]
  ]){
   const el=$('[data-'+key+']');el.hidden=!show;el.disabled=!enabled;
  }
- panel.toggleAttribute('data-online',online);
+ panel.toggleAttribute('data-online',online);panel.toggleAttribute('data-preview',!!preview&&!room);
+ $('[data-level]').hidden=!preview||!!room;$('[data-self]').hidden=!preview?.camera;
+ const back=$('[data-background]');back.hidden=!online&&!preview;if(preview&&!back.seen){back.seen=true;back.open=true}
  $('[data-join]').textContent=state?.owner?'Повернутися у відеоурок':'Увійти у відеоурок';
  $('[data-leave] span').textContent=state?.owner?'Кінець':'Вийти';
  $('[data-leave]').setAttribute('aria-label',state?.owner?'Завершити відеоурок для всіх':'Вийти з відеоуроку');
@@ -76,8 +79,8 @@ function render(){
  const now=(state?.members||[]).filter(m=>m.online!==false).map(m=>m.alias||m.number||m.label);
  const entry=$('[data-entry]');
  entry.hidden=!ok||online||!!waiting||!!state?.stopping||!active&&!state?.owner;
- entry.textContent=(state?.owner&&!active?now.length?'Запрошені: '+now.join(', ')+'. ':'Учні отримають запрошення на свою дошку. ':'')+'Камера й мікрофон увімкнуться одразу.';
- const mic=room?.localParticipant?.isMicrophoneEnabled,camera=room?.localParticipant?.isCameraEnabled;
+ entry.textContent=(state?.owner&&!active?now.length?'Запрошені: '+now.join(', ')+'. ':'Учні отримають запрошення на свою дошку. ':'')+(preview?'Увійдете так, як налаштували тут.':'Камера й мікрофон увімкнуться одразу.');
+ const set=room?{mic:local?.isMicrophoneEnabled,camera:local?.isCameraEnabled}:preview||{},{mic,camera}=set;
  markControl('mic',mic,mic?'Вимкнути мікрофон':'Увімкнути мікрофон');
  markControl('camera',camera,camera?'Вимкнути камеру':'Увімкнути камеру');
  const sharing=!!room?.localParticipant?.isScreenShareEnabled;
@@ -244,7 +247,7 @@ function removeParticipant(p){
  tiles.get(p.identity)?.remove();tiles.delete(p.identity);updateParticipants();
 }
 function disconnect(){const old=room;room=null;soundBlocked=false;teacherSeen=false;teacherGone=0;epoch++;clearInterval(measureTimer);clearMedia();if(old)Promise.resolve(old.disconnect()).catch(()=>{});render();}
-function shutdown(){clearTimeout(accessTimer);releaseDock();clearTimeout(poll);poll=null;notice='';unverifiedSince=0;disconnect();waiting=null;panel?.remove();panel=null;state=null;busy=false;collapsed=false;window.dispatchEvent(new Event('mb-call-panel'));document.querySelector('#mb-livekit-open')?.setAttribute('aria-expanded','false');}
+function shutdown(){endPreview();clearTimeout(accessTimer);releaseDock();clearTimeout(poll);poll=null;notice='';unverifiedSince=0;disconnect();waiting=null;panel?.remove();panel=null;state=null;busy=false;collapsed=false;window.dispatchEvent(new Event('mb-call-panel'));document.querySelector('#mb-livekit-open')?.setAttribute('aria-expanded','false');}
 function description(){
  if(state?.stopping)return 'Завершення відеозустрічі не підтверджено. Власник може повторити дію.';
  if(!state?.configured)return 'Відеозв’язок ще не налаштовано на сервері.';
@@ -449,7 +452,7 @@ async function moveToServer(r){
    await joinServer();
    const p=room?.localParticipant;if(!p||host!==panel||!connected())return;
    if(kept.mic)await p.setMicrophoneEnabled(true);
-   if(kept.camera)await p.setCameraEnabled(true);
+   if(kept.camera)await setCamera(room,true);
    if(kept.screen?.readyState==='live'){await p.publishTrack(kept.screen,{source:'screen_share'});taken=true;}
    say(description());
   }finally{if(!taken)kept.screen?.stop();}
@@ -501,24 +504,127 @@ async function joinServer(){
 }
 // The browser asks for camera and microphone together, and before the call: an open question must not hold up
 // the connection to the other person. The devices are let go again and taken by the call itself.
-async function allowDevices(){
+async function allowDevices(hold=false){
  const media=navigator.mediaDevices;
  if(!media?.getUserMedia)return {mic:false,camera:false,problem:'Цей браузер не дає доступу до камери й мікрофона.'};
- const ask=async kinds=>{for(const t of (await media.getUserMedia(kinds)).getTracks())t.stop()};
- try{await ask({audio:true,video:true});return {mic:true,camera:true}}
+ const tracks=[],ask=async kinds=>{for(const t of (await media.getUserMedia(kinds)).getTracks())if(hold)tracks.push(t);else t.stop()};
+ try{await ask({audio:true,video:hold?HD.video:true});return {mic:true,camera:true,tracks}}
  catch(first){
-  try{await ask({audio:true});return {mic:true,camera:false,problem:mediaError('camera',first)}}catch(second){
+  try{await ask({audio:true});return {mic:true,camera:false,tracks,problem:mediaError('camera',first)}}catch(second){
    if(first?.name==='NotAllowedError'&&second?.name==='NotAllowedError')return {mic:false,camera:false,problem:'Браузер заборонив камеру й мікрофон. Дозвольте їх у налаштуваннях сайту біля адреси.'};
-   try{await ask({video:true});return {mic:false,camera:true,problem:mediaError('mic',second)}}catch{return {mic:false,camera:false,problem:mediaError('mic',second)}}
+   try{await ask({video:true});return {mic:false,camera:true,tracks,problem:mediaError('mic',second)}}catch{return {mic:false,camera:false,problem:mediaError('mic',second)}}
   }
  }
+}
+const HD={video:{width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30,max:30}}};
+const cameraView=()=>loadPeer('./camera-view.js','mbCamera').then(view=>{view.onTrouble(message=>{if(panel)say(message)});return view},()=>null);
+// LiveKit opens the plain camera itself. A picture with a background, or a camera that is already being checked, is given to it.
+async function setCamera(r,on){
+ const p=r.localParticipant;
+ if(r.peer){await cameraView();return p.setCameraEnabled(on)}
+ if(!on){const own=r.ownCamera;r.ownCamera=null;return own?p.unpublishTrack(own,true):p.setCameraEnabled(false)}
+ const view=await cameraView();
+ if(!view||view.choice==='none'&&!view.live)return p.setCameraEnabled(true);
+ const track=(await view.open(HD)).getVideoTracks()[0];
+ if(room!==r){track.stop();return}
+ const plain=[...(p.trackPublications?.values?.()||[])].find(pub=>pub.source==='camera'&&pub.track);
+ if(plain)await p.unpublishTrack(plain.track,true);
+ r.ownCamera=(await p.publishTrack(track,{source:'camera'}))?.track||track;
+}
+// Before the lesson: the own picture, the loudness of the microphone and the background. Nobody else sees or hears it.
+async function startPreview(){
+ const host=panel;if(room||preview)return;
+ say('Дозвольте браузеру камеру й мікрофон.');prompting=true;
+ let got;const view=await cameraView();
+ try{got=await allowDevices(true)}finally{prompting=false}
+ if(host!==panel||room||preview){for(const t of got.tracks||[])t.stop();return}
+ if(!got.mic&&!got.camera)return say(got.problem);
+ const p=preview={mic:got.mic,camera:got.camera,sound:null,context:null,timer:null};
+ for(const t of got.tracks){
+  if(t.kind==='audio')p.sound=t;
+  else if(view)view.adopt(t);
+  else{t.stop();p.camera=false}
+ }
+ hearPreview(p);render();
+ let problem=got.problem;
+ if(p.camera)try{await showPreview(p)}catch(e){if(preview===p){p.camera=false;problem=e.background?e.message:mediaError('camera',e)}}
+ if(preview!==p)return;
+ render();say(problem||'Так вас побачать. Скажіть щось: смужка має рухатися.');
+}
+async function showPreview(p){
+ const stream=await window.mbCamera.open(HD);if(preview!==p||!p.camera){if(!room)window.mbCamera.close();return}
+ const el=$('[data-self]');el.srcObject=stream;el.play?.().catch(()=>{});
+ stream.getVideoTracks()[0].onended=()=>{if(preview===p){p.camera=false;el.srcObject=null;render()}};
+}
+function hearPreview(p){
+ const Context=window.AudioContext||window.webkitAudioContext;if(!p.sound||!Context)return;
+ const c=p.context=new Context(),ear=c.createAnalyser(),data=new Uint8Array(ear.fftSize=1024);
+ c.createMediaStreamSource(new MediaStream([p.sound])).connect(ear);c.resume?.().catch(()=>{});let level=0;
+ p.timer=setInterval(()=>{
+  if(preview!==p)return;
+  ear.getByteTimeDomainData(data);let top=0;for(const v of data)top=Math.max(top,Math.abs(v-128)/128);
+  // Quiet speech is already well visible.
+  level=Math.max(Math.min(1,Math.sqrt(top)*1.15),level*.8);if(!p.mic||top<.012&&level<.15)level=0;
+  $('[data-level] i').style.transform='scaleX('+level.toFixed(2)+')';
+ },80);
+}
+async function togglePreview(kind){
+ const p=preview;if(!p)return;
+ if(kind==='mic'){
+  if(!p.sound||p.sound.readyState!=='live'){
+   prompting=true;let t;try{t=(await navigator.mediaDevices.getUserMedia({audio:true})).getAudioTracks()[0]}catch(e){throw Error(mediaError('mic',e))}finally{prompting=false}
+   if(preview!==p){t.stop();return}
+   clearInterval(p.timer);p.context?.close().catch(()=>{});p.sound=t;hearPreview(p);p.mic=true;
+  }else p.mic=!p.mic;
+  p.sound.enabled=p.mic;
+ }else if(p.camera){p.camera=false;$('[data-self]').srcObject=null;window.mbCamera?.close()}
+ else{
+  p.camera=true;prompting=true;
+  try{await showPreview(p)}catch(e){p.camera=false;throw Error(e.background?e.message:mediaError('camera',e))}finally{prompting=false}
+ }
+}
+// The camera goes on into the call. Otherwise it is switched off here.
+function endPreview(keepCamera=false){
+ const p=preview;if(!p)return;preview=null;
+ clearInterval(p.timer);p.sound?.stop();p.context?.close().catch(()=>{});if(panel)$('[data-background]').open=false;
+ const el=$('[data-self]');if(el)el.srcObject=null;
+ if(!keepCamera)window.mbCamera?.close();
+}
+async function paintBackgrounds(){
+ const host=panel,view=await cameraView(),box=$('[data-choices]');if(!view||host!==panel||!box)return;
+ if(!box.children.length)for(const [id,name] of view.CHOICES){
+  const b=document.createElement('button');b.type='button';b.dataset.choice=id;b.setAttribute('aria-label',name);b.title=name;
+  b.innerHTML='<i></i><span></span>';b.lastElementChild.textContent=name;
+  b.onclick=()=>{if(id==='own'&&(!window.localStorage.getItem('mb-camera-own-background')||view.choice==='own'))$('[data-own]').click();else run(()=>chooseBackground(id))};
+  box.append(b);
+ }
+ for(const b of box.children){
+  const id=b.dataset.choice,picture=await view.sample(id);
+  if(picture)b.firstElementChild.style.backgroundImage='url("'+picture+'")';
+  b.setAttribute('aria-pressed',String(view.choice===id));
+ }
+ const own=box.querySelector('[data-choice="own"]');if(view.choice==='own')own.title='Натисніть ще раз, щоб змінити картинку';
+}
+async function chooseBackground(id){
+ const host=panel,view=await cameraView();if(!view)return;
+ if(id!=='none')say('Готуємо фон…');
+ try{
+  const plain=!!room&&!room.peer&&!room.ownCamera&&!!room.localParticipant?.isCameraEnabled&&!view.live;
+  const track=await view.choose(id),r=room;
+  if(host!==panel)return;
+  if(preview?.camera&&!r)await showPreview(preview);
+  else if(r&&plain){if(id!=='none')try{await setCamera(r,true)}catch(e){await view.choose('none');throw e}}
+  else if(r&&track){if(r.peer)await r.peer.swap(track);else await r.ownCamera?.replaceTrack?.(track,true)}
+  if(host===panel)say(preview&&!room?'Так вас побачать.':description());
+ }finally{if(host===panel)paintBackgrounds()}
 }
 // One tap: devices, the lesson itself when the teacher begins it, the teacher's consent when it is needed, and the call.
 async function enter(quiet=false,service={direct:!!window.RTCPeerConnection}){
  const host=panel;if(!state)await refresh();
  if(host!==panel||room||!state?.configured&&!state?.trial)return;
  let devices={mic:false,camera:false};
- if(!quiet){say('Дозвольте браузеру камеру й мікрофон.');prompting=true;try{devices=await allowDevices()}finally{prompting=false}}
+ if(preview)devices={mic:preview.mic,camera:preview.camera};
+ else if(!quiet){say('Дозвольте браузеру камеру й мікрофон.');prompting=true;try{devices=await allowDevices()}finally{prompting=false}}
  if(host!==panel||room)return;
  if(state?.owner&&!state.active){
   if(state.cloud&&!window.RTCPeerConnection)await sdk();
@@ -533,12 +639,13 @@ async function enter(quiet=false,service={direct:!!window.RTCPeerConnection}){
  await enterWith(devices);
 }
 async function enterWith(devices){
+ if(preview)devices={mic:preview.mic,camera:preview.camera};
  const host=panel;await join();
  const r=room,p=r?.localParticipant;if(!p||host!==panel||!connected())return;
- const problems=devices.problem?[devices.problem]:[];
- for(const [kind,method] of [['mic','setMicrophoneEnabled'],['camera','setCameraEnabled']])if(devices[kind]){
-  try{await p[method](true)}catch(e){problems.push(mediaError(kind,e))}
-  if(room!==r||panel!==host){for(const off of ['setMicrophoneEnabled','setCameraEnabled'])try{await p[off](false)}catch{}return}
+ const problems=devices.problem?[devices.problem]:[];endPreview(devices.camera);
+ for(const kind of ['mic','camera'])if(devices[kind]){
+  try{kind==='mic'?await p.setMicrophoneEnabled(true):await setCamera(r,true)}catch(e){problems.push(e?.background?e.message:mediaError(kind,e))}
+  if(room!==r||panel!==host){try{await p.setMicrophoneEnabled(false)}catch{}try{await setCamera(r,false)}catch{}window.mbCamera?.close();return}
  }
  render();say(problems[0]||description());
 }
@@ -559,16 +666,17 @@ async function toggleMedia(kind){
  try{
   prompting=!enabled;
   if(kind==='share')await p.setScreenShareEnabled(!enabled,{audio:false});
+  else if(kind==='camera')await setCamera(r,!enabled);
   else await p[method](!enabled);
  }catch(e){
   // Only the trial transport words its own network failures.
-  throw Error(r.peer&&e?.constructor===Error?e.message:mediaError(kind,e));
+  throw Error((r.peer||e?.background)&&e?.constructor===Error?e.message:mediaError(kind,e));
  }
  finally{
   prompting=false;
   // A permission prompt can outlive the panel or room. Never leave that old
   // participant's media enabled after the awaited operation completes.
-  if(!enabled&&(room!==r||panel!==host))try{await p[method](false)}catch{}
+  if(!enabled&&(room!==r||panel!==host))try{kind==='camera'?await setCamera(r,false):await p[method](false)}catch{}
   if(kind==='share'&&!enabled){
    if(host===panel)render();
    host.removeAttribute('data-starting-share');
@@ -681,6 +789,8 @@ function updateParticipants(){
   el.toggleAttribute('data-muted',mic===false);
   el.querySelector('[data-muted-mark]').hidden=mic!==false;
  }
+ // LiveKit keeps the last frame of a camera that was switched off. The initial of the name says more.
+ for(const [track,el] of media)if(track.kind==='video'&&!el.dataset.screen)el.hidden=!!track.isMuted;
 }
 function open(){
  if(!api()?.available())return;
@@ -694,7 +804,9 @@ function open(){
    <button type="button" data-close data-icon="close">Закрити відеопанель</button>
   </header>
   <div class="mb-lk-body" id="mb-lk-body">
-   <div data-lobby>${icon('camera')}</div>
+   <div data-lobby>${icon('camera')}<video data-self muted autoplay playsinline aria-label="Ваше відео"></video></div>
+   <div data-level hidden role="img" aria-label="Гучність мікрофона">${icon('mic')}<b><i></i></b></div>
+   <button type="button" data-check hidden>Перевірити камеру й мікрофон</button>
    <div data-screen><button type="button" data-full data-icon="full">На весь екран</button></div>
    <div data-tiles></div><div data-audio hidden></div>
    <p data-status role="status" aria-live="polite">Перевірка доступу…</p>
@@ -706,6 +818,7 @@ function open(){
    <p data-entry hidden></p>
    <button type="button" data-trial hidden>Пробна зустріч через Cloudflare</button>
    <p data-report hidden></p>
+   <details data-background hidden><summary>Фон відео</summary><div data-choices role="group" aria-label="Фон відео"></div><input type="file" data-own accept="image/*" hidden></details>
    <p data-quality hidden></p>
    <details data-admissions open hidden><summary>Учасники</summary><div data-roster></div></details>
    <div class="mb-lk-tools">
@@ -740,12 +853,14 @@ function open(){
  $('[data-join]').onclick=()=>run(()=>enter());
  $('[data-quiet]').onclick=()=>run(()=>enter(true));
  $('[data-leave]').onclick=()=>confirmExit(false);
- $('[data-camera]').onclick=()=>run(()=>toggleMedia('camera'));
- $('[data-mic]').onclick=()=>run(()=>toggleMedia('mic'));
+ for(const kind of ['camera','mic'])$('[data-'+kind+']').onclick=()=>run(()=>preview&&!room?togglePreview(kind):toggleMedia(kind));
+ $('[data-check]').onclick=()=>run(startPreview);
+ $('[data-own]').onchange=e=>{const file=e.target.files?.[0];e.target.value='';if(file)run(async()=>{const view=await cameraView();if(!view)return;await view.setOwn(file);await chooseBackground('own')})};
+ $('[data-background]').addEventListener('toggle',e=>{if(e.target.open)paintBackgrounds()});
  $('[data-sound]').onclick=()=>run(async()=>{await room?.startAudio();});
  panel.addEventListener('keydown',e=>e.stopPropagation());
  window.dispatchEvent(new Event('mb-call-panel'));
- run(refresh);schedule();
+ cameraView();run(refresh);schedule();
 }
 // From the invitation on the board straight into the lesson.
 async function openAndEnter(){
@@ -817,6 +932,21 @@ html body.mb-lk-docked>#mb-room-waiting{left:calc((100vw + var(--lk-offset))/2);
 #mb-livekit-panel .mb-lk-body>*{flex:none}
 #mb-livekit-panel [data-lobby]{display:grid;place-items:center;min-height:80px;aspect-ratio:16/9;width:100%;border-radius:10px;background:radial-gradient(ellipse at 50% 100%,#273b56,#202634 75%)}
 #mb-livekit-panel [data-lobby] svg{width:52px;height:52px;border-radius:50%;padding:13px;background:#3e5473;color:#dbeafe}
+#mb-livekit-panel [data-lobby]>*{grid-area:1/1}
+#mb-livekit-panel [data-lobby]{overflow:hidden}
+#mb-livekit-panel [data-self]{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);background:#12151a}
+#mb-livekit-panel [data-level]{display:flex;align-items:center;gap:7px;color:var(--lk-muted)}
+#mb-livekit-panel [data-level] b{flex:1;height:8px;border-radius:4px;background:#2c323f;overflow:hidden}
+#mb-livekit-panel [data-level] i{display:block;height:100%;background:var(--lk-green);transform:scaleX(0);transform-origin:left;transition:transform .08s linear}
+#mb-livekit-panel [data-level] .mb-lk-strike{display:none}
+#mb-livekit-panel [data-check]{min-height:40px;background:transparent;border-color:#4c5a75;color:#dbe5f6}
+#mb-livekit-panel [data-choices]{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:6px;padding:4px 0}
+#mb-livekit-panel [data-choice]{flex-direction:column;justify-content:flex-start;gap:3px;padding:3px;font-size:10.5px;font-weight:500;background:transparent}
+#mb-livekit-panel [data-choice] i{display:block;width:100%;aspect-ratio:16/10;border-radius:6px;background:#3a4252 center/cover no-repeat}
+#mb-livekit-panel [data-choice="none"] i{background-image:linear-gradient(to top right,transparent 47%,#ff6978 48% 52%,transparent 53%)}
+#mb-livekit-panel [data-choice="blur"] i{background-image:radial-gradient(circle at 50% 60%,#aeb9ce 12%,#6c7891 32%,#465066 70%)}
+#mb-livekit-panel [data-choice="own"] i:not([style]){background-image:linear-gradient(#dbe5f6,#dbe5f6),linear-gradient(#dbe5f6,#dbe5f6);background-size:16px 2px,2px 16px}
+#mb-livekit-panel [data-choice][aria-pressed="true"]{background:#654db5}
 #mb-livekit-panel[data-online] [data-lobby],#mb-livekit-panel:has(.mb-lk-tile) [data-lobby]{display:none}
 #mb-livekit-panel [data-status]{font-size:13px;color:#e5eaf4}
 #mb-livekit-panel[data-online] [data-status]{font-size:12px;color:var(--lk-muted)}
@@ -867,7 +997,7 @@ body:has(#mb310-rooms [data-cursor-names]:not(:checked)) #mb-livekit-panel [data
 #mb-livekit-panel .mb-lk-tile[data-local] video{transform:scaleX(-1)}
 #mb-livekit-panel .mb-lk-tile [data-avatar]{display:grid;place-items:center;font:600 clamp(14px,9cqi,25px) system-ui;border-radius:50%;width:27%;aspect-ratio:1;margin-bottom:6%;background:#526aa9}
 #mb-livekit-panel .mb-lk-tile:nth-child(even) [data-avatar]{background:#476e74}
-#mb-livekit-panel .mb-lk-tile:has(video) [data-avatar]{visibility:hidden}
+#mb-livekit-panel .mb-lk-tile:has(video:not([hidden])) [data-avatar]{visibility:hidden}
 #mb-livekit-panel .mb-lk-name{display:flex;align-items:center;gap:3px;position:absolute;bottom:5px;left:5px;max-width:calc(100% - 10px);font-size:12px;line-height:1.3;border-radius:5px;background:#090b10cf;padding:3px 6px;color:white}
 #mb-livekit-panel .mb-lk-name bdi{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #mb-livekit-panel .mb-lk-name svg{width:14px;height:14px}

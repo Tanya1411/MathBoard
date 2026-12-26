@@ -4,7 +4,8 @@
 const LINES=['audio','video','screen'],LIMIT={audio:48000,video:900000,screen:2500000};
 const wait=ms=>new Promise(done=>setTimeout(done,ms));
 const capture=kind=>kind==='screen'?navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:15,max:15}},audio:false}):
- navigator.mediaDevices.getUserMedia(kind==='video'?{video:{width:{ideal:640},height:{ideal:360},frameRate:{ideal:24,max:24}}}:{audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+ kind==='video'?window.mbCamera?window.mbCamera.open({video:{width:{ideal:640},height:{ideal:360},frameRate:{ideal:24,max:24}}}):navigator.mediaDevices.getUserMedia({video:{width:{ideal:640},height:{ideal:360},frameRate:{ideal:24,max:24}}}):
+ navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
 function create({request,generation,onTrack=()=>{},onEnd=()=>{},onMic=()=>{},onLocal=()=>{},onChange=()=>{},onSpeaking=()=>{},onLost=()=>{},ask=()=>{}}){
  let attempt=null,joined=false,other=null,deadline=null,closed=false,mic=false,link=null,tail=Promise.resolve(),restoring=false,failing=false;
  const local=new Map();
@@ -133,6 +134,12 @@ function create({request,generation,onTrack=()=>{},onEnd=()=>{},onMic=()=>{},onL
   const track=local.get(kind);if(!track)return;
   track.onended=null;track.stop();onLocal(null,kind);await put(kind,null);onChange();
  }
+ // Another background: the same line goes on with another picture.
+ async function swap(track){
+  const old=local.get('video');if(!old||old===track)return;
+  old.onended=null;track.onended=()=>{if(local.get('video')===track)stop('video')};
+  onLocal(track,'video');await put('video',track);
+ }
  return {
   // Answers false when the call has moved to LiveKit in the meantime.
   async join(){const r=await call('join');if(r.relay)return false;attempt=r.attempt;joined=true;return true},
@@ -150,7 +157,7 @@ function create({request,generation,onTrack=()=>{},onEnd=()=>{},onMic=()=>{},onL
    if(local.has('audio'))local.get('audio').enabled=on;
    mic=on&&local.has('audio');tell();onChange();
   },
-  setCamera:on=>on?start('video'):stop('video'),setScreen:on=>on?start('screen'):stop('screen'),
+  swap,setCamera:on=>on?start('video'):stop('video'),setScreen:on=>on?start('screen'):stop('screen'),
   received:async()=>undefined,reports:()=>up()?[link.pc.getStats()]:[],
   get attempt(){return attempt},get mic(){return mic},get camera(){return local.has('video')},get screen(){return local.has('screen')},
   get state(){return closed||!joined?'disconnected':restoring?'reconnecting':'connected'}

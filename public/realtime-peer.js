@@ -7,7 +7,8 @@ const LAYERS=[{rid:'a',maxBitrate:450000},{rid:'b',scaleResolutionDownBy:2,maxBi
 const RETRY=[0,1000,2000,4000,8000,15000];
 const wait=ms=>new Promise(done=>setTimeout(done,ms));
 const capture=kind=>kind==='screen'?navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:15,max:15}},audio:false}):
- navigator.mediaDevices.getUserMedia(kind==='video'?{video:CAMERA}:{audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+ kind==='video'?window.mbCamera?window.mbCamera.open({video:CAMERA}):navigator.mediaDevices.getUserMedia({video:CAMERA}):
+ navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
 function create({request,generation,onTrack=()=>{},onEnd=()=>{},onLocal=()=>{},onChange=()=>{},onSpeaking=()=>{},onLost=()=>{}}){
  let attempt=null,closed=false,mic=false,past=0,speakTimer=null,pullTimer=null;
  const local=new Map(),wanted=new Map(),got=new Map(),byMid=new Map();
@@ -136,6 +137,12 @@ function create({request,generation,onTrack=()=>{},onEnd=()=>{},onLocal=()=>{},o
   mic=on;onChange();
   await call('video-mic',{on});
  }
+ // Another background: the same published line goes on with another picture.
+ async function swap(track){
+  const item=local.get('video');if(!item||item.track===track)return;
+  item.track.onended=null;track.onended=()=>{if(local.get('video')===item)stop('video').catch(()=>{})};
+  item.track=track;onLocal(track,'video');await item.trx?.sender.replaceTrack(track).catch(()=>{});
+ }
  function sync(people){
   const now=new Map((people||[]).flatMap(p=>p.tracks.map(t=>[t.id,{id:t.id,kind:t.kind,person:p.id}])));
   for(const id of [...wanted.keys()])if(!now.has(id)){wanted.delete(id);got.delete(id);onEnd(id)}
@@ -175,7 +182,7 @@ function create({request,generation,onTrack=()=>{},onEnd=()=>{},onLocal=()=>{},o
   },
   // Devices go off at once, even when the server does not answer.
   silence(){for(const {track} of local.values()){track.enabled=false;if(track.kind==='video')track.stop()}},
-  sync,received,setMic,setCamera:on=>on?start('video'):stop('video'),setScreen:on=>on?start('screen'):stop('screen'),
+  sync,received,setMic,swap,setCamera:on=>on?start('video'):stop('video'),setScreen:on=>on?start('screen'):stop('screen'),
   reports:()=>into.pc?[into.pc.getStats()]:[],
   get attempt(){return attempt},get mic(){return mic},get camera(){return local.has('video')},get screen(){return local.has('screen')},
   get state(){return closed||!attempt?'disconnected':out.repairing||into.repairing?'reconnecting':'connected'}

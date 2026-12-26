@@ -250,6 +250,7 @@ with sync_playwright() as p:
     assert not errors, errors
     # HTTPS fixture only. No network, screen capture, account or Cloud project.
     page.route('https://mathboard-livekit-preview.pages.dev/**',lambda route:route.fulfill(status=200,body='<main></main>',content_type='text/html'))
+    page.route('**/camera-view.js',lambda r:r.fulfill(path=str(ROOT/'camera-view.js'),content_type='application/javascript'))
     page.goto('https://mathboard-livekit-preview.pages.dev/')
     page.add_script_tag(path=str(ROOT / 'action-dialogs.js'))
     confirm=page.locator('#mb-action-dialog[open]')
