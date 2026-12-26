@@ -1,7 +1,7 @@
 // A call of two people straight between their browsers. The board server passes one offer and one answer.
 // The connection has three fixed lines from the start, so switching a camera or a screen needs no new exchange.
 (()=>{'use strict';
-const LINES=['audio','video','screen'],LIMIT={audio:48000,video:900000,screen:2500000};
+const LINES=['audio','video','screen'],LIMIT={audio:48000,video:2000000,screen:2500000};
 // A browser's own words about its routes tell early that a direct connection is unlikely: its router gives every
 // server another port, and there is no common IPv6. It still gets a try, only a shorter one.
 const rows=(sdp,type)=>[...(sdp||'').matchAll(/^a=candidate:\S+ \d+ udp \d+ (\S+) (\d+) typ (\S+)(?: raddr (\S+) rport (\d+))?/gim)].filter(m=>m[3]===type);
@@ -12,9 +12,11 @@ function strict(sdp){
 }
 const wide=sdp=>rows(sdp,'host').some(m=>/^[23][0-9a-f]{3}:/i.test(m[1]));
 const unlikely=(a,b)=>(strict(a)||strict(b))&&!(wide(a)&&wide(b));
+// The most that is asked for. The browser lowers the picture by itself when the network or the device cannot keep up.
+const HD={video:{width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30,max:30}}};
 const wait=ms=>new Promise(done=>setTimeout(done,ms));
 const capture=kind=>kind==='screen'?navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:15,max:15}},audio:false}):
- kind==='video'?window.mbCamera?window.mbCamera.open({video:{width:{ideal:640},height:{ideal:360},frameRate:{ideal:24,max:24}}}):navigator.mediaDevices.getUserMedia({video:{width:{ideal:640},height:{ideal:360},frameRate:{ideal:24,max:24}}}):
+ kind==='video'?window.mbCamera?window.mbCamera.open(HD):navigator.mediaDevices.getUserMedia(HD):
  navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
 function create({request,generation,onTrack=()=>{},onEnd=()=>{},onMic=()=>{},onLocal=()=>{},onChange=()=>{},onSpeaking=()=>{},onLost=()=>{},ask=()=>{}}){
  let attempt=null,joined=false,other=null,deadline=null,closed=false,mic=false,link=null,tail=Promise.resolve(),restoring=false,failing=false,worked=false;

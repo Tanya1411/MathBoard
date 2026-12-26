@@ -31,7 +31,7 @@ self.onmessage=async e=>{
  // Coming closer without a background needs only the time, not the engine.
  if(clock){setInterval(()=>self.postMessage({tick:true}),40);self.postMessage({ready:true});return}
  try{
-  if(!segmenter){await load();self.postMessage({ready:true});setInterval(()=>self.postMessage({tick:true}),50);return}
+  if(!segmenter){await load();self.postMessage({ready:true});setInterval(()=>self.postMessage({tick:true}),40);return}
   const mask=find(picture);self.postMessage({mask:mask.buffer},[mask.buffer]);
  }catch(error){self.postMessage({error:String(error?.message||error)})}
  finally{picture?.close()}

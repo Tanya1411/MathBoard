@@ -1,7 +1,7 @@
 // The camera of a video lesson with a chosen background. The picture is changed on this device before it is sent,
 // so others never receive the room behind the person.
 (()=>{'use strict';
-const HOME=document.currentScript.src.replace(/[^/]*$/,''),KEY='mb-camera-background',ZOOM='mb-camera-zoom',LOOK='mb-camera-look',OWN='mb-camera-own-background',SIZE=256,LONG=640;
+const HOME=document.currentScript.src.replace(/[^/]*$/,''),KEY='mb-camera-background',ZOOM='mb-camera-zoom',LOOK='mb-camera-look',OWN='mb-camera-own-background',SIZE=256,SMALL=640,LARGE=960;
 const canvas=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
 const keep=(key,value)=>{try{localStorage.setItem(key,value);return true}catch{return false}};
 const kept=key=>{try{return localStorage.getItem(key)}catch{return null}};
@@ -108,7 +108,7 @@ function glass(fragment,alpha,names){
   const {width:w,height:h}=pictures[0];
   if(c.width!==w||c.height!==h){c.width=w;c.height=h;gl.viewport(0,0,w,h)}
   pictures.forEach((from,i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,from)});
-  gl.uniform2f(size,1/w,1/h);if(amount)gl.uniform1f(amount,strength);
+  const k=Math.max(w,h)/SMALL;gl.uniform2f(size,k/w,k/h);if(amount)gl.uniform1f(amount,strength);
   gl.drawArrays(gl.TRIANGLES,0,3);return c;
  }};
 }
@@ -149,6 +149,12 @@ async function backdrop(id,w,h){
  else DRAW[id](x,w,h);
  return c;
 }
+// A larger picture is worth it only with a real graphics chip. A device that falls behind gets the small one until the page is closed.
+let large;
+const long=()=>{
+ if(large===undefined)try{large=(navigator.hardwareConcurrency||4)>=4&&!!canvas(1,1).getContext('webgl',{failIfMajorPerformanceCaveat:true})}catch{large=false}
+ return large?LARGE:SMALL;
+};
 function until(test,ms){return new Promise((done,fail)=>{const from=Date.now(),t=setInterval(()=>{let ok;try{ok=test()}catch(e){clearInterval(t);return fail(e)}if(ok){clearInterval(t);done()}else if(Date.now()-from>ms){clearInterval(t);fail(Error('timeout'))}},30)})}
 async function build(source,id){
  const video=document.createElement('video');video.muted=true;video.playsInline=true;video.srcObject=new MediaStream([source]);
@@ -157,11 +163,18 @@ async function build(source,id){
   stop(){this.face?.remove();this.worker?.terminate();this.worker=null;video.srcObject=null;if(this.track&&this.track!==output)this.track.release()}};
  try{
   await video.play();await until(()=>video.videoWidth>0,8000);
-  const k=LONG/Math.max(video.videoWidth,video.videoHeight),w=Math.round(video.videoWidth*k/2)*2,h=Math.round(video.videoHeight*k/2)*2;
-  const out=canvas(w,h),frame=canvas(w,h),small=canvas(SIZE,SIZE),mask=canvas(SIZE,SIZE),soft=[canvas(w/4,h/4),canvas(w/16,h/16)],person=canvas(w,h),face=e.face=canvas(w,h);
+  let w,h,shown=id;
+  const out=canvas(2,2),frame=canvas(2,2),small=canvas(SIZE,SIZE),mask=canvas(SIZE,SIZE),soft=[canvas(2,2),canvas(2,2)],person=canvas(2,2),face=e.face=canvas(2,2);
+  const fit=()=>{
+   const k=long()/Math.max(video.videoWidth,video.videoHeight);w=Math.round(video.videoWidth*k/2)*2;h=Math.round(video.videoHeight*k/2)*2;
+   for(const [c,by] of [[out,1],[frame,1],[person,1],[face,1],[soft[0],4],[soft[1],16]]){c.width=w/by;c.height=h/by}
+  };
+  fit();
+  // The same track goes on with a smaller picture.
+  const shrink=async()=>{large=false;e.slow=0;cost=0;const next=shown;fit();await e.set(next)};
   const draw=out.getContext('2d'),fx=frame.getContext('2d'),sx=small.getContext('2d'),mx=mask.getContext('2d'),px=person.getContext('2d'),self=face.getContext('2d');
   face.dataset.face='';face.setAttribute('aria-hidden','true');
-  e.set=async next=>{const picture=await backdrop(next,w,h);e.back=picture;face.hidden=!picture};
+  e.set=async next=>{const picture=await backdrop(next,w,h);shown=next;e.back=picture;face.hidden=!picture};
   e.size=()=>{const s=scale();if(s<1)return {w:w*s,h:h*s,W:w,H:h};const z=Math.max(w/video.videoWidth,h/video.videoHeight)*s;return {w:video.videoWidth*z,h:video.videoHeight*z,W:w,H:h}};
   await e.set(id);
   const compose=()=>{
@@ -190,6 +203,7 @@ async function build(source,id){
    if(data.mask){
     mx.putImageData(new ImageData(new Uint8ClampedArray(data.mask),SIZE,SIZE),0,0);compose();e.busy=false;e.frames++;
     e.slow=e.slow*.9+(performance.now()-sent)*.1;
+    if(large&&e.frames>25&&e.slow>90){e.busy=true;shrink().catch(()=>{}).then(()=>{e.busy=false});return}
     if(e.frames>40&&e.slow>220&&!e.said){e.said=true;trouble('Пристрій не встигає за фоном, тож відео може смикатися. Плавніше буде «Без фону».')}
     return;
    }
@@ -200,6 +214,7 @@ async function build(source,id){
     const z=Math.max(w/video.videoWidth,h/video.videoHeight)*Math.max(1,scale()),vw=video.videoWidth*z,vh=video.videoHeight*z,closer=scale()>1;
     (e.plain?draw:fx).drawImage(video,(w-vw)/2*(1+(closer?panX:0)),(h-vh)/2*(1+(closer?panY:0)),vw,vh);
     beautify(e.plain?draw:fx);
+    if(large&&look&&cost>30&&e.frames>25){await shrink();e.busy=false;return}
     if(look&&cost>70&&e.frames>20&&!e.said){e.said=true;trouble('Пристрій не встигає покращувати відео, тож воно може смикатися. Плавніше буде «Звичайний».')}
     if(e.plain){e.busy=false;e.frames++;return}
     sx.drawImage(frame,0,0,SIZE,SIZE);
@@ -209,7 +224,7 @@ async function build(source,id){
   worker.postMessage(e.plain?{clock:true}:{});
   // Nothing leaves before the first finished picture: the room must not flash by.
   await until(()=>{if(e.failed)throw e.failed;return e.frames>0},30000);
-  e.track=guard(out.captureStream(20).getVideoTracks()[0]);
+  e.track=guard(out.captureStream(25).getVideoTracks()[0]);
   try{e.track.contentHint='motion'}catch{}
   return e;
  }catch(error){e.stop();throw error}
