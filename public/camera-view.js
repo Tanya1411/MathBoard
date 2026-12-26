@@ -15,8 +15,10 @@ const DRAW={
   const glow=x.createRadialGradient(w*.82,h*.35,0,w*.82,h*.35,h*.75);glow.addColorStop(0,'#8b6fe06b');glow.addColorStop(1,'#8b6fe000');x.fillStyle=glow;x.fillRect(0,0,w,h);
   x.strokeStyle='#a5b4fc1c';x.lineWidth=Math.max(1,h/360);x.beginPath();
   for(let i=1;i<14;i++){x.moveTo(0,i*h/14);x.lineTo(w,i*h/14)}for(let i=1;i*h/14<w;i++){x.moveTo(i*h/14,0);x.lineTo(i*h/14,h)}x.stroke();
-  const p=h*.026,left=w*.045+p*6.6,top=h*.085,dot=(cx,cy,s)=>{x.beginPath();x.roundRect?x.roundRect(left+(cx+.5-s/2)*p,top+(cy+.5-s/2)*p,s*p,s*p,s*p*.24):x.rect(left+(cx+.5-s/2)*p,top+(cy+.5-s/2)*p,s*p,s*p);x.fill()};
-  x.fillStyle='#e63974';LOGO.forEach((row,r)=>[...row].forEach((on,c)=>{if(on==='1')dot(c,r,.86)}));for(const s of SPARKS)dot(...s);
+  const p=h*.026,left=w*.045,top=h*.085,dot=(cx,cy,s)=>{x.beginPath();x.roundRect?x.roundRect(left+(cx+.5-s/2)*p,top+(cy+.5-s/2)*p,s*p,s*p,s*p*.24):x.rect(left+(cx+.5-s/2)*p,top+(cy+.5-s/2)*p,s*p,s*p);x.fill()};
+  x.fillStyle='#e63974';LOGO.forEach((row,r)=>[...row].forEach((on,c)=>{if(on==='1')dot(c,r,.86)}));
+  // Here the M scatters to the right, over its own name, as the teacher wished. The logo of the site scatters to the left.
+  for(const [c,r,s] of SPARKS)dot(8-c,r,s);
   x.fillStyle='#ffffff';x.font='700 '+h*.075+'px Inter,"Segoe UI",system-ui,sans-serif';x.textBaseline='alphabetic';x.fillText('MathBoard',w*.045,top+p*9+h*.105);
   // A quiet parabola on the other side.
   x.strokeStyle='#c4b5fd8c';x.lineWidth=h/150;x.lineCap='round';x.beginPath();for(let i=-20;i<=20;i++){const t=i/20,a=w*(.86+t*.08),b=h*(.44-t*t*.32);i===-20?x.moveTo(a,b):x.lineTo(a,b)}x.stroke();
