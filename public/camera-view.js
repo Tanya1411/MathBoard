@@ -1,7 +1,7 @@
 // The camera of a video lesson with a chosen background. The picture is changed on this device before it is sent,
 // so others never receive the room behind the person.
 (()=>{'use strict';
-const HOME=document.currentScript.src.replace(/[^/]*$/,''),KEY='mb-camera-background',ZOOM='mb-camera-zoom',OWN='mb-camera-own-background',SIZE=256,LONG=640;
+const HOME=document.currentScript.src.replace(/[^/]*$/,''),KEY='mb-camera-background',ZOOM='mb-camera-zoom',LOOK='mb-camera-look',OWN='mb-camera-own-background',SIZE=256,LONG=640;
 const canvas=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
 const keep=(key,value)=>{try{localStorage.setItem(key,value);return true}catch{return false}};
 const kept=key=>{try{return localStorage.getItem(key)}catch{return null}};
@@ -61,7 +61,75 @@ if(!CHOICES.some(c=>c[0]===choice)||choice==='own'&&!kept(OWN))choice='none';
 const STEPS=[.5,.6,.7,.8,.9,1,1.2,1.4,1.7,2,2.5,3];
 let zoom=1,panX=0,panY=-.3;
 {const z=Number(kept(ZOOM));if(STEPS.includes(z))zoom=z}
-const far=()=>choice!=='none'&&choice!=='blur',scale=()=>far()?zoom:Math.max(1,zoom),plain=()=>choice==='none'&&scale()===1;
+// A kinder picture: more light in the shadows, a warmer tone and softer skin. Features and shapes stay as they are.
+const LOOKS=[['0','Звичайний'],['1','Легке покращення'],['2','Виразне покращення']];
+let look=Number(kept(LOOK));if(!LOOKS[look])look=0;
+let lens;
+const VERTEX='attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0,1);}';
+// Neighbours of a similar colour are averaged, so edges, eyes and hair keep their sharpness. Skin is told by its hue,
+// which hardly depends on how light or dark it is.
+const FRAGMENT=`precision mediump float;varying vec2 v;uniform sampler2D t;uniform vec2 s;uniform float a;
+float skin(vec3 c){float u=dot(c,vec3(-.169,-.331,.5)),w=dot(c,vec3(.5,-.419,-.081));
+ return smoothstep(.0,.045,w)*(1.-smoothstep(.2,.27,w))*(1.-smoothstep(-.02,.03,u))*smoothstep(-.26,-.2,u)*smoothstep(.08,.2,c.r);}
+void main(){vec3 c=texture2D(t,v).rgb,sum=c;float n=1.;
+ for(int i=0;i<14;i++){float f=float(i),r=1.2+sqrt(f)*1.6,g=f*2.39996;vec3 q=texture2D(t,v+vec2(cos(g),sin(g))*r*s).rgb;vec3 d=q-c;float w=exp(-dot(d,d)*90.);sum+=q*w;n+=w;}
+ vec3 m=sum/n;float k=skin(m);vec3 soft=mix(c,m,k*a*.8);
+ // Dark parts that are not skin, hair above all: clearer strands, deeper colour, a little shine on what is light.
+ float y=dot(m,vec3(.299,.587,.114)),hair=(1.-k)*smoothstep(.03,.1,y)*(1.-smoothstep(.45,.65,y))*a;
+ vec3 fine=c+(c-m)*.9;fine=mix(vec3(dot(fine,vec3(.299,.587,.114))),fine,1.14);fine+=fine*smoothstep(0.,.12,dot(c-m,vec3(.333)))*.18;
+ c=mix(soft,fine,hair);
+ float l=dot(c,vec3(.299,.587,.114));c+=c*(1.-l)*(1.-l)*a*(.22+.28*k-.12*hair);
+ c*=mix(vec3(1.),vec3(1.015,1.,.985),a);
+ gl_FragColor=vec4(clamp(c,0.,1.),1.);}`;
+// The person is cut out along the colours of the picture and not along the small mask, so hair does not look torn.
+// At the edge the colour is taken from the person's side, without a rim of the room.
+const EDGE=`precision mediump float;varying vec2 v;uniform sampler2D t,m;uniform vec2 s;
+void main(){vec3 c=texture2D(t,v).rgb,own=vec3(0.);float a=texture2D(m,v).a,all=1.,sum=a,o=.0001;
+ if(a<.004||a>.996){float near=0.;for(int i=0;i<4;i++){float g=float(i)*1.5708+.785;near+=texture2D(m,v+vec2(cos(g),sin(g))*7.*s).a;}
+  if(a<.004&&near<.01){gl_FragColor=vec4(0.);return;}if(a>.996&&near>3.98){gl_FragColor=vec4(c,1.);return;}}
+ for(int i=0;i<22;i++){float f=float(i),r=1.+sqrt(f)*2.1,g=f*2.39996;vec2 at=v+vec2(cos(g),sin(g))*r*s;
+  vec3 q=texture2D(t,at).rgb;float b=texture2D(m,at).a;vec3 d=q-c;float w=exp(-dot(d,d)*60.-r*r*.012);sum+=b*w;all+=w;float k=b*b*b;own+=q*k;o+=k;}
+ a=smoothstep(.25,.9,sum/all);
+ gl_FragColor=vec4(mix(own/o,c,smoothstep(.6,1.,a))*a,a);}`;
+// One picture through one small program on the graphics chip.
+function glass(fragment,alpha,names){
+ const c=canvas(2,2),gl=c.getContext('webgl',{alpha,premultipliedAlpha:true,antialias:false,depth:false,stencil:false});if(!gl)return null;
+ const program=gl.createProgram();
+ for(const [type,text] of [[gl.VERTEX_SHADER,VERTEX],[gl.FRAGMENT_SHADER,fragment]]){const s=gl.createShader(type);gl.shaderSource(s,text);gl.compileShader(s);gl.attachShader(program,s)}
+ gl.bindAttribLocation(program,0,'p');gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))return null;
+ gl.useProgram(program);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+ gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+ names.forEach((name,i)=>{
+  gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.uniform1i(gl.getUniformLocation(program,name),i);
+  for(const [k,to] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,to);
+ });
+ const size=gl.getUniformLocation(program,'s'),amount=gl.getUniformLocation(program,'a');
+ return {lost:()=>gl.isContextLost(),show(pictures,strength=0){
+  const {width:w,height:h}=pictures[0];
+  if(c.width!==w||c.height!==h){c.width=w;c.height=h;gl.viewport(0,0,w,h)}
+  pictures.forEach((from,i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,from)});
+  gl.uniform2f(size,1/w,1/h);if(amount)gl.uniform1f(amount,strength);
+  gl.drawArrays(gl.TRIANGLES,0,3);return c;
+ }};
+}
+const makeLens=()=>glass(FRAGMENT,false,['t']);
+let scissors,cutCost=0;
+// Answers with the person alone, or nothing where the graphics chip is missing and the simple way is quicker.
+function cutOut(frame,mask){
+ if(scissors===undefined||scissors?.lost())scissors=glass(EDGE,true,['t','m']);
+ return scissors&&cutCost<30?scissors.show([frame,mask]):null;
+}
+// A device that cannot do it sends the usual picture.
+// Without a graphics chip the work falls on the processor: then there are fewer pictures, so that the board stays quick.
+let cost=0,rest=0;
+function beautify(x){
+ if(!look)return;
+ if(lens===undefined||lens?.lost())lens=makeLens();
+ if(!lens)return;
+ const from=performance.now();x.drawImage(lens.show([x.canvas],look===2?1:.55),0,0);
+ const now=performance.now();cost=cost*.8+(now-from)*.2;rest=cost>12?now+cost*1.5:0;
+}
+const far=()=>choice!=='none'&&choice!=='blur',scale=()=>far()?zoom:Math.max(1,zoom),plain=()=>choice==='none'&&scale()===1&&!look;
 const live=()=>raw?.readyState==='live';
 // Whoever sends the picture may stop it. The camera goes off only when that is still the picture in use.
 function guard(track){
@@ -97,8 +165,10 @@ async function build(source,id){
   e.size=()=>{const s=scale();if(s<1)return {w:w*s,h:h*s,W:w,H:h};const z=Math.max(w/video.videoWidth,h/video.videoHeight)*s;return {w:video.videoWidth*z,h:video.videoHeight*z,W:w,H:h}};
   await e.set(id);
   const compose=()=>{
-   px.globalCompositeOperation='copy';px.drawImage(mask,0,0,w,h);
-   px.globalCompositeOperation='source-in';px.drawImage(frame,0,0);
+   const from=performance.now(),cut=cutOut(frame,mask);
+   px.globalCompositeOperation='copy';
+   if(cut){px.drawImage(cut,0,0);cutCost=cutCost*.9+(performance.now()-from)*.1}
+   else{px.drawImage(mask,0,0,w,h);px.globalCompositeOperation='source-in';px.drawImage(frame,0,0)}
    if(e.back){
     // A smaller person stands on the lower edge.
     const s=Math.min(1,scale()),pw=w*s,ph=h*s,left=(w-pw)/2*(1+(s<1?panX:0));
@@ -112,7 +182,7 @@ async function build(source,id){
    }
   };
   const worker=e.worker=new Worker(HOME+'camera-worker.js');let sent=0;
-  worker.onerror=()=>{e.failed=Error('worker');if(e.track)trouble(e.plain?'Наближення перестало працювати. Увімкніть камеру ще раз.':'Фон перестав працювати. Увімкніть камеру ще раз або виберіть «Без фону».')};
+  worker.onerror=()=>{e.failed=Error('worker');if(e.track)trouble(e.plain?'Обробка відео перестала працювати. Увімкніть камеру ще раз.':'Фон перестав працювати. Увімкніть камеру ще раз або виберіть «Без фону».')};
   worker.onmessage=async({data})=>{
    if(!e.worker)return;
    if(data.error){worker.onerror();e.busy=true;return}
@@ -123,12 +193,14 @@ async function build(source,id){
     if(e.frames>40&&e.slow>220&&!e.said){e.said=true;trouble('Пристрій не встигає за фоном, тож відео може смикатися. Плавніше буде «Без фону».')}
     return;
    }
-   if(e.busy||video.readyState<2)return;
+   if(e.busy||video.readyState<2||look&&performance.now()<rest)return;
    e.busy=true;sent=performance.now();
    try{
     // A turned phone changes the shape of the picture in the middle of a lesson: it is cropped, never stretched.
     const z=Math.max(w/video.videoWidth,h/video.videoHeight)*Math.max(1,scale()),vw=video.videoWidth*z,vh=video.videoHeight*z,closer=scale()>1;
     (e.plain?draw:fx).drawImage(video,(w-vw)/2*(1+(closer?panX:0)),(h-vh)/2*(1+(closer?panY:0)),vw,vh);
+    beautify(e.plain?draw:fx);
+    if(look&&cost>70&&e.frames>20&&!e.said){e.said=true;trouble('Пристрій не встигає покращувати відео, тож воно може смикатися. Плавніше буде «Звичайний».')}
     if(e.plain){e.busy=false;e.frames++;return}
     sx.drawImage(frame,0,0,SIZE,SIZE);
     const picture=await createImageBitmap(small);if(e.worker)worker.postMessage({picture},[picture]);else picture.close();
@@ -173,7 +245,7 @@ async function run(){
  if(want==='none')source.applyConstraints?.(WIDE.video).catch(()=>{});
  let next;
  try{next=await build(source,want)}catch{if(raw!==source)throw new DOMException('closed','AbortError');
-  if(want==='none'){zoom=1;old?.stop();effect=null;return output=raw}
+  if(want==='none'){zoom=1;look=0;old?.stop();effect=null;return output=raw}
   throw Object.assign(Error(REFUSED),{background:true})}
  if(raw!==source||!live()){next.stop();throw new DOMException('closed','AbortError')}
  effect=next;output=next.track;old?.stop();return output;
@@ -186,6 +258,14 @@ async function choose(id){
  if(live())try{const track=await apply();keep(KEY,id);return track}
  catch(e){if(choice===id)choice=before;throw e}
  keep(KEY,id);return null;
+}
+// How the person looks: 0 as the camera sees, 1 or 2 for more. Answers like choose, and with false when it cannot be done.
+async function improve(level){
+ if(!LOOKS[level])return null;
+ if(level&&(lens===undefined||lens?.lost()))lens=makeLens();
+ if(level&&!lens)return false;
+ look=level;keep(LOOK,String(level));
+ return live()?apply():null;
 }
 // One step closer (1) or farther (-1). Answers like choose, and with false at the end of the way.
 async function step(by){
@@ -216,5 +296,5 @@ async function sample(id){
  if(!DRAW[id])return null;
  const c=canvas(160,90);DRAW[id](c.getContext('2d'),160,90);return c.toDataURL();
 }
-window.mbCamera=Object.freeze({step,move,get zoom(){return scale()},get far(){return far()},get plain(){return plain()},get face(){return effect?.face||null},open,adopt,close,choose,setOwn,sample,CHOICES,get choice(){return choice},get live(){return live()},get track(){return output},onTrouble(fn){trouble=fn}});
+window.mbCamera=Object.freeze({improve,LOOKS,get look(){return look},step,move,get zoom(){return scale()},get far(){return far()},get plain(){return plain()},get face(){return effect?.face||null},open,adopt,close,choose,setOwn,sample,CHOICES,get choice(){return choice},get live(){return live()},get track(){return output},onTrouble(fn){trouble=fn}});
 })();

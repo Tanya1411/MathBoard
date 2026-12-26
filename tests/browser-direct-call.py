@@ -208,6 +208,16 @@ try:
         teacher.wait_for_function("document.querySelector('[data-self]').videoWidth>0", timeout=15000)
         teacher.wait_for_function("/scaleX\\(0\\.[2-9]|scaleX\\(1/.test(document.querySelector('[data-level] i').style.transform)", timeout=15000)
         assert teacher.evaluate("peers.length") == 0 and not [a for a, _ in actions if a == "video-start"], "nobody sees the check"
+        # The kinder picture: lighter, and with the plain choice the camera's own picture again.
+        light = """()=>{const v=document.querySelector('[data-self]'),c=document.createElement('canvas');c.width=c.height=4;const x=c.getContext('2d');x.drawImage(v,0,0,4,4);return x.getImageData(0,0,1,1).data[1]}"""
+        usual = teacher.evaluate(light)
+        t.locator("[data-look='2']").click()
+        expect(t.locator("[data-look='2']")).to_have_attribute("aria-pressed", "true", timeout=15000)
+        teacher.wait_for_function(f"n=>({light})()>n+8", arg=usual, timeout=15000)
+        assert teacher.evaluate("!mbCamera.plain")
+        t.locator("[data-look='0']").click()
+        expect(t.locator("[data-look='0']")).to_have_attribute("aria-pressed", "true", timeout=15000)
+        assert teacher.evaluate("mbCamera.plain&&mbCamera.live")
         t.locator("[data-choice=violet]").click()
         expect(t.locator("[data-choice=violet]")).to_have_attribute("aria-pressed", "true", timeout=60000)
         switch(t, "mic", False)

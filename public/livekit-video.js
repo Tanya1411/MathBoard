@@ -627,6 +627,12 @@ function endPreview(keepCamera=false){
 }
 async function paintBackgrounds(){
  const host=panel,view=await cameraView(),box=$('[data-choices]');if(!view||host!==panel||!box)return;
+ const looks=$('[data-looks]');
+ if(!looks.children.length)for(const [level,name] of view.LOOKS){
+  const b=document.createElement('button');b.type='button';b.dataset.look=level;b.textContent=['Ні','Легко','Виразно'][level];b.title=name;b.setAttribute('aria-label',name);
+  b.onclick=()=>run(()=>changeLook(Number(level)));looks.append(b);
+ }
+ for(const b of looks.children)b.setAttribute('aria-pressed',String(view.look===Number(b.dataset.look)));
  if(!box.children.length)for(const [id,name] of view.CHOICES){
   const b=document.createElement('button');b.type='button';b.dataset.choice=id;b.setAttribute('aria-label',name);b.title=name;
   b.innerHTML='<i></i><span></span>';b.lastElementChild.textContent=name;
@@ -674,6 +680,13 @@ async function changeCamera(view,change,undo){
  else if(r&&byLiveKit){if(!view.plain)try{await setCamera(r,true)}catch(e){await undo();throw e}}
  else if(r&&track){if(r.peer)await r.peer.swap(track);else await r.ownCamera?.replaceTrack?.(track,true)}
  showSelf();
+}
+async function changeLook(level){
+ const host=panel,view=await cameraView();if(!view)return;const before=view.look;
+ try{
+  const done=await changeCamera(view,()=>view.improve(level),()=>view.improve(before));
+  if(host===panel)say(done===false?'Цей пристрій не вміє покращувати відео.':level?'Вигляд покращено. Так вас бачать і інші.':'Звичайний вигляд.');
+ }finally{if(host===panel)paintBackgrounds()}
 }
 async function chooseBackground(id){
  const host=panel,view=await cameraView();if(!view)return;
@@ -883,7 +896,7 @@ function open(){
    <p data-entry hidden></p>
    <button type="button" data-trial hidden>Пробна зустріч через Cloudflare</button>
    <p data-report hidden></p>
-   <details data-background hidden><summary>Фон відео</summary><div data-choices role="group" aria-label="Фон відео"></div><input type="file" data-own accept="image/*" hidden></details>
+   <details data-background hidden><summary>Фон і вигляд</summary><small>Покращити вигляд</small><div data-looks role="group" aria-label="Покращити вигляд"></div><small>Фон</small><div data-choices role="group" aria-label="Фон відео"></div><input type="file" data-own accept="image/*" hidden></details>
    <p data-quality hidden></p>
    <details data-admissions open hidden><summary>Учасники</summary><div data-roster></div></details>
    <div class="mb-lk-tools">
@@ -1023,6 +1036,9 @@ html body.mb-lk-docked>#mb-room-waiting{left:calc((100vw + var(--lk-offset))/2);
 #mb-livekit-panel [data-level] i{display:block;height:100%;background:var(--lk-green);transform:scaleX(0);transform-origin:left;transition:transform .08s linear}
 #mb-livekit-panel [data-level] .mb-lk-strike{display:none}
 #mb-livekit-panel [data-check]{min-height:40px;background:transparent;border-color:#4c5a75;color:#dbe5f6}
+#mb-livekit-panel [data-looks]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:4px 0}
+#mb-livekit-panel [data-looks] button{min-height:34px;padding:4px 2px;font-size:12px;overflow-wrap:anywhere}
+#mb-livekit-panel [data-looks] [aria-pressed=true]{outline:2px solid #a5b4fc;outline-offset:-2px;background:#654db5;color:#fff}
 #mb-livekit-panel [data-choices]{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:6px;padding:4px 0}
 #mb-livekit-panel [data-choice]{flex-direction:column;justify-content:flex-start;gap:3px;padding:3px;font-size:10.5px;font-weight:500;background:transparent}
 #mb-livekit-panel [data-choice] i{display:block;width:100%;aspect-ratio:16/10;border-radius:6px;background:#3a4252 center/cover no-repeat}
