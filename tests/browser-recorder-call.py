@@ -80,14 +80,17 @@ with sync_playwright() as p:
     owner, guest = pages
     panel, other = [x.locator("#mb-livekit-panel") for x in pages]
     panel.locator("[data-start]").click()
-    panel.locator("[data-members] button").click()
-    expect(panel.locator("[data-members] button")).to_have_text("Відкликати")
+    expect(panel.locator("[data-camera]")).to_have_attribute("aria-pressed", "true", timeout=30000)
+    panel.locator("[data-members] button", has_text="Впустити").or_(panel.locator("[data-members] button", has_text="Прибрати")).wait_for()
+    if panel.locator("[data-members] button", has_text="Впустити").count():
+        panel.locator("[data-members] button").click()
     other.locator("[data-refresh]").click()
+    other.locator("[data-join]").click(timeout=15000)
     for x in [panel, other]:
-        x.locator("[data-join]").click(timeout=15000)
-        expect(x.locator("[data-camera]")).to_be_visible(timeout=30000)
-        x.locator("[data-camera]").click()
-        expect(x.locator("[data-camera]")).to_have_attribute("aria-pressed", "true", timeout=15000)
+        for name in ("camera", "mic"):
+            expect(x.locator(f"[data-{name}]")).to_have_attribute("aria-pressed", "true", timeout=30000)
+        x.locator("[data-mic]").click()
+        expect(x.locator("[data-mic]")).to_have_attribute("aria-pressed", "false", timeout=15000)
     owner.wait_for_function("[...document.querySelectorAll('#mb-livekit-panel .mb-lk-tile:not([data-local]) video')].some(v=>v.videoWidth>0)", timeout=25000)
     button = owner.locator("#mb-recorder")
 

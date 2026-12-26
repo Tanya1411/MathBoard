@@ -692,7 +692,7 @@ async function copyTask(){await copyRoomInvite(selectedTask(),q('[data-task-link
 async function closeTask(){const d=selectedTask();if(!await window.mbDialogs.confirm('Закрити '+d.label+'? Серверну копію та історію буде видалено. Спочатку збережіть потрібний JSON.'))return;try{await call('close',{room:d.room,token:d.token})}catch(e){if(e.code!==410)throw e}writeTasks(taskList().filter(x=>x.room!==d.room));if(session?.room===d.room)save(null);roomOverview.delete(d.room);roomPreviews.delete(d.room);invalidateReview();persistReviewCache();note('Кімнату закрито.');}
 
 function restore(){if(!endpoint())return;try{const d=JSON.parse(sessionStorage.getItem(key));if(d?.endpoint===endpoint()&&valid(d.room)&&valid(d.token)&&['owner','guest','editor','viewer','pending'].includes(d.role)&&d.expires>Date.now())session=d;else sessionStorage.removeItem(key)}catch{}}
-function save(d){if(session?.room!==d?.room){poll=null;pollKnown=false;roomDock?.close();waitingCount=0;editCount=0;accessFallback=false;confirmedModeRoom='';lessonState=null;modeVersion++;statusSeq++;window.mbLivekitPanel?.close?.();document.getElementById('mb-livekit-open')?.remove();pendingMerged=null;resetFeedback();presenterPage=0;followPresenter=true;roamAllowed=true;roamKnown=false;resetPresentation();taskProgressState=null;}if(!d){window.mb314RoomLocks=new Set();lockedIds=[];drawLockMarkers();stopLive();stopped=true;clearTimeout(syncTimer);syncDue=0;paintSync('Кімната від’єднана. Локальна копія залишилася.');}session=d;try{if(d){sessionStorage.setItem(key,JSON.stringify(d));if(d.role==='owner')rememberOwner(d)}else sessionStorage.removeItem(key)}catch{}}
+function save(d){if(session?.room!==d?.room){videoCall=null;videoAsks=[];poll=null;pollKnown=false;roomDock?.close();waitingCount=0;editCount=0;accessFallback=false;confirmedModeRoom='';lessonState=null;modeVersion++;statusSeq++;window.mbLivekitPanel?.close?.();document.getElementById('mb-livekit-open')?.remove();pendingMerged=null;resetFeedback();presenterPage=0;followPresenter=true;roamAllowed=true;roamKnown=false;resetPresentation();taskProgressState=null;}if(!d){window.mb314RoomLocks=new Set();lockedIds=[];drawLockMarkers();stopLive();stopped=true;clearTimeout(syncTimer);syncDue=0;paintSync('Кімната від’єднана. Локальна копія залишилася.');}session=d;try{if(d){sessionStorage.setItem(key,JSON.stringify(d));if(d.role==='owner')rememberOwner(d)}else sessionStorage.removeItem(key)}catch{}}
 function invitation(){const m=location.hash.match(/^#mbroom=([a-f0-9]{64})\.([a-f0-9]{64})$/);return m?{room:m[1],token:m[2]}:null}
 function clearInvite(){if(invitation()||codeLink())history.replaceState(null,'',location.pathname+location.search)}
 // Only the server can approve a request. The URL carries the room ID, never the participant credential.
@@ -1078,9 +1078,9 @@ async function changeWriting(id,write){
  updatePolicy(policy);requestSync();
  if(accessVisible())refreshAccessSoon();
 }
-window.mbRoomVideo=Object.freeze({setWriting:changeWriting,confirmExit:confirmRoomExit,available:()=>inWorkspace()&&!stopped&&session?.role!=='pending',async request(action,fields={}){
+window.mbRoomVideo=Object.freeze({setWriting:changeWriting,tell:writeFeedback,confirmExit:confirmRoomExit,available:()=>inWorkspace()&&!stopped&&session?.role!=='pending',async request(action,fields={}){
  // Only these fields of each action leave the page.
- const list={'video-state':['attempt','received'],'video-start':['provider','direct'],'video-direct':['op','to','id','sdp'],'video-stop':['generation'],'video-token':['generation'],'video-admit':['generation','id','allowed'],
+ const list={'video-state':['attempt','received'],'video-start':['provider','direct','admit'],'video-ask':['generation'],'video-direct':['op','to','id','sdp','why'],'video-stop':['generation'],'video-token':['generation'],'video-admit':['generation','id','allowed'],
   'video-connect':[],'video-publish':['fresh','description','tracks'],'video-ready':['ids'],'video-mic':['on'],'video-unpublish':['id','description'],
   'video-subscribe':['fresh','ids'],'video-answer':['description'],'video-leave':['received']}[action];
  const leaving=action==='video-leave'||fields.op==='leave';
@@ -1424,6 +1424,49 @@ function setFollow(on){
  writeFeedback(on?'Ви знову бачите те, що показує вчитель.':'Гортайте сторінки й рухайте дошку самі.');
  if(on)requestSync();
 }
+// A video lesson calls every pupil on the board. The teacher sees here who asks to come in.
+let videoCall=null,videoAsks=[],callHidden='';
+function receiveCall(d){
+ if(Object.hasOwn(d,'call'))videoCall=d.call&&typeof d.call.id==='string'?d.call:null;
+ if(Array.isArray(d.callAsks))videoAsks=d.callAsks;
+ paintCall();
+}
+function paintCall(){
+ const owner=session?.role==='owner',open=!!document.getElementById('mb-livekit-panel');
+ const usable=window.mbRoomVideo.available();
+ const asks=usable&&owner?videoAsks:[],invited=usable&&!owner&&videoCall&&!open&&callHidden!==videoCall.id;
+ let box=document.getElementById('mb-room-call');
+ if(!asks.length&&!invited){box?.remove();return}
+ const mark=JSON.stringify(owner?asks:videoCall);if(box?.dataset.mark===mark)return;
+ installParticipantStyle();
+ if(!box){box=document.createElement('div');box.id='mb-room-call';box.setAttribute('role','status');document.body.append(box)}
+ box.dataset.mark=mark;box.replaceChildren();
+ const row=(text,...buttons)=>{
+  const line=document.createElement('div'),title=document.createElement('strong');title.textContent=text;line.append(title);
+  for(const [label,kind,action] of buttons){
+   const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset[kind]='';b.onclick=()=>action(b);line.append(b);
+  }
+  box.append(line);
+ };
+ if(!owner){
+  row('Почався відеоурок',['Увійти у відеоурок','callEnter',b=>enterCall(b)],['×','callHide',()=>{callHidden=videoCall?.id||'';paintCall()}]);
+  box.querySelector('[data-call-hide]').setAttribute('aria-label','Приховати запрошення');
+  return;
+ }
+ for(const m of asks){
+  const answer=allowed=>async b=>{
+   const target=session;b.disabled=true;
+   try{await window.mbRoomVideo.request('video-admit',{generation:m.generation,id:m.id,allowed})}catch{if(session===target)b.disabled=false}
+  };
+  row((m.alias||m.label)+' просить увійти у відеоурок',['Впустити','callEnter',answer(true)],['Ні','callHide',answer(false)]);
+ }
+}
+async function enterCall(button){
+ button.disabled=true;
+ try{const panel=await loadVideoPanel();if(window.mbRoomVideo.available())panel.enter()}
+ catch{button.disabled=false;writeFeedback('Не вдалося відкрити відео. Спробуйте ще раз.')}
+}
+window.addEventListener('mb-call-panel',paintCall);
 async function toggleHand(){
  const target=session;if(!target||target.role==='owner')return;
  try{
@@ -1570,7 +1613,7 @@ async function saveParticipant(ask){
  }
  else if(target.openOnApproval)await status();
 }
-function render(){paintTeacherMenuButton();if(session?.role!=='owner')paintHands();installRoomVideo();installAccessButton();paintParticipant();paintPoll();if(!dialog)return;const invite=invitation(),configured=!!endpoint(),pending=session?.role==='pending';q('[data-unconfigured]').hidden=configured;q('[data-idle]').hidden=!configured||!!session||new URLSearchParams(location.search).has('mbOnlineRoom');q('[data-join]').hidden=!configured||!!session||!invite||new URLSearchParams(location.search).has('mbOnlineRoom');const ws=new URLSearchParams(location.search).has('mbOnlineRoom');q('[data-active]').hidden=!session&&!ws;q('[data-board-enter]').hidden=!session||ws||pending;q('[data-pending-wait]').hidden=!pending;q('[data-code-join]').hidden=!configured||!!session||!!invite||ws;q('[data-sync-tools]').hidden=!ws;q('[data-board-reload]').disabled=!session;q('[data-history-tools]').hidden=!ws||session?.role!=='owner';q('[data-owner]').hidden=session?.role!=='owner';q('[data-close]').hidden=!!session?.permanent;q('[data-refresh]').hidden=!session;q('[data-leave]').hidden=!session||session.role==='owner';q('[data-role]').textContent=roleLabel(session?.role)+(session?.label?' · '+session.label:session?.kind==='individual'?' · Індивідуальне завдання':session?.kind==='group'?' · Групова кімната':'');renderRoomMode();q('[data-lock-tools]').hidden=!inWorkspace();q('[data-view-tools]').hidden=!inWorkspace()||canEdit||heldByTeacher();q('[data-follow-tools]').hidden=!inWorkspace()||roomMode!=='demo';q('[data-follow-label]').hidden=q('[data-view-hint]').hidden=session?.role==='owner'||!roamAllowed;q('[data-presenter-page]').textContent='Сторінка демонстратора: '+(presenterPage+1);q('[data-follow]').checked=followPresenter;q('[data-expiry]').textContent=session?.permanent?'Постійна дошка. Усе написане зберігається до наступного уроку.':session?'Діє до '+new Date(session.expires).toLocaleString('uk-UA'):'';renderRoomInvite();if(!session){q('[data-members]').replaceChildren();q('[data-members]').accessStamp=null;}for(const b of dialog.querySelectorAll('button[data-action]'))b.disabled=busy||(!session&&b.matches('[data-board-reload]'));renderTasks();renderSubmission();renderFeedback();renderRoomMenu();renderTeacherAuth();autoRoomInvite(); }
+function render(){paintTeacherMenuButton();if(session?.role!=='owner')paintHands();installRoomVideo();installAccessButton();paintParticipant();paintPoll();paintCall();if(!dialog)return;const invite=invitation(),configured=!!endpoint(),pending=session?.role==='pending';q('[data-unconfigured]').hidden=configured;q('[data-idle]').hidden=!configured||!!session||new URLSearchParams(location.search).has('mbOnlineRoom');q('[data-join]').hidden=!configured||!!session||!invite||new URLSearchParams(location.search).has('mbOnlineRoom');const ws=new URLSearchParams(location.search).has('mbOnlineRoom');q('[data-active]').hidden=!session&&!ws;q('[data-board-enter]').hidden=!session||ws||pending;q('[data-pending-wait]').hidden=!pending;q('[data-code-join]').hidden=!configured||!!session||!!invite||ws;q('[data-sync-tools]').hidden=!ws;q('[data-board-reload]').disabled=!session;q('[data-history-tools]').hidden=!ws||session?.role!=='owner';q('[data-owner]').hidden=session?.role!=='owner';q('[data-close]').hidden=!!session?.permanent;q('[data-refresh]').hidden=!session;q('[data-leave]').hidden=!session||session.role==='owner';q('[data-role]').textContent=roleLabel(session?.role)+(session?.label?' · '+session.label:session?.kind==='individual'?' · Індивідуальне завдання':session?.kind==='group'?' · Групова кімната':'');renderRoomMode();q('[data-lock-tools]').hidden=!inWorkspace();q('[data-view-tools]').hidden=!inWorkspace()||canEdit||heldByTeacher();q('[data-follow-tools]').hidden=!inWorkspace()||roomMode!=='demo';q('[data-follow-label]').hidden=q('[data-view-hint]').hidden=session?.role==='owner'||!roamAllowed;q('[data-presenter-page]').textContent='Сторінка демонстратора: '+(presenterPage+1);q('[data-follow]').checked=followPresenter;q('[data-expiry]').textContent=session?.permanent?'Постійна дошка. Усе написане зберігається до наступного уроку.':session?'Діє до '+new Date(session.expires).toLocaleString('uk-UA'):'';renderRoomInvite();if(!session){q('[data-members]').replaceChildren();q('[data-members]').accessStamp=null;}for(const b of dialog.querySelectorAll('button[data-action]'))b.disabled=busy||(!session&&b.matches('[data-board-reload]'));renderTasks();renderSubmission();renderFeedback();renderRoomMenu();renderTeacherAuth();autoRoomInvite(); }
 // The collaboration dock follows the room roster, independent of video admission.
 let roomDock=null;
 function toggleRoomDock(){
@@ -2252,6 +2295,7 @@ function updatePolicy(d){if(!session||!d)return;if(session.role==='owner'){
  if(d.mode==='demo'&&roomMode!=='demo')followPresenter=true;// a new explanation starts with everyone at the teacher's page
  if(d.mode==='demo'||d.mode==='edit'){confirmedModeRoom=session.room;roomMode=d.mode}
  if(Object.hasOwn(d,'poll'))receivePoll(d.poll);
+ receiveCall(d);
  if(Object.hasOwn(d,'progress'))taskProgressState=d.progress;if(['owner','guest','editor','viewer','pending'].includes(d.role))session.role=d.role;canEdit=d.canEdit===true;applyMyStatus(d);
  if(known&&session.role!=='owner'&&typeof d.canEdit==='boolean'){
   if(wasEditing!==canEdit)writeFeedback(canEdit?'Тепер ви можете писати на дошці.':'Редагування завершено. Ви можете переглядати дошку.');
@@ -2300,7 +2344,7 @@ for(const type of ['pointerdown','mousedown','touchstart','click','dblclick','co
   if(turn&&type!=='click')return;
   if(turn&&!turn.disabled)turnPage(turn.matches('[data-mb18-prev]')?-1:1);
  }
- if(e.target?.closest?.('#mb-lasting-entry,#mb310-rooms,#mb311-sync-badge,#mb-room-participant,#mb-room-waiting,#mb-room-hands,#mb-room-poll,#mb-room-panel,#mb-livekit-panel,#mb-livekit-open,#mb138-room-button,.mb670-service,#mb-task-bars,#mb-video-layer,#mb1708-toolbar [data-menu],#mb1708-shade'))return;if(type==='keydown'&&['Tab','Escape'].includes(e.key))return;e.preventDefault();e.stopImmediatePropagation()},{capture:true,passive:false});
+ if(e.target?.closest?.('#mb-lasting-entry,#mb310-rooms,#mb311-sync-badge,#mb-room-participant,#mb-room-waiting,#mb-room-hands,#mb-room-call,#mb-room-poll,#mb-room-panel,#mb-livekit-panel,#mb-livekit-open,#mb138-room-button,.mb670-service,#mb-task-bars,#mb-video-layer,#mb1708-toolbar [data-menu],#mb1708-shade'))return;if(type==='keydown'&&['Tab','Escape'].includes(e.key))return;e.preventDefault();e.stopImmediatePropagation()},{capture:true,passive:false});
 const bridge=()=>window.mb311RoomBoard;
 function inWorkspace(){const p=new URLSearchParams(location.search);return !!session&&p.get('mbOnlineRoom')===session.room&&p.get('mbWorkspace')===session.room.slice(0,32)}
 function canonical(raw){const d=JSON.parse(raw);d.pi=0;return JSON.stringify(d)}
@@ -2574,6 +2618,13 @@ function installParticipantStyle(){
  #mb-room-hands{position:fixed;left:12px;bottom:113px;z-index:1001;display:flex;flex-direction:column;align-items:flex-start;gap:5px;max-height:40vh;overflow:auto}
  #mb-room-hands button{margin:0;padding:7px 12px;min-height:40px;max-width:46vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 14px system-ui;background:#ffe27a;color:#211b0e;border:1px solid #dec150;border-radius:9px;box-shadow:0 2px 8px #070a1c26;cursor:pointer}
  #mb-room-participant [hidden]{display:none!important}
+ #mb-room-call{position:fixed;z-index:1003;top:max(76px,18dvh);left:50%;transform:translateX(-50%);display:grid;gap:8px;width:max-content;max-width:calc(100vw - 24px);box-sizing:border-box}
+@media(max-width:700px){#mb-room-call{top:max(170px,24dvh)}}
+ #mb-room-call>div{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;padding:12px 14px;background:var(--panel,#fff);color:var(--ink,#151525);border:2px solid #1f8a5b;border-radius:14px;box-shadow:0 6px 26px #070a1c59;font:600 16px/1.3 system-ui,sans-serif}
+ #mb-room-call button{margin:0;min-height:46px;padding:8px 18px;border:1px solid var(--line,#8f98a4);border-radius:10px;background:transparent;color:inherit;font:700 16px system-ui;cursor:pointer}
+ #mb-room-call [data-call-enter]{background:#1f8a5b;border-color:#1f8a5b;color:#fff}
+ #mb-room-call button:focus-visible{outline:3px solid var(--accent,#a5b4fc);outline-offset:2px}
+ #mb-room-call button:disabled{opacity:.6}
  #mb-room-poll{position:fixed;z-index:1002;right:12px;box-sizing:border-box;padding:10px 12px;overflow:auto;background:var(--panel,#fff);color:var(--ink,#151525);border:1px solid var(--line,#8f98a4);border-radius:12px;box-shadow:0 4px 18px #070a1c40;font:500 14px/1.35 system-ui,sans-serif}
  #mb-room-poll[data-role=owner]{width:min(270px,calc(100vw - var(--poll-left,8px) - 12px));max-height:min(480px,62dvh)}
  #mb-room-poll[data-role=pupil]{left:var(--poll-left,8px);width:auto;max-width:440px;margin-left:auto}

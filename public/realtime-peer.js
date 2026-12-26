@@ -94,7 +94,7 @@ function create({request,generation,onTrack=()=>{},onEnd=()=>{},onLocal=()=>{},o
       else{const items=[...local.values()].filter(x=>x.track.readyState==='live');if(items.length)await publish(items)}
      });
      return;
-    }catch(e){if(closed)return;if(i===RETRY.length-1||e?.code===403){onLost('Відеозв’язок перервався. Натисніть «Приєднатися», щоб повернутися.');return}}
+    }catch(e){if(closed)return;if(i===RETRY.length-1||e?.code===403){onLost('Відеозв’язок перервався. Увійдіть ще раз, щоб повернутися.');return}}
    }
   }finally{s.repairing=false;onChange()}
  }

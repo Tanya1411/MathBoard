@@ -1,5 +1,5 @@
 import {driveConfigured,driveAccount,unifiedGoogleGrant} from './drive.mjs';
-import {boardDemonstration,videoAction,closeVideo,leaveVideo,cloudVideoOrigin,videoAvailability,trialConfig} from './livekit.mjs';
+import {boardDemonstration,videoAction,admit,callPolicy,closeVideo,leaveVideo,cloudVideoOrigin,videoAvailability,trialConfig} from './livekit.mjs';
 import {directFields} from './direct-video.mjs';
 import {CALL_ACTIONS,CALL_SDP_ACTIONS,callFields,callAction} from './cloudflare-video.mjs';
 import {HOMEWORK_ACTIONS,homeworkBodyLimit,homeworkRequest,homeworkStorage,homeworkAlarm,homeworkSent,homeworkPush,homeworkWipe} from './homework.mjs';
@@ -248,6 +248,7 @@ function wantsEdit(s,m){return m.role!=='pending'&&!!m.requested&&!mayWrite(s,m)
 function policy(s,m){
  const demo=boardDemonstration(s);
  return {role:roleOf(m),mode:demo?'demo':'edit',canEdit:mayWrite(s,m),roam:!s.roamOff,locks:s.locks||[],poll:pollView(s,m),...(s.permanent?{replay:s.replay!==undefined}:{}),
+  ...callPolicy(s,m),
   ...(m.role==='owner'?{pendingCount:s.members.filter(x=>x.role==='pending'||wantsEdit(s,x)).length,editRequestCount:s.members.filter(x=>wantsEdit(s,x)).length,meetingActive:!!s.video&&!s.video.stopping,
    hands:s.members.filter(x=>x.hand).sort((a,b)=>a.hand-b.hand).map(x=>({id:x.id,label:x.label,alias:x.alias||''}))}:personalLabel(m)),
   presenterPage:Number.isInteger(s.presenterPage)?s.presenterPage:0,...(demo?{presenterView:s.presenterView||null}:{})};
@@ -316,7 +317,7 @@ export default {async fetch(req,env){
    const d=await smallJSON(req);
    if(env.LIVEKIT_MODE==='cloud'&&String(d.action).startsWith('video-')&&origin!==cloudVideoOrigin(env))
     return new Response(JSON.stringify({error:'Video origin not allowed'}),{status:403,headers:{...cors,'Content-Type':'application/json'}});
-   if(!['board-write','create-task','share-create','share-update'].includes(d.action)&&JSON.stringify(d).length>(d.action==='code-create'?14000:['teacher-login','google-login','lasting-join'].includes(d.action)?9000:CALL_SDP_ACTIONS.includes(d.action)?300000:d.action==='video-direct'?40000:HOMEWORK_ACTIONS.includes(d.action)?homeworkBodyLimit(d.action):REMIND_ACTIONS.includes(d.action)?remindBodyLimit(d.action):2048))throw Error('Body too large');
+   if(!['board-write','create-task','share-create','share-update'].includes(d.action)&&JSON.stringify(d).length>(d.action==='code-create'?14000:['teacher-login','google-login','lasting-join'].includes(d.action)?9000:CALL_SDP_ACTIONS.includes(d.action)?300000:d.action==='video-direct'?40000:d.action==='video-start'?6000:HOMEWORK_ACTIONS.includes(d.action)?homeworkBodyLimit(d.action):REMIND_ACTIONS.includes(d.action)?remindBodyLimit(d.action):2048))throw Error('Body too large');
    // Ordinary checks are local. An explicit production probe takes no user data.
    if(d.action==='video-availability')res=json(await videoAvailability(env,
     origin==='https://mathboard.pp.ua'&&d.verify===true&&Object.keys(d).length===2));
@@ -353,8 +354,8 @@ export default {async fetch(req,env){
     if(denied)res=denied;
     else if(d.action==='create-task'&&(!['group','individual'].includes(d.kind)||typeof d.raw!=='string'||size(d.raw)>MAX_SNAPSHOT))res=err('Invalid task',400);
     else {const id=random();res=await env.ROOMS.get(env.ROOMS.idFromName(id)).fetch('https://room.internal/create',{method:'POST',body:JSON.stringify({id,...(d.action==='create-task'?{kind:d.kind,raw:d.raw}:d.mode==='demo'?{mode:'demo'}:{})})})}
-   }else if(!valid(d.room)||!['join','status','alias-set','edit-request','hand-set','leave','close','rotate','board-read','board-write','image-read',...REPLAY_ACTIONS,...POLL_ACTIONS,'socket-ticket','role-set','pending-reject','person-remove','mode-set','roam-set','lock-set','history-list','history-restore','page-set','task-submit','task-return','feedback-list','feedback-add','feedback-reply','feedback-resolve','feedback-delete','video-state','video-start','video-stop','video-admit','video-token','video-direct',...CALL_ACTIONS].includes(d.action))res=err('Invalid room request');
-   else res=await env.ROOMS.get(env.ROOMS.idFromName(d.room)).fetch('https://room.internal/'+d.action,{method:'POST',body:JSON.stringify({token:d.token,...(d.action==='board-read'?{known:d.known,packed:d.packed===true}:d.action==='image-read'?{ref:d.ref}:REPLAY_ACTIONS.includes(d.action)?{id:d.id,part:d.part}:POLL_ACTIONS.includes(d.action)?{id:d.id,size:d.size,answer:d.answer,right:d.right}:d.action==='board-write'?{base:d.base,raw:d.raw,merge:d.merge===true,packed:d.packed===true,presenterPage:d.presenterPage,view:d.view}:d.action==='alias-set'||d.action==='edit-request'?{alias:d.alias,requested:d.requested}:d.action==='role-set'?{id:d.id,role:d.role,writeNow:d.writeNow===true}:['pending-reject','person-remove'].includes(d.action)?{id:d.id}:d.action==='hand-set'?{id:d.id,raised:d.raised}:d.action==='mode-set'?{mode:d.mode}:d.action==='roam-set'?{allowed:d.allowed}:d.action==='lock-set'?{id:d.id,locked:d.locked,base:d.base}:d.action==='history-restore'?{base:d.base,revision:d.revision,packed:d.packed===true}:d.action==='page-set'?{base:d.base,page:d.page,view:d.view}:['task-submit','task-return'].includes(d.action)?{base:d.base}:d.action==='feedback-add'?{base:d.base,id:d.id,text:d.text}:d.action==='feedback-reply'?{thread:d.thread,text:d.text}:d.action==='feedback-resolve'?{thread:d.thread,resolved:d.resolved}:d.action==='feedback-delete'?{thread:d.thread}:d.action==='video-admit'?{id:d.id,allowed:d.allowed,generation:d.generation}:['video-stop','video-token'].includes(d.action)?{generation:d.generation}:CALL_ACTIONS.includes(d.action)?callFields(d.action,d):d.action==='video-direct'?directFields(d):d.action==='video-start'?{provider:d.provider,direct:d.direct}:d.action==='video-state'?{attempt:d.attempt,received:d.received}:{})})});
+   }else if(!valid(d.room)||!['join','status','alias-set','edit-request','hand-set','leave','close','rotate','board-read','board-write','image-read',...REPLAY_ACTIONS,...POLL_ACTIONS,'socket-ticket','role-set','pending-reject','person-remove','mode-set','roam-set','lock-set','history-list','history-restore','page-set','task-submit','task-return','feedback-list','feedback-add','feedback-reply','feedback-resolve','feedback-delete','video-state','video-start','video-stop','video-admit','video-token','video-direct','video-ask',...CALL_ACTIONS].includes(d.action))res=err('Invalid room request');
+   else res=await env.ROOMS.get(env.ROOMS.idFromName(d.room)).fetch('https://room.internal/'+d.action,{method:'POST',body:JSON.stringify({token:d.token,...(d.action==='board-read'?{known:d.known,packed:d.packed===true}:d.action==='image-read'?{ref:d.ref}:REPLAY_ACTIONS.includes(d.action)?{id:d.id,part:d.part}:POLL_ACTIONS.includes(d.action)?{id:d.id,size:d.size,answer:d.answer,right:d.right}:d.action==='board-write'?{base:d.base,raw:d.raw,merge:d.merge===true,packed:d.packed===true,presenterPage:d.presenterPage,view:d.view}:d.action==='alias-set'||d.action==='edit-request'?{alias:d.alias,requested:d.requested}:d.action==='role-set'?{id:d.id,role:d.role,writeNow:d.writeNow===true}:['pending-reject','person-remove'].includes(d.action)?{id:d.id}:d.action==='hand-set'?{id:d.id,raised:d.raised}:d.action==='mode-set'?{mode:d.mode}:d.action==='roam-set'?{allowed:d.allowed}:d.action==='lock-set'?{id:d.id,locked:d.locked,base:d.base}:d.action==='history-restore'?{base:d.base,revision:d.revision,packed:d.packed===true}:d.action==='page-set'?{base:d.base,page:d.page,view:d.view}:['task-submit','task-return'].includes(d.action)?{base:d.base}:d.action==='feedback-add'?{base:d.base,id:d.id,text:d.text}:d.action==='feedback-reply'?{thread:d.thread,text:d.text}:d.action==='feedback-resolve'?{thread:d.thread,resolved:d.resolved}:d.action==='feedback-delete'?{thread:d.thread}:d.action==='video-admit'?{id:d.id,allowed:d.allowed,generation:d.generation}:['video-stop','video-token','video-ask'].includes(d.action)?{generation:d.generation}:CALL_ACTIONS.includes(d.action)?callFields(d.action,d):d.action==='video-direct'?directFields(d):d.action==='video-start'?{provider:d.provider,direct:d.direct,admit:d.admit}:d.action==='video-state'?{attempt:d.attempt,received:d.received}:{})})});
    // A lasting link is also kept in the teacher's list, so it is replaced there and not by the room.
    if(d.action==='rotate'&&res.ok){const answer=await res.json();res=answer.lasting?await lastingRenew(answer.lasting.subject,answer.lasting.sid,lastingTools(env)):json(answer);}
   }
@@ -593,7 +594,8 @@ export class Room {
    s.members=s.members.filter(m=>m.person!==person.id||m.role!=='pending'&&(now-m.seen<LIVE||s.video?.members?.[m.id]));
    if(s.members.length>=LIMIT)return err('Room full',409);
    const token=random(),role=person.approved?person.role:'pending',label='Учасник '+freeNumber(s);
-   s.members.push({id:random(),auth:await hash(token),person:person.id,alias:person.name,label,role,seen:now});
+   const entered={id:random(),auth:await hash(token),person:person.id,alias:person.name,label,role,seen:now};s.members.push(entered);
+   if(person.approved&&s.video&&!s.video.stopping&&role!=='owner')admit(s.video,entered);
    await this.storage.put('room',s);this.broadcast({type:'policy'});
    return json({room:s.id,token,key,role,myLabel:label,myAlias:person.name,kind:'standard',permanent:true,expires:s.expires});
   }
@@ -632,20 +634,21 @@ export class Room {
   }
   if(member.role==='pending'&&!['status','leave'].includes(action))return err('Approval required',423);
   if(member.role==='pending'&&action==='status'){member.seen=now;await this.storage.put('room',s);return json({room:s.id,kind:s.kind,expires:s.expires,role:'pending',canEdit:false,...personalLabel(member),members:[]});}
-  if(['video-state','video-start','video-stop','video-admit','video-token','video-direct'].includes(action)){
-   const before=boardDemonstration(s),prompt=()=>!!s.video&&(s.video.provider==='cloudflare'||!!s.video.direct),wasPrompt=prompt();
+  if(['video-state','video-start','video-stop','video-admit','video-token','video-direct','video-ask'].includes(action)){
+   const before=boardDemonstration(s);
    member.seen=now;await this.storage.put('room',s);
    const response=await videoAction(this.storage,s,member,action,d,this.env,now,
     m=>({canEdit:mayWrite(s,m),requested:wantsEdit(s,m),online:now-m.seen<LIVE}));
-   if(action!=='video-state'&&(wasPrompt||prompt()))this.broadcast({type:'call'});
+   // Every open panel follows the call at once, and every board its invitation.
+   if(action!=='video-state')this.broadcast({type:'call'});
    if(response.ok&&action==='video-start'&&s.permanent)await this.storage.setAlarm(now+TTL);
    if(response.ok&&before!==boardDemonstration(s)){
     if(!boardDemonstration(s)){
      for(const participant of s.members){delete participant.writeDuring;if(mayWrite(s,participant))delete participant.requested;}
      await this.storage.put('room',s);
     }
-    this.broadcast({type:'policy'});
    }
+   if(response.ok&&['video-start','video-stop','video-admit','video-ask'].includes(action))this.broadcast({type:'policy'});
    return response;
   }
   // A pupil raises or lowers their own hand; the teacher can only lower one.
@@ -730,7 +733,10 @@ export class Room {
   if(['role-set','mode-set','roam-set','lock-set'].includes(action)){
    if(member.role!=='owner')return err('Owner only',403);
    if(action==='role-set'){
-    const target=s.members.find(m=>m.id===d.id&&m.role!=='owner');if(!target||!['editor','viewer'].includes(d.role))return err('Invalid role');target.role=d.role;delete target.requested;if(target.person)lastingDecide(s,target,d.role);
+    const target=s.members.find(m=>m.id===d.id&&m.role!=='owner');if(!target||!['editor','viewer'].includes(d.role))return err('Invalid role');
+    // Letting somebody in to the lesson by name covers its video too.
+    const waited=target.role==='pending';target.role=d.role;delete target.requested;if(target.person)lastingDecide(s,target,d.role);
+    if(waited&&s.video&&!s.video.stopping)admit(s.video,target);
     if(d.role==='editor'&&d.writeNow===true&&boardDemonstration(s))target.writeDuring=presentationScope(s);
     else delete target.writeDuring;
    }else if(action==='mode-set'){

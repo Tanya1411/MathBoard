@@ -89,19 +89,22 @@ try:
         panels=[page.locator('#mb-livekit-panel') for page in pages]
         expect(panels[0].locator('[data-start]')).to_be_visible()
         panels[0].locator('[data-start]').click()
-        expect(panels[0].locator('[data-join]')).to_be_visible()
+        # One tap brings the teacher in with both devices. They are switched off again for the steps below.
+        for name in ['camera','mic']:
+            expect(panels[0].locator('[data-'+name+']')).to_have_attribute('aria-pressed','true',timeout=30000)
+            panels[0].locator('[data-'+name+']').click()
+            expect(panels[0].locator('[data-'+name+']')).to_have_attribute('aria-pressed','false',timeout=15000)
         first_generation=room_state['video']['name']
         panels[1].locator('[data-refresh]').click()
-        expect(panels[1].locator('[data-status]')).to_contain_text('дозволу')
-        expect(panels[1].locator('[data-join]')).to_be_hidden()
+        expect(panels[1].locator('[data-status]')).to_contain_text('підтвердить')
         assert backend('guest','video-token')[0]==403
         assert panels[0].locator('[data-admissions]').evaluate('el=>el.open')
         panels[0].locator('[data-members] button').click()
-        expect(panels[0].locator('[data-members] button')).to_have_text('Відкликати')
+        expect(panels[0].locator('[data-members] button')).to_have_text('Прибрати з відео')
         panels[1].locator('[data-refresh]').click()
-        expect(panels[1].locator('[data-join]')).to_be_visible()
+        expect(panels[1].locator('[data-status]')).to_contain_text('Можна увійти')
+        panels[1].locator('[data-quiet]').click(timeout=15000)
         for panel in panels:
-            panel.locator('[data-join]').click(timeout=15000)
             try:
                 expect(panel.locator('[data-camera]')).to_be_visible(timeout=30000)
             except AssertionError:
@@ -174,10 +177,10 @@ try:
         }""",{'url':old['url'],'token':old['token']})
         assert replay,'Closed generation could be re-created with a previously issued token'
         panels[0].locator('[data-start]').click()
-        expect(panels[0].locator('[data-join]')).to_be_visible()
+        expect(panels[0].locator('[data-camera]')).to_have_attribute('aria-pressed','true',timeout=30000)
         assert room_state['video']['name']!=first_generation
         assert backend('guest','video-token')[0]==403
-        panels[0].locator('[data-end]').click()
+        panels[0].locator('[data-leave]').click()
         expect(panels[0].locator('[data-start]')).to_be_visible(timeout=15000)
         assert not errors,errors
         for context in contexts:

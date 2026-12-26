@@ -96,12 +96,15 @@ function create({request,generation,onTrack=()=>{},onEnd=()=>{},onMic=()=>{},onL
  async function fail(){
   if(failing||closed)return;
   clearTimeout(deadline);failing=true;restoring=true;onChange();
+  // Only the kinds of addresses that both sides had, for example «host,srflx / host».
+  const kinds=sdp=>[...new Set([...(sdp||'').matchAll(/ typ ([a-z]+)/g)].map(m=>m[1]))].sort().join(',')||'none';
+  const why=kinds(link?.pc.localDescription?.sdp)+' / '+kinds(link?.pc.remoteDescription?.sdp);
   try{
    for(let i=0;i<20&&!closed&&other&&!up();i++){
-    try{if((await call('relay')).relay){ask();return}}catch(e){if([403,409].includes(e?.code)){ask();return}}
+    try{if((await call('relay',{why})).relay){ask();return}}catch(e){if([403,409].includes(e?.code)){ask();return}}
     await wait(3000);
    }
-   if(!closed&&other&&!up())onLost('Відеозв’язок перервався. Натисніть «Приєднатися», щоб повернутися.');
+   if(!closed&&other&&!up())onLost('Відеозв’язок перервався. Увійдіть ще раз, щоб повернутися.');
   }finally{failing=false}
  }
  const queue=fn=>{const p=tail.then(()=>closed?undefined:fn());tail=p.catch(()=>{});return p.catch(()=>{if(other&&!closed)fail()})};

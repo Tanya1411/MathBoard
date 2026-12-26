@@ -141,14 +141,33 @@ def lesson(browser, script=""):
     call(action="board-write", base=0, raw=json.dumps({"pi": 0, "pages": [[]]}), **owner)
     guest = call(action="join", room=room["room"], token=room["invite"])
     teacher, pupil = member(browser, room, room["token"], "owner", script=script), member(browser, room, guest["token"], "viewer", script=script)
-    t, p = opened(teacher), opened(pupil)
+    # One tap of the teacher, one tap of the pupil on the board itself.
+    t, p = opened(teacher), pupil.locator(PANEL)
+    expect(t.locator("[data-entry]")).to_contain_text("Запрошені: Учасник 1")
+    expect(pupil.locator("#mb-room-call")).to_have_count(0)
+    shot(teacher, "pochaty")
     t.locator("[data-start]").click()
-    t.locator("[data-members] button").click()
-    expect(p.locator("[data-join]")).to_be_visible(timeout=4000)
+    expect(t.locator("[data-camera]")).to_have_attribute("aria-pressed", "true", timeout=15000)
+    invited = pupil.locator("#mb-room-call [data-call-enter]")
+    expect(invited).to_be_visible(timeout=5000)
+    assert p.count() == 0 and pupil.evaluate("window.mbLivekitPanel===undefined"), "nothing of the pupil starts without a tap"
+    expect(t.locator("[data-roster]")).to_contain_text("Ще не увійшов у відео")
+    shot(pupil, "zaproshennia")
+    invited.click()
     for panel in (t, p):
-        panel.locator("[data-join]").click()
-        expect(panel.locator("[data-camera]")).to_be_visible(timeout=15000)
+        for name in ("camera", "mic"):
+            expect(panel.locator(f"[data-{name}]")).to_have_attribute("aria-pressed", "true", timeout=15000)
+    expect(pupil.locator("#mb-room-call")).to_have_count(0)
     return room, teacher, pupil, t, p
+
+
+def end(page, panel):
+    panel.locator("[data-leave]").click()
+    page.locator("#mb-action-dialog[open] .mb-action-primary").click()
+    expect(panel.locator("[data-start]")).to_be_visible(timeout=10000)
+
+
+TRACKS = """{const m=navigator.mediaDevices,g=m.getUserMedia.bind(m);window.taken=[];m.getUserMedia=async c=>{const s=await g(c);taken.push(...s.getTracks());return s}}"""
 
 
 def switch(panel, name, on=True):
@@ -166,11 +185,20 @@ try:
         browser = pw.chromium.launch(args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required"],
                                      **({"executable_path": path} if os.environ.get("MB_SANDBOX") and os.path.exists(path) else {}))
         room, teacher, pupil, t, p = lesson(browser, KEEP)
+        # An open text editor is saved and closed on the way to the video panel.
+        teacher.evaluate("mb19.selectTool('text')")
+        teacher.mouse.click(700, 420)
+        teacher.wait_for_timeout(400)
+        teacher.keyboard.type("Куля", delay=30)
+        expect(teacher.locator("#mb19-txt-hud")).to_have_class("open")
+        t.locator("[data-status]").click()
+        expect(teacher.locator("#mb19-txt-hud")).not_to_have_class("open")
+        teacher.evaluate("mb19.selectTool('select')")
+        teacher.mouse.dblclick(715, 432)
+        expect(teacher.locator("#txt")).to_have_value("Куля")
+        teacher.locator("#mb-livekit-panel [data-status]").click()
         for one, other, panel in ((teacher, pupil, t), (pupil, teacher, p)):
-            assert panel.locator("[data-local] video").count() == 0, "a camera without a click"
-            switch(panel, "camera")
             other.wait_for_function(PLAYS, timeout=20000)
-            switch(panel, "mic")
             assert other.evaluate(HEARS), "silence"
         expect(t.locator("[data-quality]")).to_contain_text("Напряму", timeout=12000)
         print("PASS picture and sound straight between two boards:", t.locator("[data-quality]").inner_text(), flush=True)
@@ -207,20 +235,34 @@ try:
         # A second pupil makes it a group. Everybody moves to LiveKit with the same devices.
         third = call(action="join", room=room["room"], token=room["invite"])
         late = member(browser, room, third["token"], "viewer")
-        q = opened(late)
-        t.locator("[data-members] button", has_text="Допустити").click()
-        q.locator("[data-join]").click(timeout=5000)
+        # Whoever comes later by the link is not let in unasked.
+        expect(late.locator("#mb-room-call [data-call-enter]")).to_be_visible(timeout=5000)
+        late.locator("#mb-room-call [data-call-enter]").click()
+        q = late.locator(PANEL)
+        expect(q.locator("[data-status]")).to_contain_text("Чекаємо, поки вчитель", timeout=10000)
+        assert late.evaluate("livekit.joined") == 0 and teacher.evaluate("livekit.joined") == 0
+        knock = teacher.locator("#mb-room-call")
+        expect(knock).to_contain_text("Учасник 2 просить увійти", timeout=5000)
+        shot(teacher, "vpustyty")
+        knock.locator("[data-call-hide]").click()
+        expect(q.locator("[data-status]")).to_contain_text("поки не впустив", timeout=5000)
+        expect(knock).to_have_count(0)
+        q.locator("[data-join]").click()
+        knock.locator("[data-call-enter]").click(timeout=8000)
         for page in (late, teacher, pupil):
             page.wait_for_function("livekit.joined===1", timeout=10000)
             page.wait_for_function(IN_CALL, timeout=5000)
         assert teacher.evaluate("[livekit.on.camera,livekit.on.mic,livekit.screen]") == [True, True, "screen_share:live"]
         assert pupil.evaluate("[livekit.on.camera,livekit.on.mic,livekit.screen]") == [True, True, None]
-        assert late.evaluate("[livekit.on.camera,livekit.on.mic]") == [None, None]
+        late.wait_for_function("livekit.on.camera&&livekit.on.mic", timeout=5000)
+        expect(t.locator("[data-roster]")).to_contain_text("Учасник 2")
         assert teacher.evaluate("peers.every(p=>p.connectionState==='closed')")
         assert asked() == ["CreateRoom"]
-        t.locator("[data-end]").click()
-        teacher.locator("#mb-action-dialog[open] .mb-action-primary").click()
-        expect(t.locator("[data-start]")).to_be_visible(timeout=10000)
+        end(teacher, t)
+        for page in (pupil, late):
+            # The teacher ends the lesson: everything goes off at the pupils' side as well.
+            expect(page.locator(PANEL)).to_have_count(0, timeout=6000)
+            assert page.evaluate("livekit.left") == 1
         assert "DeleteRoom" in asked()
         print("PASS a group moves to LiveKit with cameras, microphones and the screen", flush=True)
         for page in (teacher, pupil, late):
@@ -228,24 +270,52 @@ try:
 
         # A removed pupil: the teacher's browser itself ends the connection.
         room, teacher, pupil, t, p = lesson(browser, KEEP)
-        switch(t, "camera")
         pupil.wait_for_function(PLAYS, timeout=20000)
         t.locator("[data-members] button").click()
         teacher.locator("#mb-action-dialog[open] .mb-action-primary").click()
         expect(p.locator("[data-leave]")).to_be_hidden(timeout=5000)
         expect(t.locator(".mb-lk-tile")).to_have_count(1, timeout=5000)
         assert teacher.evaluate("peers.every(p=>p.connectionState==='closed')")
-        t.locator("[data-end]").click()
-        teacher.locator("#mb-action-dialog[open] .mb-action-primary").click()
-        expect(t.locator("[data-start]")).to_be_visible(timeout=10000)
+        end(teacher, t)
         assert asked() == [], "nothing to close at LiveKit"
         print("PASS a removed pupil is cut off, the call ends without LiveKit", flush=True)
         for page in (teacher, pupil):
             page.context.close()
 
+        # The end for everyone, and a question about devices that stays open for long.
+        room, teacher, pupil, t, p = lesson(browser, KEEP + TRACKS + """window.slow=()=>{const m=navigator.mediaDevices,g=m.getUserMedia.bind(m);m.getUserMedia=async c=>{await new Promise(r=>setTimeout(r,2500));return g(c)}};""")
+        pupil.wait_for_function(PLAYS, timeout=20000)
+        assert pupil.evaluate("taken.some(t=>t.readyState==='live')")
+        end(teacher, t)
+        expect(p).to_have_count(0, timeout=6000)
+        for page in (teacher, pupil):
+            assert page.evaluate("taken.length>1&&taken.every(t=>t.readyState==='ended')"), "a device stays on after the end"
+        expect(pupil.locator("#mb-room-call")).to_have_count(0)
+        expect(pupil.locator("#mb-room-write-feedback")).to_contain_text("Учитель завершив")
+        for page in (teacher, pupil):
+            page.evaluate("slow()")
+        t.locator("[data-start]").click()
+        pupil.locator("#mb-room-call [data-call-enter]").click(timeout=12000)
+        expect(p.locator("[data-camera]")).to_have_attribute("aria-pressed", "true", timeout=25000)
+        for page in (teacher, pupil):
+            page.wait_for_function(PLAYS, timeout=20000)
+        assert asked() == []
+        # A reload of the teacher keeps the lesson, a page closed for good ends it for the pupil too.
+        teacher.reload(wait_until="domcontentloaded")
+        teacher.wait_for_function("document.querySelector('#mb-livekit-open')", timeout=20000)
+        t = opened(teacher)
+        t.locator("[data-join]").click(timeout=10000)
+        pupil.wait_for_function(PLAYS, timeout=40000)
+        teacher.context.close()
+        expect(p.locator(".mb-lk-tile")).to_have_count(1, timeout=50000)
+        pupil.evaluate("{const n=Date.now;Date.now=()=>n()+130000}")
+        expect(p).to_have_count(0, timeout=15000)
+        assert pupil.evaluate("taken.every(t=>t.readyState==='ended')")
+        print("PASS the teacher's end switches the pupil's devices off, a reload does not end the lesson", flush=True)
+        pupil.context.close()
+
         # Networks that let no direct connection through: no addresses are ever found.
         room, teacher, pupil, t, p = lesson(browser, "{const N=RTCPeerConnection;window.RTCPeerConnection=class extends N{constructor(o){super({...o,iceTransportPolicy:'relay'})}}}")
-        switch(p, "mic")
         for page in (teacher, pupil):
             page.wait_for_function("livekit.joined===1", timeout=40000)
         pupil.wait_for_function("livekit.on.mic===true", timeout=5000)

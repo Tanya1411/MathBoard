@@ -14,6 +14,9 @@ const inCall=()=>connected()||!!room&&['reconnecting','signalReconnecting'].incl
 // so a live call survives a short outage of the board server, but not a long one.
 const ACCESS_GRACE=60000;
 let unverifiedSince=0,notice='';
+// The teacher ends the lesson for everyone. A pupil who has asked to come in waits here with the chosen devices.
+let waiting=null,prompting=false,soundBlocked=false,teacherSeen=false,teacherGone=0,relayWhy='';
+const TEACHER_GRACE=120000;
 const refused=e=>!api()?.available()||[400,401,403,404,409,410].includes(e?.code);
 function trustedEndpoint(url){
  try{
@@ -55,16 +58,25 @@ function render(){
  for(const [key,show,enabled] of [
   ['start',!!state?.owner&&ok&&!active&&!state?.stopping,!busy],
   ['trial',!!state?.owner&&!!state?.trial&&!active&&!state?.stopping,!busy],
-  ['end',!!state?.owner&&(active||state?.stopping),!busy],
-  ['join',ok&&active&&!!state?.allowed&&!online,!busy&&!room],
+  // In the call the red button already ends the lesson, so this one is for a teacher outside of it.
+  ['end',!!state?.owner&&(active&&!room||state?.stopping),!busy],
+  ['join',ok&&active&&!online&&!waiting,!busy&&!room],['quiet',ok&&active&&!online&&!waiting,!busy&&!room],
   ['leave',!!room,!busy||!!room],
   // During a reconnect media can only be switched off.
   ['mic',online,!busy&&(steady||!!local?.isMicrophoneEnabled)],['camera',online,!busy&&(steady||!!local?.isCameraEnabled)],
-  ['share',canShare()||online&&!!local?.isScreenShareEnabled,!busy],['sound',online,!busy],['refresh',true,!busy]
+  ['share',canShare()||online&&!!local?.isScreenShareEnabled,!busy],['sound',online&&soundBlocked,!busy],['refresh',true,!busy]
  ]){
   const el=$('[data-'+key+']');el.hidden=!show;el.disabled=!enabled;
  }
  panel.toggleAttribute('data-online',online);
+ $('[data-join]').textContent=state?.owner?'Повернутися у відеоурок':'Увійти у відеоурок';
+ $('[data-leave] span').textContent=state?.owner?'Кінець':'Вийти';
+ $('[data-leave]').setAttribute('aria-label',state?.owner?'Завершити відеоурок для всіх':'Вийти з відеоуроку');
+ $('[data-leave]').title=$('[data-leave]').getAttribute('aria-label');
+ const now=(state?.members||[]).filter(m=>m.online!==false).map(m=>m.alias||m.number||m.label);
+ const entry=$('[data-entry]');
+ entry.hidden=!ok||online||!!waiting||!!state?.stopping||!active&&!state?.owner;
+ entry.textContent=(state?.owner&&!active?now.length?'Запрошені: '+now.join(', ')+'. ':'Учні отримають запрошення на свою дошку. ':'')+'Камера й мікрофон увімкнуться одразу.';
  const mic=room?.localParticipant?.isMicrophoneEnabled,camera=room?.localParticipant?.isCameraEnabled;
  markControl('mic',mic,mic?'Вимкнути мікрофон':'Увімкнути мікрофон');
  markControl('camera',camera,camera?'Вимкнути камеру':'Увімкнути камеру');
@@ -72,11 +84,11 @@ function render(){
  markControl('share',sharing,sharing?'Зупинити показ екрана':'Показати екран');
  $('[data-share] span').textContent=sharing?'Стоп':'Екран';
  const close=$('[data-close]');
- close.title=room?'Закрити відеопанель і вийти із зустрічі':'Закрити відеопанель';
+ close.title=room?state?.owner?'Завершити відеоурок і закрити панель':'Вийти з відеоуроку й закрити панель':'Закрити відеопанель';
  close.setAttribute('aria-label',close.title);
  updateParticipants();
  $('[data-stop-share]').hidden=!sharing||!collapsed;
- $('[data-usage]').hidden=!(state?.owner&&state?.cloud&&!trial());
+ $('[data-usage]').hidden=!(state?.owner&&state?.cloud&&!trial())||online;
  $('[data-backup]').hidden=!!room||!state?.owner||!window.mbGoogleMeet?.available?.();
  renderRoster();
 }
@@ -142,7 +154,8 @@ function renderRoster(){
  box.querySelector('summary').textContent=board?'Учасники · '+people.length+(waiting?' · Запити '+waiting:''):'Допуск до відео';
  if(waiting>Number(box.dataset.pending||0)){box.open=true;list.scrollTop=0}
  box.dataset.pending=String(waiting);
- const stamp=JSON.stringify([state?.active,state?.generation,board,people]);
+ const seen=new Set(tiles.keys());
+ const stamp=JSON.stringify([state?.active,state?.generation,board,people,inCall()&&[...seen]]);
  if(list.stamp===stamp){for(const b of list.querySelectorAll('button'))b.disabled=busy;return}
  list.stamp=stamp;list.replaceChildren();
  for(const m of people){
@@ -165,14 +178,18 @@ function renderRoster(){
   if(state.active){
    const group=document.createElement('div'),button=document.createElement('button');
    group.dataset.members='';button.type='button';button.disabled=busy;
-   if(access)group.append('Відео');
-   button.textContent=m.allowed?'Відкликати':'Допустити';
+   if(access){
+    const where=document.createElement('small');
+    where.textContent=m.asks?'Просить у відеоурок':!m.allowed?'Не у відеоуроці':seen.has(m.videoIdentity)?'У відеоуроці':'Ще не увійшов у відео';
+    group.append(where);
+   }
+   button.textContent=m.allowed?'Прибрати з відео':'Впустити у відео';
    button.setAttribute('aria-label',(m.allowed?'Від’єднати від відео':'Допустити до відео')+' · '+(m.number||m.label||'Учасник'));
    button.onclick=()=>run(async()=>{
     const host=panel,generation=state?.generation;
     if(m.allowed&&window.mbDialogs?.confirm&&!await window.mbDialogs.confirm(state.cloud?'Від’єднати цього учасника від відео? Доступ до дошки збережеться.':'Відкликання доступу завершить цей відеодзвінок для всіх. Дошка залишиться відкритою. Продовжити?'))return;
     if(host!==panel||generation!==state?.generation)return;
-    if(await changeState('video-admit',{id:m.id,allowed:!m.allowed}))say(m.allowed?(state.active?'Доступ учасника до відеозустрічі відкликано.':'Відеозустріч завершено для всіх. Почніть нову зустріч за потреби.'):'Учаснику дозволено приєднатися.');
+    if(await changeState('video-admit',{id:m.id,allowed:!m.allowed}))say(m.allowed?(state.active?'Доступ учасника до відеозустрічі відкликано.':'Відеозустріч завершено для всіх. Почніть нову зустріч за потреби.'):'Учасник тепер може увійти у відеоурок.');
    });
    group.append(button);row.append(group);
   }
@@ -194,6 +211,13 @@ function tile(p,local=false){
  el.querySelector('[data-avatar]').textContent=name.match(/\d+$/)?.[0]||name.charAt(0).toUpperCase();
  tiles.set(p.identity,el);$('[data-tiles]').append(el);tileAccess(el);updateParticipants();return el;
 }
+// A browser may refuse to play sound before a tap. The next tap anywhere then turns it on.
+function listen(el){Promise.resolve(el.play?.()).catch(e=>{if(e?.name==='NotAllowedError'&&el.isConnected){soundBlocked=true;render()}})}
+async function unblockSound(){
+ if(!soundBlocked||!room)return;
+ try{await room.startAudio();soundBlocked=false;render()}catch{}
+}
+document.addEventListener('pointerup',unblockSound,true);
 function attach(track,p,local=false){
  if(!panel||!track||media.has(track)||local&&track.kind==='audio')return;
  const el=track.attach();el.autoplay=true;
@@ -205,7 +229,7 @@ function attach(track,p,local=false){
    $('[data-screen]').append(el);
   }else tile(p,local)?.prepend(el);
  }
- else if(track.kind==='audio')$('[data-audio]').append(el);
+ else if(track.kind==='audio'){$('[data-audio]').append(el);listen(el);}
  else {track.detach(el);el.remove();return}
  media.set(track,el);
 }
@@ -219,21 +243,25 @@ function removeParticipant(p){
  for(const [track,el] of media)if(el.dataset.screen===p.identity||el.parentElement===tiles.get(p.identity))detach(track);
  tiles.get(p.identity)?.remove();tiles.delete(p.identity);updateParticipants();
 }
-function disconnect(){const old=room;room=null;epoch++;clearInterval(measureTimer);clearMedia();if(old)Promise.resolve(old.disconnect()).catch(()=>{});render();}
-function shutdown(){clearTimeout(accessTimer);releaseDock();clearTimeout(poll);poll=null;notice='';unverifiedSince=0;disconnect();panel?.remove();panel=null;state=null;busy=false;collapsed=false;document.querySelector('#mb-livekit-open')?.setAttribute('aria-expanded','false');}
+function disconnect(){const old=room;room=null;soundBlocked=false;teacherSeen=false;teacherGone=0;epoch++;clearInterval(measureTimer);clearMedia();if(old)Promise.resolve(old.disconnect()).catch(()=>{});render();}
+function shutdown(){clearTimeout(accessTimer);releaseDock();clearTimeout(poll);poll=null;notice='';unverifiedSince=0;disconnect();waiting=null;panel?.remove();panel=null;state=null;busy=false;collapsed=false;window.dispatchEvent(new Event('mb-call-panel'));document.querySelector('#mb-livekit-open')?.setAttribute('aria-expanded','false');}
 function description(){
  if(state?.stopping)return 'Завершення відеозустрічі не підтверджено. Власник може повторити дію.';
  if(!state?.configured)return 'Відеозв’язок ще не налаштовано на сервері.';
- if(!state.active)return state.owner?'Почніть відеозустріч для цієї дошки.':'Очікуємо, поки власник почне відеозустріч.';
- if(!state.allowed)return 'Очікуємо дозволу власника на відеозв’язок.';
+ if(!state.active)return notice||(state.owner?'Відеоурок ще не почався.':'Учитель ще не почав відеоурок.');
+ if(waiting)return 'Чекаємо, поки вчитель вас впустить…';
+ if(!state.allowed)return notice||'Почався відеоурок. Учитель підтвердить ваш вхід.';
  if(connected())return 'Ви у відеозустрічі.';
  if(inCall())return 'Відновлюємо відеозв’язок…';
- return notice||'Можна приєднатися. Камера й мікрофон спочатку вимкнені.';
+ return notice||'Можна увійти.';
 }
 // The reason for a drop matters only while the same meeting can be rejoined.
 function accept(next){
- if(!next.active||!next.allowed||state&&state.generation!==next.generation)notice='';
- state=next;
+ if(state&&(!!state.active!==!!next.active||!!state.allowed!==!!next.allowed||state.generation!==next.generation))notice='';
+ state=next;relayWhy=next.relayWhy||'';
+ if(waiting&&(!next.active||next.generation!==waiting.generation))waiting=null;
+ else if(waiting&&next.allowed)admitted(waiting);
+ else if(waiting&&!next.asked){waiting=null;notice='Учитель поки не впустив вас. Можна попросити ще раз.';}
 }
 async function changeState(action,fields){
  const host=panel;if(!host)return false;
@@ -265,13 +293,28 @@ async function refresh(){
  if(host!==panel)return;
  unverifiedSince=0;
  if(old!==state)return;
+ const wasIn=!!room||!!waiting;
  accept(next);
+ // The teacher has ended the lesson: camera and microphone go off here too, and the board gets its place back.
+ if(wasIn&&!next.owner&&!next.active){finished('Учитель завершив відеоурок. Камеру й мікрофон вимкнено.');return true;}
  if(room&&(!next.configured||!next.active||!next.allowed||old?.generation!==next.generation||old?.cloudUrl!==next.cloudUrl))disconnect();
  if(room?.peer&&next.replaced){disconnect();notice=ELSEWHERE;}
  if(room?.direct&&next.direct===false)moveToServer(room);
  else room?.accept?.(next.people);
+ watchTeacher();
+ if(!panel)return true;
  render();say(description());
  return true;
+}
+function finished(message){shutdown();api()?.tell?.(message);}
+// A teacher who closes the page without ending the lesson must not leave a pupil's camera on. A reload is fine.
+function watchTeacher(){
+ if(!room||state?.owner)return;
+ const here=[...tiles.values()].some(el=>!el.hasAttribute('data-local')&&(el.participant.teacher||el.participant.name==='Власник'));
+ if(here){teacherSeen=true;teacherGone=0;return}
+ if(!teacherSeen)return;
+ teacherGone||=Date.now();
+ if(Date.now()-teacherGone>TEACHER_GRACE)finished('Учитель вийшов з відеоуроку. Камеру й мікрофон вимкнено.');
 }
 const ELSEWHERE='Ви приєдналися до цієї зустрічі в іншій вкладці або на іншому пристрої.';
 // Names follow DisconnectReason in the packaged LiveKit SDK.
@@ -280,7 +323,7 @@ function dropMessage(reason){
  if(why==='DUPLICATE_IDENTITY')return ELSEWHERE;
  if(why==='PARTICIPANT_REMOVED')return 'Вас від’єднано від відеозустрічі.';
  if(why==='ROOM_DELETED'||why==='ROOM_CLOSED')return 'Відеозустріч завершено.';
- return 'Відеозв’язок перервався. Натисніть «Приєднатися», щоб повернутися.';
+ return 'Відеозв’язок перервався. Увійдіть ще раз, щоб повернутися.';
 }
 function mediaError(kind,e){
  if(kind==='share')return 'Браузер не змінив показ екрана. Перевірте дозвіл або повторіть вибір вікна.';
@@ -297,7 +340,7 @@ async function run(fn){
 }
 function schedule(){
  clearTimeout(poll);const host=panel;if(!host)return;
- poll=setTimeout(async()=>{if(host!==panel)return;if(!busy){try{await refresh()}catch(e){if(host===panel)say(e.message);}}if(host===panel)schedule();},10000);
+ poll=setTimeout(async()=>{if(host!==panel)return;if(!busy||prompting){try{await refresh()}catch(e){if(host===panel)say(e.message);}}if(host===panel)schedule();},10000);
 }
 function loadPeer(file,name){
  if(window[name])return Promise.resolve(window[name]);
@@ -351,7 +394,7 @@ async function joinPeer(direct){
    const now=new Set(list.map(p=>p.id));
    for(const [id,p] of people)if(!now.has(id)){people.delete(id);removeParticipant(p);}
    for(const p of list){
-    if(!people.has(p.id))people.set(p.id,{identity:p.id,name:p.name});
+    if(!people.has(p.id))people.set(p.id,{identity:p.id,name:p.name,teacher:p.owner===true});
     if(!direct)people.get(p.id).isMicrophoneEnabled=p.mic;
     tile(people.get(p.id));
    }
@@ -363,7 +406,7 @@ async function joinPeer(direct){
   if(host!==panel||room!==r||start!==epoch){await peer.leave();return}
   if(here===false){disconnect();return joinServer();}
   tile(me,true);await refresh();measure();
-  say('Ви у відеозустрічі. Камера й мікрофон вимкнені.');
+  say(description());
  }catch(e){if(room===r)disconnect();throw Error('Не вдалося підключити відеозв’язок. Перевірте мережу.');}
 }
 // The teacher sees the same numbers for both services, to compare them by more than an impression.
@@ -385,7 +428,7 @@ function measure(){
   }
   const share=n>all?Math.max(0,l-lost)/(n-all)*100:0;lost=l;all=n;
   const out=$('[data-quality]');out.hidden=delay===undefined;
-  out.textContent=(r.direct?'Напряму. ':r.peer?'':'Через LiveKit. ')+'Затримка '+Math.round(delay||0)+' мс, втрати '+share.toLocaleString('uk-UA',{maximumFractionDigits:1})+' %'+(width?', відео '+width+'×'+height:'');
+  out.textContent=(r.direct?'Напряму. ':r.peer?'':'Через LiveKit'+(relayWhy.startsWith('network')?' (мережа не дала з’єднатися напряму)':relayWhy==='group'?' (учасників більше двох)':'')+'. ')+'Затримка '+Math.round(delay||0)+' мс, втрати '+share.toLocaleString('uk-UA',{maximumFractionDigits:1})+' %'+(width?', відео '+width+'×'+height:'');
  },5000);
 }
 async function join(){
@@ -453,8 +496,56 @@ async function joinServer(){
   await r.connect(data.url,data.token);
   if(room!==r||start!==epoch||host!==panel){await r.disconnect();return}
   tile(r.localParticipant,true);for(const p of r.remoteParticipants.values()){tile(p);for(const pub of p.trackPublications.values())if(pub.track)attach(pub.track,p)}
-  measure();say('Ви у відеозустрічі. Камера й мікрофон вимкнені.');
+  measure();say(description());
  }catch{if(room===r)disconnect();throw Error('Не вдалося підключити LiveKit. Перевірте мережу.');}
+}
+// The browser asks for camera and microphone together, and before the call: an open question must not hold up
+// the connection to the other person. The devices are let go again and taken by the call itself.
+async function allowDevices(){
+ const media=navigator.mediaDevices;
+ if(!media?.getUserMedia)return {mic:false,camera:false,problem:'Цей браузер не дає доступу до камери й мікрофона.'};
+ const ask=async kinds=>{for(const t of (await media.getUserMedia(kinds)).getTracks())t.stop()};
+ try{await ask({audio:true,video:true});return {mic:true,camera:true}}
+ catch(first){
+  try{await ask({audio:true});return {mic:true,camera:false,problem:mediaError('camera',first)}}catch(second){
+   if(first?.name==='NotAllowedError'&&second?.name==='NotAllowedError')return {mic:false,camera:false,problem:'Браузер заборонив камеру й мікрофон. Дозвольте їх у налаштуваннях сайту біля адреси.'};
+   try{await ask({video:true});return {mic:false,camera:true,problem:mediaError('mic',second)}}catch{return {mic:false,camera:false,problem:mediaError('mic',second)}}
+  }
+ }
+}
+// One tap: devices, the lesson itself when the teacher begins it, the teacher's consent when it is needed, and the call.
+async function enter(quiet=false,service={direct:!!window.RTCPeerConnection}){
+ const host=panel;if(!state)await refresh();
+ if(host!==panel||room||!state?.configured&&!state?.trial)return;
+ let devices={mic:false,camera:false};
+ if(!quiet){say('Дозвольте браузеру камеру й мікрофон.');prompting=true;try{devices=await allowDevices()}finally{prompting=false}}
+ if(host!==panel||room)return;
+ if(state?.owner&&!state.active){
+  if(state.cloud&&!window.RTCPeerConnection)await sdk();
+  const admit=(state.members||[]).filter(m=>m.online!==false).map(m=>m.id);
+  if(host!==panel||!await changeState('video-start',{...service,admit}))return;
+ }
+ if(!state?.active)return say(description());
+ if(!state.allowed){
+  if(!await changeState('video-ask'))return;
+  if(!state.allowed){waiting={...devices,generation:state.generation};render();return say(description());}
+ }
+ await enterWith(devices);
+}
+async function enterWith(devices){
+ const host=panel;await join();
+ const r=room,p=r?.localParticipant;if(!p||host!==panel||!connected())return;
+ const problems=devices.problem?[devices.problem]:[];
+ for(const [kind,method] of [['mic','setMicrophoneEnabled'],['camera','setCameraEnabled']])if(devices[kind]){
+  try{await p[method](true)}catch(e){problems.push(mediaError(kind,e))}
+  if(room!==r||panel!==host){for(const off of ['setMicrophoneEnabled','setCameraEnabled'])try{await p[off](false)}catch{}return}
+ }
+ render();say(problems[0]||description());
+}
+async function admitted(devices){
+ waiting=null;const host=panel,generation=state?.generation;
+ while(busy&&host===panel)await new Promise(done=>setTimeout(done,100));
+ if(host===panel&&!room&&state?.allowed&&state.generation===generation)await run(()=>enterWith(devices));
 }
 async function toggleMedia(kind){
  if(kind==='share'&&!canShare()&&!room?.localParticipant?.isScreenShareEnabled)return;
@@ -466,6 +557,7 @@ async function toggleMedia(kind){
  // Mask private cursor labels before the browser can capture its first frame.
  if(kind==='share'&&!enabled)host.setAttribute('data-starting-share','');
  try{
+  prompting=!enabled;
   if(kind==='share')await p.setScreenShareEnabled(!enabled,{audio:false});
   else await p[method](!enabled);
  }catch(e){
@@ -473,6 +565,7 @@ async function toggleMedia(kind){
   throw Error(r.peer&&e?.constructor===Error?e.message:mediaError(kind,e));
  }
  finally{
+  prompting=false;
   // A permission prompt can outlive the panel or room. Never leave that old
   // participant's media enabled after the awaited operation completes.
   if(!enabled&&(room!==r||panel!==host))try{await p[method](false)}catch{}
@@ -518,15 +611,23 @@ function collapse(value){
  render();positionPanel();
 }
 async function confirmExit(closePanel){
- const host=panel,meeting=room,generation=state?.generation;
+ const host=panel,meeting=room,generation=state?.generation,ends=!!meeting&&!!state?.owner;
  if(!host||leavingPanel===host)return;
  if(meeting){
   if(!window.mbDialogs?.confirm){say('Не вдалося відкрити підтвердження виходу.');return}
   leavingPanel=host;
   try{
-   if(!await (api()?.confirmExit||window.mbDialogs.confirm)('Вийти з відеозустрічі? Камера, мікрофон і показ екрана вимкнуться. Дошка залишиться відкритою.'))return;
+   if(!await (api()?.confirmExit||window.mbDialogs.confirm)(ends?'Завершити відеоурок? Відео вимкнеться в усіх. Дошка залишиться відкритою.':'Вийти з відеоуроку? Камера й мікрофон вимкнуться. Дошка залишиться відкритою.'))return;
   }finally{if(leavingPanel===host)leavingPanel=null}
   if(panel!==host||room!==meeting||state?.generation!==generation)return;
+ }
+ if(ends){
+  // The own camera goes off at once, even when the server is slow to confirm the end for the others.
+  // It does not wait for an open question of the browser either, such as the choice of a screen.
+  disconnect();say('Завершуємо відеоурок…');
+  try{if(!await changeState('video-stop'))return}catch(e){if(panel===host)say(e.message);return}
+  render();say('Відеоурок завершено.');
+  if(!closePanel)return;
  }
  if(closePanel)shutdown();
  else{disconnect();say(description());}
@@ -598,9 +699,11 @@ function open(){
    <div data-tiles></div><div data-audio hidden></div>
    <p data-status role="status" aria-live="polite">Перевірка доступу…</p>
    <p data-board-demo hidden>Демонстрація дошки ввімкнена</p>
-   <p data-privacy hidden><span data-carrier></span> Камера й мікрофон спочатку вимкнені. <a href="/privacy#video" target="_blank" rel="noopener noreferrer">Як передаються дані</a></p>
-   <button type="button" data-start hidden>Почати зустріч</button>
-   <button type="button" data-join hidden>Приєднатися</button>
+   <p data-privacy hidden><span data-carrier></span> <a href="/privacy#video" target="_blank" rel="noopener noreferrer">Як передаються дані</a></p>
+   <button type="button" data-start hidden>Почати відеоурок</button>
+   <button type="button" data-join hidden>Увійти у відеоурок</button>
+   <button type="button" data-quiet hidden>Увійти без камери й звуку</button>
+   <p data-entry hidden></p>
    <button type="button" data-trial hidden>Пробна зустріч через Cloudflare</button>
    <p data-report hidden></p>
    <p data-quality hidden></p>
@@ -628,20 +731,27 @@ function open(){
  $('[data-backup]').onclick=()=>{if(!room&&state?.owner&&window.mbGoogleMeet?.available?.())window.mbGoogleMeet.open();};
  $('[data-refresh]').onclick=()=>run(refresh);
  $('[data-start]').onclick=()=>run(async()=>{
-  const host=panel;
   // Verify the packaged SDK before allocating a Cloud room.
   if(state?.cloud&&!window.RTCPeerConnection)await sdk();
-  if(panel===host&&await changeState('video-start',{direct:!!window.RTCPeerConnection}))say(description());
+  await enter();
  });
- $('[data-trial]').onclick=()=>run(async()=>{if(await changeState('video-start',{provider:'cloudflare'}))say(description());});
+ $('[data-trial]').onclick=()=>run(()=>enter(false,{provider:'cloudflare'}));
  $('[data-end]').onclick=()=>run(async()=>{const host=panel,generation=state?.generation;if(!await window.mbDialogs?.confirm?.('Завершити відеозустріч для всіх? Дошка залишиться відкритою.'))return;if(host!==panel||generation!==state?.generation||!await changeState('video-stop'))return;disconnect();say('Зустріч завершено.');});
- $('[data-join]').onclick=()=>run(join);
+ $('[data-join]').onclick=()=>run(()=>enter());
+ $('[data-quiet]').onclick=()=>run(()=>enter(true));
  $('[data-leave]').onclick=()=>confirmExit(false);
  $('[data-camera]').onclick=()=>run(()=>toggleMedia('camera'));
  $('[data-mic]').onclick=()=>run(()=>toggleMedia('mic'));
  $('[data-sound]').onclick=()=>run(async()=>{await room?.startAudio();});
  panel.addEventListener('keydown',e=>e.stopPropagation());
+ window.dispatchEvent(new Event('mb-call-panel'));
  run(refresh);schedule();
+}
+// From the invitation on the board straight into the lesson.
+async function openAndEnter(){
+ open();const host=panel;
+ while(busy&&panel===host)await new Promise(done=>setTimeout(done,50));
+ if(host&&panel===host&&!room&&!waiting)await run(()=>enter());
 }
 const css=document.createElement('style');
 css.textContent=`
@@ -713,8 +823,10 @@ html body.mb-lk-docked>#mb-room-waiting{left:calc((100vw + var(--lk-offset))/2);
 #mb-livekit-panel[data-online] [data-status]::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;background:var(--lk-green)}
 #mb-livekit-panel [data-board-demo]{padding:6px 8px;border-radius:7px;background:#123931;color:#9cf5ce;font-size:12px;font-weight:600}
 #mb-livekit-panel :is([data-privacy],[data-usage],[data-report],[data-quality]){font-size:11.5px;color:var(--lk-muted);line-height:1.45}
-#mb-livekit-panel :is([data-start],[data-join]){font-size:14px;background:#2366e5;color:white;min-height:42px;border-radius:9px}
-#mb-livekit-panel :is([data-start],[data-join]):hover:not(:disabled){background:#3075fa}
+#mb-livekit-panel :is([data-start],[data-join]){font-size:14px;background:#654db5;color:white;min-height:42px;border-radius:9px}
+#mb-livekit-panel :is([data-start],[data-join]):hover:not(:disabled){background:#755cc9}
+#mb-livekit-panel [data-quiet]{min-height:40px;background:transparent;border-color:#4c5a75;color:#dbe5f6}
+#mb-livekit-panel [data-entry]{font-size:12px;color:var(--lk-muted)}
 #mb-livekit-panel [data-trial]{min-height:40px;background:transparent;border-color:#4c5a75;color:#bcd7ff}
 #mb-livekit-panel [data-end]{color:#ff9aa4;border:1px solid #6d3643;background:transparent}
 #mb-livekit-panel [data-admissions]{border-block:1px solid var(--lk-edge);padding:6px 0}
@@ -828,7 +940,7 @@ function refreshCall(){
  clearTimeout(changeTimer);
  changeTimer=setTimeout(()=>{
   if(!panel)return;
-  if(busy){refreshCall();return}
+  if(busy&&!prompting){refreshCall();return}
   const host=panel;
   // Another check that began before the change may have answered first. Then ask once more.
   refresh().then(applied=>{if(!applied&&host===panel)refreshCall()},e=>{if(host===panel)say(e.message)});
@@ -840,5 +952,5 @@ function callVideos(){
  for(const [track,el] of media)if(track.kind==='video'&&el.videoWidth&&!track.isMuted)list.push({el,screen:!!el.dataset.screen});
  return list;
 }
-window.mbLivekitPanel=Object.freeze({open,close:shutdown,checkClient,refreshAccess,refreshCall,callAudio,callVideos});
+window.mbLivekitPanel=Object.freeze({open,enter:openAndEnter,close:shutdown,checkClient,refreshAccess,refreshCall,callAudio,callVideos});
 })();

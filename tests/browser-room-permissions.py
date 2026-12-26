@@ -973,7 +973,7 @@ try:
                     }};
                 }""")
                 p.locator('#mb-livekit-open').click(timeout=5000)
-                panel.locator('[data-join]').click(timeout=5000)
+                panel.locator('[data-quiet]').click(timeout=5000)
                 panel.locator('[data-camera]').wait_for(state='visible',timeout=5000)
                 p.evaluate("fixtureSpeaker([{identity:'pupil'}])")
                 assert panel.locator('.mb-lk-tile[data-speaking]').count()==1

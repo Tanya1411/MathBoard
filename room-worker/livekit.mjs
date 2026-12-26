@@ -38,6 +38,18 @@ export async function signLivekit(config,subject,grant,now=Date.now(),name){
  return body+'.'+b64(new Uint8Array(await crypto.subtle.sign('HMAC',key,enc.encode(body))));
 }
 const id=()=>crypto.randomUUID();
+// Whom the teacher has let in: those on the board when the lesson began, and later everyone by name.
+export function admit(video,member){
+ if(!video.members[member.id]?.allowed)video.members[member.id]={identity:id(),allowed:true};
+ if(video.asked)delete video.asked[member.id];
+}
+const guest=m=>m.role!=='owner'&&m.role!=='pending';
+// What a board outside of the video panel needs: a pupil the invitation, the teacher those who knock.
+export function callPolicy(room,member){
+ const video=room.video&&!room.video.stopping?room.video:null;
+ if(member.role==='owner')return {callAsks:video?room.members.filter(m=>guest(m)&&video.asked?.[m.id]).map(m=>({id:m.id,label:m.label,alias:m.alias||'',generation:video.name})):[]};
+ return {call:video?{id:video.name,allowed:allowed(video,member),asked:!!video.asked?.[member.id]}:null};
+}
 const allowed=(video,member)=>!!video?.members?.[member.id]?.allowed&&!video.stopping;
 async function service(config,method,grant,body,signal=AbortSignal.timeout(10000)){
  const token=await signLivekit(config,'mathboard-service',grant);
@@ -156,12 +168,12 @@ export async function videoAction(storage,room,member,action,d,env,now,boardAcce
  const state=()=>json({configured:!!chosen(),cloud,boardDemo:boardDemonstration(room),canShareScreen:owner&&!!chosen(),
   ...(own()?.cloud?{cloudUrl:candidate.url}:{}),
   ...(current()?{provider:'cloudflare',...callView(room.video,member,room,d,now),...(owner?{usage:callUsage(room.video,now)}:{})}:
-   room.video?directView(room,member,d,now):owner?{trial:!!other&&!room.video,...(room.lastCall&&other?{lastCall:room.lastCall}:{})}:{}),active:!!room.video&&!room.video.stopping,stopping:!!room.video?.stopping,allowed:!!chosen()&&allowed(room.video,member),owner,
+   room.video?directView(room,member,d,now):owner?{trial:!!other&&!room.video,...(room.lastCall&&other?{lastCall:room.lastCall}:{})}:{}),active:!!room.video&&!room.video.stopping,stopping:!!room.video?.stopping,allowed:!!chosen()&&allowed(room.video,member),asked:!!room.video?.asked?.[member.id],owner,
   // Only the owner may link a video tile to the board member. Names are never used as keys.
   ...(owner?{members:room.members.filter(m=>m.role!=='owner'&&m.role!=='pending').map(m=>{
    const admitted=allowed(room.video,m);
    return {id:m.id,label:m.alias?m.alias+' · '+m.label:m.label,number:m.label,alias:m.alias||'',
-    ...boardAccess?.(m),allowed:admitted,...(admitted?{videoIdentity:room.video.members[m.id].identity}:{})};
+    ...boardAccess?.(m),allowed:admitted,asks:!!room.video?.asked?.[m.id],...(admitted?{videoIdentity:room.video.members[m.id].identity}:{})};
   })}:{}),
   generation:room.video?.name||''});
  if(action==='video-state'){
@@ -169,22 +181,24 @@ export async function videoAction(storage,room,member,action,d,env,now,boardAcce
   if(room.video)await storage.put('room',room);
   return answer;
  }
+ // The teacher's page names those whom it has shown on the start button. Nobody else gets in unasked.
+ const letIn=()=>{for(const m of room.members)if(guest(m)&&Array.isArray(d.admit)&&d.admit.includes(m.id))admit(room.video,m)};
  if(action==='video-start'&&d.provider==='cloudflare'){
   if(!owner)return err('Owner only',403);
   if(!other)return err('Video not configured',503);
   if(room.video)return err('Video already started or stopping',409);
-  delete room.lastCall;room.video=startCall(other,member.id,now);
+  delete room.lastCall;room.video=startCall(other,member.id,now);letIn();
   await storage.put('room',room);return state();
  }
  if(!config&&action!=='video-stop')return err('Video not configured',503);
- if(!['video-token','video-direct'].includes(action)&&!owner)return err('Owner only',403);
+ if(!['video-token','video-direct','video-ask'].includes(action)&&!owner)return err('Owner only',403);
  try{
   if(action==='video-start'){
    if(room.video)return err('Video already started or stopping',409);
    const name='mb-video-'+id(),direct=config.cloud&&d.direct===true;
    // Between two people no room at LiveKit is needed, so such a call works with a used up quota as well.
    if(!direct)await service(config,'CreateRoom',{roomCreate:true},{name,max_participants:32,empty_timeout:300,departure_timeout:20});
-   room.video={name,...(direct?{direct}:{}),...(config.cloud?{cloudUrl:config.url}:{}),members:{[member.id]:{identity:id(),allowed:true}}};
+   room.video={name,...(direct?{direct}:{}),...(config.cloud?{cloudUrl:config.url}:{}),members:{[member.id]:{identity:id(),allowed:true}}};letIn();
    await storage.put('room',room);return state();
   }
   if(action==='video-stop'){
@@ -192,6 +206,11 @@ export async function videoAction(storage,room,member,action,d,env,now,boardAcce
   }
   const video=room.video;
   if(!video||video.stopping)return err('Video not active',409);
+  if(action==='video-ask'){
+   if(!guest(member)||d.generation!==video.name)return err('Video meeting changed',409);
+   if(!allowed(video,member)){(video.asked||={})[member.id]=now;await storage.put('room',room);}
+   return state();
+  }
   if(action==='video-direct'){
    const answer=directAction(room,member,d,now);
    if(answer.error)return err(answer.error,answer.status);
@@ -202,7 +221,9 @@ export async function videoAction(storage,room,member,action,d,env,now,boardAcce
    if(!target||typeof d.allowed!=='boolean')return err('Invalid participant',400);
    const previous=video.members[target.id];
    if(d.allowed){
-    if(!previous||!previous.allowed)video.members[target.id]={identity:id(),allowed:true};
+    admit(video,target);
+   }else if(video.asked?.[target.id]){
+    delete video.asked[target.id];
    }else if(previous?.allowed){
     await leaveVideo(storage,room,target,env);return state();
    }
@@ -213,7 +234,7 @@ export async function videoAction(storage,room,member,action,d,env,now,boardAcce
    if(!allowed(video,member))return err('Video admission required',403);
    const row=video.members[member.id],{identity}=row;
    // A page of an older version asks for LiveKit at once. Then the other side has to follow it there.
-   if(isDirect(video)){toRelay(video);await storage.put('room',room)}
+   if(isDirect(video)){toRelay(video,'page');await storage.put('room',room)}
    if(video.direct&&!video.created){
     video.created=true;await storage.put('room',room);
     await service(config,'CreateRoom',{roomCreate:true},{name:video.name,max_participants:32,empty_timeout:300,departure_timeout:20});

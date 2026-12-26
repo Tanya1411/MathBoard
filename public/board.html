@@ -3810,6 +3810,8 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
       button('✓','Зберегти текст',()=>api.finish());button('×','Скасувати текст',()=>api.finish(true));
       function sync(){const open=txt.style.display&&txt.style.display!=='none';hud.classList.toggle('open',!!open);if(!open)return;let st=api.get();font.value=st.font;if(![...sz.options].some(o=>+o.value===st.fs))sz.add(new Option(st.fs,st.fs));sz.value=st.fs;col.value=st.color;for(let [k,b] of controls){b.classList.toggle('on',!!st[k]);b.setAttribute('aria-pressed',String(!!st[k]))}let x=parseFloat(txt.style.left)||0,y=parseFloat(txt.style.top)||0,h=txt.offsetHeight,hh=hud.offsetHeight,hw=hud.offsetWidth,ww=wrap.clientWidth,wh=wrap.clientHeight;let top=y-hh-8;if(top<6)top=y+h+8;if(top+hh>wh-6){let below=y+h+8,above=y-hh-8;top=above>=6?above:Math.max(6,Math.min(wh-hh-6,below))}const p=mb355Place({left:0,top:0,right:ww,bottom:wh},{left:x,top:y,right:x+txt.offsetWidth,bottom:y+h},hw,hh,{x,y:top});hud.style.left=Math.round(p.x)+'px';hud.style.top=Math.round(p.y)+'px';}
       new MutationObserver(sync).observe(txt,{attributes:true,attributeFilter:['style','class']});window.addEventListener('resize',sync);txt.addEventListener('input',sync);txt.addEventListener('mb698selection',sync);sync();
+      /* Going over to the video saves the text, so its toolbar does not stay over the drawing. */
+      document.addEventListener('pointerdown',e=>{if(hud.classList.contains('open')&&e.target.closest?.('#mb-livekit-open,#mb-livekit-panel,#mb-room-call'))api.finish()},true);
     }
 
     /* ---------- 3. Ribbon Additions: Sticky Note, Answer Cover, Stamps, 1-Click Axes & Trig Circle ---------- */
