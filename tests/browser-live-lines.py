@@ -96,6 +96,10 @@ def member(browser, room, token, role, touch=False):
     # Playwright does not show the requested protocols to the mock; repeat the ticket as the first message.
     page.add_init_script("""{const Native=window.WebSocket;window.WebSocket=class extends Native{constructor(url,protocols){super(url);
       const ticket=[protocols].flat().find(p=>p?.startsWith('ticket.'));if(ticket)this.addEventListener('open',()=>super.send(ticket))}}}""")
+    # A press that rests for half a second moves the page instead of writing. On a busy machine the first
+    # movement comes later than that, so this test, which is not about that gesture, gives it more time.
+    page.add_init_script("""{const native=window.setTimeout;window.setTimeout=(f,ms,...a)=>
+      native.call(window,f,ms===500&&String(f).includes('mb299-hold-pan')?20000:ms,...a)}""")
     page.goto(f"{base}/board.html?mbWorkspace={room['room'][:32]}&mbOnlineRoom={room['room']}", wait_until="domcontentloaded")
     page.wait_for_function("window.mb19?.selectTool&&document.querySelector('#mb311-sync-badge')?.textContent.includes('Збережено')", timeout=20000)
     page.wait_for_timeout(700)
@@ -190,8 +194,9 @@ try:
         teacher.mouse.up()
 
         # A straight line, neat writing and the eraser are live as well.
+        # Its ends snap to the grid, so the finished line lies at 510, above the pointer.
         half(teacher, 310, 520, "line")
-        until(pupil, (300, 512, 230, 40), lambda v: v > 150, "straight line")
+        until(pupil, (300, 500, 230, 52), lambda v: v > 150, "straight line")
         teacher.mouse.up()
         pupil.wait_for_function("JSON.parse(mb311RoomBoard.read()).pages[0].length===5", timeout=8000)
         half(teacher, 610, 520, "smartwrite")
