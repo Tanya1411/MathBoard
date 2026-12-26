@@ -92,6 +92,10 @@
 
 /direct-peer.js
   Cache-Control: no-cache
+/camera-view.js
+  Cache-Control: no-cache
+/camera-worker.js
+  Cache-Control: no-cache
 /realtime-peer.js
   Cache-Control: no-cache
 

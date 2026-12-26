@@ -1,4 +1,5 @@
 """Test the LiveKit panel without real video, accounts, or network requests."""
+import re
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
@@ -8,6 +9,9 @@ with sync_playwright() as p:
     page = browser.new_page(viewport={'width': 1366, 'height': 900})
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
+    # Devices are asked for before the call and let go again.
+    page.add_init_script("""window.asked=[];if(navigator.mediaDevices)Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async kinds=>{
+      asked.push(Object.keys(kinds).join());if(window.denied)throw new DOMException('fixture','NotAllowedError');return {getTracks:()=>[{stop(){asked.push('stop')}}]}}})""")
     page.route('**/*', lambda route: route.abort())
     page.route('http://127.0.0.1:9000/**', lambda route: route.fulfill(status=200,body=''))
     page.goto('http://127.0.0.1:9000/')
@@ -49,13 +53,19 @@ with sync_playwright() as p:
     expect(panel.locator('[data-start]')).to_be_visible()
     expect(panel.locator('[data-join]')).to_be_hidden()
     panel.locator('[data-start]').click()
-    expect(panel.locator('[data-join]')).to_be_visible()
+    for name in ['camera','mic']:
+        expect(panel.locator('[data-'+name+']')).to_have_attribute('aria-pressed','true')
+    assert page.evaluate('asked')==['audio,video','stop']
+    assert page.evaluate("calls.filter(a=>['video-start','video-token'].includes(a))")==['video-start','video-token']
     assert panel.locator('[data-admissions]').evaluate('el=>el.open')
     panel.locator('[data-members] button').click()
-    expect(panel.locator('[data-members] button')).to_have_text('Відкликати')
-    panel.locator('[data-join]').click()
+    expect(panel.locator('[data-members] button')).to_have_text('Прибрати з відео')
+    # A teacher whose link has dropped comes back; without devices when so chosen.
+    page.evaluate("(()=>{const r=fixtureRooms.at(-1);r.state='disconnected';r.events.Disconnected();mediaChanges.length=0})()")
+    expect(panel.locator('[data-end]')).to_be_visible()
+    panel.locator('[data-quiet]').click()
     expect(panel.locator('[data-mic]')).to_be_visible()
-    assert page.evaluate('mediaChanges.length') == 0, 'join must not turn on camera/mic'
+    assert page.evaluate('mediaChanges.length') == 0, 'this way in must not turn on camera/mic'
     expect(panel.locator('[data-camera]')).to_have_attribute('aria-pressed', 'false')
     panel.locator('[data-camera]').click()
     expect(panel.locator('[data-camera]')).to_have_attribute('aria-pressed', 'true')
@@ -85,18 +95,18 @@ with sync_playwright() as p:
         bounds=panel.bounding_box()
         assert bounds['x']>=0 and bounds['x']+bounds['width']<=width+1, bounds
         assert bounds['y']>=0 and bounds['y']+bounds['height']<=height+1, bounds
-    panel.locator('[data-end]').click()
+    panel.locator('[data-leave]').click()
     expect(panel.locator('[data-start]')).to_be_visible()
+    assert page.evaluate("calls.at(-1)")=='video-stop'
     assert page.evaluate('disconnects') == 1
     page.evaluate("Object.assign(fixture,{owner:false,active:true,allowed:false,generation:'other'})")
     panel.locator('[data-refresh]').click()
-    expect(panel.locator('[data-status]')).to_contain_text('дозволу')
-    expect(panel.locator('[data-join]')).to_be_hidden()
+    expect(panel.locator('[data-status]')).to_contain_text('підтвердить')
     expect(panel.locator('[data-start]')).to_be_hidden()
     page.evaluate('fixture.allowed=true')
     panel.locator('[data-refresh]').click()
     expect(panel.locator('[data-join]')).to_be_visible()
-    panel.locator('[data-join]').click()
+    panel.locator('[data-quiet]').click()
     expect(panel.locator('[data-leave]')).to_be_visible()
     page.evaluate('fixture.allowed=false')
     panel.locator('[data-refresh]').click()
@@ -120,16 +130,15 @@ with sync_playwright() as p:
     page.wait_for_function("typeof window.resolveDeferred==='function'")
     panel.locator('[data-close]').click()
     page.evaluate("Object.assign(fixture,{owner:false,active:true,allowed:false,generation:'new'});window.mbLivekitPanel.open()")
-    expect(panel.locator('[data-status]')).to_contain_text('дозволу')
+    expect(panel.locator('[data-status]')).to_contain_text('підтвердить')
     page.evaluate("resolveDeferred({configured:true,active:true,allowed:true,owner:true,generation:'old',members:[]})")
-    expect(panel.locator('[data-status]')).to_contain_text('дозволу')
-    expect(panel.locator('[data-join]')).to_be_hidden()
+    expect(panel.locator('[data-status]')).to_contain_text('підтвердить')
     expect(panel.locator('[data-start]')).to_be_hidden()
 
     # Connect again, then ensure old room events cannot remove new participants.
     page.evaluate("fixture.allowed=true")
     panel.locator('[data-refresh]').click()
-    panel.locator('[data-join]').click()
+    panel.locator('[data-quiet]').click()
     expect(panel.locator('[data-leave]')).to_be_visible()
     page.evaluate("""() => {
       const current=fixtureRooms.at(-1),old=fixtureRooms.at(-2),peer={identity:'remote-fixture',name:'Учасник 2',trackPublications:new Map()};
@@ -163,7 +172,7 @@ with sync_playwright() as p:
     # An explicit refusal by the server ends the call at once.
     page.evaluate("Date.now=realNow;window.failRefresh=false")
     panel.locator('[data-refresh]').click()
-    panel.locator('[data-join]').click()
+    panel.locator('[data-quiet]').click()
     expect(panel.locator('[data-mic]')).to_be_visible()
     page.evaluate("window.failRefresh=true;window.failCode=403")
     panel.locator('[data-refresh]').click()
@@ -174,7 +183,7 @@ with sync_playwright() as p:
     # During a reconnect a live microphone can be muted, and nothing can be turned on.
     page.evaluate("window.failRefresh=false;window.failCode=0")
     panel.locator('[data-refresh]').click()
-    panel.locator('[data-join]').click()
+    panel.locator('[data-quiet]').click()
     panel.locator('[data-mic]').click()
     expect(panel.locator('[data-mic]')).to_have_attribute('aria-pressed','true')
     page.evaluate("(()=>{const r=fixtureRooms.at(-1);r.state='signalReconnecting';r.events.SignalReconnecting()})()")
@@ -202,13 +211,13 @@ with sync_playwright() as p:
         panel.locator('[data-refresh]').click()
         expect(panel.locator('[data-join]')).to_be_enabled()
         expect(status).to_contain_text(text)
-        panel.locator('[data-join]').click()
+        panel.locator('[data-quiet]').click()
         expect(status).to_contain_text('Ви у відеозустрічі')
     # It must not hide the invitation to a later meeting.
     page.evaluate("(()=>{const r=fixtureRooms.at(-1);r.state='disconnected';r.events.Disconnected(LivekitClient.DisconnectReason.ROOM_DELETED);fixture.generation+='-next'})()")
     panel.locator('[data-refresh]').click()
-    expect(status).to_contain_text('Можна приєднатися')
-    panel.locator('[data-join]').click()
+    expect(status).to_contain_text('Можна увійти')
+    panel.locator('[data-quiet]').click()
     expect(panel.locator('[data-mic]')).to_be_visible()
     panel.locator('[data-leave]').click()
     expect(panel.locator('[data-join]')).to_be_enabled()
@@ -216,7 +225,7 @@ with sync_playwright() as p:
     # A delayed camera permission completion after closing must turn old media off.
     page.evaluate("window.deferCamera=true")
     panel.locator('[data-refresh]').click()
-    panel.locator('[data-join]').click()
+    panel.locator('[data-quiet]').click()
     expect(panel.locator('[data-camera]')).to_be_visible()
     panel.locator('[data-camera]').click()
     page.wait_for_function("typeof window.resolveCamera==='function'")
@@ -233,7 +242,7 @@ with sync_playwright() as p:
     page.wait_for_function("typeof window.resolveEndConfirm==='function'")
     panel.locator('[data-close]').click()
     page.evaluate("Object.assign(fixture,{owner:false,allowed:false,generation:'other-new'});window.mbLivekitPanel.open()")
-    expect(panel.locator('[data-status]')).to_contain_text('дозволу')
+    expect(panel.locator('[data-status]')).to_contain_text('підтвердить')
     page.evaluate("resolveEndConfirm(true)")
     assert page.evaluate("calls.filter(a=>a==='video-stop').length")==before
     panel.locator('[data-close]').click()
@@ -241,12 +250,13 @@ with sync_playwright() as p:
     assert not errors, errors
     # HTTPS fixture only. No network, screen capture, account or Cloud project.
     page.route('https://mathboard-livekit-preview.pages.dev/**',lambda route:route.fulfill(status=200,body='<main></main>',content_type='text/html'))
+    page.route('**/camera-view.js',lambda r:r.fulfill(path=str(ROOT/'camera-view.js'),content_type='application/javascript'))
     page.goto('https://mathboard-livekit-preview.pages.dev/')
     page.add_script_tag(path=str(ROOT / 'action-dialogs.js'))
     confirm=page.locator('#mb-action-dialog[open]')
     def accept_exit():
         expect(confirm).to_be_visible()
-        expect(confirm.locator('p')).to_contain_text('Вийти з відеозустрічі')
+        expect(confirm.locator('p')).to_contain_text(re.compile('Вийти з відеоуроку|Завершити відеоурок'))
         confirm.locator('.mb-action-primary').click()
         expect(confirm).to_have_count(0)
     page.evaluate("""() => {
@@ -256,6 +266,7 @@ with sync_playwright() as p:
       window.mbGoogleMeet={available:()=>true,open:()=>fallback++};
       window.mbRoomVideo={available:()=>true,async request(action,d){
         if(action==='video-state')return structuredClone(conf);
+        if(action==='video-stop'){window.stops=(window.stops||0)+1;return {...conf,active:false}}
         if(action!=='video-token'||d?.generation!==conf.generation)throw Error('Unexpected request');
         return {url:window.badUrl||url,token:'mock',generation:conf.generation};
       }};
@@ -286,11 +297,11 @@ with sync_playwright() as p:
     assert page.evaluate('fallback')==1
     for bad in ['ws://127.0.0.1:7880','wss://other.livekit.cloud','wss://fixture-123.livekit.cloud.evil.example','wss://fixture-123.livekit.cloud/path']:
         page.evaluate('url=>window.badUrl=url',bad)
-        panel.locator('[data-join]').click()
+        panel.locator('[data-quiet]').click()
         expect(panel.locator('[data-status]')).to_contain_text('Не підтверджено')
         assert page.evaluate('connects.length')==0
     page.evaluate('window.badUrl=null')
-    panel.locator('[data-join]').click()
+    panel.locator('[data-quiet]').click()
     expect(panel.locator('[data-privacy]')).to_be_hidden()
     expect(panel.locator('[data-board-demo]')).to_be_visible()
     expect(panel.locator('[data-share]')).to_have_attribute('aria-pressed','false')
@@ -327,7 +338,7 @@ with sync_playwright() as p:
     expect(panel.locator('[data-leave]')).to_be_hidden()
     page.evaluate("Object.assign(conf,{owner:false,canShareScreen:false})")
     panel.locator('[data-refresh]').click()
-    panel.locator('[data-join]').click()
+    panel.locator('[data-quiet]').click()
     expect(panel.locator('[data-camera]')).to_be_visible()
     expect(panel.locator('[data-share]')).to_be_hidden()
     expect(panel.locator('[data-usage]')).to_be_hidden()
@@ -340,7 +351,7 @@ with sync_playwright() as p:
     expect(panel.locator('[data-leave]')).to_be_hidden()
     page.evaluate("Object.assign(conf,{owner:true,canShareScreen:true});window.delayShare=true")
     panel.locator('[data-refresh]').click()
-    panel.locator('[data-join]').click()
+    panel.locator('[data-quiet]').click()
     panel.locator('[data-share]').click()
     page.wait_for_function("typeof window.finishShare==='function'")
     panel.locator('[data-close]').click()
@@ -371,11 +382,11 @@ with sync_playwright() as p:
     expect(panel.locator('[data-join]')).to_be_visible()
     assert page.evaluate('starts')==1
     page.evaluate("Object.assign(conf,{active:true,allowed:true,generation:'next'})")
-    panel.locator('[data-join]').click()
+    panel.locator('[data-quiet]').click()
     expect(panel.locator('[data-status]')).to_contain_text('Модуль LiveKit')
     assert page.evaluate('tokens')==0
     page.evaluate('window.LivekitClient=clientMock')
-    panel.locator('[data-join]').click()
+    panel.locator('[data-quiet]').click()
     expect(panel.locator('[data-leave]')).to_be_visible()
     panel.locator('[data-close]').click()
     assert not errors,errors

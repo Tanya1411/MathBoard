@@ -13,3 +13,4 @@ room-worker/wrangler.livekit-preview.generated.toml
 public/vendor/pdfjs-*/
 public/vendor/ocr-*/
 public/vendor/lesson-files-v1/
+public/vendor/

@@ -943,7 +943,7 @@ try:
                     panel.wait_for(state='visible')
                     p.wait_for_function("document.querySelector('#mb-livekit-panel [data-status]').textContent.includes('не налаштовано')")
                     assert not panel.locator('[data-start]').is_visible()
-                    assert not panel.locator('video,audio').count()
+                    assert not panel.locator('video:not([data-self]),audio').count()
                     assert not p.evaluate("document.body.classList.contains('mb1708-open')")
                     box=panel.bounding_box()
                     assert box and box['x']>=0 and box['x']+box['width']<=width+1 and box['y']+box['height']<=height+1,box
@@ -973,7 +973,7 @@ try:
                     }};
                 }""")
                 p.locator('#mb-livekit-open').click(timeout=5000)
-                panel.locator('[data-join]').click(timeout=5000)
+                panel.locator('[data-quiet]').click(timeout=5000)
                 panel.locator('[data-camera]').wait_for(state='visible',timeout=5000)
                 p.evaluate("fixtureSpeaker([{identity:'pupil'}])")
                 assert panel.locator('.mb-lk-tile[data-speaking]').count()==1

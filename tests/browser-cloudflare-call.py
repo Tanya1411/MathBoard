@@ -152,19 +152,23 @@ try:
         p = opened(pupil)
         expect(p.locator("[data-trial]")).to_be_hidden()
         t.locator("[data-trial]").click()
-        expect(t.locator("[data-join]")).to_be_visible()
-        expect(t.locator("[data-carrier]")).to_contain_text("Cloudflare")
-        expect(p.locator("[data-join]")).to_be_hidden()
-        t.locator("[data-members] button").click()
+        # The teacher is in with both devices at once; here they are switched off again for the steps below.
+        for name in ("camera", "mic"):
+            expect(t.locator(f"[data-{name}]")).to_have_attribute("aria-pressed", "true", timeout=15000)
+            t.locator(f"[data-{name}]").click()
+            expect(t.locator(f"[data-{name}]")).to_have_attribute("aria-pressed", "false", timeout=10000)
         # The server tells the pupil at once, without waiting for the regular check.
-        expect(p.locator("[data-join]")).to_be_visible(timeout=4000)
+        expect(p.locator("[data-quiet]")).to_be_visible(timeout=4000)
+        expect(p.locator("[data-carrier]")).to_contain_text("Cloudflare")
+        p.locator("[data-quiet]").click()
+        expect(p.locator("[data-camera]")).to_be_visible(timeout=15000)
         for panel in (t, p):
-            panel.locator("[data-join]").click()
-            expect(panel.locator("[data-camera]")).to_be_visible(timeout=15000)
-            assert panel.locator("video,audio").count() == 0
+            assert panel.locator("video:not([data-self])").count() == 0
+            for name in ("camera", "mic"):
+                expect(panel.locator(f"[data-{name}]")).to_have_attribute("aria-pressed", "false")
         for panel in (t, p):
             expect(panel.locator(".mb-lk-tile")).to_have_count(2)
-        print("PASS trial is offered to the teacher only, admission and joining, no device is touched", flush=True)
+        print("PASS trial is offered to the teacher only, joining without devices touches none", flush=True)
 
         for one, other, panel in ((teacher, pupil, t), (pupil, teacher, p)):
             panel.locator("[data-camera]").click()
@@ -235,15 +239,15 @@ try:
         t.locator("[data-members] button").click()
         teacher.locator("#mb-action-dialog[open] .mb-action-primary").click()
         expect(p.locator("[data-leave]")).to_be_hidden(timeout=5000)
-        assert p.locator("video,audio").count() == 0
+        assert p.locator("video:not([data-self]),audio").count() == 0
         expect(t.locator(".mb-lk-tile")).to_have_count(1, timeout=5000)
         assert relay.evaluate("flowing()") == 0
         refused = exchange({"action": "video-connect", "room": room["room"], "token": guest["token"], "generation": secret["generation"]})
         assert refused["status"] == 403, refused
         t.locator("[data-members] button").click()
-        p.locator("[data-join]").click(timeout=5000)
+        p.locator("[data-quiet]").click(timeout=5000)
         pupil.wait_for_function(PLAYS, timeout=20000)
-        t.locator("[data-end]").click()
+        t.locator("[data-leave]").click()
         teacher.locator("#mb-action-dialog[open] .mb-action-primary").click()
         expect(t.locator("[data-trial]")).to_be_visible(timeout=10000)
         expect(t.locator("[data-report]")).to_contain_text(re.compile(r"Остання пробна зустріч: \d+ хв, учасників 2"))

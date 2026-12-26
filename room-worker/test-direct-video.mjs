@@ -1,6 +1,6 @@
 // Direct calls of two people: who learns what, and when the call moves to LiveKit. No network.
 import assert from 'node:assert/strict';
-import {videoAction,closeVideo} from './livekit.mjs';
+import {videoAction,closeVideo,callPolicy,admit} from './livekit.mjs';
 const asked=[],original=globalThis.fetch;let down=false;
 globalThis.fetch=async url=>{asked.push(String(url).split('/').at(-1));return down?Response.json({},{status:503}):Response.json({})};
 const env={ALLOWED_ORIGIN:'https://mathboard.pp.ua',LIVEKIT_MODE:'cloud',LIVEKIT_ENABLED:'true',LIVEKIT_URL:'wss://fixture.livekit.cloud',LIVEKIT_API_KEY:'fixture',LIVEKIT_API_SECRET:'synthetic-only-01234567890123456789'};
@@ -53,5 +53,29 @@ await begin();await act('one','video-token');assert.equal((await act('owner','vi
 await act('owner','video-stop');[a,b]=await begin();await direct('one','leave',{attempt:b});assert.deepEqual((await act('owner','video-state',{attempt:a})).people,[]);
 await direct('one','join');await act('owner','video-admit',{id:'one',allowed:false});assert.deepEqual((await act('owner','video-state',{attempt:a})).people,[]);
 await direct('one','join',{},403);
+await act('owner','video-stop');asked.splice(0);
+
+// The start names whom it lets in. The owner, unknown and waiting people cannot be named, and nobody else gets in.
+room=make();room.members.push({id:'gate',role:'pending',label:'Учасник 3'});
+const policy=who=>callPolicy(room,room.members.find(m=>m.id===who));
+assert.deepEqual(policy('one'),{call:null});assert.deepEqual(policy('owner'),{callAsks:[]});
+await act('owner','video-start',{direct:true,admit:['one','gate','nobody',7]});
+assert.deepEqual(Object.keys(room.video.members).sort(),['one','owner']);
+assert.deepEqual(policy('one').call,{id:room.video.name,allowed:true,asked:false});assert.equal(policy('two').call.allowed,false);
+// A later guest knocks. Asking alone opens nothing, a refusal clears it, and only the teacher decides.
+await direct('two','join',{},403);assert.equal((await act('two','video-ask')).asked,true);
+await direct('two','join',{},403);await act('two','video-token',{},403);await act('two','video-admit',{id:'two',allowed:true},403);
+assert.deepEqual(policy('owner').callAsks.map(x=>x.id),['two']);assert.ok(!('callAsks' in policy('one')));
+await act('owner','video-admit',{id:'two',allowed:false});assert.equal((await act('two','video-state')).asked,false);assert.deepEqual(policy('owner').callAsks,[]);
+await act('two','video-ask');await act('owner','video-admit',{id:'two',allowed:true});assert.equal(policy('two').call.allowed,true);assert.deepEqual(policy('owner').callAsks,[]);
+await act('two','video-ask',{generation:'old'},409);await act('owner','video-ask',{},409);
+// Entering again keeps the identity, so nobody appears twice.
+const kept=room.video.members.one.identity;admit(room.video,{id:'one'});assert.equal(room.video.members.one.identity,kept);
+// The teacher is told why a call is not direct. Text of another kind is not kept.
+[a,b]=[(await direct('owner','join')).attempt,(await direct('one','join')).attempt];
+await direct('one','relay',{attempt:b,why:'host,srflx / host 10.0.0.1'});assert.equal((await act('owner','video-state')).relayWhy,'network');
+await act('owner','video-stop');assert.equal(policy('one').call,null);
+await act('owner','video-start',{direct:true,admit:['one']});[a,b]=[(await direct('owner','join')).attempt,(await direct('one','join')).attempt];
+await direct('one','relay',{attempt:b,why:'host,srflx / host'});assert.equal((await act('owner','video-state')).relayWhy,'network:host,srflx / host');
 globalThis.fetch=original;
-console.log('PASS direct calls: exchange, privacy of offers, silence, LiveKit on demand, groups and older pages');
+console.log('PASS direct calls: exchange, privacy of offers, silence, LiveKit on demand, groups, older pages, invitations and knocking');

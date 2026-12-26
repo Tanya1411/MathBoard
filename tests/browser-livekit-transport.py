@@ -3,6 +3,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread, RLock
 import json
+import mimetypes
 import re
 import subprocess
 from playwright.sync_api import sync_playwright, expect
@@ -44,6 +45,13 @@ def request(role,action,fields):
 
 class FixtureHandler(BaseHTTPRequestHandler):
     def do_GET(self):
+        file=ROOT/'public'/self.path.lstrip('/').split('?')[0]
+        if '..' not in self.path and file.is_file():
+            self.send_response(200)
+            self.send_header('Content-Type',mimetypes.guess_type(file.name)[0] or 'application/octet-stream')
+            self.end_headers()
+            self.wfile.write(file.read_bytes())
+            return
         self.send_response(200)
         self.send_header('Content-Type','text/html; charset=utf-8')
         self.end_headers()
@@ -89,19 +97,20 @@ try:
         panels=[page.locator('#mb-livekit-panel') for page in pages]
         expect(panels[0].locator('[data-start]')).to_be_visible()
         panels[0].locator('[data-start]').click()
-        expect(panels[0].locator('[data-join]')).to_be_visible()
+        # One tap brings the teacher in with both devices. They are switched off again for the steps below.
+        for name in ['camera','mic']:
+            expect(panels[0].locator('[data-'+name+']')).to_have_attribute('aria-pressed','true',timeout=30000)
+            panels[0].locator('[data-'+name+']').click()
+            expect(panels[0].locator('[data-'+name+']')).to_have_attribute('aria-pressed','false',timeout=15000)
         first_generation=room_state['video']['name']
         panels[1].locator('[data-refresh]').click()
-        expect(panels[1].locator('[data-status]')).to_contain_text('дозволу')
-        expect(panels[1].locator('[data-join]')).to_be_hidden()
-        assert backend('guest','video-token')[0]==403
+        # The start itself invites the pupil who is already on the board.
         assert panels[0].locator('[data-admissions]').evaluate('el=>el.open')
-        panels[0].locator('[data-members] button').click()
-        expect(panels[0].locator('[data-members] button')).to_have_text('Відкликати')
+        expect(panels[0].locator('[data-members] button')).to_have_text('Прибрати з відео')
         panels[1].locator('[data-refresh]').click()
-        expect(panels[1].locator('[data-join]')).to_be_visible()
+        expect(panels[1].locator('[data-status]')).to_contain_text('Можна увійти')
+        panels[1].locator('[data-quiet]').click(timeout=15000)
         for panel in panels:
-            panel.locator('[data-join]').click(timeout=15000)
             try:
                 expect(panel.locator('[data-camera]')).to_be_visible(timeout=30000)
             except AssertionError:
@@ -109,7 +118,8 @@ try:
                 raise
             expect(panel.locator('[data-camera]')).to_have_attribute('aria-pressed','false')
             expect(panel.locator('[data-mic]')).to_have_attribute('aria-pressed','false')
-            assert panel.locator('video,audio').count()==0
+        # Entering without camera and sound opened neither on the pupil's side.
+        assert panels[1].locator('[data-local] video').count()==0
         # Both participants have joined the same actual local SFU room.
         for panel in panels:
             expect(panel.locator('.mb-lk-tile')).to_have_count(2,timeout=15000)
@@ -118,6 +128,22 @@ try:
         panels[0].locator('[data-camera]').click()
         expect(panels[0].locator('[data-camera]')).to_have_attribute('aria-pressed','true',timeout=15000)
         guest.wait_for_function("""()=>[...document.querySelectorAll('#mb-livekit-panel video')].some(v=>v.readyState>=2&&v.videoWidth>0)""",timeout=25000)
+        # A background replaces the plain camera of LiveKit, survives switching off and on, and can be taken away.
+        colour='''want=>{const v=document.querySelector('#mb-livekit-panel .mb-lk-tile:not([data-local]) video:not([hidden])');if(!v?.videoWidth)return want==='none'&&!v;
+          const c=document.createElement('canvas');c.width=c.height=1;const x=c.getContext('2d');x.drawImage(v,0,0,1,1);const [r,g,b]=x.getImageData(0,0,1,1).data;
+          return want==='room'?g>r*1.5&&g>b*1.5:want==='violet'&&b>g*1.2&&b>60}'''
+        guest.wait_for_function(colour,arg='room',timeout=15000)
+        panels[0].locator('[data-background] summary').click()
+        panels[0].locator('[data-choice=violet]').click()
+        guest.wait_for_function(colour,arg='violet',timeout=60000)
+        panels[0].locator('[data-camera]').click()
+        guest.wait_for_function(colour,arg='none',timeout=15000)
+        panels[0].locator('[data-camera]').click()
+        guest.wait_for_function(colour,arg='violet',timeout=30000)
+        panels[0].locator('[data-choice=none]').click()
+        guest.wait_for_function(colour,arg='room',timeout=15000)
+        expect(panels[0].locator('[data-camera]')).to_have_attribute('aria-pressed','true')
+        print('PASS camera background over LiveKit: chosen, switched off and on, removed',flush=True)
         panels[0].locator('[data-mic]').click()
         expect(panels[0].locator('[data-mic]')).to_have_attribute('aria-pressed','true',timeout=15000)
         guest.wait_for_function("""()=>[...document.querySelectorAll('#mb-livekit-panel audio')].some(a=>a.srcObject?.getAudioTracks().some(t=>t.readyState==='live'))""",timeout=20000)
@@ -162,7 +188,7 @@ try:
         expect(panels[0].locator('[data-start]')).to_be_visible(timeout=15000)
         expect(panels[0].locator('[data-leave]')).to_be_hidden(timeout=15000)
         expect(panels[1].locator('[data-leave]')).to_be_hidden(timeout=15000)
-        assert panels[1].locator('video,audio').count()==0
+        assert panels[1].locator('video:not([data-self]),audio').count()==0
         assert backend('guest','video-token')[0]==409
         replay=guest.evaluate("""async ({url,token})=>{
             const r=new LivekitClient.Room();
@@ -174,10 +200,10 @@ try:
         }""",{'url':old['url'],'token':old['token']})
         assert replay,'Closed generation could be re-created with a previously issued token'
         panels[0].locator('[data-start]').click()
-        expect(panels[0].locator('[data-join]')).to_be_visible()
+        expect(panels[0].locator('[data-camera]')).to_have_attribute('aria-pressed','true',timeout=30000)
         assert room_state['video']['name']!=first_generation
-        assert backend('guest','video-token')[0]==403
-        panels[0].locator('[data-end]').click()
+        assert backend('guest','video-token')[1]['token']!=old['token']
+        panels[0].locator('[data-leave]').click()
         expect(panels[0].locator('[data-start]')).to_be_visible(timeout=15000)
         assert not errors,errors
         for context in contexts:

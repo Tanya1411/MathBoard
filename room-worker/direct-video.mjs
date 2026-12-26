@@ -5,12 +5,12 @@ const GONE=35000,ALIVE=15000;
 const text=v=>typeof v==='string'&&v.length>0&&v.length<=64;
 const sdp=v=>typeof v==='string'&&v.length<=30000&&/^v=0\r?\n/.test(v);
 export const isDirect=video=>!!video?.direct&&!video.relay;
-export const directFields=d=>({generation:d.generation,op:d.op,attempt:d.attempt,to:d.to,id:d.id,sdp:d.sdp});
+export const directFields=d=>({generation:d.generation,op:d.op,attempt:d.attempt,to:d.to,id:d.id,sdp:d.sdp,why:d.why});
 const others=(video,member,now)=>Object.entries(video.members).filter(([id,r])=>id!==member.id&&r.allowed&&r.attempt&&now-r.seen<GONE);
 function forget(row){delete row.attempt;delete row.seen;delete row.offer;delete row.answer}
-export function toRelay(video){video.relay=true;for(const row of Object.values(video.members))forget(row)}
+export function toRelay(video,why){video.relay=true;video.relayWhy=why;for(const row of Object.values(video.members))forget(row)}
 export function directView(room,member,d,now){
- const {video}=room;if(!isDirect(video))return {direct:false};
+ const {video}=room;if(!isDirect(video))return {direct:false,...(video.relayWhy?{relayWhy:video.relayWhy}:{})};
  const row=video.members[member.id];
  if(!row?.allowed)return {direct:true};
  if(text(d.attempt)){if(row.attempt!==d.attempt)return {direct:true,replaced:true};row.seen=now;}
@@ -27,7 +27,7 @@ export function directAction(room,member,d,now){
  if(!row?.allowed)return {error:'Video admission required',status:403};
  if(!isDirect(video))return {relay:true};
  if(d.op==='join'){
-  if(others(video,member,now).length>1){toRelay(video);return {relay:true}}
+  if(others(video,member,now).length>1){toRelay(video,'group');return {relay:true}}
   forget(row);row.attempt=crypto.randomUUID();row.seen=now;return {attempt:row.attempt};
  }
  if(!text(d.attempt)||row.attempt!==d.attempt)return {error:'Joined elsewhere',status:409};
@@ -40,7 +40,8 @@ export function directAction(room,member,d,now){
  if(d.op==='relay'){
   // Somebody who has just closed the page cannot be reached either, and one person needs no server.
   if(!others(video,member,now).some(([,r])=>now-r.seen<ALIVE))return {relay:false};
-  toRelay(video);return {relay:true};
+  // The teacher is told the kinds of routes that were tried, never an address.
+  toRelay(video,'network'+(typeof d.why==='string'&&/^[a-z/, -]{1,60}$/.test(d.why)?':'+d.why:''));return {relay:true};
  }
  return {error:'Unknown video action',status:400};
 }
