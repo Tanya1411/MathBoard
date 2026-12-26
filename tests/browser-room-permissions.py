@@ -901,7 +901,7 @@ try:
             assert p.locator('.bar > .top > #mb-livekit-open').count()==1
             assert p.locator('.bar > .top > #mb-livekit-open + #mb-teacher-menu-login').count()==1
             p.mouse.move(5,895)
-            p.wait_for_function("getComputedStyle(document.querySelector('#mb-livekit-open')).backgroundColor==='rgb(101, 77, 181)'",timeout=5000)
+            p.wait_for_function("getComputedStyle(document.querySelector('#mb-livekit-open')).backgroundColor==='rgba(101, 77, 181, 0.82)'",timeout=5000)
             assert video.get_attribute('aria-label')=='Відеозв’язок MathBoard'
             assert video.get_attribute('title') is None, 'native tooltip must not cover board menus'
             assert not state['video'], 'Video must not be requested until the user opens the panel'
