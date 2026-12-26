@@ -34,6 +34,7 @@ on:
       - 'tests/browser-vectors.py'
       - 'tests/browser-stylus.py'
       - 'tests/browser-properties.py'
+      - 'tests/browser-demo-ruler.py'
       - 'tests/browser-homework.py'
       - 'tests/browser-nmt.py'
       - 'tests/browser-lasting.py'
@@ -138,6 +139,7 @@ jobs:
       - run: python tests/browser-video.py
       - run: python tests/browser-properties.py
       - run: python tests/browser-constructions.py
+      - run: python tests/browser-demo-ruler.py
       - run: python tests/browser-homework.py
       - run: python tests/browser-nmt.py
       - run: python tests/browser-students.py
