@@ -1076,7 +1076,20 @@ async function changeWriting(id,write){
  updatePolicy(policy);requestSync();
  if(accessVisible())refreshAccessSoon();
 }
-window.mbRoomVideo=Object.freeze({setWriting:changeWriting,tell:writeFeedback,confirmExit:confirmRoomExit,available:()=>inWorkspace()&&!stopped&&session?.role!=='pending',async request(action,fields={}){
+// The teacher gives a pupil another name. Answers undefined when nothing has changed.
+const NAME=/^[\p{L}\p{N}][\p{L}\p{M}\p{N} .’ʼ'–-]{0,23}$/u;
+async function renamePupil(id,old){
+ const target=session;if(target?.role!=='owner'||!valid(id))return;
+ const typed=await window.mbDialogs.prompt('Ім’я учня',old);
+ if(typed===null||target!==session)return;
+ const alias=typed.trim().replace(/ +/g,' ');if(alias===old)return;
+ if(alias?!NAME.test(alias):target.permanent)throw Error(alias?'Ім’я: до 24 символів, лише літери, цифри, пробіл, крапка, апостроф чи дефіс.':'На постійній дошці ім’я не може бути порожнім.');
+ await call('alias-set',{...auth(),id,alias});
+ if(target!==session)return;
+ roomDock?.refresh();if(accessVisible())refreshAccessSoon();
+ return alias;
+}
+window.mbRoomVideo=Object.freeze({setWriting:changeWriting,rename:renamePupil,tell:writeFeedback,confirmExit:confirmRoomExit,available:()=>inWorkspace()&&!stopped&&session?.role!=='pending',async request(action,fields={}){
  // Only these fields of each action leave the page.
  const list={'video-state':['attempt','received'],'video-start':['provider','direct','admit'],'video-ask':['generation'],'video-direct':['op','to','id','sdp','why'],'video-stop':['generation'],'video-token':['generation'],'video-admit':['generation','id','allowed'],
   'video-connect':[],'video-publish':['fresh','description','tracks'],'video-ready':['ids'],'video-mic':['on'],'video-unpublish':['id','description'],
@@ -1588,7 +1601,7 @@ window.addEventListener('resize',placePoll);
 async function saveParticipant(ask){
  const target=session,input=q('[data-alias]'),alias=input.value.trim().replace(/ +/g,' ');
  if(!target||target.role==='owner')return;
- if(alias&&!/^[\p{L}\p{N}][\p{L}\p{M}\p{N} .’ʼ'–-]{0,23}$/u.test(alias)){
+ if(alias&&!NAME.test(alias)){
   q('[data-alias-feedback]').textContent='До 24 символів. Використайте літери, цифри, пробіл, крапку, апостроф чи дефіс.';input.focus();return;
  }
  if(target.permanent&&!alias){q('[data-alias-feedback]').textContent='Вкажіть ім’я, щоб учитель вас упізнав.';input.focus();return}
@@ -1706,11 +1719,15 @@ function toggleRoomDock(){
    if(owner&&m.alias){
     const alias=document.createElement('bdi');alias.dataset.privateName='';alias.textContent=m.alias;name.append(alias);
    }
-   name.append(document.createTextNode(m.label));
+   const number=document.createElement('bdi');number.dataset.number='';number.textContent=m.role==='owner'?'Учитель':m.label;name.append(number);
    // The server only discloses the current writing privilege to the owner.
    const access=owner||m.role==='owner'?memberPermission(m,data.mode==='demo'):roleLabel(m.role);
    permission.textContent=(m.online?'':'Поза мережею · ')+access;
    row.append(name,permission);list.append(row);
+   if(owner&&valid(m.id)&&m.role!=='pending'&&m.role!=='owner'){
+    const pen=button(name,'✎',async()=>{try{await renamePupil(m.id,m.alias||'')}catch(e){message.textContent=e.message}});
+    pen.dataset.rename='';pen.title='Перейменувати';pen.setAttribute('aria-label','Перейменувати · '+(m.alias||m.label));
+   }
    if(owner&&valid(m.id)&&m.role!=='pending'){
     const where=document.createElement('span');where.dataset.where='';row.append(where);
     button(row,'',()=>{if(innerWidth<=840)close();visitPlace(m.id)}).dataset.visit=m.id;
@@ -1947,6 +1964,7 @@ function renderAccessMembers(d,video){
    await call(role==='reject'?'pending-reject':'role-set',{...auth(),id:m.id,...(role==='reject'?{}:{role,writeNow:role==='editor'})});
    window.mbLivekitPanel?.refreshAccess?.();
   });b.dataset.grant=role;};
+  if(m.role!=='pending')action('Перейменувати',()=>renamePupil(m.id,m.alias||'')).dataset.rename='';
   if(m.role==='pending'){
    grant('Дозволити писати','editor');grant('Лише перегляд','viewer');grant('Відхилити','reject');
   }else{
@@ -2619,6 +2637,8 @@ function installParticipantStyle(){
  #mb-room-panel [data-mode-hint]{margin:7px 0 10px;font-size:13px;color:#cbd1dc}
  #mb-room-panel li{display:grid;gap:5px;padding:9px;background:#222731;border:1px solid #383f4b;border-radius:10px;min-width:0}
  #mb-room-panel li strong:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#9099a7;margin-right:6px}
+ body:not(:has(#mb310-rooms [data-cursor-names]:not(:checked),#mb-livekit-panel[data-starting-share],#mb-livekit-panel [data-share][aria-pressed="true"])) #mb-room-panel [data-private-name]~[data-number]{display:none}
+ #mb-room-panel li strong [data-rename]{min-height:28px;width:28px;padding:0;margin-left:6px;background:none;border:0}
  #mb-room-panel li[data-online] strong:before{background:#60e3ad}
  #mb-room-panel li[data-waiting]{border-color:#ffe27a}
  #mb-room-panel li span,#mb-room-panel [data-count]{font-size:13px;color:#cbd1dc}

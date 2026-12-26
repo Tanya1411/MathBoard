@@ -1448,7 +1448,7 @@ try:
             waiting.click(timeout=5000)
             row=panel.locator('[data-members] [data-waiting]')
             row.wait_for(state='visible',timeout=6000)
-            assert 'Сокіл' in row.inner_text() and 'Учасник 1' in row.inner_text()
+            assert 'Сокіл' in row.inner_text() and 'Учасник 1' in row.text_content()
             row.locator('[data-grant=editor]').click(timeout=5000)
             panel.locator('[data-waiting]').wait_for(state='detached',timeout=6000)
             assert panel.locator('[data-set-mode=explain]').get_attribute('aria-pressed')=='true'

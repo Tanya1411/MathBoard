@@ -4,6 +4,7 @@ import json
 import os
 import re
 import subprocess
+import time
 import mimetypes
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
@@ -124,7 +125,8 @@ def shot(page, name):
 LIVEKIT = """{const on={};window.livekit={joined:0,left:0,on,screen:null};
  class Room{constructor(){this.state='disconnected';this.remoteParticipants=new Map();const p=this.localParticipant={identity:'me',trackPublications:new Map(),
    get isCameraEnabled(){return !!on.camera},get isMicrophoneEnabled(){return !!on.mic},get isScreenShareEnabled(){return !!livekit.screen},
-   async setCameraEnabled(v){on.camera=v},async setMicrophoneEnabled(v){on.mic=v},async setScreenShareEnabled(v){if(!v)livekit.screen=null},async publishTrack(t,o){livekit.screen=o.source+':'+t.readyState}}}
+   async setCameraEnabled(v){on.camera=v},async setMicrophoneEnabled(v){on.mic=v},async setScreenShareEnabled(v){if(!v)livekit.screen=null},
+   async publishTrack(t,o){if(o.source==='screen_share')livekit.screen=o.source+':'+t.readyState;else{on[o.source==='camera'?'camera':'mic']=t.readyState==='live';(livekit.kept??=[]).push(t)}return {track:t}}}}
   on(){return this}async connect(){this.state='connected';livekit.joined++}async disconnect(){this.state='disconnected';livekit.left++}}
  window.LivekitClient={Room,RoomEvent:{}};}"""
 SCREEN = """()=>{Object.defineProperty(navigator.mediaDevices,'getDisplayMedia',{value:async()=>{
@@ -294,6 +296,24 @@ try:
         assert pupil.evaluate(VIDEO) == 2
         print("PASS camera and microphone off and on, screen next to the camera", flush=True)
 
+        # The name of the pupil stands on the picture instead of the number, and the teacher may change it.
+        name = t.locator(".mb-lk-tile:not([data-local]) .mb-lk-name")
+        roster = t.locator("[data-roster] strong")
+        if t.locator("[data-share]").get_attribute("aria-pressed") == "true":
+            switch(t, "share", False)
+        name.locator("[data-rename]").click()
+        teacher.locator("#mb-action-dialog input").fill("Оля К.")
+        teacher.locator("#mb-action-dialog .mb-action-primary").click()
+        for place in (name, roster):
+            expect(place).to_contain_text("Оля К.", timeout=5000)
+            assert "Учасник" not in place.inner_text()
+        expect(pupil.locator("[data-my-name]")).to_contain_text("Оля К.", timeout=8000)
+        expect(p.locator(".mb-lk-tile:not([data-local]) .mb-lk-name")).to_contain_text("Учитель")
+        shot(teacher, "imia")
+        switch(t, "share")
+        assert "Оля" not in name.inner_text() and "Учасник 1" in name.inner_text(), "names are not shown on a shared screen"
+        print("PASS the pupil's name on the picture, renamed by the teacher", flush=True)
+
         # One browser loses its connection without a word. The two find each other again.
         before = teacher.evaluate("peers.length")
         pupil.evaluate("peers.at(-1).close()")
@@ -387,10 +407,13 @@ try:
         pupil.context.close()
 
         # Networks that let no direct connection through: no addresses are ever found.
+        began = time.monotonic()
         room, teacher, pupil, t, p = lesson(browser, "{const N=RTCPeerConnection;window.RTCPeerConnection=class extends N{constructor(o){super({...o,iceTransportPolicy:'relay'})}}}")
         for page in (teacher, pupil):
             page.wait_for_function("livekit.joined===1", timeout=40000)
-        pupil.wait_for_function("livekit.on.mic===true", timeout=5000)
+            page.wait_for_function("livekit.on.mic===true&&livekit.on.camera===true", timeout=5000)
+            assert page.evaluate("livekit.kept.length===2&&livekit.kept.every(t=>t.readyState==='live')"), "the devices go over without being opened again"
+        assert time.monotonic() - began < 15, "nobody looks at an empty picture for long"
         assert asked() == ["CreateRoom"]
         print("PASS without a direct connection the call goes to LiveKit by itself", flush=True)
         assert not errors, errors

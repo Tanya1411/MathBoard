@@ -121,6 +121,12 @@ await room.webSocketMessage(wa,JSON.stringify(spot));assert.equal(placesOf(wa).l
 for(const bad of [{page:-1},{page:100},{view:null},{view:{...spot.view,w:0}},{view:{...spot.view,x:'1'}}]){wb.a.places=5;await room.webSocketMessage(wb,JSON.stringify({...spot,...bad}))}
 assert.equal(placesOf(wa).length,1);
 await call({action:'alias-set',...guest,alias:'Мрія'});assert.equal(placesOf(wa).at(-1).alias,'Мрія');
+// The teacher renames a pupil: the pupil, the places and the cursor follow. Nobody else may do it.
+await call({action:'alias-set',...owner,alias:'Оля'},400);await call({action:'alias-set',...owner,id:wa.a.id,alias:'Оля'},400);await call({action:'alias-set',...owner,id:wb.a.id,alias:'<no>'},400);
+await call({action:'alias-set',...guest,id:wa.a.id,alias:'Мрія'});
+assert.deepEqual(await call({action:'alias-set',...owner,id:wb.a.id,alias:' Оля  К. '}),{id:wb.a.id,alias:'Оля К.'});
+assert.equal((await call({action:'status',...guest})).myAlias,'Оля К.');assert.equal(placesOf(wa).at(-1).alias,'Оля К.');assert.equal(wb.a.alias,'Оля К.');
+await call({action:'alias-set',...owner,id:wb.a.id,alias:'Мрія'});
 await room.webSocketMessage(wb,JSON.stringify({type:'place',follow:true,page:3}));
 assert.deepEqual(placesOf(wa).at(-1),{type:'place',id:wb.a.id,label:'Учасник 1',alias:'Мрія',follow:true});
 const told=placesOf(wa).length;for(let i=0;i<20;i++)await room.webSocketMessage(wb,JSON.stringify(spot));
