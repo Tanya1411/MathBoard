@@ -1187,11 +1187,11 @@ function installRoomVideo(){
  b.setAttribute('aria-label','Відеозв’язок MathBoard');
  syncAria(b);
  // Preserve the service accent against generic board/theme button rules.
- b.style.setProperty('background','var(--mb-lk-button-fill,#654db5)','important');b.style.setProperty('color','#fff','important');
+ b.style.setProperty('background','var(--mb-lk-button-fill,#654db5d1)','important');b.style.setProperty('color','#fff','important');
  b.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg>';
  if(!document.getElementById('mb-livekit-toolbar-style')){
   const style=document.createElement('style');style.id='mb-livekit-toolbar-style';style.textContent=
-   'html body .bar>.top>#mb-livekit-open{order:8!important;display:inline-flex!important;align-items:center;justify-content:center;gap:0;flex:0 0 34px;width:34px;height:34px;min-width:34px;min-height:34px;padding:0;margin:0 0 0 auto!important;border:1px solid #7362cd!important;border-radius:8px;background:#654db5!important;color:#fff!important;white-space:nowrap;font:700 13px system-ui;cursor:pointer}'+
+   'html body .bar>.top>#mb-livekit-open{order:8!important;display:inline-flex!important;align-items:center;justify-content:center;gap:0;flex:0 0 34px;width:34px;height:34px;min-width:34px;min-height:34px;padding:0;margin:0 0 0 auto!important;border:1px solid #7362cd!important;border-radius:8px;background:#654db5d1!important;color:#fff!important;white-space:nowrap;font:700 13px system-ui;cursor:pointer}'+
    'html body .bar>.top>#mb-livekit-open:is(:hover,[aria-expanded="true"]){--mb-lk-button-fill:#4e3b99}html body .bar>.top>#mb-livekit-open:focus-visible{outline:2px solid #8b7ad7;outline-offset:2px}#mb-livekit-open svg{flex:none;pointer-events:none}html body .bar>.top>#mb-livekit-open[hidden]{display:none!important}'+
    'html body .bar>.top>#mb-livekit-open:not([hidden])+#mb-teacher-menu-login{margin-left:0!important}'+
    'html body.mb1708-mobile .bar>.top>#mb-livekit-open{height:36px;min-height:36px;margin-left:0!important}';
@@ -1843,7 +1843,7 @@ function installAccessButton(){
   #mb310-rooms [data-people] summary{padding:8px 0;cursor:pointer;font-size:13px}
   #mb310-rooms [data-members] li button{margin:4px 4px 0 0;min-height:34px;white-space:normal;cursor:pointer}
   #mb310-rooms [data-members] button[data-grant="editor"]{background:#ffdf70!important;color:#211b0e!important}
-  #mb310-rooms [data-members] button[data-video-grant]{background:#654db5!important;color:white!important}
+  #mb310-rooms [data-members] button[data-video-grant]{background:#654db5d1!important;color:white!important}
   #mb310-rooms[data-quick-access] [data-status]{margin:4px 0;line-height:1.35}
   #mb310-rooms[data-quick-access] [data-owner]{margin:2px 0!important}
   #mb310-rooms[data-quick-access] [data-invite-label]{margin:0;display:block}
@@ -2036,7 +2036,7 @@ function initRoomMenu(){
  const css=document.createElement('style');css.id='mb-room-menu-style';css.textContent=
  '#mb310-rooms[data-room-screen]:not([data-room-screen="tasks"]){width:min(480px,calc(100vw - 24px));max-height:88dvh;padding:16px;overflow-x:hidden}'+
  '#mb310-rooms[data-room-screen="home"]{box-sizing:border-box!important;width:min(460px,calc(100vw - 24px))!important;max-width:min(460px,calc(100vw - 24px))!important;min-width:0!important}'+
- '#mb310-rooms[data-room-screen="video"]{box-sizing:border-box!important;width:min(360px,calc(100vw - 24px))!important;max-width:min(360px,calc(100vw - 24px))!important;min-width:0!important}#mb310-rooms .mb-video-entry-actions{display:grid;gap:8px;margin:12px 0 0}#mb310-rooms .mb-video-entry-actions button{width:100%;min-height:44px;margin:0;border-radius:9px;font-weight:650}#mb310-rooms .mb-video-entry-actions :is([data-video-create],[data-video-existing]){background:#654db5;color:#fff;border-color:#7362cd}'+
+ '#mb310-rooms[data-room-screen="video"]{box-sizing:border-box!important;width:min(360px,calc(100vw - 24px))!important;max-width:min(360px,calc(100vw - 24px))!important;min-width:0!important}#mb310-rooms .mb-video-entry-actions{display:grid;gap:8px;margin:12px 0 0}#mb310-rooms .mb-video-entry-actions button{width:100%;min-height:44px;margin:0;border-radius:9px;font-weight:650}#mb310-rooms .mb-video-entry-actions :is([data-video-create],[data-video-existing]){background:#654db5d1;color:#fff;border-color:#7362cd}'+
  '#mb310-rooms[data-room-screen="auth"]{box-sizing:border-box!important;width:min(392px,calc(100vw - 24px))!important;max-width:min(392px,calc(100vw - 24px))!important;min-width:0!important;padding:16px!important;border-radius:18px!important}'+
  '#mb310-rooms[data-room-screen="auth"] .mb-room-head{position:static;gap:8px;padding:0 0 12px;align-items:center}'+
  '#mb310-rooms[data-room-screen="auth"] .mb-room-head h2{font-size:17px;line-height:1.3}'+
@@ -2096,7 +2096,7 @@ function initRoomMenu(){
  '#mb310-rooms .mb-room-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px}#mb310-rooms .mb-room-tabs button{flex:1 1 90px;min-width:0;margin:0}#mb310-rooms .mb-room-tabs button[aria-selected="true"]{background:#FFE27A;color:#151525;border-color:#d4b849;font-weight:700}'+
  '#mb310-rooms [data-status]:empty{display:none}#mb310-rooms [data-status]{min-height:0;margin:10px 0;padding:8px;border-left:3px solid #d4b849;overflow-wrap:anywhere}'+
  '#mb310-rooms [data-room-local]{border:0;padding:0;justify-content:center}#mb310-rooms [data-room-local] button{font-size:12px;opacity:.8}'+
- '#mb310-rooms [data-room-video]:not([hidden]){display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;margin:8px 0 12px;background:#654db5;color:white;border:1px solid #7362cd;border-radius:8px;font-weight:700}#mb310-rooms [data-video-entry-hint]{font-size:12px;color:var(--muted,var(--ink));line-height:1.4;margin:12px 0 0}'+
+ '#mb310-rooms [data-room-video]:not([hidden]){display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;margin:8px 0 12px;background:#654db5d1;color:white;border:1px solid #7362cd;border-radius:8px;font-weight:700}#mb310-rooms [data-video-entry-hint]{font-size:12px;color:var(--muted,var(--ink));line-height:1.4;margin:12px 0 0}'+
  '#mb310-rooms [data-video-check]{display:block;margin:6px auto 0;min-height:40px;border:0;background:transparent;color:var(--ink,inherit);font-size:13px;text-decoration:underline;text-underline-offset:3px}'+
  '#mb310-rooms [data-video-results]:not([hidden]){display:grid;gap:7px;padding:10px 12px;border:1px solid var(--line,#a1afbf);border-radius:10px;font-size:13px;line-height:1.35}'+
  '#mb310-rooms [data-video-results]>div:not([hidden]){display:flex;gap:10px;justify-content:space-between;align-items:baseline}#mb310-rooms [data-video-results] strong{max-width:65%;overflow-wrap:anywhere;text-align:right;font-weight:600}'+
