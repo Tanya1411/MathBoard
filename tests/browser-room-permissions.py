@@ -1301,6 +1301,8 @@ try:
             assert all(style['duration']=='0s' for style in styles.values()),styles
         verify_mode('explain')
         assert 'лише ви' in quick.locator('[data-mode-hint]').inner_text()
+        # A slow reply to the mode button must not swallow the click that admits the pupil.
+        h.evaluate("()=>{const real=window.fetch;window.fetch=async(...a)=>{await new Promise(r=>setTimeout(r,400));return real(...a)}}")
         quick.locator('[data-set-mode=explain]').click(timeout=5000)
         assert not access_state['modes']
         assert access_state['before_approval']==0 and access_state['role']=='pending'
