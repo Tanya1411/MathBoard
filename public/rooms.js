@@ -2041,13 +2041,13 @@ function initRoomMenu(){
  '#mb310-rooms[data-room-screen="auth"] .mb-room-head{position:static;gap:8px;padding:0 0 12px;align-items:center}'+
  '#mb310-rooms[data-room-screen="auth"] .mb-room-head h2{font-size:17px;line-height:1.3}'+
  '#mb310-rooms[data-room-screen="auth"] [data-teacher-auth]{display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;padding:20px 4px 12px;min-width:0}'+
- '#mb310-rooms .mb-auth-emblem{display:grid;place-items:center;width:60px;height:60px;border-radius:17px;background:var(--accent-soft,#122840);color:var(--accent,#7dd3fc);border:1px solid var(--accent,#7dd3fc)}'+
+ '#mb310-rooms .mb-auth-emblem{display:grid;place-items:center;width:60px;height:60px;border-radius:17px;background:var(--accent-soft,#1d2146);color:var(--accent,#a5b4fc);border:1px solid var(--accent,#a5b4fc)}'+
  '#mb310-rooms [data-auth-title]{margin:1px 0 0;font-size:18px;font-weight:750;line-height:1.3;overflow-wrap:anywhere}'+
  '#mb310-rooms [data-teacher-status]{margin:0;max-width:290px;font-size:13px;line-height:1.5;color:var(--muted,var(--ink));overflow-wrap:anywhere}'+
- '#mb310-rooms [data-teacher-google]{box-sizing:border-box;width:min(100%,320px);min-width:0;display:grid;justify-items:center;margin:4px 0 0;padding:4px;border:1px solid var(--accent,#7dd3fc);border-radius:10px;background:var(--accent-soft,#122840);color-scheme:light!important}'+
+ '#mb310-rooms [data-teacher-google]{box-sizing:border-box;width:min(100%,320px);min-width:0;display:grid;justify-items:center;margin:4px 0 0;padding:4px;border:1px solid var(--accent,#a5b4fc);border-radius:10px;background:var(--accent-soft,#1d2146);color-scheme:light!important}'+
  '#mb310-rooms [data-teacher-google] iframe{color-scheme:light!important;background-color:transparent!important}'+
  '#mb310-rooms [data-teacher-auth] :is([data-teacher-retry],[data-teacher-logout],[data-teacher-delete]){width:min(100%,290px);margin:4px 0 0;min-height:42px;border-radius:10px;font-weight:650}'+
- '#mb310-rooms [data-teacher-auth] [data-teacher-retry]{background:var(--accent-soft,#122840);color:var(--accent,#7dd3fc);border-color:var(--accent,#7dd3fc)}'+
+ '#mb310-rooms [data-teacher-auth] [data-teacher-retry]{background:var(--accent-soft,#1d2146);color:var(--accent,#a5b4fc);border-color:var(--accent,#a5b4fc)}'+
  '#mb310-rooms[data-room-screen="auth"] [data-status]{text-align:center;overflow-wrap:anywhere}'+
  '#mb310-rooms[data-room-screen="tasks"]:has([data-tasks]){width:min(850px,calc(100vw - 24px));max-height:88dvh;overflow-x:hidden}'+
  '#mb310-rooms[data-room-screen="active"][open]{box-sizing:border-box!important;width:min(480px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)))!important;max-width:min(480px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)))!important;min-width:0!important}'+
@@ -2527,7 +2527,7 @@ function installParticipantStyle(){
  #mb-room-panel [data-grant="reject"]{color:#ffbcbf}
  #mb-room-panel :is([data-protected-layers],[data-poll])[hidden]{display:none}
  #mb-room-panel button:hover{filter:brightness(1.13)}
- #mb-room-panel button:focus-visible{outline:2px solid #83d9ff;outline-offset:-2px}
+ #mb-room-panel button:focus-visible{outline:2px solid var(--mm-focus,#a5b4fc);outline-offset:-2px}
  #mb-room-panel #mb-room-list{flex:1 1 auto;min-height:64px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
  #mb-room-panel ul,#mb-room-panel [data-tools]{display:grid;gap:6px;padding:0;margin:0;list-style:none}
  #mb-room-panel [data-mode-choices]{display:grid;gap:4px}
@@ -2581,13 +2581,13 @@ function installParticipantStyle(){
  #mb-room-poll :is(p,small){margin:4px 0 6px;overflow-wrap:anywhere}
  #mb-room-poll small{display:block;font-size:13px}
  #mb-room-poll button{margin:0;box-sizing:border-box;min-height:40px;padding:6px 10px;border:1px solid var(--line,#8f98a4);border-radius:9px;background:transparent;color:inherit;font:650 14px/1.2 system-ui;cursor:pointer}
- #mb-room-poll button:focus-visible{outline:2px solid #4b9fe0;outline-offset:2px}
+ #mb-room-poll button:focus-visible{outline:2px solid var(--accent,#a5b4fc);outline-offset:2px}
  #mb-room-poll header button{width:36px;min-height:34px;padding:0;border:0;font-size:22px}
  #mb-room-poll[data-role=owner] [data-letters]{display:grid;gap:5px}
  #mb-room-poll[data-role=owner] [data-letters] small{margin:-1px 0 5px 11px}
  #mb-room-poll[data-role=owner] [data-letter]{display:flex;align-items:center;gap:9px;width:100%;text-align:left}
  #mb-room-poll[data-role=owner] [data-letter] b{min-width:20px;font-size:16px;white-space:nowrap}
- #mb-room-poll i{flex:1;height:10px;border-radius:5px;background:linear-gradient(#2f7fd0,#2f7fd0) 0/var(--part,0%) 100% no-repeat,#8f98a433}
+ #mb-room-poll i{flex:1;height:10px;border-radius:5px;background:linear-gradient(var(--mm-fill,#654db5),var(--mm-fill,#654db5)) 0/var(--part,0%) 100% no-repeat,#8f98a433}
  #mb-room-poll [aria-pressed=true]{background:#ffe27a;color:#211b0e;border-color:#dec150}
  #mb-room-poll [data-actions]{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
  #mb-room-poll [data-again]{flex:1;background:#ffe27a;color:#211b0e;border-color:#dec150}
@@ -2835,7 +2835,7 @@ function installTeacherMenuButton(){
  const css=document.createElement('style');css.id='mb-teacher-menu-login-style';
  css.textContent='html body:not(.lesson-presenting):not(.mb939-classroom):not(.mb128-student-mode) .bar>.top>#mb-teacher-menu-login:not([hidden]){order:8!important;display:inline-flex!important;align-items:center;justify-content:center;gap:5px;flex:0 0 auto;min-width:0;min-height:34px;padding:4px 8px;margin:0 0 0 auto;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:700 13px system-ui;white-space:nowrap}'+
  '#mb-teacher-menu-login[hidden],body:is(.lesson-presenting,.mb939-classroom,.mb128-student-mode) #mb-teacher-menu-login{display:none!important}'+
- '#mb-teacher-menu-login[data-signed-in="true"]{border-color:var(--accent,#7dd3fc)!important}#mb-teacher-menu-login span{display:block;max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#mb-teacher-menu-login svg{flex:none}'+
+ '#mb-teacher-menu-login[data-signed-in="true"]{border-color:var(--accent,#a5b4fc)!important}#mb-teacher-menu-login span{display:block;max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#mb-teacher-menu-login svg{flex:none}'+
  '#mb-teacher-menu-login:hover{background:var(--accent-soft,var(--panel))!important}'+
  'body.mb1708-mobile .bar>.top>#mb-teacher-menu-login:not([hidden]){min-height:36px;min-width:32px;padding:3px;margin-left:0}body.mb1708-mobile #mb-teacher-menu-login span{display:none}';
  css.textContent+='html body #mb310-rooms.mb-teacher-dropdown[open]{position:fixed!important;inset:auto!important;top:var(--mb-teacher-menu-top,50px)!important;left:var(--mb-teacher-menu-left,8px)!important;right:auto!important;bottom:auto!important;transform:none!important;margin:0!important;width:var(--mb-teacher-menu-width,260px)!important;max-width:calc(100vw - 16px)!important;min-width:0!important;max-height:var(--mb-teacher-menu-height,75dvh)!important;overflow-y:auto!important;z-index:2147483000!important;box-sizing:border-box!important;border-radius:12px!important;padding:12px!important;box-shadow:0 8px 24px #0003}#mb310-rooms.mb-teacher-dropdown .mb-room-head{padding-bottom:8px}#mb310-rooms.mb-teacher-dropdown [data-teacher-auth]{padding:8px 0 2px!important;gap:6px!important}#mb310-rooms.mb-teacher-dropdown .mb-auth-emblem{width:40px;height:40px;border-radius:11px}#mb310-rooms.mb-teacher-dropdown[data-room-screen=auth][data-account-compact=true] :is(.mb-room-head,.mb-auth-emblem,[data-auth-title]){display:none!important}#mb310-rooms.mb-teacher-dropdown[data-room-screen=auth][data-account-compact=true] [data-teacher-auth]{padding:0!important}#mb310-rooms.mb-teacher-dropdown[data-room-screen=auth][data-account-compact=true] [data-teacher-status][hidden]{display:none!important}#mb310-rooms.mb-teacher-dropdown [data-teacher-status]{font-size:12px}#mb310-rooms [data-teacher-services]{width:100%;display:grid;gap:5px;min-width:0}#mb310-rooms [data-teacher-services][hidden]{display:none!important}#mb310-rooms [data-teacher-services] :is(.mb-account-service,button){display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;box-sizing:border-box;min-width:0;min-height:36px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font-size:12px;text-align:left;margin:0}#mb310-rooms [data-teacher-services] small{font-size:11px;color:var(--accent,var(--ink));white-space:nowrap}#mb310-rooms [data-teacher-services] button:disabled small{color:var(--muted,var(--ink))}';

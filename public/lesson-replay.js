@@ -219,7 +219,7 @@ dialog#mb-replay{position:fixed!important;inset:0!important;box-sizing:border-bo
 #mb-replay [hidden]{display:none!important}
 #mb-replay .mbr-close{margin-left:auto;font-size:24px;line-height:1;padding:0}
 #mb-replay .mbr-play{display:grid;place-items:center;width:46px;height:46px;padding:0;border-radius:50%;background:#ffe27a!important;color:#211b0e;border-color:#dec150}
-#mb-replay :focus-visible{outline:2px solid var(--accent,#7dd3fc);outline-offset:2px}
+#mb-replay :focus-visible{outline:2px solid var(--accent,#a5b4fc);outline-offset:2px}
 #mb-replay .mbr-stage{position:relative;flex:1 1 0;min-height:0;overflow:hidden;border-block:1px solid var(--line,#52647c)}
 #mb-replay canvas{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
 #mb-replay .mbr-stage i{position:absolute;inset:0;pointer-events:none;mix-blend-mode:screen;background:#1d5c3c}

@@ -101,6 +101,49 @@ try:
             page.wait_for_timeout(300)
             assert page.locator("#mb669-ribbon").bounding_box()["height"] < 60, width
 
+        # Buttons, frames and sliders follow the board palette: no sky blue in either theme.
+        for theme in ("dark", "light"):
+            page.evaluate("t=>{document.documentElement.dataset.theme=t}", theme)
+            page.evaluate("document.querySelector('.mb669-tool[aria-label=\"Функції\"]').click()")
+            page.wait_for_timeout(300)
+            blue = page.evaluate("""()=>{
+              const sky=c=>{const m=c.match(/\\d+/g).slice(0,3).map(Number),x=Math.max(...m),n=Math.min(...m);
+                if(x<190||(x-n)/x<.3||x!==m[2])return false;const h=60*(4+(m[0]-m[1])/(x-n));return h>=180&&h<=218};
+              return [...document.querySelectorAll('button,input,select')].filter(e=>e.checkVisibility()&&!e.closest('#mb-quick-colors')).flatMap(e=>{
+                const s=getComputedStyle(e);return [s.backgroundColor,s.borderTopColor,s.color].filter(sky).map(c=>(e.textContent||e.id)+' '+c)})}""")
+            assert not blue, (theme, blue)
+            page.evaluate("document.querySelector('.mb669-tool[aria-label=\"Функції\"]').click()")
+        page.evaluate("document.documentElement.dataset.theme='dark'")
+
+        # The LaTeX command opens the formula panel with its LaTeX field, under a single cross.
+        press(page, "LaTeX / розв’язання")
+        assert page.locator("#mb133-latex textarea").is_visible()
+        assert page.locator("#fmp .mb664-close-x:visible").count() == 1
+        page.locator("#fmp .mb664-close-x").click()
+        assert not page.locator("#fmp").is_visible()
+
+        # The label of the close button never shows through its cross.
+        press(page, "Спільні параметри")
+        cross = page.locator("#mb143-lab .mb664-close-x")
+        assert cross.count() == 1 and cross.evaluate("e=>getComputedStyle(e).fontSize") == "0px"
+        cross.click()
+
+        # The matrix of a linear system is readable in the dark theme.
+        press(page, "Системи прямих · Гаус")
+        ink, paper = page.locator("#v86-matrix").evaluate("e=>[getComputedStyle(e).color,getComputedStyle(e).backgroundColor].map(c=>c.match(/\\d+/g).slice(0,3).reduce((a,b)=>a+ +b,0))")
+        assert abs(ink - paper) > 400, (ink, paper)
+        page.click("#v86-close")
+
+        # Tasks stay beside a docked panel and leave the page controls free.
+        page.click("#mb-topic-tasks-btn")
+        page.click('.mb669-tool[aria-label="Моделі"]')
+        page.wait_for_timeout(500)
+        tasks, models = page.locator("#mb-topic-tasks").bounding_box(), page.locator(".model-dialog").bounding_box()
+        assert tasks["x"] + tasks["width"] <= models["x"], (tasks, models)
+        assert tasks["y"] + tasks["height"] <= page.locator("#mb18-page-pill").bounding_box()["y"], tasks
+        page.click(".model-dialog .oi-close")
+        page.click("#mb-topic-tasks [data-close]")
+
         # Formula and intersection models reach the canvas.
         for name, insert in (("Формули", "Вставити формулу"), ("Перетини", "Вставити модель")):
             before = objects(page)
