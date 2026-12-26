@@ -174,7 +174,8 @@ try:
             expect(panel.locator("[data-mic]")).to_have_attribute("aria-pressed", "true", timeout=20000)
             other.wait_for_function("mbLivekitPanel.callAudio().tracks.length===1", timeout=20000)
             assert other.evaluate(HEARS), "silence"
-        expect(p.locator(".mb-lk-tile:not([data-local])")).to_have_attribute("data-speaking", "", timeout=5000)
+        # The test tone beeps once a second, as often as expect() looks, so every frame is checked instead.
+        pupil.wait_for_function("!!document.querySelector('#mb-livekit-panel .mb-lk-tile:not([data-local])[data-speaking]')", timeout=5000)
         expect(t.locator("[data-quality]")).to_contain_text("Затримка", timeout=12000)
         expect(p.locator("[data-quality]")).to_be_hidden()
         print("PASS picture and sound both ways, quality line:", t.locator("[data-quality]").inner_text(), flush=True)
