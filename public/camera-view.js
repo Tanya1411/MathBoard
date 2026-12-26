@@ -1,12 +1,27 @@
 // The camera of a video lesson with a chosen background. The picture is changed on this device before it is sent,
 // so others never receive the room behind the person.
 (()=>{'use strict';
-const HOME=document.currentScript.src.replace(/[^/]*$/,''),KEY='mb-camera-background',OWN='mb-camera-own-background',SIZE=256,LONG=640;
+const HOME=document.currentScript.src.replace(/[^/]*$/,''),KEY='mb-camera-background',ZOOM='mb-camera-zoom',OWN='mb-camera-own-background',SIZE=256,LONG=640;
 const canvas=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
 const keep=(key,value)=>{try{localStorage.setItem(key,value);return true}catch{return false}};
 const kept=key=>{try{return localStorage.getItem(key)}catch{return null}};
 // Drawn here, so there are no pictures to download and no one else's rights in them.
+const LOGO=['110000011','111000111','111101111','111111111','110111011','110010011','110000011','110000011','110000011'];
+const SPARKS=[[-1.3,.7,.7],[-1.3,3,.7],[-1.3,4.5,.5],[-1.3,6.1,.7],[-2.7,1.8,.7],[-2.7,-1,.65],[-2.7,4.9,.7],[-4.2,.7,.65],[-4.4,3.9,.65],[-5.9,1.8,.6],[-6.3,-.2,.42],[-6.2,5.3,.45],[-3.9,6.6,.42],[-2.1,7.5,.42]];
 const DRAW={
+ // The board's navy and violet with its logo at the side, where the person does not cover it.
+ brand(x,w,h){
+  const g=x.createLinearGradient(0,0,w,h);g.addColorStop(0,'#070a1c');g.addColorStop(.5,'#1d1a4a');g.addColorStop(1,'#654db5');x.fillStyle=g;x.fillRect(0,0,w,h);
+  const glow=x.createRadialGradient(w*.82,h*.35,0,w*.82,h*.35,h*.75);glow.addColorStop(0,'#8b6fe06b');glow.addColorStop(1,'#8b6fe000');x.fillStyle=glow;x.fillRect(0,0,w,h);
+  x.strokeStyle='#a5b4fc1c';x.lineWidth=Math.max(1,h/360);x.beginPath();
+  for(let i=1;i<14;i++){x.moveTo(0,i*h/14);x.lineTo(w,i*h/14)}for(let i=1;i*h/14<w;i++){x.moveTo(i*h/14,0);x.lineTo(i*h/14,h)}x.stroke();
+  const p=h*.026,left=w*.045+p*6.6,top=h*.085,dot=(cx,cy,s)=>{x.beginPath();x.roundRect?x.roundRect(left+(cx+.5-s/2)*p,top+(cy+.5-s/2)*p,s*p,s*p,s*p*.24):x.rect(left+(cx+.5-s/2)*p,top+(cy+.5-s/2)*p,s*p,s*p);x.fill()};
+  x.fillStyle='#e63974';LOGO.forEach((row,r)=>[...row].forEach((on,c)=>{if(on==='1')dot(c,r,.86)}));for(const s of SPARKS)dot(...s);
+  x.fillStyle='#ffffff';x.font='700 '+h*.075+'px Inter,"Segoe UI",system-ui,sans-serif';x.textBaseline='alphabetic';x.fillText('MathBoard',w*.045,top+p*9+h*.105);
+  // A quiet parabola on the other side.
+  x.strokeStyle='#c4b5fd8c';x.lineWidth=h/150;x.lineCap='round';x.beginPath();for(let i=-20;i<=20;i++){const t=i/20,a=w*(.86+t*.08),b=h*(.44-t*t*.32);i===-20?x.moveTo(a,b):x.lineTo(a,b)}x.stroke();
+  x.fillStyle='#ffdf70';x.beginPath();x.arc(w*.86,h*.44,h/60,0,7);x.fill();
+ },
  violet(x,w,h){
   const g=x.createLinearGradient(0,0,w,h);g.addColorStop(0,'#2b2358');g.addColorStop(.55,'#654db5');g.addColorStop(1,'#a78bda');x.fillStyle=g;x.fillRect(0,0,w,h);
   for(const [a,b,r,c] of [[.12,.2,.34,'#ffffff12'],[.88,.75,.42,'#ffffff14'],[.8,.1,.2,'#ffdf7026']]){x.fillStyle=c;x.beginPath();x.arc(a*w,b*h,r*h,0,7);x.fill()}
@@ -37,9 +52,14 @@ const DRAW={
   x.fillStyle='#120c0852';x.fillRect(0,0,w,h);
  }
 };
-const CHOICES=[['none','Без фону'],['blur','Розмити'],['violet','Фіолетовий'],['paper','Клітинка'],['chalk','Шкільна дошка'],['shelf','Книжки'],['own','Своя картинка']];
+const CHOICES=[['none','Без фону'],['blur','Розмити'],['brand','MathBoard'],['violet','Фіолетовий'],['paper','Клітинка'],['chalk','Шкільна дошка'],['shelf','Книжки'],['own','Своя картинка']];
 let choice=kept(KEY)||'none',raw=null,output=null,effect=null,closing=0,trouble=()=>{},ownPicture=null;
 if(!CHOICES.some(c=>c[0]===choice)||choice==='own'&&!kept(OWN))choice='none';
+// Closer cuts the camera's picture. Farther than the camera sees is possible only in front of a ready background.
+const STEPS=[.5,.6,.7,.8,.9,1,1.2,1.4,1.7,2,2.5,3];
+let zoom=1,panX=0,panY=-.3;
+{const z=Number(kept(ZOOM));if(STEPS.includes(z))zoom=z}
+const far=()=>choice!=='none'&&choice!=='blur',scale=()=>far()?zoom:Math.max(1,zoom),plain=()=>choice==='none'&&scale()===1;
 const live=()=>raw?.readyState==='live';
 // Whoever sends the picture may stop it. The camera goes off only when that is still the picture in use.
 function guard(track){
@@ -53,7 +73,7 @@ function own(){
  return new Promise((done,fail)=>{const img=new Image();img.onload=()=>{ownPicture={data,img};done(img)};img.onerror=()=>fail(Error('Картинка не відкрилася.'));img.src=data});
 }
 async function backdrop(id,w,h){
- if(id==='blur')return null;
+ if(id==='blur'||id==='none')return null;
  const c=canvas(w,h),x=c.getContext('2d');
  if(id==='own'){const img=await own();if(!img)throw Error('Спершу виберіть картинку.');const k=Math.max(w/img.width,h/img.height);x.drawImage(img,(w-img.width*k)/2,(h-img.height*k)/2,img.width*k,img.height*k)}
  else DRAW[id](x,w,h);
@@ -63,27 +83,34 @@ function until(test,ms){return new Promise((done,fail)=>{const from=Date.now(),t
 async function build(source,id){
  const video=document.createElement('video');video.muted=true;video.playsInline=true;video.srcObject=new MediaStream([source]);
  const e={video,worker:null,busy:true,frames:0,slow:0,said:false,failed:null,track:null,
-  stop(){this.worker?.terminate();this.worker=null;video.srcObject=null;if(this.track&&this.track!==output)this.track.release()}};
+  plain:id==='none',face:null,
+  stop(){this.face?.remove();this.worker?.terminate();this.worker=null;video.srcObject=null;if(this.track&&this.track!==output)this.track.release()}};
  try{
   await video.play();await until(()=>video.videoWidth>0,8000);
   const k=LONG/Math.max(video.videoWidth,video.videoHeight),w=Math.round(video.videoWidth*k/2)*2,h=Math.round(video.videoHeight*k/2)*2;
-  const out=canvas(w,h),frame=canvas(w,h),small=canvas(SIZE,SIZE),mask=canvas(SIZE,SIZE),soft=[canvas(w/4,h/4),canvas(w/16,h/16)];
-  const draw=out.getContext('2d'),fx=frame.getContext('2d'),sx=small.getContext('2d'),mx=mask.getContext('2d');
-  e.set=async next=>{const picture=await backdrop(next,w,h);e.back=picture};
+  const out=canvas(w,h),frame=canvas(w,h),small=canvas(SIZE,SIZE),mask=canvas(SIZE,SIZE),soft=[canvas(w/4,h/4),canvas(w/16,h/16)],person=canvas(w,h),face=e.face=canvas(w,h);
+  const draw=out.getContext('2d'),fx=frame.getContext('2d'),sx=small.getContext('2d'),mx=mask.getContext('2d'),px=person.getContext('2d'),self=face.getContext('2d');
+  face.dataset.face='';face.setAttribute('aria-hidden','true');
+  e.set=async next=>{const picture=await backdrop(next,w,h);e.back=picture;face.hidden=!picture};
+  e.size=()=>{const s=scale();if(s<1)return {w:w*s,h:h*s,W:w,H:h};const z=Math.max(w/video.videoWidth,h/video.videoHeight)*s;return {w:video.videoWidth*z,h:video.videoHeight*z,W:w,H:h}};
   await e.set(id);
   const compose=()=>{
-   draw.globalCompositeOperation='copy';draw.drawImage(mask,0,0,w,h);
-   draw.globalCompositeOperation='source-in';draw.drawImage(frame,0,0);
-   draw.globalCompositeOperation='destination-over';
-   if(e.back)draw.drawImage(e.back,0,0);
-   else{
+   px.globalCompositeOperation='copy';px.drawImage(mask,0,0,w,h);
+   px.globalCompositeOperation='source-in';px.drawImage(frame,0,0);
+   if(e.back){
+    // A smaller person stands on the lower edge.
+    const s=Math.min(1,scale()),pw=w*s,ph=h*s,left=(w-pw)/2*(1+(s<1?panX:0));
+    draw.drawImage(e.back,0,0);draw.drawImage(person,left,h-ph,pw,ph);
+    // The own view is a mirror. The background is turned beforehand, so its writing can be read there too.
+    self.save();self.translate(w,0);self.scale(-1,1);self.drawImage(e.back,0,0);self.restore();self.drawImage(person,left,h-ph,pw,ph);
+   }else{
     // Shrinking and stretching blurs the same way in every browser, unlike canvas filters.
     let from=frame;for(const c of [...soft,soft[0]]){const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(from,0,0,c.width,c.height);from=c}
-    draw.drawImage(from,0,0,w,h);
+    draw.drawImage(from,0,0,w,h);draw.drawImage(person,0,0);
    }
   };
   const worker=e.worker=new Worker(HOME+'camera-worker.js');let sent=0;
-  worker.onerror=()=>{e.failed=Error('worker');if(e.track)trouble('Фон перестав працювати. Увімкніть камеру ще раз або виберіть «Без фону».')};
+  worker.onerror=()=>{e.failed=Error('worker');if(e.track)trouble(e.plain?'Наближення перестало працювати. Увімкніть камеру ще раз.':'Фон перестав працювати. Увімкніть камеру ще раз або виберіть «Без фону».')};
   worker.onmessage=async({data})=>{
    if(!e.worker)return;
    if(data.error){worker.onerror();e.busy=true;return}
@@ -98,12 +125,14 @@ async function build(source,id){
    e.busy=true;sent=performance.now();
    try{
     // A turned phone changes the shape of the picture in the middle of a lesson: it is cropped, never stretched.
-    const z=Math.max(w/video.videoWidth,h/video.videoHeight),vw=video.videoWidth*z,vh=video.videoHeight*z;
-    fx.drawImage(video,(w-vw)/2,(h-vh)/2,vw,vh);sx.drawImage(frame,0,0,SIZE,SIZE);
+    const z=Math.max(w/video.videoWidth,h/video.videoHeight)*Math.max(1,scale()),vw=video.videoWidth*z,vh=video.videoHeight*z,closer=scale()>1;
+    (e.plain?draw:fx).drawImage(video,(w-vw)/2*(1+(closer?panX:0)),(h-vh)/2*(1+(closer?panY:0)),vw,vh);
+    if(e.plain){e.busy=false;e.frames++;return}
+    sx.drawImage(frame,0,0,SIZE,SIZE);
     const picture=await createImageBitmap(small);if(e.worker)worker.postMessage({picture},[picture]);else picture.close();
    }catch{e.busy=false}
   };
-  worker.postMessage({});
+  worker.postMessage(e.plain?{clock:true}:{});
   // Nothing leaves before the first finished picture: the room must not flash by.
   await until(()=>{if(e.failed)throw e.failed;return e.frames>0},30000);
   e.track=guard(out.captureStream(20).getVideoTracks()[0]);
@@ -118,14 +147,15 @@ function close(){
 }
 function lost(){const t=output;if(t&&t!==raw){close();t.dispatchEvent(new Event('ended'))}else{raw=output=null}}
 function adopt(track){close();raw=output=guard(track);raw.addEventListener('ended',lost);return track}
+const WIDE={video:{width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30,max:30}}};
 // The picture to send. An open camera is used again, so that checking it before the lesson does not blink.
 async function open(constraints){
- const turn=closing;
+ const turn=closing;if(!plain())constraints=WIDE;
  if(!live()){
   const stream=await navigator.mediaDevices.getUserMedia(constraints),track=stream.getVideoTracks()[0];
   if(turn!==closing){track.stop();throw new DOMException('closed','AbortError')}
   adopt(track);
- }else if(choice==='none'&&constraints?.video&&typeof constraints.video==='object')raw.applyConstraints?.(constraints.video).catch(()=>{});
+ }else if(plain()&&constraints?.video&&typeof constraints.video==='object')raw.applyConstraints?.(constraints.video).catch(()=>{});
  try{await apply()}catch(e){if(turn===closing)close();throw e}
  return new MediaStream([output]);
 }
@@ -134,12 +164,17 @@ function apply(){const p=line.then(run);line=p.catch(()=>{});return p}
 async function run(){
  if(!live())throw new DOMException('closed','AbortError');
  const source=raw,want=choice;
- if(want==='none'){const old=effect;effect=null;output=raw;old?.stop();return output}
- if(effect){await effect.set(want);return output}
+ const old=effect;
+ if(plain()){effect=null;output=raw;old?.stop();return output}
+ if(old&&old.plain===(want==='none')){await old.set(want);return output}
+ // More detail to cut from.
+ if(want==='none')source.applyConstraints?.(WIDE.video).catch(()=>{});
  let next;
- try{next=await build(source,want)}catch{if(raw!==source)throw new DOMException('closed','AbortError');throw Object.assign(Error(REFUSED),{background:true})}
+ try{next=await build(source,want)}catch{if(raw!==source)throw new DOMException('closed','AbortError');
+  if(want==='none'){zoom=1;old?.stop();effect=null;return output=raw}
+  throw Object.assign(Error(REFUSED),{background:true})}
  if(raw!==source||!live()){next.stop();throw new DOMException('closed','AbortError')}
- effect=next;output=next.track;return output;
+ effect=next;output=next.track;old?.stop();return output;
 }
 // Answers with the picture to send from now on, or nothing when the camera is off.
 async function choose(id){
@@ -149,6 +184,20 @@ async function choose(id){
  if(live())try{const track=await apply();keep(KEY,id);return track}
  catch(e){if(choice===id)choice=before;throw e}
  keep(KEY,id);return null;
+}
+// One step closer (1) or farther (-1). Answers like choose, and with false at the end of the way.
+async function step(by){
+ const now=scale(),next=STEPS[STEPS.indexOf(now)+by];
+ if(!next||next<1&&!far())return false;
+ zoom=next;if(next===1){panX=0;panY=-.3}
+ keep(ZOOM,String(next));
+ return live()?apply():null;
+}
+// Moves the cut, or the smaller person, along with a finger. Distances are shares of the picture's width and height.
+function move(dx,dy){
+ if(!effect||scale()===1)return;
+ const {w,h,W,H}=effect.size(),to=(v,d,size,full)=>Math.abs(full-size)<1?v:Math.max(-1,Math.min(1,v+2*d*full/(full-size)));
+ panX=to(panX,dx,w,W);if(scale()>1)panY=to(panY,dy,h,H);
 }
 // The own picture stays in this browser. A smaller copy is enough behind a person.
 async function setOwn(file){
@@ -165,5 +214,5 @@ async function sample(id){
  if(!DRAW[id])return null;
  const c=canvas(160,90);DRAW[id](c.getContext('2d'),160,90);return c.toDataURL();
 }
-window.mbCamera=Object.freeze({open,adopt,close,choose,setOwn,sample,CHOICES,get choice(){return choice},get live(){return live()},get track(){return output},onTrouble(fn){trouble=fn}});
+window.mbCamera=Object.freeze({step,move,get zoom(){return scale()},get far(){return far()},get plain(){return plain()},get face(){return effect?.face||null},open,adopt,close,choose,setOwn,sample,CHOICES,get choice(){return choice},get live(){return live()},get track(){return output},onTrouble(fn){trouble=fn}});
 })();

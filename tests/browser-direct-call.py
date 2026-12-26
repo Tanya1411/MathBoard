@@ -181,6 +181,9 @@ errors = []
 COLOUR = """()=>{const v=document.querySelector('#mb-livekit-panel .mb-lk-tile:not([data-local]) video');if(!v?.videoWidth)return null;
  const c=document.createElement('canvas');c.width=c.height=8;const x=c.getContext('2d');x.drawImage(v,0,0,8,8);const d=x.getImageData(0,0,8,8).data;let r=0,g=0,b=0;
  for(let i=0;i<256;i+=4){r+=d[i];g+=d[i+1];b+=d[i+2]}return r+g+b<900?null:g>r*1.5&&g>b*1.5?'room':b>g*1.2?'violet':'other'}"""
+# The figure in the middle of the fake picture is brighter than the rest. Its largest share over a while tells how close it is.
+SHARE = """async()=>{const v=document.querySelector('#mb-livekit-panel .mb-lk-tile:not([data-local]) video'),c=document.createElement('canvas');c.width=c.height=64;
+ const x=c.getContext('2d',{willReadFrequently:true});let top=0;for(let i=0;i<30;i++){await new Promise(r=>setTimeout(r,70));x.drawImage(v,0,0,64,64);const d=x.getImageData(0,0,64,64).data;let n=0;for(let j=1;j<d.length;j+=4)if(d[j]>190)n++;top=Math.max(top,n)}return top}"""
 # Looks at every frame from the first one on: the room must not flash by.
 WATCH = "()=>{window.shown=new Set();const f=(" + COLOUR + ");window.watch=setInterval(()=>{const c=f();if(c)shown.add(c)},40)}"
 KEEP = "{const N=RTCPeerConnection;window.peers=[];window.RTCPeerConnection=class extends N{constructor(o){super(o);peers.push(this)}}}"
@@ -218,6 +221,22 @@ try:
         t.locator("[data-background] summary").click()
         t.locator("[data-choice=none]").click()
         pupil.wait_for_function("shown.has('room')", timeout=15000)
+        # Closer without a background. Farther than the camera sees is refused with a reason.
+        whole = pupil.evaluate(SHARE)
+        for _ in range(3):
+            t.locator("[data-zoom] [data-by='1']").click()
+            expect(t.locator("[data-status]")).to_contain_text("%", timeout=15000)
+            teacher.wait_for_timeout(300)
+        assert teacher.evaluate("mbCamera.zoom") == 1.7
+        close = pupil.evaluate(SHARE)
+        assert close > whole * 1.6, (whole, close)
+        for _ in range(3):
+            t.locator("[data-zoom] [data-by='-1']").click()
+            teacher.wait_for_timeout(400)
+        t.locator("[data-zoom] [data-by='-1']").click()
+        expect(t.locator("[data-status]")).to_contain_text("Камера далі не бачить")
+        assert teacher.evaluate("mbCamera.zoom") == 1
+        assert pupil.evaluate(SHARE) < close / 1.4
         t.locator("[data-choice=violet]").click()
         expect(t.locator("[data-choice=violet]")).to_have_attribute("aria-pressed", "true", timeout=30000)
         pupil.wait_for_function("(" + COLOUR + ")()==='violet'", timeout=10000)
@@ -234,7 +253,7 @@ try:
         for page in (teacher, pupil):
             assert page.evaluate("taken.every(x=>x.readyState==='ended')"), "a device stays on after the end"
             page.context.close()
-        print("PASS camera check, level of the microphone, backgrounds before and during the call, the room is never seen", flush=True)
+        print("PASS camera check, level of the microphone, backgrounds before and during the call, zoom, the room is never seen", flush=True)
 
         room, teacher, pupil, t, p = lesson(browser, KEEP)
         # An open text editor is saved and closed on the way to the video panel.
