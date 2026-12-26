@@ -119,6 +119,7 @@ jobs:
           tests/browser-figure-sketch.py
           tests/browser-direct-call.py
           tests/browser-live-lines.py
+          tests/browser-fewer-questions.py
           tests/browser-lasting.py
           tests/browser-large-board.py
           tests/browser-video.py

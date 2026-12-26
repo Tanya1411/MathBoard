@@ -324,7 +324,6 @@ try:
         room, teacher, pupil, t, p = lesson(browser, KEEP)
         pupil.wait_for_function(PLAYS, timeout=20000)
         t.locator("[data-members] button").click()
-        teacher.locator("#mb-action-dialog[open] .mb-action-primary").click()
         expect(p.locator("[data-leave]")).to_be_hidden(timeout=5000)
         expect(t.locator(".mb-lk-tile")).to_have_count(1, timeout=5000)
         assert teacher.evaluate("peers.every(p=>p.connectionState==='closed')")

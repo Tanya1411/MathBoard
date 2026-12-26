@@ -237,7 +237,6 @@ try:
 
         # Removing the pupil stops the media for both and leaves the teacher in the call.
         t.locator("[data-members] button").click()
-        teacher.locator("#mb-action-dialog[open] .mb-action-primary").click()
         expect(p.locator("[data-leave]")).to_be_hidden(timeout=5000)
         assert p.locator("video:not([data-self]),audio").count() == 0
         expect(t.locator(".mb-lk-tile")).to_have_count(1, timeout=5000)

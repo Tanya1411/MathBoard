@@ -622,7 +622,7 @@ try:
             assert not gate.locator('[data-video-existing]').is_visible()
             hint=gate.locator('[data-video-entry-hint]')
             hint.wait_for(state='visible')
-            assert 'приватній спільній кімнаті' in hint.inner_text()
+            assert 'на спільній дошці' in hint.inner_text()
             assert 'не вмикаються автоматично' in hint.inner_text()
             assert not gate.locator('[data-video-results]').is_visible()
             check=gate.locator('[data-video-check]')
@@ -1110,7 +1110,6 @@ try:
                 # Leave the canvas, keeping the same participant session for re-entry.
                 open_room_settings(p)
                 p.locator('#mb310-rooms [data-personal]').click(timeout=7000)
-                p.locator('#mb-action-dialog .mb-action-primary').click()
                 p.wait_for_url(base+'/board.html',wait_until='domcontentloaded',timeout=15000)
                 account=p.locator('#mb-teacher-menu-login')
                 room_dialog=p.locator('#mb310-rooms')
@@ -1123,10 +1122,6 @@ try:
                 assert room_dialog.get_attribute('data-room-screen')=='video'
                 assert not room_dialog.locator('[data-video-create]').is_visible()
                 room_dialog.locator('[data-video-existing]').click()
-                assert room_dialog.get_attribute('data-room-screen')=='active'
-                assert not room_dialog.locator('[data-owner]').is_visible()
-                room_dialog.locator('[data-board-enter]').click()
-                p.locator('#mb-action-dialog .mb-action-primary').click(timeout=7000)
                 p.wait_for_url('**/*mbOnlineRoom='+ROOM,wait_until='domcontentloaded',timeout=15000)
                 video.wait_for(state='visible',timeout=7000)
                 assert not account.is_visible()
