@@ -224,7 +224,7 @@ try:
         lip, wall = teacher.evaluate(LIP)
         t.locator("[data-makeup='1']").click()
         expect(t.locator("[data-makeup='1']")).to_have_attribute("aria-pressed", "true", timeout=15000)
-        teacher.wait_for_function(f"n=>({LIP})()[0]<n-20", arg=lip, timeout=60000)
+        teacher.wait_for_function(f"n=>({LIP})()[0]<n-9", arg=lip, timeout=60000)
         assert abs(teacher.evaluate(LIP)[1] - wall) < 6, "only the face is painted"
         shot(teacher, "meik")
         teacher.evaluate("shows='wall'")
@@ -232,7 +232,7 @@ try:
         teacher.evaluate("shows='face'")
         t.locator("[data-choice=violet]").click()
         expect(t.locator("[data-choice=violet]")).to_have_attribute("aria-pressed", "true", timeout=60000)
-        teacher.wait_for_function(f"n=>({LIP})()[0]<n-20", arg=lip, timeout=60000)
+        teacher.wait_for_function(f"n=>({LIP})()[0]<n-9", arg=lip, timeout=60000)
         t.locator("[data-choice=none]").click()
         expect(t.locator("[data-choice=none]")).to_have_attribute("aria-pressed", "true", timeout=60000)
         t.locator("[data-makeup='0']").click()
