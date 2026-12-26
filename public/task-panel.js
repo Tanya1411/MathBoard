@@ -120,12 +120,19 @@ function build(){
  panel.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape')toggle(false)});
  for(const type of ['pointerdown','wheel','paste'])panel.addEventListener(type,e=>e.stopPropagation(),{passive:true});
  document.body.append(panel);
+ // Properties or the model list may dock on the right: stay beside them, over the canvas.
+ new ResizeObserver(place).observe(document.getElementById('c'));
+}
+function place(){
+ const box=canvas();
+ panel.style.setProperty('--mbtt-top',Math.max(8,box.top+8)+'px');
+ panel.style.setProperty('--mbtt-right',Math.max(12,innerWidth-box.right+4)+'px');
 }
 function toggle(open=!panel||panel.hidden){
  if(open&&!panel)build();
  if(!panel)return;
  if(open){
-  panel.style.setProperty('--mbtt-top',Math.max(8,canvas().top+8)+'px');
+  place();
   show(false);
   // On a phone the drawer with this button would cover the canvas.
   document.querySelector('body.mb1708-mobile #mb1708-toolbar [data-menu][aria-expanded=true]')?.click();
@@ -218,7 +225,7 @@ function startBars(){
 }
 
 const css=`
-#mb-topic-tasks{position:fixed;z-index:6500;right:12px;top:var(--mbtt-top,60px);bottom:12px;width:340px;max-width:calc(100vw - 24px);box-sizing:border-box;display:flex;flex-direction:column;gap:9px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);box-shadow:0 10px 34px #0003;font:14px/1.4 system-ui,sans-serif}
+#mb-topic-tasks{position:fixed;z-index:6500;right:var(--mbtt-right,12px);top:var(--mbtt-top,60px);bottom:76px;width:340px;max-width:calc(100vw - 24px);box-sizing:border-box;display:flex;flex-direction:column;gap:9px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);box-shadow:0 10px 34px #0003;font:14px/1.4 system-ui,sans-serif}
 #mb-topic-tasks [hidden],#mb-topic-tasks[hidden],#mb-topic-tasks-btn[hidden],#mb-task-bars [hidden]{display:none!important}
 #mb-topic-tasks header,#mb-topic-tasks footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #mb-topic-tasks :where(button,select,textarea,input:not([type=checkbox])){font:inherit;color:inherit;border:1px solid var(--line);border-radius:9px;background:var(--bg);min-height:36px;padding:4px 10px;box-sizing:border-box}
@@ -228,7 +235,7 @@ const css=`
 #mb-topic-tasks .mbtt-grades{display:flex;gap:3px}
 #mb-topic-tasks .mbtt-grades button{flex:1 1 0;min-width:0;padding:0;font-size:13px;display:grid;place-items:center}
 #mb-topic-tasks .mbtt-grades [data-grade="НМТ"]{flex-grow:1.5}
-#mb-topic-tasks .mbtt-grades [aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:700}
+#mb-topic-tasks .mbtt-grades [aria-pressed=true]{background:var(--mm-fill,var(--accent));border-color:var(--mm-fill,var(--accent));color:#fff;font-weight:700}
 #mb-topic-tasks .mbtt-pick{display:flex;gap:6px}
 #mb-topic-tasks [data-topic]{flex:1;min-width:0}
 #mb-topic-tasks [data-level]{flex:0 0 108px;padding:4px 6px}
@@ -249,7 +256,7 @@ const css=`
 #mb-topic-tasks .mbtt-mark[aria-pressed=true] path{fill:currentColor;fill-opacity:.35}
 #mb-topic-tasks .mbtt-own{display:grid;gap:6px;flex:none}
 #mb-topic-tasks .mbtt-own textarea{resize:vertical;padding:8px 10px}
-#mb-topic-tasks :is(.mbtt-basket button,.mbtt-exam){flex:none;width:100%;background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:700}
+#mb-topic-tasks :is(.mbtt-basket button,.mbtt-exam){flex:none;width:100%;background:var(--mm-fill,var(--accent));border-color:var(--mm-fill,var(--accent));color:#fff;font-weight:700}
 #mb-topic-tasks label{display:flex;align-items:center;gap:6px;min-height:36px;cursor:pointer}
 #mb-topic-tasks :focus-visible,#mb-task-bars :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 #mb-task-bars{position:absolute;z-index:17;overflow:hidden;pointer-events:none;font:14px/1.35 system-ui,sans-serif}

@@ -197,7 +197,7 @@ function mount(api){
  const css=document.createElement('style');css.textContent=
  '#mb-video-layer{position:absolute;inset:0;z-index:4;overflow:hidden;pointer-events:none}'+
  'html body #mb-video-layer .mb-video-play{position:absolute;margin:0;padding:0;min-width:0;min-height:0;border:0;border-radius:18%/26%;background:transparent;box-shadow:none;cursor:pointer;pointer-events:auto;touch-action:none}'+
- 'html body #mb-video-layer .mb-video-play:hover{background:#ffffff2e}html body #mb-video-layer .mb-video-play:focus-visible{outline:3px solid var(--accent,#60a5fa)}'+
+ 'html body #mb-video-layer .mb-video-play:hover{background:#ffffff2e}html body #mb-video-layer .mb-video-play:focus-visible{outline:3px solid var(--accent,#a5b4fc)}'+
  '#mb-video-layer .mb-video-play[hidden]{display:none!important}'+
  '#mb-video-layer .mb-video-player{position:absolute;pointer-events:auto;background:#000}#mb-video-layer iframe{display:block;width:100%;height:100%;border:0}'+
  '#mb-video-layer .mb-video-bar{position:absolute;right:0;bottom:100%;display:flex;align-items:center;gap:8px}'+

@@ -180,7 +180,7 @@ const css=`
 #mb-homework :where(button,input,a){font:inherit;color:inherit;min-height:40px;box-sizing:border-box;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:6px 12px}
 #mb-homework button{cursor:pointer}#mb-homework button:disabled{opacity:.6}
 #mb-homework a{display:inline-flex;align-items:center;text-decoration:none}
-#mb-homework .main,#mb-homework .mbh-tabs [aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:700}
+#mb-homework .main,#mb-homework .mbh-tabs [aria-pressed=true]{background:var(--mm-fill,var(--accent));border-color:var(--mm-fill,var(--accent));color:#fff;font-weight:700}
 #mb-homework label{display:grid;gap:4px}
 #mb-homework ol{margin:10px 0;padding-left:26px;max-height:34vh;overflow:auto}
 #mb-homework ol li{margin:4px 0;white-space:pre-line}

@@ -13,10 +13,10 @@ dialog#mb-action-dialog::backdrop{background:#0007!important}
 #mb-action-dialog .mb-action-buttons{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px}
 #mb-action-dialog button{font:inherit;font-size:14px;min-height:42px;padding:8px 15px;border:1px solid var(--line,#52647c);border-radius:9px;background:var(--panel,#15243a);color:inherit;cursor:pointer}
 #mb-action-dialog button.mb-action-close{min-height:32px;width:32px;padding:0;font-size:22px;line-height:1;background:transparent}
-#mb-action-dialog button.mb-action-primary{border-color:var(--accent,#7dd3fc);background:var(--accent-soft,#1f3c55);color:var(--ink,var(--text,#e8eff8));font-weight:700}
+#mb-action-dialog button.mb-action-primary{border-color:var(--accent,#a5b4fc);background:var(--accent-soft,#1f3c55);color:var(--ink,var(--text,#e8eff8));font-weight:700}
 #mb-action-dialog button.mb-action-danger{border-color:#dc6262;color:inherit;background:transparent;font-weight:700}
 #mb-action-dialog input{box-sizing:border-box;width:100%;min-height:42px;padding:10px 12px;font:inherit;border:1px solid var(--line,#52647c);border-radius:8px;background:var(--panel,#111c30);color:inherit}
-#mb-action-dialog button:focus-visible,#mb-action-dialog input:focus-visible{outline:2px solid var(--accent,#7dd3fc);outline-offset:2px}
+#mb-action-dialog button:focus-visible,#mb-action-dialog input:focus-visible{outline:2px solid var(--accent,#a5b4fc);outline-offset:2px}
 @media(max-width:480px){#mb-action-dialog .mb-action-form{padding:16px}#mb-action-dialog .mb-action-buttons button{flex:1}}`;document.head.append(s);}
 function show(kind,message,initial){return new Promise(resolve=>{
  style();const d=e('dialog'),form=e('form','mb-action-form'),head=e('div','mb-action-head'),title=e('h2'),close=e('button','mb-action-close','×'),msg=e('p','',message),actions=e('div','mb-action-buttons');
