@@ -1,6 +1,6 @@
 // MathBoard v78 — Cloudflare canonical routes.
 const PREFIX='mmco-mathboard:'+self.registration.scope+':';
-const CACHE=PREFIX+'v740-shell-collaboration-50';
+const CACHE=PREFIX+'v740-shell-collaboration-51';
 const ASSETS=["./", "./board", "./board-core-v718.js", "./room-images.js", "./figure-sketch.js", "./board-video.js", "./board-layout-v715.css", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./site.css", "./site.js", "./action-dialogs.js", "./assets/home-board.webp", "./assets/mmco-logo.svg", "./site.js?v=740", "./google-config.js", "./google-drive.js", "./google-workspace.js", "./privacy", "./terms", "./rooms.js", "./students.js", "./lesson-recorder.js", "./topic-tasks.js", "./nmt-score.js", "./nmt-variant.js", "./task-check.js", "./task-panel.js", "./homework.js", "./rooms-config.js", "./livekit-video.js", "./realtime-peer.js", "./direct-peer.js"];
 const url=p=>new URL(p,self.registration.scope).href;
 const allowed=new Set(ASSETS.map(url));
@@ -12,7 +12,7 @@ for(const asset of ['lesson-reader-v1.js','lesson-extended-v1.js'])allowed.add(u
 for(const asset of ["heic.js","office.js","legacy.js","sheet.js","psd.js","tiff.js","djvu_rs.js","djvu_rs_bg.wasm"])allowed.add(url("./vendor/lesson-files-v1/"+asset));
 for(const asset of ['gtcrn.js','gtcrn.wasm','rnnoise.js','rnnoise.wasm'])allowed.add(url('./vendor/noise-0.4.2/'+asset));
 allowed.add(url('./voice-gate.js'));
-for(const asset of ['camera-view.js','camera-worker.js','assets/camera/selfie-segmenter.tflite','vendor/segmenter-0.10.14/vision.js','vendor/segmenter-0.10.14/engine.js','vendor/segmenter-0.10.14/engine.wasm'])allowed.add(url('./'+asset));
+for(const asset of ['camera-view.js','camera-worker.js','assets/camera/selfie-segmenter.tflite','assets/camera/face-landmarker.task','vendor/segmenter-0.10.14/vision.js','vendor/segmenter-0.10.14/engine.js','vendor/segmenter-0.10.14/engine.wasm'])allowed.add(url('./'+asset));
 for(const asset of ['core.js','ukr.traineddata','eng.traineddata'])allowed.add(url('./vendor/ocr-6.0.0/'+asset));
 const aliases=new Map([['./index.html','./'],['./board.html','./board'],['./privacy.html','./privacy'],['./terms.html','./terms']].map(([a,b])=>[url(a),url(b)]));
 // The HTML shell and its unversioned core/layout URLs must be revalidated together.

@@ -1,7 +1,7 @@
 // The camera of a video lesson with a chosen background. The picture is changed on this device before it is sent,
 // so others never receive the room behind the person.
 (()=>{'use strict';
-const HOME=document.currentScript.src.replace(/[^/]*$/,''),KEY='mb-camera-background',ZOOM='mb-camera-zoom',LOOK='mb-camera-look',OWN='mb-camera-own-background',SIZE=256,SMALL=640,LARGE=960;
+const HOME=document.currentScript.src.replace(/[^/]*$/,''),KEY='mb-camera-background',ZOOM='mb-camera-zoom',LOOK='mb-camera-look',MAKEUP='mb-camera-makeup',OWN='mb-camera-own-background',SIZE=256,SMALL=640,LARGE=960;
 const canvas=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
 const keep=(key,value)=>{try{localStorage.setItem(key,value);return true}catch{return false}};
 const kept=key=>{try{return localStorage.getItem(key)}catch{return null}};
@@ -64,6 +64,9 @@ let zoom=1,panX=0,panY=-.3;
 // A kinder picture: more light in the shadows, a warmer tone and softer skin. Features and shapes stay as they are.
 const LOOKS=[['0','Звичайний'],['1','Легке покращення'],['2','Виразне покращення']];
 let look=Number(kept(LOOK));if(!LOOKS[look])look=0;
+// Light make-up. It is kept in the browser but works only where the page has offered it.
+let makeup=kept(MAKEUP)==='1',offered=false;
+const painted=()=>makeup&&offered;
 let lens;
 const VERTEX='attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0,1);}';
 // Neighbours of a similar colour are averaged, so edges, eyes and hair keep their sharpness. Skin is told by its hue,
@@ -129,7 +132,66 @@ function beautify(x){
  const from=performance.now();x.drawImage(lens.show([x.canvas],look===2?1:.55),0,0);
  const now=performance.now();cost=cost*.8+(now-from)*.2;rest=cost>12?now+cost*1.5:0;
 }
-const far=()=>choice!=='none'&&choice!=='blur',scale=()=>far()?zoom:Math.max(1,zoom),plain=()=>choice==='none'&&scale()===1&&!look;
+// Points of the face by their numbers in the model: the outline, the lips, the lids and the folds above them.
+const OVAL=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
+const LIPS=[61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185],MOUTH=[78,95,88,178,87,14,317,402,318,324,308,415,310,311,312,13,82,81,80,191];
+const EYES=[{lid:[33,246,161,160,159,158,157,173,133],fold:[247,30,29,27,28,56,190],low:[33,7,163,144,145]},{lid:[263,466,388,387,386,385,384,398,362],fold:[467,260,259,257,258,286,414],low:[263,249,390,373,374]}];
+const CHEEKS=[{at:[50,205],side:123,front:36},{at:[280,425],side:352,front:266}];
+let marks=null,strength=0;
+// Colour is laid over the picture by multiplying, so the skin, the light on the lips and the features show through.
+// Half of the picture's size makes the edges soft. Without a face there is nothing to paint.
+function paint(x,points){
+ if(!points){strength=0;return}
+ strength=Math.min(1,strength+.25);
+ const {width:w,height:h}=x.canvas,mw=Math.round(w/2),mh=Math.round(h/2);marks||=canvas(mw,mh);
+ if(marks.width!==mw||marks.height!==mh){marks.width=mw;marks.height=mh}
+ const m=marks.getContext('2d'),at=i=>[points[i*2]*mw,points[i*2+1]*mh],away=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+ const line=list=>list.forEach((i,n)=>n?m.lineTo(...at(i)):m.moveTo(...at(i)));
+ const size=away(at(10),at(152));if(!(size>12))return;
+ m.clearRect(0,0,mw,mh);
+ // The cheeks: a round glow, narrower where the head is turned away, and never outside the face.
+ m.save();m.beginPath();line(OVAL);m.closePath();m.clip();
+ const tilt=Math.atan2(at(263)[1]-at(33)[1],at(263)[0]-at(33)[0]);
+ CHEEKS.forEach((c,n)=>{
+  const [a,b]=c.at.map(at),r=size*.17,wide=Math.min(1,away(at(c.side),at(c.front))/(size*.24));if(wide<.25)return;
+  m.save();m.translate((a[0]*2+b[0])/3,(a[1]*2+b[1])/3);m.rotate(tilt+(n?-.35:.35));m.scale(wide,.72);
+  const g=m.createRadialGradient(0,0,0,0,0,r);g.addColorStop(0,'rgba(240,120,130,.34)');g.addColorStop(.5,'rgba(240,120,130,.2)');g.addColorStop(1,'rgba(240,120,130,0)');
+  m.fillStyle=g;m.fillRect(-r,-r,r*2,r*2);m.restore();
+ });
+ m.restore();
+ m.lineCap=m.lineJoin='round';
+ for(const eye of EYES){
+  m.fillStyle='rgba(140,95,100,.2)';m.beginPath();line([...eye.lid,...[...eye.fold].reverse()]);m.closePath();m.fill();
+  m.strokeStyle='rgba(50,32,36,.62)';m.lineWidth=Math.max(.7,size*.011);m.beginPath();line(eye.lid);m.stroke();
+  m.strokeStyle='rgba(70,45,50,.24)';m.lineWidth=Math.max(.5,size*.007);m.beginPath();line(eye.low);m.stroke();
+ }
+ m.fillStyle='rgba(205,70,100,.43)';m.beginPath();line(LIPS);m.closePath();line(MOUTH);m.closePath();m.fill('evenodd');
+ x.save();x.globalAlpha=strength;x.globalCompositeOperation='multiply';x.imageSmoothingQuality='high';x.drawImage(marks,0,0,w,h);x.restore();
+}
+// Looks for the face beside the rest of the work. Whatever goes wrong here, the picture itself goes on.
+function finder(){
+ const worker=new Worker(HOME+'camera-worker.js');let ready=false,waiting=null,timer=0;
+ const answer=points=>{clearTimeout(timer);const w=waiting;waiting=null;w?.(points)};
+ const f={dead:false,
+  look(from){
+   if(!ready||waiting||f.dead)return Promise.resolve(null);
+   return new Promise(done=>{
+    waiting=done;timer=setTimeout(answer,1500,null);
+    const k=Math.min(1,480/Math.max(from.width,from.height)),c=f.small||=canvas(1,1),w=Math.round(from.width*k),h=Math.round(from.height*k);
+    if(c.width!==w||c.height!==h){c.width=w;c.height=h}
+    c.getContext('2d').drawImage(from,0,0,w,h);
+    createImageBitmap(c).then(picture=>f.dead?picture.close():worker.postMessage({face:true,picture},[picture])).catch(()=>answer(null));
+   });
+  },
+  stop(){f.dead=true;worker.terminate();answer(null)}
+ };
+ const fail=()=>{if(f.dead)return;f.stop();trouble('Мейк на цьому пристрої не вмикається. Відео працює без нього.')};
+ worker.onerror=fail;
+ worker.onmessage=({data})=>{if(data.error)fail();else if(data.ready)ready=true;else answer(data.points)};
+ worker.postMessage({face:true});
+ return f;
+}
+const far=()=>choice!=='none'&&choice!=='blur',scale=()=>far()?zoom:Math.max(1,zoom),plain=()=>choice==='none'&&scale()===1&&!look&&!painted();
 const live=()=>raw?.readyState==='live';
 // Whoever sends the picture may stop it. The camera goes off only when that is still the picture in use.
 function guard(track){
@@ -159,8 +221,8 @@ function until(test,ms){return new Promise((done,fail)=>{const from=Date.now(),t
 async function build(source,id){
  const video=document.createElement('video');video.muted=true;video.playsInline=true;video.srcObject=new MediaStream([source]);
  const e={video,worker:null,busy:true,frames:0,slow:0,said:false,failed:null,track:null,
-  plain:id==='none',face:null,
-  stop(){this.face?.remove();this.worker?.terminate();this.worker=null;video.srcObject=null;if(this.track&&this.track!==output)this.track.release()}};
+  plain:id==='none',face:null,finder:null,
+  stop(){this.face?.remove();this.finder?.stop();this.finder=null;this.worker?.terminate();this.worker=null;video.srcObject=null;if(this.track&&this.track!==output)this.track.release()}};
  try{
   await video.play();await until(()=>video.videoWidth>0,8000);
   let w,h,shown=id;
@@ -194,29 +256,46 @@ async function build(source,id){
     draw.drawImage(from,0,0,w,h);draw.drawImage(person,0,0);
    }
   };
-  const worker=e.worker=new Worker(HOME+'camera-worker.js');let sent=0;
+  const late=()=>{
+   e.slow=e.slow*.9+(performance.now()-sent)*.1;
+   if(!large||e.frames<=25||e.slow<=90)return false;
+   e.busy=true;shrink().catch(()=>{}).then(()=>{e.busy=false});return true;
+  };
+  const worker=e.worker=new Worker(HOME+'camera-worker.js');let sent=0,points=null;
   worker.onerror=()=>{e.failed=Error('worker');if(e.track)trouble(e.plain?'Обробка відео перестала працювати. Увімкніть камеру ще раз.':'Фон перестав працювати. Увімкніть камеру ще раз або виберіть «Без фону».')};
   worker.onmessage=async({data})=>{
    if(!e.worker)return;
    if(data.error){worker.onerror();e.busy=true;return}
    if(data.ready){e.busy=false;return}
    if(data.mask){
+    const found=await points;if(!e.worker)return;if(painted())paint(fx,found);
     mx.putImageData(new ImageData(new Uint8ClampedArray(data.mask),SIZE,SIZE),0,0);compose();e.busy=false;e.frames++;
-    e.slow=e.slow*.9+(performance.now()-sent)*.1;
-    if(large&&e.frames>25&&e.slow>90){e.busy=true;shrink().catch(()=>{}).then(()=>{e.busy=false});return}
-    if(e.frames>40&&e.slow>220&&!e.said){e.said=true;trouble('Пристрій не встигає за фоном, тож відео може смикатися. Плавніше буде «Без фону».')}
+    if(late())return;
+    if(e.frames>40&&e.slow>220&&!e.said){e.said=true;trouble(painted()?'Пристрій не встигає, тож відео може смикатися. Плавніше буде без мейку або без фону.':'Пристрій не встигає за фоном, тож відео може смикатися. Плавніше буде «Без фону».')}
     return;
    }
    if(e.busy||video.readyState<2||look&&performance.now()<rest)return;
    e.busy=true;sent=performance.now();
    try{
     // A turned phone changes the shape of the picture in the middle of a lesson: it is cropped, never stretched.
+    if(!painted()){e.finder?.stop();e.finder=null}else e.finder||=finder();
+    // While the face is being looked for, the picture waits aside, so the colours sit exactly on it.
+    const aside=!e.plain||!!e.finder,to=aside?fx:draw;
     const z=Math.max(w/video.videoWidth,h/video.videoHeight)*Math.max(1,scale()),vw=video.videoWidth*z,vh=video.videoHeight*z,closer=scale()>1;
-    (e.plain?draw:fx).drawImage(video,(w-vw)/2*(1+(closer?panX:0)),(h-vh)/2*(1+(closer?panY:0)),vw,vh);
-    beautify(e.plain?draw:fx);
+    to.drawImage(video,(w-vw)/2*(1+(closer?panX:0)),(h-vh)/2*(1+(closer?panY:0)),vw,vh);
+    beautify(to);
     if(large&&look&&cost>30&&e.frames>25){await shrink();e.busy=false;return}
     if(look&&cost>70&&e.frames>20&&!e.said){e.said=true;trouble('Пристрій не встигає покращувати відео, тож воно може смикатися. Плавніше буде «Звичайний».')}
-    if(e.plain){e.busy=false;e.frames++;return}
+    points=e.finder?e.finder.look(frame):null;
+    if(e.plain){
+     if(aside){
+      const found=await points;if(!e.worker)return;
+      if(painted())paint(fx,found);draw.drawImage(frame,0,0);
+     }
+     e.busy=false;e.frames++;
+     if(aside&&!late()&&e.frames>40&&e.slow>220&&!e.said){e.said=true;trouble('Пристрій не встигає за мейком, тож відео може смикатися. Плавніше буде без нього.')}
+     return;
+    }
     sx.drawImage(frame,0,0,SIZE,SIZE);
     const picture=await createImageBitmap(small);if(e.worker)worker.postMessage({picture},[picture]);else picture.close();
    }catch{e.busy=false}
@@ -260,7 +339,7 @@ async function run(){
  if(want==='none')source.applyConstraints?.(WIDE.video).catch(()=>{});
  let next;
  try{next=await build(source,want)}catch{if(raw!==source)throw new DOMException('closed','AbortError');
-  if(want==='none'){zoom=1;look=0;old?.stop();effect=null;return output=raw}
+  if(want==='none'){zoom=1;look=0;makeup=false;old?.stop();effect=null;return output=raw}
   throw Object.assign(Error(REFUSED),{background:true})}
  if(raw!==source||!live()){next.stop();throw new DOMException('closed','AbortError')}
  effect=next;output=next.track;old?.stop();return output;
@@ -282,6 +361,10 @@ async function improve(level){
  look=level;keep(LOOK,String(level));
  return live()?apply():null;
 }
+// Light make-up, on or off. Answers like choose.
+async function dress(on){makeup=!!on;keep(MAKEUP,on?'1':'0');return live()?apply():null}
+// The page says whether this person may use make-up here.
+function offer(on){offered=!!on}
 // One step closer (1) or farther (-1). Answers like choose, and with false at the end of the way.
 async function step(by){
  const now=scale(),next=STEPS[STEPS.indexOf(now)+by];
@@ -311,5 +394,5 @@ async function sample(id){
  if(!DRAW[id])return null;
  const c=canvas(160,90);DRAW[id](c.getContext('2d'),160,90);return c.toDataURL();
 }
-window.mbCamera=Object.freeze({improve,LOOKS,get look(){return look},step,move,get zoom(){return scale()},get far(){return far()},get plain(){return plain()},get face(){return effect?.face||null},open,adopt,close,choose,setOwn,sample,CHOICES,get choice(){return choice},get live(){return live()},get track(){return output},onTrouble(fn){trouble=fn}});
+window.mbCamera=Object.freeze({dress,offer,get makeup(){return painted()},improve,LOOKS,get look(){return look},step,move,get zoom(){return scale()},get far(){return far()},get plain(){return plain()},get face(){return effect?.face||null},open,adopt,close,choose,setOwn,sample,CHOICES,get choice(){return choice},get live(){return live()},get track(){return output},onTrouble(fn){trouble=fn}});
 })();
