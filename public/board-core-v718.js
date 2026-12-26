@@ -14440,12 +14440,20 @@ window.mb311RoomBoard={
   const c=screenToWorld({x:W/2,y:H/2}),round=n=>Math.round(n*100)/100;
   return {x:round(c.x),y:round(c.y),w:round(W/viewZoom),h:round(H/viewZoom)};
  },
- followView(page,v){
+ followView(page,v,most=5){
   if(!mb138WorkspaceSuffix||page!==pi||!W||!H||NOUI||!v||!this.idle()||mb619PointerBusy())return false;
   if(![v.x,v.y,v.w,v.h].every(Number.isFinite)||Math.abs(v.x)>1e7||Math.abs(v.y)>1e7||v.w<1||v.h<1||v.w>1e6||v.h>1e6)return false;
-  const z=Math.max(.2,Math.min(5,W/v.w,H/v.h)),x=W/2-v.x*z,y=H/2-v.y*z;
+  const z=Math.max(.2,Math.min(most,W/v.w,H/v.h)),x=W/2-v.x*z,y=H/2-v.y*z;
   if(Math.abs(viewZoom-z)<1e-7&&Math.abs(viewPanX-x)<.01&&Math.abs(viewPanY-y)<.01)return false;
   return mb619ApplyView({z,x,y},true);
+ },
+ // The teacher goes where a pupil is looking. A small screen of the pupil does not blow the board up; the way back is exact.
+ visit(page,v,exact=false){
+  if(!Number.isInteger(page)||page<0||page>=pages.length)return false;
+  window.mb19?.finishStickyText?.();commitText();window.mb36Neat?.finish?.();
+  if(!this.idle()||mb619PointerBusy())return false;
+  if(page!==pi)showPage(page);
+  this.followView(page,v,exact?5:Math.max(1,viewZoom));return true;
  },
  // The line under this person's pen. The array of points is the live one, so its identity marks the stroke.
  liveStroke(){

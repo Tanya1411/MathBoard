@@ -110,7 +110,27 @@ await room.webSocketMessage(wa,JSON.stringify(film));assert.equal(films(wb).leng
 const {at:_at,play:_play,...ended}=film;await room.webSocketMessage(wa,JSON.stringify({...ended,close:true}));assert.deepEqual(films(wb).at(-1),{...ended,close:true});
 assert.equal(JSON.stringify([...data.values()]).includes(film.v),false);
 console.log('PASS video: owner only, validation, flood limit, closing, nothing stored');
-await room.webSocketMessage(wa,'{"type":"ping"}');assert.equal(wa.messages.at(-1).type,'pong');
+// Where a pupil is looking: only the teacher learns it, also one who connects later; nothing is stored.
+const placesOf=ws=>ws.messages.filter(m=>m.type==='place'),spot={type:'place',page:0,view:{x:10,y:20,w:300,h:200}};
+assert.equal(wa.messages[0].place,true);
+const wd=await open(a.room,(await call({action:'socket-ticket',...(await call({action:'join',room:a.room,token:a.invite}).then(j=>({room:a.room,token:j.token})))})).ticket);
+await room.webSocketMessage(wb,JSON.stringify({...spot,id:wa.a.id,label:'Власник',view:{...spot.view,extra:'omit'}}));
+assert.deepEqual(placesOf(wa),[{type:'place',id:wb.a.id,label:'Учасник 1',alias:'',page:0,view:spot.view}]);
+assert.equal(placesOf(wd).length,0,'other pupils do not learn it');
+await room.webSocketMessage(wa,JSON.stringify(spot));assert.equal(placesOf(wa).length,1,'the teacher has no place to tell');
+for(const bad of [{page:-1},{page:100},{view:null},{view:{...spot.view,w:0}},{view:{...spot.view,x:'1'}}]){wb.a.places=5;await room.webSocketMessage(wb,JSON.stringify({...spot,...bad}))}
+assert.equal(placesOf(wa).length,1);
+await call({action:'alias-set',...guest,alias:'Мрія'});assert.equal(placesOf(wa).at(-1).alias,'Мрія');
+await room.webSocketMessage(wb,JSON.stringify({type:'place',follow:true,page:3}));
+assert.deepEqual(placesOf(wa).at(-1),{type:'place',id:wb.a.id,label:'Учасник 1',alias:'Мрія',follow:true});
+const told=placesOf(wa).length;for(let i=0;i<20;i++)await room.webSocketMessage(wb,JSON.stringify(spot));
+assert.ok(placesOf(wa).length-told<=5,'a flood is cut');
+const again=await open(a.room,(await call({action:'socket-ticket',...owner})).ticket);
+assert.deepEqual(placesOf(again).map(m=>[m.id,m.page]),[[wb.a.id,0]],'a teacher who returns learns the places');
+wd.readyState=3;room.webSocketClose(wd);assert.equal(placesOf(again).length,1);
+assert.equal(JSON.stringify([...data.values()]).includes('"w":300'),false);
+console.log('PASS places of pupils: teacher only, validation, alias, flood limit, reconnection, nothing stored');
+await room.webSocketMessage(again,'{"type":"ping"}');assert.equal(again.messages.at(-1).type,'pong');
 const expired=(await call({action:'socket-ticket',...guest})).ticket;Date.now=()=>old()+31000;try{await open(a.room,expired,403)}finally{Date.now=old}
-await call({action:'leave',...guest});assert.equal(wb.readyState,3);await call({action:'close',...owner});assert.equal(wa.readyState,3);assert.equal(data.size,0);
+await call({action:'leave',...guest});assert.equal(wb.readyState,3);room.webSocketClose(wb);assert.deepEqual(placesOf(again).at(-1),{type:'place',id:wb.a.id,gone:true});await call({action:'close',...owner});assert.equal(again.readyState,3);assert.equal(data.size,0);
 console.log('PASS: origin, one-time ticket, expiry, invitation denial, revision notification, cursor coordinates, server identity, throttling, invalid coordinates, hide, heartbeat, leave/close cleanup (mock runtime)');

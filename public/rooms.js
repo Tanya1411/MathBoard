@@ -1711,12 +1711,25 @@ function toggleRoomDock(){
    const access=owner||m.role==='owner'?memberPermission(m,data.mode==='demo'):roleLabel(m.role);
    permission.textContent=(m.online?'':'Поза мережею · ')+access;
    row.append(name,permission);list.append(row);
+   if(owner&&valid(m.id)&&m.role!=='pending'){
+    const where=document.createElement('span');where.dataset.where='';row.append(where);
+    button(row,'',()=>{if(innerWidth<=840)close();visitPlace(m.id)}).dataset.visit=m.id;
+   }
    if(!owner||data.role!=='owner'||m.role==='owner'||!valid(m.id))continue;
    const action=(label,role)=>{button(row,label,()=>grant(m,role)).dataset.grant=role};
    const writing=m.canEdit??(data.mode!=='demo'&&m.role==='editor');
    if(!writing)action('Дозволити писати','editor');
    if(writing||needsAttention(m)||m.role==='editor')action('Лише перегляд','viewer');
    if(m.role==='pending')action('Відхилити','reject');
+  }
+  updatePlaces();
+ }
+ function updatePlaces(){
+  for(const b of list.querySelectorAll('[data-visit]')){
+   const known=places.has(b.dataset.visit),away=known&&placeAway(b.dataset.visit),where=known&&!away?'На вашій сторінці':'';
+   const text=away?'Перейти · '+placeName(away,bridge().cursorView().page):'';
+   b.hidden=!away;if(b.textContent!==text)b.textContent=text;
+   b.previousElementSibling.hidden=!where;if(b.previousElementSibling.textContent!==where)b.previousElementSibling.textContent=where;
   }
  }
  async function refresh(){
@@ -1774,7 +1787,7 @@ function toggleRoomDock(){
  }
  document.body.append(panel);document.body.classList.add('mb-rm-docked');
  launcher?.setAttribute('aria-controls',panel.id);launcher?.setAttribute('aria-expanded','true');
- roomDock={close,refresh,updateLocks};
+ roomDock={close,refresh,updateLocks,updatePlaces};
  position();window.addEventListener('resize',position);
  if(typeof ResizeObserver!=='undefined'){
   observer=new ResizeObserver(position);
@@ -2560,7 +2573,7 @@ function installParticipantStyle(){
  html body.mb-rm-docked #mb311-sync-badge,html body.mb-rm-docked>#mb-room-access{bottom:var(--rm-bottom)}
  html body.mb-rm-docked.mb-rm-docked:has(>#mb-room-access) #mb311-sync-badge{max-width:calc(var(--rm-space) - 52px)!important}
  html body.mb-rm-docked.mb-rm-small:has(>#mb-room-access) #mb311-sync-badge{max-width:var(--rm-space)!important;right:12px;bottom:calc(var(--rm-bottom) + 49px)}
- html body.mb-rm-docked.mb-rm-docked #mb-room-participant{bottom:calc(var(--rm-bottom) + var(--rm-sync,40px) + 7px)}
+ html body.mb-rm-docked.mb-rm-docked :is(#mb-room-participant,#mb-room-places){bottom:calc(var(--rm-bottom) + var(--rm-sync,40px) + 7px)}
  html body.mb-rm-docked.mb-rm-tight #wrap#wrap :is(#mb18-page-pill,#view-controls){
   width:calc(100% - 10px)!important;left:5px!important;right:auto!important;gap:2px!important;box-sizing:border-box!important
  }
@@ -2613,6 +2626,8 @@ function installParticipantStyle(){
  #mb-room-panel :is([data-count],[data-message]):not(:empty){margin:8px 0}
  #mb-room-panel bdi:after{content:" · "}
  body:has(#mb310-rooms [data-cursor-names]:not(:checked),#mb-livekit-panel[data-starting-share],#mb-livekit-panel [data-share][aria-pressed="true"]) #mb-room-panel [data-private-name]{display:none}
+ body:has(#mb310-rooms [data-cursor-names]:not(:checked),#mb-livekit-panel[data-starting-share],#mb-livekit-panel [data-share][aria-pressed="true"]) #mb-room-places [data-private-name]{display:none}
+ body:has(#mb310-rooms [data-cursor-names]:not(:checked),#mb-livekit-panel[data-starting-share],#mb-livekit-panel [data-share][aria-pressed="true"]) #mb-room-places [data-public-name]{display:inline}
  body.mb-rm-mini #mb-room-panel header{flex-direction:column}
  body.mb-rm-mini #mb-room-panel :is(header strong,#mb-room-list,[data-manage]){display:none}
  @media(max-width:840px){
@@ -2639,6 +2654,15 @@ function installParticipantStyle(){
  #mb-room-hands{position:fixed;left:12px;bottom:113px;z-index:1001;display:flex;flex-direction:column;align-items:flex-start;gap:5px;max-height:40vh;overflow:auto}
  #mb-room-hands button{margin:0;padding:7px 12px;min-height:40px;max-width:46vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 14px system-ui;background:#ffe27a;color:#211b0e;border:1px solid #dec150;border-radius:9px;box-shadow:0 2px 8px #070a1c26;cursor:pointer}
  #mb-room-participant [hidden]{display:none!important}
+ #mb-room-places{position:fixed;right:12px;bottom:113px;z-index:1001;display:flex;flex-direction:column;align-items:flex-end;gap:5px;max-width:calc(100vw - 24px)}
+ #mb-room-places button{display:flex;align-items:center;gap:6px;margin:0;padding:7px 12px;min-height:40px;max-width:min(280px,60vw);box-sizing:border-box;font:700 14px system-ui;white-space:nowrap;background:linear-gradient(var(--mm-fill,#654db5),var(--mm-fill,#654db5)),var(--panel,#fff);color:#fff;border:1px solid #ffffff40;border-radius:9px;box-shadow:0 2px 8px #070a1c26;cursor:pointer}
+ #mb-room-places [data-place=back]{background:var(--panel,#fff);color:var(--ink,#151525);border-color:var(--line,#8f98a4)}
+ #mb-room-places button:focus-visible{outline:2px solid var(--mm-focus,#a5b4fc);outline-offset:2px}
+ #mb-room-places bdi{overflow:hidden;text-overflow:ellipsis}
+ #mb-room-places span{flex:none;font-weight:500}
+ #mb-room-places p{margin:0;padding:8px 11px;font:600 13px/1.35 system-ui;background:var(--panel,#fff);color:var(--ink,#151525);border:1px solid var(--line,#8f98a4);border-radius:9px}
+ #mb-room-places [data-public-name]{display:none}
+ #mb-room-panel :is([data-visit],[data-where])[hidden]{display:none}
  #mb-room-call{position:fixed;z-index:1003;top:max(76px,18dvh);left:50%;transform:translateX(-50%);display:grid;gap:8px;width:max-content;max-width:calc(100vw - 24px);box-sizing:border-box}
 @media(max-width:700px){#mb-room-call{top:max(170px,24dvh)}}
  #mb-room-call>div{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;padding:12px 14px;background:var(--panel,#fff);color:var(--ink,#151525);border:2px solid #1f8a5b;border-radius:14px;box-shadow:0 6px 26px #070a1c59;font:600 16px/1.3 system-ui,sans-serif}
@@ -2691,7 +2715,7 @@ function paintLive(){const el=dialog?.querySelector('[data-live-status]');if(el)
 function sendLive(data){if(liveReady&&socket?.readyState===1&&socket.bufferedAmount<4096){try{socket.send(JSON.stringify(data));return true}catch{}}return false}
 function hideCursor(){if(cursorShown){sendLive({type:'cursor',hide:true});cursorShown=false}}
 function clearCursors(){for(const c of cursors.values())c.el.remove();cursors.clear();if(frame)cancelAnimationFrame(frame);frame=0;if(overlay)overlay.hidden=true}
-function stopLive(){liveEpoch++;clearTimeout(liveTimer);clearTimeout(connectTimeout);clearInterval(heartbeat);connecting=false;liveReady=false;cursorShown=false;const ws=socket;socket=null;if(ws)try{ws.close()}catch{}clearCursors();resetInk();paintLive()}
+function stopLive(){liveEpoch++;clearTimeout(liveTimer);clearTimeout(connectTimeout);clearInterval(heartbeat);connecting=false;liveReady=false;cursorShown=false;resetPlaces();const ws=socket;socket=null;if(ws)try{ws.close()}catch{}clearCursors();resetInk();paintLive()}
 function retryLive(){stopLive();if(inWorkspace()&&!stopped&&document.visibilityState!=='hidden')liveTimer=setTimeout(startLive,5000)}
 function requestSync(){if(syncBusy)pushPending=true;else scheduleSync(60)}
 // The presenter rectangle is room state. Sending it never creates a board revision.
@@ -2727,6 +2751,88 @@ function receiveBoardView(d){
  if(followPresenter&&roomIdle())bridge()?.followView?.(d.page,d.view);
 }
 for(const event of ['wheel','pointermove','pointerup','keyup','resize'])window.addEventListener(event,queueBoardView,{capture:true,passive:true});
+// Every pupil's page tells the teacher where that pupil is looking. The teacher sees who is elsewhere and goes there in one tap.
+const places=new Map(),PLACE_STEP=1000,PLACE_SHOWN=4;
+let placeAllowed=false,placeTimer=null,placeSent='',placeBack=null,placeNote='';
+function startPlaces(allowed){placeAllowed=allowed;placeSent='';clearInterval(placeTimer);placeTimer=allowed?setInterval(stepPlace,PLACE_STEP):null}
+function resetPlaces(){startPlaces(false);places.clear();paintPlaces()}
+function stepPlace(){
+ if(!inWorkspace()||stopped)return;
+ if(session.role==='owner'){paintPlaces();return}
+ if(!placeAllowed||baseline===null||conflicted)return;
+ const follow=roomMode==='demo'&&followPresenter,view=follow?null:currentBoardView();
+ if(!follow&&!view)return;
+ const message={type:'place',...(follow?{follow}:{page:bridge().cursorView().page,view})},mark=JSON.stringify(message);
+ if(mark!==placeSent&&sendLive(message))placeSent=mark;
+}
+// The teacher's own page turn is noticed at once, not at the next step of the timer.
+for(const type of ['pointerup','keyup'])window.addEventListener(type,()=>{if(placeTimer!==null&&session?.role==='owner')setTimeout(stepPlace,80)},{capture:true,passive:true});
+function receivePlace(d){
+ if(session?.role!=='owner'||!valid(d.id))return;
+ if(d.gone===true)places.delete(d.id);
+ else{
+  const v=d.view,rect=v&&[v.x,v.y,v.w,v.h].every(Number.isFinite)&&v.w>=1&&v.h>=1;
+  if(typeof d.label!=='string'||d.follow!==true&&(!rect||!Number.isInteger(d.page)||d.page<0||d.page>=100))return;
+  places.set(d.id,{id:d.id,label:d.label.slice(0,40),alias:typeof d.alias==='string'?d.alias.slice(0,24):'',follow:d.follow===true,page:d.page,view:v});
+ }
+ paintPlaces();
+}
+// Near means that a good part of the smaller of the two views is visible in the other one.
+function nearPlace(p,page,view){
+ if(p.follow)return true;
+ if(p.page!==page||!view)return p.page===page;
+ const shared=(a,b,c,size)=>Math.max(0,Math.min(a[c]+a[size]/2,b[c]+b[size]/2)-Math.max(a[c]-a[size]/2,b[c]-b[size]/2));
+ const x=shared(p.view,view,'x','w'),y=shared(p.view,view,'y','h');
+ return x*y>=.25*Math.min(p.view.w*p.view.h,view.w*view.h);
+}
+function placeAway(id){
+ const p=places.get(id);
+ return p&&!nearPlace(p,bridge().cursorView().page,currentBoardView())?p:null;
+}
+function placeName(p,page){return p.page===page?'інше місце':'стор. '+(p.page+1)}
+function visitPlace(id){
+ const p=places.get(id);if(!p||p.follow||session?.role!=='owner'||!inWorkspace())return;
+ const from={page:bridge().cursorView().page,view:currentBoardView()};
+ if(!bridge().visit?.(p.page,p.view)){placeNote='Завершіть дію на дошці й натисніть ще раз.';paintPlaces();return}
+ // Going from one pupil to another keeps the way back to the teacher's own place.
+ placeBack={...(placeBack||from),at:p.page};placeNote='';requestSync();paintPlaces();
+}
+function leavePlace(){
+ const back=placeBack;if(!back)return;
+ if(!bridge().visit?.(back.page,back.view,true)&&bridge().idle()===false){placeNote='Завершіть дію на дошці й натисніть ще раз.';paintPlaces();return}
+ placeBack=null;placeNote='';requestSync();paintPlaces();
+}
+function paintPlaces(){
+ let box=document.getElementById('mb-room-places');
+ const owner=session?.role==='owner'&&inWorkspace()&&!stopped&&baseline!==null;
+ if(!owner){box?.remove();placeBack=null;return}
+ const page=bridge().cursorView().page,view=currentBoardView();
+ // The way back is dropped once the teacher has turned the page or returned without it.
+ if(placeBack&&(page!==placeBack.at||page===placeBack.page&&nearPlace(placeBack,page,view)))placeBack=null;
+ const away=[...places.values()].filter(p=>!nearPlace(p,page,view));
+ if(!away.length)placeNote='';
+ roomDock?.updatePlaces();
+ if(!away.length&&!placeBack){box?.remove();return}
+ const mark=JSON.stringify([away.map(p=>[p.id,p.alias,p.label,placeName(p,page)]),placeBack&&[placeBack.page,page],placeNote,roomMode]);
+ if(box?.dataset.mark===mark)return;
+ installParticipantStyle();
+ if(!box){box=document.createElement('div');box.id='mb-room-places';box.setAttribute('role','group');box.setAttribute('aria-label','Де працюють учні');document.body.append(box)}
+ const focused=box.contains(document.activeElement)?document.activeElement.dataset.place:'';
+ box.dataset.mark=mark;box.replaceChildren();
+ const add=(key,title,onclick)=>{const b=document.createElement('button');b.type='button';b.dataset.place=key;b.title=title;b.onclick=onclick;box.append(b);return b};
+ if(placeNote){const p=document.createElement('p');p.setAttribute('role','alert');p.textContent=placeNote;box.append(p)}
+ for(const p of away.slice(0,PLACE_SHOWN)){
+  const b=add(p.id,'Перейти туди, куди дивиться учень'+(roomMode==='demo'?'. Решта учнів перейде разом з вами':''),()=>visitPlace(p.id));
+  const name=document.createElement('bdi'),where=document.createElement('span');
+  if(p.alias){
+   const number=document.createElement('bdi');name.dataset.privateName='';number.dataset.publicName='';number.textContent=p.label;b.append(number);
+  }
+  name.textContent=p.alias||p.label;where.textContent=placeName(p,page)+' →';b.append(name,where);
+ }
+ if(away.length>PLACE_SHOWN)add('more','Показати всіх учнів',()=>{if(!roomDock)toggleRoomDock()}).textContent='Ще '+(away.length-PLACE_SHOWN);
+ if(placeBack)add('back','Повернутися туди, де ви були',leavePlace).textContent='↩ Назад'+(placeBack.page===page?'':' · стор. '+(placeBack.page+1));
+ if(focused)[...box.children].find(b=>b.dataset.place===focused)?.focus({preventScroll:true});
+}
 // Lines are shown to the others while they are being written. Points travel eight times a second
 // through the socket that carries cursors; the board itself is still saved over HTTP.
 const INK_UNIT=20,INK_STEP=125,INK_BATCH=150;
@@ -2886,7 +2992,7 @@ function receiveCursor(d){if(!valid(d.id)||typeof d.label!=='string'||!Number.is
  Object.assign(c,{x:d.x,y:d.y,page:d.page,revision:d.revision,seen:performance.now()});
  if(!frame)frame=requestAnimationFrame(drawCursors);
 }
-async function startLive(){if(connecting||socket||!inWorkspace()||stopped||navigator.onLine===false||document.visibilityState==='hidden'||!window.WebSocket)return;connecting=true;const epoch=++liveEpoch;try{const {ticket}=await call('socket-ticket',auth());if(epoch!==liveEpoch)return;if(!valid(ticket)||!inWorkspace())throw Error('Invalid ticket');const u=new URL(endpoint());u.protocol='wss:';u.pathname='/api/rooms/ws/'+session.room;const ws=new WebSocket(u.href,['mb-room-v1','ticket.'+ticket]);socket=ws;connectTimeout=setTimeout(()=>{if(socket===ws&&!liveReady)retryLive()},12000);ws.onmessage=e=>{if(socket!==ws||typeof e.data!=='string'||e.data.length>8192)return;let d;try{d=JSON.parse(e.data)}catch{return}if(d?.type==='ready'){liveReady=true;inkAllowed=d.ink===true;textAllowed=d.inkText===true;queueFeedback();lastPong=Date.now();clearTimeout(connectTimeout);paintLive();requestSync();clearInterval(heartbeat);heartbeat=setInterval(()=>{if(Date.now()-lastPong>45000){retryLive();return}sendLive({type:'ping'})},15000)}else if(!liveReady)return;else if(d?.type==='pong')lastPong=Date.now();else if(d?.type==='policy'){requestSync();window.mbLivekitPanel?.refreshAccess?.()}else if(d?.type==='call')window.mbLivekitPanel?.refreshCall?.();else if(d?.type==='feedback')queueFeedback();else if(d?.type==='revision'&&Number.isSafeInteger(d.revision)&&d.revision>revision){requestSync();queueFeedback();}else if(d?.type==='presenter-view')receiveBoardView(d);else if(d?.type==='poll'){modeVersion++;receivePoll(d.poll)}else if(d?.type==='video')window.mbBoardVideo?.receive(d);else if(d?.type==='cursor')receiveCursor(d);else if(['ink','ink-text','ink-cancel','ink-saved'].includes(d?.type))receiveInk(d);else if(d?.type==='cursor-hide'){const c=cursors.get(d.id);if(c)c.el.remove();cursors.delete(d.id)}};ws.onclose=()=>{if(socket===ws)retryLive()};ws.onerror=()=>{if(socket===ws)retryLive()};}catch{if(epoch===liveEpoch)retryLive()}finally{if(epoch===liveEpoch)connecting=false}}
+async function startLive(){if(connecting||socket||!inWorkspace()||stopped||navigator.onLine===false||document.visibilityState==='hidden'||!window.WebSocket)return;connecting=true;const epoch=++liveEpoch;try{const {ticket}=await call('socket-ticket',auth());if(epoch!==liveEpoch)return;if(!valid(ticket)||!inWorkspace())throw Error('Invalid ticket');const u=new URL(endpoint());u.protocol='wss:';u.pathname='/api/rooms/ws/'+session.room;const ws=new WebSocket(u.href,['mb-room-v1','ticket.'+ticket]);socket=ws;connectTimeout=setTimeout(()=>{if(socket===ws&&!liveReady)retryLive()},12000);ws.onmessage=e=>{if(socket!==ws||typeof e.data!=='string'||e.data.length>8192)return;let d;try{d=JSON.parse(e.data)}catch{return}if(d?.type==='ready'){liveReady=true;inkAllowed=d.ink===true;textAllowed=d.inkText===true;startPlaces(d.place===true);queueFeedback();lastPong=Date.now();clearTimeout(connectTimeout);paintLive();requestSync();clearInterval(heartbeat);heartbeat=setInterval(()=>{if(Date.now()-lastPong>45000){retryLive();return}sendLive({type:'ping'})},15000)}else if(!liveReady)return;else if(d?.type==='pong')lastPong=Date.now();else if(d?.type==='policy'){requestSync();window.mbLivekitPanel?.refreshAccess?.()}else if(d?.type==='call')window.mbLivekitPanel?.refreshCall?.();else if(d?.type==='feedback')queueFeedback();else if(d?.type==='revision'&&Number.isSafeInteger(d.revision)&&d.revision>revision){requestSync();queueFeedback();}else if(d?.type==='presenter-view')receiveBoardView(d);else if(d?.type==='place')receivePlace(d);else if(d?.type==='poll'){modeVersion++;receivePoll(d.poll)}else if(d?.type==='video')window.mbBoardVideo?.receive(d);else if(d?.type==='cursor')receiveCursor(d);else if(['ink','ink-text','ink-cancel','ink-saved'].includes(d?.type))receiveInk(d);else if(d?.type==='cursor-hide'){const c=cursors.get(d.id);if(c)c.el.remove();cursors.delete(d.id)}};ws.onclose=()=>{if(socket===ws)retryLive()};ws.onerror=()=>{if(socket===ws)retryLive()};}catch{if(epoch===liveEpoch)retryLive()}finally{if(epoch===liveEpoch)connecting=false}}
 function onPointer(e){if(!shareCursor||!liveReady||baseline===null||conflicted||!inWorkspace()||!e.isPrimary)return;const p=bridge()?.cursorAt(e);if(!p){hideCursor();return}if(ink?.told)return;const now=performance.now();if(now-lastCursor<125)return;lastCursor=now;cursorShown=sendLive({type:'cursor',...p,revision})||cursorShown}
 window.addEventListener('pointermove',onPointer,true);window.addEventListener('pointerdown',onPointer,true);window.addEventListener('pointerdown',e=>{if(inWorkspace())roomPointers.add(e.pointerId)},true);function finishRoomPointer(e){roomPointers.delete(e.pointerId);if(e.pointerType!=='mouse')hideCursor();if(inWorkspace()&&!stopped){if(!bridge()?.cursorAt(e))roomQuietUntil=performance.now()+120;requestSync();}}window.addEventListener('pointerup',finishRoomPointer,true);window.addEventListener('pointercancel',finishRoomPointer,true);window.addEventListener('blur',()=>{roomPointers.clear();roomQuietUntil=0;hideCursor()});window.addEventListener('mb-room-board-change',()=>{if(inWorkspace()&&!stopped&&canEdit)requestSync()});window.addEventListener('pagehide',stopLive);window.addEventListener('pageshow',()=>{if(inWorkspace()&&!stopped)startLive()});document.addEventListener('visibilitychange',()=>{if(document.hidden){hideCursor();stopLive()}else if(inWorkspace()&&!stopped){startLive();requestSync()}});
 function paintTeacherMenuButton(){
