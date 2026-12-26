@@ -1,66 +1,29 @@
 name: MathBoard room regression
+# Written to fit the 2,000 minutes a month that GitHub Free gives a private repository. Every job is rounded up to
+# a full minute, so the browser tests share one job and run side by side. A change is tested in full in its pull
+# request; main repeats only the quick checks, and once a week everything runs with the newest browser.
 on:
   pull_request:
     branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - 'reports/**'
+      - '**/*.md'
   push:
-    branches: [main, fix/lab-core-scope-v736]
+    branches: [main]
     paths:
+      - 'public/**'
       - 'room-worker/**'
-      - 'public/rooms.js'
-      - 'public/livekit-video.js'
-      - 'public/realtime-peer.js'
-      - 'public/lesson-recorder.js'
-      - 'public/voice-gate.js'
-      - 'public/lesson-replay.js'
-      - 'tests/browser-replay.py'
-      - 'tests/browser-recorder.py'
-      - 'tests/browser-recorder-call.py'
-      - 'public/direct-peer.js'
-      - 'tests/browser-direct-call.py'
-      - 'tests/browser-cloudflare-call.py'
-      - 'tests/realtime-relay.html'
-      - 'scripts/build-livekit.sh'
-      - 'scripts/build-noise.sh'
-      - 'scripts/build-livekit-preview.sh'
-      - 'scripts/livekit-preview-config.mjs'
-      - 'tests/browser-livekit.py'
-      - 'tests/browser-livekit-transport.py'
-      - 'tests/livekit-loopback.yaml'
-      - 'public/action-dialogs.js'
-      - 'public/board-layout-*.css'
-      - 'tests/test-room*.mjs'
-      - 'tests/browser-room-permissions.py'
-      - 'tests/browser-tools.py'
-      - 'tests/browser-vectors.py'
-      - 'tests/browser-stylus.py'
-      - 'tests/browser-properties.py'
-      - 'tests/browser-demo-ruler.py'
-      - 'tests/browser-homework.py'
-      - 'tests/browser-nmt.py'
-      - 'tests/browser-lasting.py'
-      - 'tests/browser-remind.py'
-      - 'tests/browser-live-lines.py'
-      - 'tests/browser-poll.py'
-      - 'public/students.js'
-      - 'public/room-images.js'
-      - 'public/figure-sketch.js'
-      - 'public/board-video.js'
-      - 'tests/browser-video.py'
-      - 'tests/browser-figure-sketch.py'
-      - 'tests/browser-performance-baseline.py'
-      - 'tests/browser-board-workload.py'
-      - 'tests/browser-large-workload.py'
-      - 'public/board.html'
-      - 'public/index.html'
-      - 'public/site.js'
-      - 'public/sw.js'
-      - 'public/google-drive.js'
-      - 'public/google-workspace.js'
-      - 'public/google-config.js'
-      - 'public/rooms-config.js'
-      - 'tests/test-lesson-error-review.mjs'
-      - 'public/board-core-*.js'
+      - 'scripts/**'
+      - 'tests/**'
+      - 'wrangler.jsonc'
       - '.github/workflows/room-regression.yml'
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+concurrency:
+  group: room-regression-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -117,103 +80,12 @@ jobs:
           test -s public/vendor/livekit-client.LICENSE
           test -s room-worker/wrangler.livekit-preview.generated.toml
           git diff --exit-code -- room-worker/wrangler.toml
-  browser-permissions:
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        playwright: ['playwright==1.57.0', 'playwright']
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: pip install '${{ matrix.playwright }}'
-      - run: python -m playwright install chromium --with-deps
-      - run: python tests/browser-room-permissions.py
-      - run: python tests/browser-tools.py
-      - run: python tests/browser-vectors.py
-      - run: python tests/browser-stylus.py
-      - run: python tests/browser-figure-sketch.py
-      - run: python tests/browser-video.py
-      - run: python tests/browser-properties.py
-      - run: python tests/browser-constructions.py
-      - run: python tests/browser-demo-ruler.py
-      - run: python tests/browser-homework.py
-      - run: python tests/browser-nmt.py
-      - run: python tests/browser-students.py
-      - run: python tests/browser-lasting.py
-      - run: python tests/browser-remind.py
-      - run: python tests/browser-live-lines.py
-      - run: python tests/browser-poll.py
-      - run: python tests/browser-large-board.py
-      - run: python tests/browser-replay.py
-      - run: python tests/browser-form-hints.py
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - run: sh scripts/build-livekit.sh
-      - run: python tests/browser-recorder.py
-      - run: python tests/browser-livekit.py
 
-  browser-performance:
+  browser:
+    needs: rooms
+    if: github.event_name != 'push'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: pip install playwright==1.57.0
-      - run: python -m playwright install chromium --with-deps
-      - run: python tests/browser-performance-baseline.py
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: mathboard-performance
-          path: mathboard-performance.json
-          if-no-files-found: warn
-
-  browser-workload:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 7
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: pip install playwright==1.57.0
-      - run: python -m playwright install chromium --with-deps
-      - run: python tests/browser-board-workload.py
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: mathboard-workload
-          path: mathboard-workload.json
-          if-no-files-found: warn
-
-  browser-large-workload:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: pip install playwright==1.57.0
-      - run: python -m playwright install chromium --with-deps
-      - run: python tests/browser-large-workload.py
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: mathboard-large-workload
-          path: mathboard-large-workload.json
-          if-no-files-found: warn
-
-  livekit-transport:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -222,7 +94,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install playwright==1.57.0
+      - run: pip install '${{ github.event_name == 'schedule' && 'playwright' || 'playwright==1.57.0' }}'
       - run: python -m playwright install chromium --with-deps
       - run: sh scripts/build-livekit.sh
       - name: Start isolated loopback LiveKit development server
@@ -235,12 +107,45 @@ jobs:
           done
           docker logs mathboard-livekit-test
           exit 1
-      - run: python tests/browser-direct-call.py
-      - run: python tests/browser-cloudflare-call.py
-      - run: python tests/browser-livekit-transport.py
-      - run: python tests/browser-recorder-call.py
-      - name: Stop loopback test server
+      # The longest tests go first, so that none of them is left running alone at the end.
+      - name: Browser tests
+        run: >-
+          taskset -c 0,1 python tests/run-browser.py -j 4
+          tests/browser-large-workload.py
+          tests/browser-room-permissions.py
+          tests/browser-tools.py
+          tests/browser-board-workload.py
+          tests/browser-recorder.py
+          tests/browser-figure-sketch.py
+          tests/browser-direct-call.py
+          tests/browser-live-lines.py
+          tests/browser-lasting.py
+          tests/browser-large-board.py
+          tests/browser-video.py
+          tests/browser-cloudflare-call.py
+          tests/browser-properties.py
+          tests/browser-performance-baseline.py
+          tests/browser-replay.py
+          tests/browser-remind.py
+          tests/browser-recorder-call.py
+          tests/browser-students.py
+          tests/browser-stylus.py
+          tests/browser-vectors.py
+          tests/browser-constructions.py
+          tests/browser-homework.py
+          tests/browser-poll.py
+          tests/browser-nmt.py
+          tests/browser-demo-ruler.py
+          tests/browser-form-hints.py
+          tests/browser-livekit.py
+          tests/browser-livekit-transport.py
+      - name: LiveKit server log
+        if: failure()
+        run: docker logs mathboard-livekit-test || true
+      - uses: actions/upload-artifact@v4
         if: always()
-        run: |
-          docker logs mathboard-livekit-test || true
-          docker stop mathboard-livekit-test 2>/dev/null || true
+        with:
+          name: mathboard-measurements
+          path: mathboard-*.json
+          retention-days: 14
+          if-no-files-found: warn
