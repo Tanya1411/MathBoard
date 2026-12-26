@@ -421,6 +421,11 @@ export class Room {
    ws.send(privateCursor&&ws.deserializeAttachment()?.owner===true?privateCursor:raw);
   }catch{}
  }
+ // Where a pupil is looking is told to the teacher alone.
+ sendPlace(a,to){
+  const place=JSON.stringify({type:'place',id:a.id,...(a.place?{label:a.label,alias:a.alias,...a.place}:{gone:true})});
+  for(const ws of to?[to]:this.sockets())try{if(ws.deserializeAttachment()?.owner===true)ws.send(place)}catch{}
+ }
  // Everyone receives their own view of a vote, so a class of phones answers without extra requests.
  sendPoll(s,ownerOnly){
   for(const ws of this.sockets())try{
@@ -441,7 +446,8 @@ export class Room {
   if(this.sockets().filter(ws=>ws.readyState===1).length>=LIMIT)return err('Socket limit',409);
   const [client,server]=Object.values(new WebSocketPair());this.ctx.acceptWebSocket(server);
   server.serializeAttachment({id:m.id,label:m.label,alias:m.alias||'',owner:m.role==='owner',expires:s.expires,last:0});
-  const board=await this.boards.read();server.send(JSON.stringify({type:'ready',id:m.id,revision:board?.revision||0,ink:true,inkText:true}));
+  const board=await this.boards.read();server.send(JSON.stringify({type:'ready',id:m.id,revision:board?.revision||0,ink:true,inkText:true,place:true}));
+  if(m.role==='owner')for(const ws of this.sockets()){const other=ws.deserializeAttachment();if(ws.readyState===1&&other?.place)this.sendPlace(other,server)}
   return new Response(null,{status:101,webSocket:client,headers:{'Sec-WebSocket-Protocol':'mb-room-v1'}});
  })}
  async webSocketMessage(ws,message){return this.ctx.blockConcurrencyWhile(async()=>{
@@ -458,6 +464,18 @@ export class Room {
    if(!s||!boardDemonstration(s)||(s.presenterPage||0)!==d.page||!s.members.some(m=>m.id===a.id&&m.role==='owner'))return;
    this.broadcast({type:'presenter-view',page:d.page,revision:d.revision,view},ws);
    return;
+  }
+  // The page and the visible part of it on a pupil's screen. Only the last one is kept, with the socket itself.
+  if(d.type==='place'){
+   const tokens=Math.min(5,(a.places??5)+Math.max(0,now-(a.placeAt||now))*.001);if(a.owner||tokens<1)return;
+   a.places=tokens-1;a.placeAt=now;
+   const view=d.follow===true?null:presentationRect(d.view);
+   if(d.follow===true)a.place={follow:true};
+   else if(view&&Number.isInteger(d.page)&&d.page>=0&&d.page<100)a.place={page:d.page,view};
+   else return;
+   const member=(await this.storage.get('room'))?.members.find(m=>m.id===a.id);
+   if(!member||member.role==='pending')return;
+   ws.serializeAttachment(a);this.sendPlace(a);return;
   }
   // A line being written is passed on and never stored; board-write saves it once it is finished.
   if(['ink','ink-text','ink-cancel','ink-saved'].includes(d.type)){
@@ -488,7 +506,7 @@ export class Room {
   if(d.hide===true)this.broadcast({type:'cursor-hide',id:a.id},ws);
   else this.broadcast({type:'cursor',id:a.id,label:a.label,page:d.page,revision:d.revision,x:d.x,y:d.y},ws,a.alias);
  })}
- webSocketClose(ws){const a=ws.deserializeAttachment();if(a&&!this.sockets().some(other=>other!==ws&&other.readyState===1&&other.deserializeAttachment()?.id===a.id)){this.broadcast({type:'cursor-hide',id:a.id},ws);this.broadcast({type:'ink-cancel',id:a.id,n:0},ws)}try{ws.close()}catch{}}
+ webSocketClose(ws){const a=ws.deserializeAttachment();if(a&&!this.sockets().some(other=>other!==ws&&other.readyState===1&&other.deserializeAttachment()?.id===a.id)){this.broadcast({type:'cursor-hide',id:a.id},ws);this.broadcast({type:'ink-cancel',id:a.id,n:0},ws);if(a.place)this.sendPlace({id:a.id})}try{ws.close()}catch{}}
  webSocketError(ws){this.webSocketClose(ws)}
  async alarm(){
   if(await remindAlarm(this.storage,this.env,fn=>this.ctx.blockConcurrencyWhile(fn)))return;
@@ -627,7 +645,7 @@ export class Room {
    // Keep server-assigned cursor identities current without a storage read per movement.
    if(changed)for(const ws of this.sockets()){
     const attached=ws.deserializeAttachment();
-    if(attached?.id===member.id)ws.serializeAttachment({...attached,alias});
+    if(attached?.id===member.id){ws.serializeAttachment({...attached,alias});if(attached.place)this.sendPlace({...attached,alias})}
    }
    this.broadcast({type:'policy'});
    return json(personalLabel(member));

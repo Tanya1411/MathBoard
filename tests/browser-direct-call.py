@@ -84,9 +84,11 @@ def member(browser, room, token, role, touch=False, script=""):
         ws.on_close(gone)
 
     page.route_web_socket(re.compile(r"^wss://rooms\.fixture\.invalid/"), connect)
+    # Playwright for Python breaks other calls when a page closes its socket without a code, so one is always given.
     # Playwright does not show the requested protocols to the mock; repeat the ticket as the first message.
     page.add_init_script("""{const Native=window.WebSocket;window.WebSocket=class extends Native{constructor(url,protocols){super(url);
-      const ticket=[protocols].flat().find(p=>p?.startsWith('ticket.'));if(ticket)this.addEventListener('open',()=>super.send(ticket))}}}""")
+      const ticket=[protocols].flat().find(p=>p?.startsWith('ticket.'));if(ticket)this.addEventListener('open',()=>super.send(ticket))}
+      close(code=1000,reason=''){super.close(code,reason)}}}""")
     page.add_init_script(LIVEKIT + script)
     page.goto(f"{base}/board.html?mbWorkspace={room['room'][:32]}&mbOnlineRoom={room['room']}", wait_until="domcontentloaded")
     page.wait_for_function("window.mb19?.selectTool&&document.querySelector('#mb311-sync-badge')?.textContent.includes('Збережено')", timeout=20000)

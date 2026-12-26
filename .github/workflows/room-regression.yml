@@ -135,6 +135,7 @@ jobs:
           tests/browser-constructions.py
           tests/browser-homework.py
           tests/browser-poll.py
+          tests/browser-places.py
           tests/browser-nmt.py
           tests/browser-demo-ruler.py
           tests/browser-form-hints.py
