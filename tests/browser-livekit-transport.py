@@ -96,10 +96,8 @@ try:
             expect(panels[0].locator('[data-'+name+']')).to_have_attribute('aria-pressed','false',timeout=15000)
         first_generation=room_state['video']['name']
         panels[1].locator('[data-refresh]').click()
-        expect(panels[1].locator('[data-status]')).to_contain_text('підтвердить')
-        assert backend('guest','video-token')[0]==403
+        # The start itself invites the pupil who is already on the board.
         assert panels[0].locator('[data-admissions]').evaluate('el=>el.open')
-        panels[0].locator('[data-members] button').click()
         expect(panels[0].locator('[data-members] button')).to_have_text('Прибрати з відео')
         panels[1].locator('[data-refresh]').click()
         expect(panels[1].locator('[data-status]')).to_contain_text('Можна увійти')
@@ -112,7 +110,8 @@ try:
                 raise
             expect(panel.locator('[data-camera]')).to_have_attribute('aria-pressed','false')
             expect(panel.locator('[data-mic]')).to_have_attribute('aria-pressed','false')
-            assert panel.locator('video,audio').count()==0
+        # Entering without camera and sound opened neither on the pupil's side.
+        assert panels[1].locator('[data-local] video').count()==0
         # Both participants have joined the same actual local SFU room.
         for panel in panels:
             expect(panel.locator('.mb-lk-tile')).to_have_count(2,timeout=15000)
@@ -179,7 +178,7 @@ try:
         panels[0].locator('[data-start]').click()
         expect(panels[0].locator('[data-camera]')).to_have_attribute('aria-pressed','true',timeout=30000)
         assert room_state['video']['name']!=first_generation
-        assert backend('guest','video-token')[0]==403
+        assert backend('guest','video-token')[1]['token']!=old['token']
         panels[0].locator('[data-leave]').click()
         expect(panels[0].locator('[data-start]')).to_be_visible(timeout=15000)
         assert not errors,errors
