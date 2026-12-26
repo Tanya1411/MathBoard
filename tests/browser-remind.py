@@ -202,9 +202,10 @@ try:
 
         # A debt: the button appears only for a connected pupil and asks before sending.
         box.get_by_role("button", name="Розклад").click()
-        box.get_by_role("button", name="Попередній тиждень").click()
         box.get_by_role("button", name="+ Заняття").click()
         box.get_by_role("button", name="Андрій").click()
+        # An exact past day: the shown week may already be the next one if the test runs on a weekend.
+        box.get_by_label("Дата").fill((datetime.now() - timedelta(days=3)).strftime("%Y-%m-%d"))
         box.get_by_role("button", name="Зберегти", exact=True).click()
         box.get_by_role("button", name="Учні та оплати").click()
         box.locator(".st-person", has_text="Андрій").click()
