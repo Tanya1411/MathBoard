@@ -137,6 +137,8 @@ const OVAL=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,3
 const LIPS=[61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185],MOUTH=[78,95,88,178,87,14,317,402,318,324,308,415,310,311,312,13,82,81,80,191];
 const EYES=[{lid:[33,246,161,160,159,158,157,173,133],fold:[247,30,29,27,28,56,190],low:[33,7,163,144,145]},{lid:[263,466,388,387,386,385,384,398,362],fold:[467,260,259,257,258,286,414],low:[263,249,390,373,374]}];
 const CHEEKS=[{at:[50,205],side:123,front:36},{at:[280,425],side:352,front:266}];
+// How much of the colour is laid on. The teacher found the full amount too much.
+const AMOUNT=.5;
 let marks=null,strength=0;
 // Colour is laid over the picture by multiplying, so the skin, the light on the lips and the features show through.
 // Half of the picture's size makes the edges soft. Without a face there is nothing to paint.
@@ -166,7 +168,7 @@ function paint(x,points){
   m.strokeStyle='rgba(70,45,50,.24)';m.lineWidth=Math.max(.5,size*.007);m.beginPath();line(eye.low);m.stroke();
  }
  m.fillStyle='rgba(205,70,100,.43)';m.beginPath();line(LIPS);m.closePath();line(MOUTH);m.closePath();m.fill('evenodd');
- x.save();x.globalAlpha=strength;x.globalCompositeOperation='multiply';x.imageSmoothingQuality='high';x.drawImage(marks,0,0,w,h);x.restore();
+ x.save();x.globalAlpha=strength*AMOUNT;x.globalCompositeOperation='multiply';x.imageSmoothingQuality='high';x.drawImage(marks,0,0,w,h);x.restore();
 }
 // Looks for the face beside the rest of the work. Whatever goes wrong here, the picture itself goes on.
 function finder(){
