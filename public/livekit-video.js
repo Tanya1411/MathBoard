@@ -132,13 +132,41 @@ function writeButton(member,write,compact=false){
    if(panel!==host||next.generation!==state?.generation||!next.owner)return;
    state={...state,members:next.members};
    const current=state.members?.find(m=>m.id===member.id);
-   say(current?.canEdit===write?member.number+(write?' може писати.':' має лише перегляд.'):'Перевірте поточний доступ у списку учасників.');
+   say(current?.canEdit===write?(member.alias||member.number)+(write?' може писати.':' має лише перегляд.'):'Перевірте поточний доступ у списку учасників.');
   });
  };
  return button;
 }
+// The teacher sees the name of a pupil. The number takes its place while the teacher shows the screen or hides the names.
+function memberName(m){
+ const out=document.createDocumentFragment(),number=document.createElement('span');
+ if(m.alias){const alias=document.createElement('bdi');alias.dataset.privateName='';alias.textContent=m.alias;out.append(alias)}
+ number.dataset.number='';number.textContent=m.number||'Учасник';out.append(number);
+ return out;
+}
+function renameButton(m){
+ const b=document.createElement('button');b.type='button';b.dataset.rename='';b.disabled=busy;
+ b.title='Перейменувати';b.setAttribute('aria-label','Перейменувати · '+(m.alias||m.number));b.innerHTML=icon('pencil');
+ b.onclick=()=>run(async()=>{const name=await api().rename(m.id,m.alias||'');if(name!==undefined){refreshAccess();say(name?'Нове ім’я: '+name:'Ім’я прибрано.')}});
+ return b;
+}
+const shownName=p=>p.name==='Власник'?'Учитель':p.name||'Учасник';
+function tileName(el,member){
+ const key=member?JSON.stringify([member.alias,member.number]):'';
+ const pen=el.querySelector('.mb-lk-name [data-rename]');if(pen)pen.disabled=busy;
+ if((el.nameKey||'')===key)return;
+ el.nameKey=key;pen?.remove();
+ const name=member?.alias||shownName(el.participant),box=el.querySelector('.mb-lk-name>bdi');
+ if(member){
+  box.replaceChildren(memberName(member));
+  if(api()?.rename)box.after(renameButton(member));
+ }else box.textContent=name;
+ const face=el.querySelector('[data-avatar]');face.textContent=initial(name);
+}
+const initial=name=>name.match(/^Учасник (\d+)$/)?.[1]||name.charAt(0).toUpperCase();
 function tileAccess(el){
  const member=state?.owner&&state.members?.find(m=>m.videoIdentity&&m.videoIdentity===el.participant.identity);
+ if(!el.hasAttribute('data-local'))tileName(el,member&&typeof member.number==='string'?member:null);
  const previous=el.querySelector('[data-tile-write]');
  const enabled=!!(member&&typeof member.canEdit==='boolean'&&api()?.setWriting);
  const key=enabled?[member.id,member.canEdit,member.requested].join('/'):'';
@@ -166,10 +194,7 @@ function renderRoster(){
   const access=board&&typeof m.canEdit==='boolean';
   if(access){
    row.dataset.boardRow='';row.toggleAttribute('data-requested',!!m.requested);
-   if(m.alias){
-    const alias=document.createElement('bdi');alias.dataset.privateName='';alias.textContent=m.alias+' · ';name.append(alias);
-   }
-   name.append(m.number||'Учасник');
+   name.append(memberName(m));if(api()?.rename)name.append(renameButton(m));
    const info=document.createElement('small');
    info.textContent=(m.online===false?'Неактивний · ':'')+(m.requested?'Просить писати':m.canEdit?'Може писати':'Лише перегляд');
    row.append(name,info);
@@ -209,9 +234,9 @@ function tile(p,local=false){
  let el=tiles.get(p.identity);if(el)return el;
  el=document.createElement('div');el.className='mb-lk-tile';el.participant=p;el.toggleAttribute('data-local',local);
  el.innerHTML='<span data-avatar aria-hidden="true"></span><span class="mb-lk-name"><span data-muted-mark aria-label="Мікрофон вимкнено">'+icon('mic')+'</span><bdi></bdi></span>';
- const name=local?'Ви':p.name||'Учасник';
+ const name=local?'Ви':shownName(p);
  el.querySelector('bdi').textContent=name;
- el.querySelector('[data-avatar]').textContent=name.match(/\d+$/)?.[0]||name.charAt(0).toUpperCase();
+ el.querySelector('[data-avatar]').textContent=initial(name);
  tiles.set(p.identity,el);$('[data-tiles]').append(el);tileAccess(el);updateParticipants();return el;
 }
 // A browser may refuse to play sound before a tap. The next tap anywhere then turns it on.
@@ -409,6 +434,8 @@ async function joinPeer(direct){
   if(host!==panel||room!==r||start!==epoch){await peer.leave();return}
   if(here===false){disconnect();return joinServer();}
   tile(me,true);await refresh();measure();
+  // Ready in case the networks let no direct connection through.
+  if(direct)sdk().catch(()=>{});
   say(description());
  }catch(e){if(room===r)disconnect();throw Error('Не вдалося підключити відеозв’язок. Перевірте мережу.');}
 }
@@ -446,16 +473,24 @@ async function moveToServer(r){
  while(busy&&host===panel)await new Promise(done=>setTimeout(done,100));
  if(host!==panel||room!==r||generation!==state?.generation)return;
  await run(async()=>{
-  const kept=r.peer.handOver();let taken=false;
+  const kept=r.peer.handOver(),taken=new Set();
   try{
-   disconnect();say('Переходимо на сервер LiveKit…');
+   disconnect();say('Підключаємо через сервер…');
    await joinServer();
-   const p=room?.localParticipant;if(!p||host!==panel||!connected())return;
-   if(kept.mic)await p.setMicrophoneEnabled(true);
-   if(kept.camera)await setCamera(room,true);
-   if(kept.screen?.readyState==='live'){await p.publishTrack(kept.screen,{source:'screen_share'});taken=true;}
-   say(description());
-  }finally{if(!taken)kept.screen?.stop();}
+   const now=room,p=now?.localParticipant;if(!p||host!==panel||!connected())return;
+   const publish=async(kind,source)=>{
+    const track=kept[kind];if(track?.readyState!=='live')return false;
+    const sent=await p.publishTrack(track,{source}).catch(()=>null);
+    if(!sent||room!==now)return false;
+    taken.add(track);if(kind==='camera')now.ownCamera=sent.track||track;
+    return true;
+   };
+   const [mic,camera]=await Promise.all([publish('mic','microphone'),publish('camera','camera'),publish('screen','screen_share')]);
+   if(room!==now)return;
+   if(kept.mic&&!mic)await p.setMicrophoneEnabled(true);
+   if(kept.camera&&!camera)await setCamera(now,true);
+   render();say(description());
+  }finally{for(const track of [kept.mic,kept.camera,kept.screen])if(track&&!taken.has(track))track.stop();}
  });
 }
 async function joinServer(){
@@ -1027,6 +1062,11 @@ html body.mb-lk-docked>#mb-room-waiting{left:calc((100vw + var(--lk-offset))/2);
 #mb-livekit-panel [data-tiles]{max-height:44dvh;overflow:auto;scrollbar-width:thin}
 #mb-livekit-panel:is([data-starting-share],:has([data-share][aria-pressed=true])) [data-private-name],
 body:has(#mb310-rooms [data-cursor-names]:not(:checked)) #mb-livekit-panel [data-private-name]{display:none}
+body:not(:has(#mb310-rooms [data-cursor-names]:not(:checked))) #mb-livekit-panel:not([data-starting-share],:has([data-share][aria-pressed=true])) [data-private-name]~[data-number]{display:none}
+#mb-livekit-panel [data-rename]{display:inline-grid;place-items:center;width:28px;min-height:28px;padding:5px;margin-left:4px;vertical-align:middle;border-radius:50%;background:none;color:#c7cede;flex:none}
+#mb-livekit-panel [data-rename]:hover:not(:disabled){background:#ffffff24;color:#fff}
+#mb-livekit-panel [data-rename] svg{width:15px;height:15px;pointer-events:none}
+#mb-livekit-panel .mb-lk-name [data-rename]{width:24px;min-height:24px;padding:4px;margin:-3px -4px -3px 0}
 #mb-livekit-panel .mb-lk-tools{display:flex;flex-wrap:wrap;gap:5px}
 #mb-livekit-panel .mb-lk-tools button{flex:1 1 auto;font-size:11.5px;padding:5px 4px}
 #mb-livekit-panel .mb-lk-tools svg{width:16px;height:16px}

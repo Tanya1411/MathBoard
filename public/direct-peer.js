@@ -2,12 +2,22 @@
 // The connection has three fixed lines from the start, so switching a camera or a screen needs no new exchange.
 (()=>{'use strict';
 const LINES=['audio','video','screen'],LIMIT={audio:48000,video:900000,screen:2500000};
+// A browser's own words about its routes tell early that a direct connection is unlikely: its router gives every
+// server another port, and there is no common IPv6. It still gets a try, only a shorter one.
+const rows=(sdp,type)=>[...(sdp||'').matchAll(/^a=candidate:\S+ \d+ udp \d+ (\S+) (\d+) typ (\S+)(?: raddr (\S+) rport (\d+))?/gim)].filter(m=>m[3]===type);
+function strict(sdp){
+ const ports=new Map();
+ for(const [,,port,,from,base] of rows(sdp,'srflx'))if(Number(base)){const key=from+' '+base;if(ports.has(key)&&ports.get(key)!==port)return true;ports.set(key,port)}
+ return false;
+}
+const wide=sdp=>rows(sdp,'host').some(m=>/^[23][0-9a-f]{3}:/i.test(m[1]));
+const unlikely=(a,b)=>(strict(a)||strict(b))&&!(wide(a)&&wide(b));
 const wait=ms=>new Promise(done=>setTimeout(done,ms));
 const capture=kind=>kind==='screen'?navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:15,max:15}},audio:false}):
  kind==='video'?window.mbCamera?window.mbCamera.open({video:{width:{ideal:640},height:{ideal:360},frameRate:{ideal:24,max:24}}}):navigator.mediaDevices.getUserMedia({video:{width:{ideal:640},height:{ideal:360},frameRate:{ideal:24,max:24}}}):
  navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
 function create({request,generation,onTrack=()=>{},onEnd=()=>{},onMic=()=>{},onLocal=()=>{},onChange=()=>{},onSpeaking=()=>{},onLost=()=>{},ask=()=>{}}){
- let attempt=null,joined=false,other=null,deadline=null,closed=false,mic=false,link=null,tail=Promise.resolve(),restoring=false,failing=false;
+ let attempt=null,joined=false,other=null,deadline=null,closed=false,mic=false,link=null,tail=Promise.resolve(),restoring=false,failing=false,worked=false;
  const local=new Map();
  const call=(op,fields={})=>request('video-direct',{generation,op,attempt,...fields});
  const flags=()=>({mic,video:local.has('video'),screen:local.has('screen')});
@@ -43,7 +53,7 @@ function create({request,generation,onTrack=()=>{},onEnd=()=>{},onMic=()=>{},onL
   pc.onconnectionstatechange=()=>{
    if(link!==l)return;
    clearTimeout(l.pause);
-   if(up()){clearTimeout(deadline);l.done=true;restoring=false;onChange();show(l);tell()}
+   if(up()){clearTimeout(deadline);l.done=worked=true;restoring=false;onChange();show(l);tell()}
    else if(pc.connectionState==='failed')again(l);
    else if(pc.connectionState==='disconnected')l.pause=setTimeout(()=>again(l),5000);
   };
@@ -58,7 +68,11 @@ function create({request,generation,onTrack=()=>{},onEnd=()=>{},onMic=()=>{},onL
  }
  async function describe(pc,description){
   await pc.setLocalDescription(description);
-  if(pc.iceGatheringState!=='complete')await Promise.race([wait(3000),new Promise(done=>pc.addEventListener('icegatheringstatechange',()=>{if(pc.iceGatheringState==='complete')done()}))]);
+  // Everything travels in one message, so it waits for the public address, but not for servers that never answer.
+  if(pc.iceGatheringState!=='complete')await Promise.race([wait(2000),new Promise(done=>{
+   pc.addEventListener('icegatheringstatechange',()=>{if(pc.iceGatheringState==='complete')done()});
+   pc.addEventListener('icecandidate',e=>{if(e.candidate?.type==='srflx')setTimeout(done,300)});
+  })]);
   return pc.localDescription.sdp;
  }
  async function offer(person){
@@ -74,9 +88,20 @@ function create({request,generation,onTrack=()=>{},onEnd=()=>{},onMic=()=>{},onL
   l.pc.getTransceivers().slice(0,3).forEach((t,i)=>{t.direction='sendrecv';l.lines[LINES[i]]=t});
   await fill(l);
   const sdp=await describe(l.pc,await l.pc.createAnswer());
-  if(link===l)await call('answer',{to:person.attempt,id:l.id,sdp});
+  if(link===l){await call('answer',{to:person.attempt,id:l.id,sdp});hurry(l)}
  }
- const limit=()=>{clearTimeout(deadline);deadline=setTimeout(fail,20000)};
+ const limit=(ms=20000)=>{clearTimeout(deadline);deadline=setTimeout(late,ms)};
+ // Both sides know each other's routes now. What works at all works at once, and nobody should look at an empty
+ // picture for long. The side that called hears of the answer later, so the other one leaves the decision to it.
+ function hurry(l){
+  if(link!==l||l.done||worked)return;
+  limit((unlikely(l.pc.localDescription?.sdp,l.pc.remoteDescription?.sdp)?1500:4000)+(l.offerer?0:1500));
+ }
+ function late(){
+  const l=link;
+  if(l&&!l.spared&&!up()&&['connected','completed'].includes(l.pc.iceConnectionState)){l.spared=true;limit(4000);return}
+  fail();
+ }
  // A connection that worked before gets one more chance. The side that called calls again. The other one
  // enters anew, which makes both start from the beginning even when only one of them has noticed the break.
  function again(l){
@@ -116,7 +141,7 @@ function create({request,generation,onTrack=()=>{},onEnd=()=>{},onMic=()=>{},onL
   if(link&&link.person.attempt!==other.attempt)drop();
   if(attempt<other.attempt){
    if(!link)await offer(other);
-   else if(!link.answered&&other.answer?.id===link.id){link.answered=true;await link.pc.setRemoteDescription({type:'answer',sdp:other.answer.sdp})}
+   else if(!link.answered&&other.answer?.id===link.id){link.answered=true;await link.pc.setRemoteDescription({type:'answer',sdp:other.answer.sdp});hurry(link)}
   }else if(other.offer&&other.offer.id!==link?.id)await answer(other);
  })}
  async function put(kind,track){
@@ -148,8 +173,12 @@ function create({request,generation,onTrack=()=>{},onEnd=()=>{},onMic=()=>{},onL
    closed=true;clearTimeout(deadline);for(const t of local.values()){t.onended=null;t.stop()}local.clear();drop();
    if(attempt)await call('leave').catch(()=>{});
   },
-  // The devices go over to LiveKit. A chosen screen is kept, because the browser would ask for it again.
-  handOver(){const screen=local.get('screen');local.delete('screen');if(screen)screen.onended=null;return {mic,camera:local.has('video'),screen}},
+  // The devices go over to LiveKit as they are: opening them again costs time, and the browser would ask for the screen.
+  handOver(){
+   const kept={mic:mic?local.get('audio'):null,camera:local.get('video')||null,screen:local.get('screen')||null};
+   for(const [kind,track] of [...local])if(kind!=='audio'||mic){track.onended=null;local.delete(kind)}
+   return kept;
+  },
   silence(){for(const t of local.values())t.enabled=false},
   sync,
   async setMic(on){
