@@ -110,7 +110,7 @@ jobs:
       # The longest tests go first, so that none of them is left running alone at the end.
       - name: Browser tests
         run: >-
-          taskset -c 0,1 python tests/run-browser.py -j 4
+          python tests/run-browser.py -j 4
           tests/browser-large-workload.py
           tests/browser-room-permissions.py
           tests/browser-tools.py
