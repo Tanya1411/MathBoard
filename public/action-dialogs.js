@@ -21,7 +21,7 @@ dialog#mb-action-dialog::backdrop{background:#0007!important}
 function show(kind,message,initial){return new Promise(resolve=>{
  style();const d=e('dialog'),form=e('form','mb-action-form'),head=e('div','mb-action-head'),title=e('h2'),close=e('button','mb-action-close','×'),msg=e('p','',message),actions=e('div','mb-action-buttons');
  d.id='mb-action-dialog';d.setAttribute('aria-modal','true');const id='mb-action-'+(++seq);title.id=id+'-title';msg.id=id+'-msg';d.setAttribute('aria-labelledby',title.id);d.setAttribute('aria-describedby',msg.id);
- const danger=kind==='confirm'&&/^(видалити|очистити|назавжди|перемістити.{0,160}у кошик|закрити кімнату)/i.test(String(message));
+ const danger=kind==='confirm'&&/^(видалити|очистити|назавжди|перемістити.{0,160}у кошик|закрити спільну дошку)/i.test(String(message));
  title.textContent=kind==='alert'?'MathBoard':kind==='prompt'?'Введення даних':danger?'Підтвердження видалення':'Підтвердження дії';
  close.type='button';close.setAttribute('aria-label','Закрити');head.append(title,close);form.append(head,msg);
  let input=null;if(kind==='prompt'){input=e('input');input.type='text';input.value=String(initial??'');input.setAttribute('aria-label',String(message));form.append(input);}
@@ -43,7 +43,9 @@ function show(kind,message,initial){return new Promise(resolve=>{
  document.body.append(d);try{d.showModal();window.addEventListener('keydown',key,true);window.addEventListener('focus',initialFocus);document.addEventListener('visibilitychange',initialFocus);initialFocus();if(input)input.select();queueMicrotask(retryFocus);}catch{finish(negative);}
 });}
 function ask(kind,msg,initial){const result=tail.then(()=>show(kind,msg,initial));tail=result.catch(()=>{});return result;}
-window.mbDialogs=Object.freeze({alert:msg=>ask('alert',msg),confirm:msg=>ask('confirm',msg),prompt:(msg,initial='')=>ask('prompt',msg,initial)});
+window.mbDialogs=Object.freeze({alert:msg=>ask('alert',msg),confirm:msg=>ask('confirm',msg),
+ // Another lesson takes the place of this one: worth a question only when this one has something in it.
+ replaceLesson:msg=>window.mb78CloudBoard?.blank?.()?Promise.resolve(true):ask('confirm',msg),prompt:(msg,initial='')=>ask('prompt',msg,initial)});
 })();
 
 /* Browsers write form hints in their own language. Show ours in Ukrainian on every form instead. */

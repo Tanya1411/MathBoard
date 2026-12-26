@@ -24,7 +24,7 @@ async function run(name,mimeType,body,options={}){
   window:{
    mb54Board:{openFiles(files){assert.equal(host.open,false);state.files.push(...files)}},
    mb78CloudBoard:{snapshot:()=>state.local||'unchanged',validate(){state.checked++},load(raw){state.loaded=raw;return true}},
-   mbDialogs:{confirm:()=>{state.prompts++;return !options.cancel}}
+   mbDialogs:{replaceLesson:()=>{state.prompts++;return !options.cancel}}
   },
   File,URLSearchParams,token:'fake',dialog:host,base:'https://drive.invalid',authOK:()=>true,
   max:25*1024*1024,bind(){state.bound++},bounded:async b=>b,

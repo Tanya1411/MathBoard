@@ -91,7 +91,6 @@ try:
         page.wait_for_function("JSON.parse(window.mb311RoomBoard.read()).pages.flat().length===2")
         assert page.locator("#mb18-board-pop .mb18-danger").evaluate("b=>getComputedStyle(b).display") == "none"
         page.click('.mb669-tool[aria-label="Очистити дошку"]')
-        page.locator("dialog[open]").get_by_role("button", name="Підтвердити").click()
         page.wait_for_function("JSON.parse(window.mb311RoomBoard.read()).pages.flat().length===0")
         page.click("#mb-quick-colors button:nth-child(1)")
         # The toolbar with the palette and pen size stays in one row on a laptop.

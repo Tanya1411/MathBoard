@@ -83,8 +83,6 @@ def allow(board, name, button="Дозволити писати"):
         board.locator("#mb-room-access").click()
     row = board.locator("#mb310-rooms [data-members] li", has_text=name)
     row.get_by_role("button", name=button).click()
-    if button == "Відхилити":
-        board.locator("#mb-action-dialog").get_by_role("button", name="Продовжити").click()
 
 
 def sign_in(page, account):

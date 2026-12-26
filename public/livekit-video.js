@@ -190,7 +190,7 @@ function renderRoster(){
    button.setAttribute('aria-label',(m.allowed?'Від’єднати від відео':'Допустити до відео')+' · '+(m.number||m.label||'Учасник'));
    button.onclick=()=>run(async()=>{
     const host=panel,generation=state?.generation;
-    if(m.allowed&&window.mbDialogs?.confirm&&!await window.mbDialogs.confirm(state.cloud?'Від’єднати цього учасника від відео? Доступ до дошки збережеться.':'Відкликання доступу завершить цей відеодзвінок для всіх. Дошка залишиться відкритою. Продовжити?'))return;
+    if(m.allowed&&!state.cloud&&window.mbDialogs?.confirm&&!await window.mbDialogs.confirm('Відкликання доступу завершить цей відеодзвінок для всіх. Дошка залишиться відкритою. Продовжити?'))return;
     if(host!==panel||generation!==state?.generation)return;
     if(await changeState('video-admit',{id:m.id,allowed:!m.allowed}))say(m.allowed?(state.active?'Доступ учасника до відеозустрічі відкликано.':'Відеозустріч завершено для всіх. Почніть нову зустріч за потреби.'):'Учасник тепер може увійти у відеоурок.');
    });
