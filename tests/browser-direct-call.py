@@ -190,6 +190,21 @@ SHARE = """async()=>{const v=document.querySelector('#mb-livekit-panel .mb-lk-ti
  const x=c.getContext('2d',{willReadFrequently:true});let top=0;for(let i=0;i<30;i++){await new Promise(r=>setTimeout(r,70));x.drawImage(v,0,0,64,64);const d=x.getImageData(0,0,64,64).data;let n=0;for(let j=1;j<d.length;j+=4)if(d[j]>190)n++;top=Math.max(top,n)}return top}"""
 # Looks at every frame from the first one on: the room must not flash by.
 WATCH = "()=>{window.shown=new Set();const f=(" + COLOUR + ");window.watch=setInterval(()=>{const c=f();if(c)shown.add(c)},40)}"
+# A drawn face in front of the camera: it is found like a real one and belongs to nobody.
+FACE = """{const m=navigator.mediaDevices,g=m.getUserMedia.bind(m);window.shows='face';
+ m.getUserMedia=async want=>{const s=await g(want);if(!want.video)return s;
+  const c=document.createElement('canvas');c.width=640;c.height=480;const x=c.getContext('2d');
+  const oval=(a,b,r,s,f)=>{x.fillStyle=f;x.beginPath();x.ellipse(a,b,r,s,0,0,7);x.fill()},line=(w,f,go)=>{x.lineWidth=w;x.strokeStyle=f;x.beginPath();go();x.stroke()};
+  setInterval(()=>{
+   if(shows!=='face'){x.fillStyle='#c98078';x.fillRect(0,0,640,480);return}
+   x.fillStyle='#8fa3b5';x.fillRect(0,0,640,480);oval(320,215,118,150,'#4a3326');x.fillStyle='#d9a588';x.fillRect(280,330,80,90);oval(320,450,170,70,'#3b5a80');oval(320,240,95,125,'#e8bb9d');
+   for(const k of [-1,1]){const e=320+k*40;oval(e,220,20,10,'#fff');oval(e,220,9,9,'#4a2f1d');oval(e,220,4,4,'#111');line(7,'#4a3326',()=>{x.moveTo(320+k*18,196);x.quadraticCurveTo(320+k*42,184,320+k*62,198)});line(3,'#4a3326',()=>x.ellipse(e,220,21,11,0,Math.PI,0))}
+   line(4,'#b98567',()=>{x.moveTo(312,225);x.lineTo(304,268);x.quadraticCurveTo(320,280,336,268)});oval(320,308,34,11,'#c98078');line(2,'#8a4a48',()=>{x.moveTo(287,308);x.quadraticCurveTo(320,313,353,308)});
+  },50);
+  for(const t of s.getVideoTracks()){s.removeTrack(t);t.stop()}s.addTrack(c.captureStream(20).getVideoTracks()[0]);return s}}"""
+# The green of the lower lip and of the wall beside the head, as they are sent.
+LIP = """()=>{const v=document.querySelector('#mb-livekit-panel [data-self]'),c=document.createElement('canvas');c.width=640;c.height=480;const x=c.getContext('2d');x.drawImage(v,0,0,640,480);
+ const at=(a,b)=>x.getImageData(a,b,1,1).data[1];return [at(320,314),at(80,80)]}"""
 KEEP = "{const N=RTCPeerConnection;window.peers=[];window.RTCPeerConnection=class extends N{constructor(o){super(o);peers.push(this)}}}"
 try:
     asked()
@@ -197,6 +212,45 @@ try:
         path = "/opt/pw-browsers/chromium"
         browser = pw.chromium.launch(args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required"],
                                      **({"executable_path": path} if os.environ.get("MB_SANDBOX") and os.path.exists(path) else {}))
+        # Light make-up: it lies on the lips, leaves with the face, belongs to the teacher only and never stops the picture.
+        room = call(action="create", teacherToken="fixture")
+        call(action="board-write", base=0, raw=json.dumps({"pi": 0, "pages": [[]]}), room=room["room"], token=room["token"])
+        guest = call(action="join", room=room["room"], token=room["invite"])
+        teacher, pupil = member(browser, room, room["token"], "owner", script=FACE), member(browser, room, guest["token"], "viewer", script=FACE)
+        t = opened(teacher)
+        t.locator("[data-check]").click()
+        teacher.wait_for_function("document.querySelector('[data-self]').videoWidth>0", timeout=15000)
+        teacher.wait_for_timeout(500)
+        lip, wall = teacher.evaluate(LIP)
+        t.locator("[data-makeup='1']").click()
+        expect(t.locator("[data-makeup='1']")).to_have_attribute("aria-pressed", "true", timeout=15000)
+        teacher.wait_for_function(f"n=>({LIP})()[0]<n-20", arg=lip, timeout=60000)
+        assert abs(teacher.evaluate(LIP)[1] - wall) < 6, "only the face is painted"
+        shot(teacher, "meik")
+        teacher.evaluate("shows='wall'")
+        teacher.wait_for_function(f"()=>{{const [a,b]=({LIP})();return Math.abs(a-b)<4&&Math.abs(b-128)<8}}", timeout=15000)
+        teacher.evaluate("shows='face'")
+        t.locator("[data-choice=violet]").click()
+        expect(t.locator("[data-choice=violet]")).to_have_attribute("aria-pressed", "true", timeout=60000)
+        teacher.wait_for_function(f"n=>({LIP})()[0]<n-20", arg=lip, timeout=60000)
+        t.locator("[data-choice=none]").click()
+        expect(t.locator("[data-choice=none]")).to_have_attribute("aria-pressed", "true", timeout=60000)
+        t.locator("[data-makeup='0']").click()
+        teacher.wait_for_function("mbCamera.plain&&mbCamera.live", timeout=15000)
+        teacher.context.route("**/face-landmarker.task", lambda r: r.abort())
+        t.locator("[data-makeup='1']").click()
+        expect(t.locator("[data-status]")).to_contain_text("Відео працює без нього", timeout=60000)
+        began = teacher.evaluate("document.querySelector('[data-self]').currentTime")
+        teacher.wait_for_function("n=>document.querySelector('[data-self]').currentTime>n+.5", arg=began, timeout=15000)
+        pupil.evaluate("localStorage.setItem('mb-camera-makeup','1')")
+        p = opened(pupil)
+        pupil.wait_for_function("window.mbCamera", timeout=15000)
+        pupil.wait_for_timeout(500)
+        assert pupil.evaluate("!mbCamera.makeup&&document.querySelector('[data-dress]').hidden"), "make-up is offered to the teacher only"
+        teacher.context.close()
+        pupil.context.close()
+        print("PASS light make-up follows the teacher's face and never stops the picture", flush=True)
+
         # Before the lesson: the own picture, the loudness and a background. What is set there goes on into the call.
         room = call(action="create", teacherToken="fixture")
         call(action="board-write", base=0, raw=json.dumps({"pi": 0, "pages": [[]]}), room=room["room"], token=room["token"])
