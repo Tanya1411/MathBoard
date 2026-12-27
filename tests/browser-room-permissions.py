@@ -7,6 +7,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from functools import partial
 from playwright.sync_api import sync_playwright
+from video_door import enter_quietly
 from room_api import request_json
 
 def check_layers(browser,base):
@@ -973,7 +974,7 @@ try:
                     }};
                 }""")
                 p.locator('#mb-livekit-open').click(timeout=5000)
-                panel.locator('[data-quiet]').click(timeout=5000)
+                enter_quietly(panel, timeout=5000)
                 panel.locator('[data-camera]').wait_for(state='visible',timeout=5000)
                 p.evaluate("fixtureSpeaker([{identity:'pupil'}])")
                 assert panel.locator('.mb-lk-tile[data-speaking]').count()==1

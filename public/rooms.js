@@ -690,7 +690,7 @@ async function copyTask(){await copyRoomInvite(selectedTask(),q('[data-task-link
 async function closeTask(){const d=selectedTask();if(!await window.mbDialogs.confirm('Закрити '+d.label+'? Серверну копію та історію буде видалено. Спочатку збережіть потрібний JSON.'))return;try{await call('close',{room:d.room,token:d.token})}catch(e){if(e.code!==410)throw e}writeTasks(taskList().filter(x=>x.room!==d.room));if(session?.room===d.room)save(null);roomOverview.delete(d.room);roomPreviews.delete(d.room);invalidateReview();persistReviewCache();note('Дошку закрито.');}
 
 function restore(){if(!endpoint())return;try{const d=JSON.parse(sessionStorage.getItem(key));if(d?.endpoint===endpoint()&&valid(d.room)&&valid(d.token)&&['owner','guest','editor','viewer','pending'].includes(d.role)&&d.expires>Date.now())session=d;else sessionStorage.removeItem(key)}catch{}}
-function save(d){if(session?.room!==d?.room){videoCall=null;videoAsks=[];poll=null;pollKnown=false;roomDock?.close();waitingCount=0;editCount=0;accessFallback=false;confirmedModeRoom='';lessonState=null;modeVersion++;statusSeq++;window.mbLivekitPanel?.close?.();document.getElementById('mb-livekit-open')?.remove();pendingMerged=null;resetFeedback();presenterPage=0;followPresenter=true;roamAllowed=true;roamKnown=false;resetPresentation();taskProgressState=null;}if(!d){window.mb314RoomLocks=new Set();lockedIds=[];drawLockMarkers();stopLive();stopped=true;clearTimeout(syncTimer);syncDue=0;paintSync('Дошка від’єднана. Локальна копія залишилася.');}session=d;try{if(d){sessionStorage.setItem(key,JSON.stringify(d));if(d.role==='owner')rememberOwner(d)}else sessionStorage.removeItem(key)}catch{}}
+function save(d){ownBoardClosed=!d&&(session?.role==='owner'||ownBoardClosed);if(session?.room!==d?.room){videoCall=null;videoAsks=[];poll=null;pollKnown=false;roomDock?.close();waitingCount=0;editCount=0;accessFallback=false;confirmedModeRoom='';lessonState=null;modeVersion++;statusSeq++;window.mbLivekitPanel?.close?.();document.getElementById('mb-livekit-open')?.remove();pendingMerged=null;resetFeedback();presenterPage=0;followPresenter=true;roamAllowed=true;roamKnown=false;resetPresentation();taskProgressState=null;}if(!d){window.mb314RoomLocks=new Set();lockedIds=[];drawLockMarkers();stopLive();stopped=true;clearTimeout(syncTimer);syncDue=0;paintSync('Дошка від’єднана. Локальна копія залишилася.');}session=d;try{if(d){sessionStorage.setItem(key,JSON.stringify(d));if(d.role==='owner')rememberOwner(d)}else sessionStorage.removeItem(key)}catch{}}
 function invitation(){const m=location.hash.match(/^#mbroom=([a-f0-9]{64})\.([a-f0-9]{64})$/);return m?{room:m[1],token:m[2]}:null}
 function clearInvite(){if(invitation()||codeLink())history.replaceState(null,'',location.pathname+location.search)}
 // Only the server can approve a request. The URL carries the room ID, never the participant credential.
@@ -1089,7 +1089,14 @@ async function renamePupil(id,old){
  roomDock?.refresh();if(accessVisible())refreshAccessSoon();
  return alias;
 }
-window.mbRoomVideo=Object.freeze({setWriting:changeWriting,rename:renamePupil,tell:writeFeedback,confirmExit:confirmRoomExit,available:()=>inWorkspace()&&!stopped&&session?.role!=='pending',async request(action,fields={}){
+// A pupil names themselves on the way into a video lesson.
+async function introduceMyself(name){
+ const target=session;if(!target||target.role==='owner')return;
+ if(name?!NAME.test(name):target.permanent)throw Object.assign(Error(name?'Ім’я: до 24 символів, лише літери, цифри, пробіл, крапка, апостроф чи дефіс.':'Вкажіть ім’я, щоб учитель вас упізнав.'),{wrongName:true});
+ statusSeq++;const data=await call('alias-set',{...auth(),alias:name});if(session!==target)return;
+ statusSeq++;modeVersion++;applyMyStatus(data);
+}
+window.mbRoomVideo=Object.freeze({me:()=>session&&session.role!=='owner'?{alias:session.myAlias||'',label:session.myLabel||''}:null,introduce:introduceMyself,setWriting:changeWriting,rename:renamePupil,tell:writeFeedback,confirmExit:confirmRoomExit,available:()=>inWorkspace()&&!stopped&&session?.role!=='pending',async request(action,fields={}){
  // Only these fields of each action leave the page.
  const list={'video-state':['attempt','received'],'video-start':['provider','direct','admit'],'video-ask':['generation'],'video-direct':['op','to','id','sdp','why'],'video-stop':['generation'],'video-token':['generation'],'video-admit':['generation','id','allowed'],
   'video-connect':[],'video-publish':['fresh','description','tracks'],'video-ready':['ids'],'video-mic':['on'],'video-unpublish':['id','description'],
@@ -1173,9 +1180,12 @@ async function checkVideoSetup(){
 }
 // Returning to a personal board keeps the room in this tab for re-entry.
 // A saved participant role belongs to that room, not the personal toolbar.
+let ownBoardClosed=false;
 function personalToolbar(){
  const params=new URLSearchParams(location.search);
- return !sharedCopyMode()&&!invitation()&&!codeLink()&&!params.has('mbOnlineRoom')&&
+ // A shared board that was closed stays on the screen as a copy, and the teacher can start a new lesson from it.
+ const closed=!session&&!joiningLasting&&(ownBoardClosed||teacherActive());
+ return !sharedCopyMode()&&!invitation()&&!codeLink()&&(!params.has('mbOnlineRoom')||closed)&&
   (!session||session.role==='owner'||(session.role!=='pending'&&!params.has('mbWorkspace')));
 }
 function installRoomVideo(){
@@ -1216,6 +1226,13 @@ function installRoomVideo(){
    // Personal video has a dedicated entry screen; no media or room is started here.
    document.body.classList.remove('mb1708-open');
    open('video');
+   // A signed-in teacher only has to choose what pupils will see. With an empty board there is nothing to choose.
+   if(teacherActive()&&!session&&!busy&&!q('[data-video-create]').hidden){
+    showRoomScreen('create');
+    const name=q('[data-task-lesson]');
+    if(!name.value.trim())name.value='Відеоурок '+new Date().toLocaleDateString('uk-UA',{day:'2-digit',month:'2-digit'});
+    if(window.mb78CloudBoard?.blank())q('[data-create]').click();
+   }
    return;
   }
   if(!window.mbLivekitPanel){
@@ -1436,7 +1453,7 @@ function setFollow(on){
  if(on)requestSync();
 }
 // A video lesson calls every pupil on the board. The teacher sees here who asks to come in.
-let videoCall=null,videoAsks=[],callHidden='';
+let videoCall=null,videoAsks=[],callHidden='',callShown='';
 function receiveCall(d){
  if(Object.hasOwn(d,'call'))videoCall=d.call&&typeof d.call.id==='string'?d.call:null;
  if(Array.isArray(d.callAsks))videoAsks=d.callAsks;
@@ -1446,8 +1463,16 @@ function paintCall(){
  const owner=session?.role==='owner',open=!!document.getElementById('mb-livekit-panel');
  const usable=window.mbRoomVideo.available();
  const asks=usable&&owner?videoAsks:[],invited=usable&&!owner&&videoCall&&!open&&callHidden!==videoCall.id;
+ if(!owner&&videoCall&&open)callShown=videoCall.id;
  let box=document.getElementById('mb-room-call');
  if(!asks.length&&!invited){box?.remove();return}
+ // The pupil sees the whole-screen door once for each lesson, and afterwards only a small reminder.
+ if(!owner&&callShown!==videoCall.id){
+  const id=callShown=videoCall.id;box?.remove();
+  loadVideoPanel().then(panel=>{if(videoCall?.id===id&&session?.role!=='owner'&&window.mbRoomVideo.available())panel.invite();paintCall()},paintCall);
+  return;
+ }
+ if(!owner&&!window.mbLivekitPanel&&videoPanelLoad)return;
  const mark=JSON.stringify(owner?asks:videoCall);if(box?.dataset.mark===mark)return;
  installParticipantStyle();
  if(!box){box=document.createElement('div');box.id='mb-room-call';box.setAttribute('role','status');document.body.append(box)}
@@ -1460,7 +1485,7 @@ function paintCall(){
   box.append(line);
  };
  if(!owner){
-  row('Почався відеоурок',['Увійти у відеоурок','callEnter',b=>enterCall(b)],['×','callHide',()=>{callHidden=videoCall?.id||'';paintCall()}]);
+  row('Триває відеоурок',['Увійти у відеоурок','callEnter',b=>enterCall(b)],['×','callHide',()=>{callHidden=videoCall?.id||'';paintCall()}]);
   box.querySelector('[data-call-hide]').setAttribute('aria-label','Приховати запрошення');
   return;
  }
@@ -2396,9 +2421,20 @@ function paintSync(message){syncMessage=message||'';if(dialog&&session&&q('[data
 function scheduleSync(ms=delay){if(stopped||!inWorkspace()){clearTimeout(syncTimer);syncDue=0;return;}const now=Date.now(),due=now+Math.max(0,ms,(tick.retryAt||0)-now);if(syncDue>0&&syncDue<=due)return;clearTimeout(syncTimer);syncDue=due;syncTimer=setTimeout(()=>{syncDue=0;syncTimer=null;tick()},Math.max(0,due-Date.now()));}
 async function downloadLocal(){let raw=bridge().read();if(photos())raw=await photos().whole(raw).catch(()=>photos().fill(raw));const a=document.createElement('a'),u=URL.createObjectURL(new Blob([raw],{type:'application/json'}));a.href=u;a.download='MathBoard-room-local.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 // The server's answer decides whether the board is still there; a closed one is forgotten by status().
+const videoNextKey='mb-room-video-next';
+function forgetVideoNext(){try{sessionStorage.removeItem(videoNextKey)}catch{}}
+async function openVideoNext(){
+ let room='';try{room=sessionStorage.getItem(videoNextKey)}catch{}
+ forgetVideoNext();
+ if(!room||room!==session?.room||session.role!=='owner'||!window.mbRoomVideo.available())return;
+ const target=session;
+ try{const panel=await loadVideoPanel();if(session===target&&window.mbRoomVideo.available())panel.open()}catch{}
+}
 async function goToBoard(source){
- try{if(await enterBoard(source))return;roomScreen='active';await status()}
- catch(e){roomScreen='active';await status();if(session)throw e}
+ // Whoever came for a video lesson finds the call panel open on the shared board.
+ if(roomEntry==='video'&&session?.role==='owner')try{sessionStorage.setItem(videoNextKey,session.room)}catch{}
+ try{if(await enterBoard(source))return;forgetVideoNext();roomScreen='active';await status()}
+ catch(e){forgetVideoNext();roomScreen='active';await status();if(session)throw e}
 }
 // The teacher has just made the board: show the link for pupils at once.
 const welcomeKey='mb-room-welcome';
@@ -2726,7 +2762,7 @@ function installParticipantStyle(){
  `;
  document.head.append(css);
 }
-function startRoomBoard(){paintSync('Підключення до спільної дошки…');scheduleSync(100);startLive();installRoomVideo();welcomeTeacher()}
+function startRoomBoard(){paintSync('Підключення до спільної дошки…');scheduleSync(100);startLive();installRoomVideo();void openVideoNext();welcomeTeacher()}
 function bootSync(){if(!new URLSearchParams(location.search).has('mbOnlineRoom'))return;window.mb309Cloud?.detach('Спільна дошка не записується у Drive.');badge=document.createElement('button');badge.id='mb311-sync-badge';badge.type='button';badge.onclick=open;document.body.append(badge);installParticipantStyle();if(inWorkspace())startRoomBoard();else if(lastingCode()&&endpoint())joinLasting();else{stopped=true;paintSync('Немає активної сесії. Збережіть локальний JSON або поверніться до особистої дошки.');}}
 // v312: WebSocket carries revision hints and transient cursor positions. HTTP CAS is authoritative.
 let socket=null,liveTimer=null,heartbeat=null,connectTimeout=null,connecting=false,liveEpoch=0,liveReady=false,pushPending=false,shareCursor=true,cursorShown=false,lastCursor=0,overlay=null,frame=0,lastPong=0;

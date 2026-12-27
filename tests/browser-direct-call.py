@@ -63,7 +63,10 @@ def member(browser, room, token, role, touch=False, script=""):
     session = {"room": room["room"], "token": token, "role": role, "expires": room["expires"], "endpoint": API}
     if role == "owner":
         session["invite"] = room["invite"]
-    ctx.add_init_script("if(location.origin!=='null'&&!sessionStorage.getItem('mb310-room-session'))sessionStorage.setItem('mb310-room-session'," + json.dumps(json.dumps(session)) + ")")
+    if token:
+        ctx.add_init_script("if(location.origin!=='null'&&!sessionStorage.getItem('mb310-room-session'))sessionStorage.setItem('mb310-room-session'," + json.dumps(json.dumps(session)) + ")")
+    else:
+        ctx.add_init_script("if(location.origin!=='null')sessionStorage.setItem('mb-teacher-session-v1',JSON.stringify({endpoint:" + json.dumps(API) + ",teacherToken:'fixture',expires:Date.now()+3600000}))")
     ctx.route("**/*", route)
     page = ctx.new_page()
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -91,6 +94,12 @@ def member(browser, room, token, role, touch=False, script=""):
       const ticket=[protocols].flat().find(p=>p?.startsWith('ticket.'));if(ticket)this.addEventListener('open',()=>super.send(ticket))}
       close(code=1000,reason=''){super.close(code,reason)}}}""")
     page.add_init_script(LIVEKIT + script)
+    if not token:
+        # A signed-in teacher on the own board, outside any shared one.
+        page.goto(f"{base}/board.html", wait_until="domcontentloaded")
+        page.wait_for_function("window.mb19?.selectTool&&document.querySelector('#mb-livekit-open')", timeout=20000)
+        page.wait_for_timeout(700)
+        return page
     page.goto(f"{base}/board.html?mbWorkspace={room['room'][:32]}&mbOnlineRoom={room['room']}", wait_until="domcontentloaded")
     page.wait_for_function("window.mb19?.selectTool&&document.querySelector('#mb311-sync-badge')?.textContent.includes('Збережено')", timeout=20000)
     page.wait_for_timeout(700)
@@ -139,29 +148,38 @@ def asked():
     return call(action="fixture-livekit")["asked"]
 
 
+DOOR = PANEL + "[data-door]"
+# Counts every question about the camera and the microphone.
+ASKS = """window.asks=[];{const m=navigator.mediaDevices,g=m.getUserMedia.bind(m);m.getUserMedia=c=>{asks.push([!!c.audio,!!c.video]);return g(c)}};"""
+
+
 def lesson(browser, script=""):
     room = call(action="create", teacherToken="fixture")
     owner = {"room": room["room"], "token": room["token"]}
     call(action="board-write", base=0, raw=json.dumps({"pi": 0, "pages": [[]]}), **owner)
     guest = call(action="join", room=room["room"], token=room["invite"])
-    teacher, pupil = member(browser, room, room["token"], "owner", script=script), member(browser, room, guest["token"], "viewer", script=script)
-    # One tap of the teacher, one tap of the pupil on the board itself.
+    teacher, pupil = member(browser, room, room["token"], "owner", script=script), member(browser, room, guest["token"], "viewer", script=ASKS + script)
+    # One tap of the teacher, one tap of the pupil on the screen that opens by itself.
     t, p = opened(teacher), pupil.locator(PANEL)
     expect(t.locator("[data-entry]")).to_contain_text("Запрошені: Учасник 1")
-    expect(pupil.locator("#mb-room-call")).to_have_count(0)
+    expect(pupil.locator(f"#mb-room-call,{PANEL}")).to_have_count(0)
     shot(teacher, "pochaty")
     t.locator("[data-start]").click()
     expect(t.locator("[data-camera]")).to_have_attribute("aria-pressed", "true", timeout=15000)
-    invited = pupil.locator("#mb-room-call [data-call-enter]")
-    expect(invited).to_be_visible(timeout=5000)
-    assert p.count() == 0 and pupil.evaluate("window.mbLivekitPanel===undefined"), "nothing of the pupil starts without a tap"
+    invited = pupil.locator(DOOR + " [data-join]")
+    expect(invited).to_be_enabled(timeout=8000)
+    expect(p.locator("h2")).to_have_text("Учитель запрошує вас на відеоурок")
+    size = pupil.viewport_size
+    assert p.bounding_box() == {"x": 0, "y": 0, **size}, "the invitation covers the board"
+    pupil.wait_for_timeout(500)
+    assert pupil.evaluate("asks.length") == 0, "nothing of the pupil starts without a tap"
     expect(t.locator("[data-roster]")).to_contain_text("Ще не увійшов у відео")
     shot(pupil, "zaproshennia")
     invited.click()
     for panel in (t, p):
         for name in ("camera", "mic"):
             expect(panel.locator(f"[data-{name}]")).to_have_attribute("aria-pressed", "true", timeout=15000)
-    expect(pupil.locator("#mb-room-call")).to_have_count(0)
+    expect(pupil.locator(f"#mb-room-call,{DOOR}")).to_have_count(0)
     return room, teacher, pupil, t, p
 
 
@@ -236,10 +254,15 @@ try:
         t.locator("[data-choice=none]").click()
         expect(t.locator("[data-choice=none]")).to_have_attribute("aria-pressed", "true", timeout=60000)
         t.locator("[data-makeup='0']").click()
+        expect(t.locator("[data-makeup='0']")).to_have_attribute("aria-pressed", "true", timeout=15000)
         teacher.wait_for_function("mbCamera.plain&&mbCamera.live", timeout=15000)
         teacher.context.route("**/face-landmarker.task", lambda r: r.abort())
         t.locator("[data-makeup='1']").click()
         expect(t.locator("[data-status]")).to_contain_text("Відео працює без нього", timeout=60000)
+        # The regular check of the state must not wipe the explanation off.
+        t.locator("[data-refresh]").click()
+        teacher.wait_for_timeout(1500)
+        expect(t.locator("[data-status]")).to_contain_text("Відео працює без нього")
         began = teacher.evaluate("document.querySelector('[data-self]').currentTime")
         teacher.wait_for_function("n=>document.querySelector('[data-self]').currentTime>n+.5", arg=began, timeout=15000)
         pupil.evaluate("localStorage.setItem('mb-camera-makeup','1')")
@@ -279,7 +302,7 @@ try:
         pupil.evaluate(WATCH)
         t.locator("[data-start]").click()
         expect(t.locator("[data-leave]")).to_be_visible(timeout=20000)
-        pupil.locator("[data-call-enter]").click()
+        pupil.locator(DOOR + " [data-join]").click()
         pupil.wait_for_function(PLAYS, timeout=20000)
         pupil.wait_for_function("shown.has('violet')", timeout=10000)
         assert pupil.evaluate("[...shown]") == ["violet"], "the room was seen"
@@ -393,10 +416,12 @@ try:
         third = call(action="join", room=room["room"], token=room["invite"])
         late = member(browser, room, third["token"], "viewer")
         # Whoever comes later by the link is not let in unasked.
-        expect(late.locator("#mb-room-call [data-call-enter]")).to_be_visible(timeout=5000)
-        late.locator("#mb-room-call [data-call-enter]").click()
         q = late.locator(PANEL)
+        late.locator(DOOR + " [data-join]").click(timeout=8000)
         expect(q.locator("[data-status]")).to_contain_text("Чекаємо, поки вчитель", timeout=10000)
+        expect(late.locator(DOOR + "[data-waiting]")).to_have_count(1)
+        expect(q.locator("[data-join]")).to_be_hidden()
+        shot(late, "chekaie")
         assert late.evaluate("livekit.joined") == 0 and teacher.evaluate("livekit.joined") == 0
         knock = teacher.locator("#mb-room-call")
         expect(knock).to_contain_text("Учасник 2 просить увійти", timeout=5000)
@@ -425,6 +450,90 @@ try:
         for page in (teacher, pupil, late):
             page.context.close()
 
+        # The door: a name, only the microphone, "not now" and back, and an end while the pupil still stands there.
+        room = call(action="create", teacherToken="fixture")
+        call(action="board-write", base=0, raw=json.dumps({"pi": 0, "pages": [[]]}), room=room["room"], token=room["token"])
+        guest = call(action="join", room=room["room"], token=room["invite"])
+        teacher = member(browser, room, room["token"], "owner")
+        pupil = member(browser, room, guest["token"], "viewer", script=ASKS, touch=True)
+        t, p = opened(teacher), pupil.locator(PANEL)
+        t.locator("[data-start]").click()
+        door = pupil.locator(DOOR)
+        expect(door.locator("[data-join]")).to_be_enabled(timeout=8000)
+        assert pupil.evaluate("document.activeElement.tagName") != "INPUT", "the keyboard of a phone must stay down"
+        door.locator("[data-later]").click()
+        expect(p).to_have_count(0)
+        strip = pupil.locator("#mb-room-call")
+        expect(strip).to_contain_text("Триває відеоурок", timeout=5000)
+        pupil.wait_for_timeout(2500)
+        expect(p).to_have_count(0)
+        pupil.locator("#mb-livekit-open").click()
+        expect(door.locator("[data-join]")).to_be_enabled(timeout=8000)
+        door.locator("[data-camera]").click()
+        expect(door.locator("[data-camera]")).to_have_attribute("aria-pressed", "false")
+        expect(door.locator("[data-entry]")).to_have_text("Увійдете зі звуком, але без камери.")
+        name = door.locator("[data-name] input")
+        name.fill("<Оля>")
+        door.locator("[data-join]").click()
+        expect(door.locator("[data-status]")).to_contain_text("лише літери")
+        assert pupil.evaluate("asks.length") == 0
+        name.fill("Оля")
+        door.locator("[data-join]").click()
+        expect(p.locator("[data-mic]")).to_have_attribute("aria-pressed", "true", timeout=20000)
+        expect(door).to_have_count(0)
+        expect(p.locator("[data-camera]")).to_have_attribute("aria-pressed", "false")
+        assert pupil.evaluate("asks.every(([sound,picture])=>sound&&!picture)"), pupil.evaluate("asks")
+        expect(t.locator("[data-roster]")).to_contain_text("Оля", timeout=12000)
+        end(teacher, t)
+        expect(p).to_have_count(0, timeout=6000)
+        t.locator("[data-start]").click()
+        expect(door.locator("[data-join]")).to_be_enabled(timeout=12000)
+        expect(name).to_have_value("Оля")
+        expect(t.locator("[data-camera]")).to_have_attribute("aria-pressed", "true", timeout=20000)
+        end(teacher, t)
+        expect(p).to_have_count(0, timeout=12000)
+        expect(strip).to_have_count(0)
+        print("PASS the pupil's door: name, choice of devices, not now, end of the lesson", flush=True)
+        for page in (teacher, pupil):
+            page.context.close()
+
+        # From the teacher's own board: the call panel is open as soon as the shared board is made.
+        room = call(action="create", teacherToken="fixture")
+        teacher = member(browser, room, None, "owner")
+        teacher.locator("#mb-livekit-open").click()
+        # An empty board shows nothing private, so one press is enough.
+        t = teacher.locator(PANEL)
+        expect(t.locator("[data-start]")).to_be_enabled(timeout=25000)
+        assert "mbOnlineRoom" in teacher.url
+        teacher.wait_for_timeout(2500)
+        shot(teacher, "odrazu")
+        if teacher.locator("#mb310-rooms[open]").count():
+            teacher.locator("#mb310-rooms [data-dismiss]").click()
+        t.locator("[data-start]").click()
+        expect(t.locator("[data-camera]")).to_have_attribute("aria-pressed", "true", timeout=20000)
+        end(teacher, t)
+        t.locator("[data-close]").click()
+        icon = teacher.locator("#mb-livekit-open")
+        expect(icon).to_be_visible()
+        teacher.reload(wait_until="domcontentloaded")
+        expect(icon).to_be_visible(timeout=20000)
+        teacher.wait_for_timeout(2500)
+        expect(t).to_have_count(0)
+        # The shared board is closed for everybody: the way to the next lesson stays.
+        teacher.evaluate("document.querySelector('#mb311-sync-badge').click()")
+        close = teacher.locator("#mb310-rooms [data-close]")
+        expect(close).to_be_enabled()
+        close.evaluate("b=>{for(let e=b.parentElement;e;e=e.parentElement)if(e.matches('details'))e.open=true}")
+        close.click(timeout=8000)
+        teacher.locator("#mb-action-dialog[open]").get_by_role("button", name="Підтвердити").click()
+        expect(teacher.locator("#mb310-rooms [data-status]")).to_contain_text("Дошку закрито", timeout=8000)
+        teacher.locator("#mb310-rooms [data-dismiss]").click()
+        expect(icon).to_be_visible()
+        icon.click()
+        expect(t.locator("[data-start]")).to_be_enabled(timeout=25000)
+        print("PASS one way from the own board to the call panel, the icon stays after the lesson", flush=True)
+        teacher.context.close()
+
         # A removed pupil: the teacher's browser itself ends the connection.
         room, teacher, pupil, t, p = lesson(browser, KEEP)
         pupil.wait_for_function(PLAYS, timeout=20000)
@@ -451,7 +560,7 @@ try:
         for page in (teacher, pupil):
             page.evaluate("slow()")
         t.locator("[data-start]").click()
-        pupil.locator("#mb-room-call [data-call-enter]").click(timeout=12000)
+        pupil.locator(DOOR + " [data-join]").click(timeout=12000)
         expect(p.locator("[data-camera]")).to_have_attribute("aria-pressed", "true", timeout=25000)
         for page in (teacher, pupil):
             page.wait_for_function(PLAYS, timeout=20000)

@@ -107,9 +107,11 @@ try:
         # The start itself invites the pupil who is already on the board.
         assert panels[0].locator('[data-admissions]').evaluate('el=>el.open')
         expect(panels[0].locator('[data-members] button')).to_have_text('Прибрати з відео')
-        panels[1].locator('[data-refresh]').click()
-        expect(panels[1].locator('[data-status]')).to_contain_text('Можна увійти')
-        panels[1].locator('[data-quiet]').click(timeout=15000)
+        # The pupil's door: both devices are switched off before coming in.
+        expect(panels[1].locator('[data-join]')).to_have_text('Приєднатися до відеоуроку',timeout=15000)
+        for name in ['camera','mic']:
+            panels[1].locator('[data-'+name+']').click()
+        panels[1].locator('[data-join]').click(timeout=15000)
         for panel in panels:
             try:
                 expect(panel.locator('[data-camera]')).to_be_visible(timeout=30000)
