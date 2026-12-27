@@ -10,6 +10,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
+from video_door import enter_quietly
 from room_api import request_json
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -158,9 +159,9 @@ try:
             t.locator(f"[data-{name}]").click()
             expect(t.locator(f"[data-{name}]")).to_have_attribute("aria-pressed", "false", timeout=10000)
         # The server tells the pupil at once, without waiting for the regular check.
-        expect(p.locator("[data-quiet]")).to_be_visible(timeout=4000)
+        expect(p.locator("[data-join]")).to_be_visible(timeout=4000)
         expect(p.locator("[data-carrier]")).to_contain_text("Cloudflare")
-        p.locator("[data-quiet]").click()
+        enter_quietly(p)
         expect(p.locator("[data-camera]")).to_be_visible(timeout=15000)
         for panel in (t, p):
             assert panel.locator("video:not([data-self])").count() == 0
@@ -244,7 +245,7 @@ try:
         refused = exchange({"action": "video-connect", "room": room["room"], "token": guest["token"], "generation": secret["generation"]})
         assert refused["status"] == 403, refused
         t.locator("[data-members] button").click()
-        p.locator("[data-quiet]").click(timeout=5000)
+        enter_quietly(p, timeout=5000)
         pupil.wait_for_function(PLAYS, timeout=20000)
         t.locator("[data-leave]").click()
         teacher.locator("#mb-action-dialog[open] .mb-action-primary").click()

@@ -5,7 +5,7 @@ const HOME=self.location.href.replace(/[^/]*$/,''),SIZE=256;
 let segmenter=null,landmarker=null,last=null,clock=0;
 const ENGINE={wasmLoaderPath:HOME+'vendor/segmenter-0.10.14/engine.js',wasmBinaryPath:HOME+'vendor/segmenter-0.10.14/engine.wasm'};
 function tools(){self.exports={};importScripts(HOME+'vendor/segmenter-0.10.14/vision.js');return self.exports}
-// Only where the lips, eyes and cheeks are now. It cannot tell who the person is, and nothing is kept.
+// Only where the lips, eyes, brows and cheeks are now. It cannot tell who the person is, and nothing is kept.
 async function loadFace(){
  landmarker=await tools().FaceLandmarker.createFromOptions(ENGINE,{
   baseOptions:{modelAssetPath:HOME+'assets/camera/face-landmarker.task',delegate:'CPU'},

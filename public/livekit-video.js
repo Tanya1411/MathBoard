@@ -17,6 +17,10 @@ let unverifiedSince=0,notice='';
 // The teacher ends the lesson for everyone. A pupil who has asked to come in waits here with the chosen devices.
 let preview=null,waiting=null,prompting=false,soundBlocked=false,teacherSeen=false,teacherGone=0,relayWhy='';
 const TEACHER_GRACE=120000;
+// The door: a pupil who is called to a lesson sees a whole screen with one large button. Nothing is switched on before
+// the pupil touches it. It opens for the lesson once and gives way to the usual panel inside the call.
+let door='',wish={mic:true,camera:true};
+const atDoor=()=>!!panel?.hasAttribute('data-door');
 const refused=e=>!api()?.available()||[400,401,403,404,409,410].includes(e?.code);
 function trustedEndpoint(url){
  try{
@@ -48,6 +52,9 @@ function render(){
  if(!panel)return;
  const ok=!!state?.configured,active=!!state?.active,online=inCall(),steady=connected();
  const local=room?.localParticipant;
+ if(online||state?.owner)door='';
+ setDoor(!!door&&(state?ok&&active:door==='invited'));
+ const here=atDoor();
  $('[data-privacy]').hidden=!(state?.cloud&&ok&&!online);
  $('[data-carrier]').textContent=trial()?'Пробний відеозв’язок забезпечує Cloudflare.':state?.direct?'Удвох відео йде прямо між браузерами, інакше через LiveKit Cloud.':'Відеозв’язок забезпечує LiveKit Cloud.';
  const report=$('[data-report]'),u=active&&trial()?state.usage:!active&&state?.trial?state.lastCall:null;
@@ -60,11 +67,11 @@ function render(){
   ['trial',!!state?.owner&&!!state?.trial&&!active&&!state?.stopping,!busy],
   // In the call the red button already ends the lesson, so this one is for a teacher outside of it.
   ['end',!!state?.owner&&(active&&!room||state?.stopping),!busy],
-  ['join',ok&&active&&!online&&!waiting,!busy&&!room],['quiet',ok&&active&&!online&&!waiting&&!preview,!busy&&!room],
+  ['join',ok&&active&&!online&&!waiting,!busy&&!room],['quiet',ok&&active&&!online&&!waiting&&!preview&&!here,!busy&&!room],
   ['leave',!!room,!busy||!!room],
   // During a reconnect media can only be switched off.
-  ['mic',online||!!preview,!busy&&(!!preview||steady||!!local?.isMicrophoneEnabled)],['camera',online||!!preview,!busy&&(!!preview||steady||!!local?.isCameraEnabled)],
-  ['check',ok&&!room&&!preview&&!state?.stopping,!busy],
+  ['mic',online||!!preview||here,!busy&&!waiting&&(!!preview||here||steady||!!local?.isMicrophoneEnabled)],['camera',online||!!preview||here,!busy&&!waiting&&(!!preview||here||steady||!!local?.isCameraEnabled)],
+  ['check',ok&&!room&&!preview&&!waiting&&!state?.stopping,!busy],
   ['share',canShare()||online&&!!local?.isScreenShareEnabled,!busy],['sound',online&&soundBlocked,!busy],['refresh',true,!busy]
  ]){
   const el=$('[data-'+key+']');el.hidden=!show;el.disabled=!enabled;
@@ -73,16 +80,18 @@ function render(){
  $('[data-level]').hidden=!preview||!!room;$('[data-self]').hidden=!preview?.camera;
  // Make-up is for the teacher: pupils may be children.
  if(state){$('[data-dress]').hidden=!state.owner;window.mbCamera?.offer(!!state.owner)}
- const back=$('[data-background]');back.hidden=!online&&!preview;if(preview&&!back.seen){back.seen=true;back.open=true}
- $('[data-join]').textContent=state?.owner?'Повернутися у відеоурок':'Увійти у відеоурок';
+ const back=$('[data-background]');back.hidden=!online&&!preview;if(preview&&!back.seen&&!here){back.seen=true;back.open=true}
+ $('[data-join]').textContent=state?.owner?'Повернутися у відеоурок':here?busy&&state?'Приєднуємося…':'Приєднатися до відеоуроку':'Увійти у відеоурок';
+ $('[data-check]').textContent=here?'Показати мене':'Перевірити камеру й мікрофон';
+ panel.toggleAttribute('data-waiting',here&&(!!waiting||busy));
  $('[data-leave] span').textContent=state?.owner?'Кінець':'Вийти';
  $('[data-leave]').setAttribute('aria-label',state?.owner?'Завершити відеоурок для всіх':'Вийти з відеоуроку');
  $('[data-leave]').title=$('[data-leave]').getAttribute('aria-label');
  const now=(state?.members||[]).filter(m=>m.online!==false).map(m=>m.alias||m.number||m.label);
  const entry=$('[data-entry]');
  entry.hidden=!ok||online||!!waiting||!!state?.stopping||!active&&!state?.owner;
- entry.textContent=(state?.owner&&!active?now.length?'Запрошені: '+now.join(', ')+'. ':'Учні отримають запрошення на свою дошку. ':'')+(preview?'Увійдете так, як налаштували тут.':'Камера й мікрофон увімкнуться одразу.');
- const set=room?{mic:local?.isMicrophoneEnabled,camera:local?.isCameraEnabled}:preview||{},{mic,camera}=set;
+ entry.textContent=(state?.owner&&!active?now.length?'Запрошені: '+now.join(', ')+'. ':'Учні отримають запрошення на свою дошку. ':'')+(preview?'Увійдете так, як налаштували тут.':here&&!(wish.mic&&wish.camera)?wish.mic?'Увійдете зі звуком, але без камери.':wish.camera?'Увійдете з камерою, але без звуку.':'Увійдете без камери й звуку.':'Камера й мікрофон увімкнуться одразу.');
+ const set=room?{mic:local?.isMicrophoneEnabled,camera:local?.isCameraEnabled}:preview||(here?wish:{}),{mic,camera}=set;
  markControl('mic',mic,mic?'Вимкнути мікрофон':'Увімкнути мікрофон');
  markControl('camera',camera,camera?'Вимкнути камеру':'Увімкнути камеру');
  const sharing=!!room?.localParticipant?.isScreenShareEnabled;
@@ -96,6 +105,26 @@ function render(){
  $('[data-usage]').hidden=!(state?.owner&&state?.cloud&&!trial())||online;
  $('[data-backup]').hidden=!!room||!state?.owner||!window.mbGoogleMeet?.available?.();
  renderRoster();
+}
+function setDoor(on){
+ if(on===atDoor())return;
+ panel.toggleAttribute('data-door',on);
+ for(const [name,value] of [['role','dialog'],['aria-modal','true']])on?panel.setAttribute(name,value):panel.removeAttribute(name);
+ if(on)collapsed&&collapse(false);
+ (on?$('[data-stage]'):panel).append($('.mb-lk-controls'));
+ if(on){
+  // The board puts the focus on the first field of a dialog, which would raise the keyboard of a phone.
+  panel.tabIndex=-1;panel.focus({preventScroll:true});
+  const input=$('[data-name] input'),me=api()?.me?.();
+  $('[data-name]').hidden=!me;input.value=me?.alias||'';
+ }
+}
+// The name typed at the door reaches the teacher before the pupil comes in. A lost request does not hold up the lesson.
+async function introduce(){
+ const input=$('[data-name] input'),me=api()?.me?.(),name=input.value.trim().replace(/ +/g,' ');
+ if(!atDoor()||!me||name===(me.alias||''))return true;
+ try{await api().introduce(name);return true}
+ catch(e){if(!e?.wrongName)return true;say(e.message);input.focus();return false}
 }
 let accessTimer;
 function refreshAccess(){
@@ -274,7 +303,7 @@ function removeParticipant(p){
  tiles.get(p.identity)?.remove();tiles.delete(p.identity);updateParticipants();
 }
 function disconnect(){const old=room;room=null;soundBlocked=false;teacherSeen=false;teacherGone=0;epoch++;clearInterval(measureTimer);clearMedia();if(old)Promise.resolve(old.disconnect()).catch(()=>{});render();}
-function shutdown(){endPreview();clearTimeout(accessTimer);releaseDock();clearTimeout(poll);poll=null;notice='';unverifiedSince=0;disconnect();waiting=null;panel?.remove();panel=null;state=null;busy=false;collapsed=false;window.dispatchEvent(new Event('mb-call-panel'));document.querySelector('#mb-livekit-open')?.setAttribute('aria-expanded','false');}
+function shutdown(){endPreview();door='';wish={mic:true,camera:true};clearTimeout(accessTimer);releaseDock();clearTimeout(poll);poll=null;notice='';unverifiedSince=0;disconnect();waiting=null;panel?.remove();panel=null;state=null;busy=false;collapsed=false;window.dispatchEvent(new Event('mb-call-panel'));document.querySelector('#mb-livekit-open')?.setAttribute('aria-expanded','false');}
 function description(){
  if(state?.stopping)return 'Завершення відеозустрічі не підтверджено. Власник може повторити дію.';
  if(!state?.configured)return 'Відеозв’язок ще не налаштовано на сервері.';
@@ -283,7 +312,7 @@ function description(){
  if(!state.allowed)return notice||'Почався відеоурок. Учитель підтвердить ваш вхід.';
  if(connected())return 'Ви у відеозустрічі.';
  if(inCall())return 'Відновлюємо відеозв’язок…';
- return notice||'Можна увійти.';
+ return notice||(atDoor()?'':'Можна увійти.');
 }
 // The reason for a drop matters only while the same meeting can be rejoined.
 function accept(next){
@@ -323,10 +352,10 @@ async function refresh(){
  if(host!==panel)return;
  unverifiedSince=0;
  if(old!==state)return;
- const wasIn=!!room||!!waiting;
+ const wasIn=!!room||!!waiting,wasAtDoor=atDoor()&&!!old;
  accept(next);
  // The teacher has ended the lesson: camera and microphone go off here too, and the board gets its place back.
- if(wasIn&&!next.owner&&!next.active){finished('Учитель завершив відеоурок. Камеру й мікрофон вимкнено.');return true;}
+ if((wasIn||wasAtDoor)&&!next.owner&&!next.active){finished(wasIn?'Учитель завершив відеоурок. Камеру й мікрофон вимкнено.':'Учитель завершив відеоурок.');return true;}
  if(room&&(!next.configured||!next.active||!next.allowed||old?.generation!==next.generation||old?.cloudUrl!==next.cloudUrl))disconnect();
  if(room?.peer&&next.replaced){disconnect();notice=ELSEWHERE;}
  if(room?.direct&&next.direct===false)moveToServer(room);
@@ -546,10 +575,14 @@ async function joinServer(){
 }
 // The browser asks for camera and microphone together, and before the call: an open question must not hold up
 // the connection to the other person. The devices are let go again and taken by the call itself.
-async function allowDevices(hold=false){
+async function allowDevices(hold=false,want={mic:true,camera:true}){
  const media=navigator.mediaDevices;
  if(!media?.getUserMedia)return {mic:false,camera:false,problem:'Цей браузер не дає доступу до камери й мікрофона.'};
  const tracks=[],ask=async kinds=>{for(const t of (await media.getUserMedia(kinds)).getTracks())if(hold)tracks.push(t);else t.stop()};
+ if(!want.mic||!want.camera){
+  const kind=want.mic?'mic':'camera';
+  try{await ask(want.mic?{audio:true}:{video:true});return {...want,tracks}}catch(e){return {mic:false,camera:false,problem:mediaError(kind,e)}}
+ }
  try{await ask({audio:true,video:hold?HD.video:true});return {mic:true,camera:true,tracks}}
  catch(first){
   try{await ask({audio:true});return {mic:true,camera:false,tracks,problem:mediaError('camera',first)}}catch(second){
@@ -715,9 +748,11 @@ async function chooseBackground(id){
 async function enter(quiet=false,service={direct:!!window.RTCPeerConnection}){
  const host=panel;if(!state)await refresh();
  if(host!==panel||room||!state?.configured&&!state?.trial)return;
- let devices={mic:false,camera:false};
+ if(!await introduce()||host!==panel)return;
+ let devices={mic:false,camera:false};const want=atDoor()?wish:undefined;
+ if(want&&!want.mic&&!want.camera)quiet=true;
  if(preview)devices={mic:preview.mic,camera:preview.camera};
- else if(!quiet){say('Дозвольте браузеру камеру й мікрофон.');prompting=true;try{devices=await allowDevices()}finally{prompting=false}}
+ else if(!quiet){say('Дозвольте браузеру камеру й мікрофон.');prompting=true;try{devices=await allowDevices(false,want)}finally{prompting=false}}
  if(host!==panel||room)return;
  if(state?.owner&&!state.active){
   if(state.cloud&&!window.RTCPeerConnection)await sdk();
@@ -885,9 +920,10 @@ function updateParticipants(){
  // LiveKit keeps the last frame of a camera that was switched off. The initial of the name says more.
  for(const [track,el] of media)if(track.kind==='video'&&!el.dataset.screen)el.hidden=!!track.isMuted;
 }
-function open(){
+function open(invited=false){
  if(!api()?.available())return;
  if(panel){collapse(false);return}
+ door||='open';
  panel=document.createElement('aside');panel.id='mb-livekit-panel';panel.setAttribute('aria-label','Відеозв’язок MathBoard');
  panel.innerHTML=`
   <header>
@@ -897,11 +933,20 @@ function open(){
    <button type="button" data-close data-icon="close">Закрити відеопанель</button>
   </header>
   <div class="mb-lk-body" id="mb-lk-body">
+   <div data-door-head>
+    <p><img src="./assets/mmco-logo.svg" alt="">MathBoard</p>
+    <h2>Учитель запрошує вас на відеоурок</h2>
+    <span>Ви з учителем побачите й почуєте одне одного, а дошка буде поруч.</span>
+   </div>
+   <div data-stage>
    <div data-lobby>${icon('camera')}<video data-self muted autoplay playsinline aria-label="Ваше відео"></video></div>
    <div data-level hidden role="img" aria-label="Гучність мікрофона">${icon('mic')}<b><i></i></b></div>
    <button type="button" data-check hidden>Перевірити камеру й мікрофон</button>
+   </div>
    <div data-screen><button type="button" data-full data-icon="full">На весь екран</button></div>
    <div data-tiles></div><div data-audio hidden></div>
+   <div data-side>
+   <label data-name>Ваше ім’я<input type="text" maxlength="24" autocomplete="given-name" placeholder="Як вас звати?"><small>Його побачить лише вчитель.</small></label>
    <p data-status role="status" aria-live="polite">Перевірка доступу…</p>
    <p data-board-demo hidden>Демонстрація дошки ввімкнена</p>
    <p data-privacy hidden><span data-carrier></span> <a href="/privacy#video" target="_blank" rel="noopener noreferrer">Як передаються дані</a></p>
@@ -909,6 +954,8 @@ function open(){
    <button type="button" data-join hidden>Увійти у відеоурок</button>
    <button type="button" data-quiet hidden>Увійти без камери й звуку</button>
    <p data-entry hidden></p>
+   <button type="button" data-later>Не зараз, залишитися на дошці</button>
+   </div>
    <button type="button" data-trial hidden>Пробна зустріч через Cloudflare</button>
    <p data-report hidden></p>
    <details data-background hidden><summary>Фон і вигляд</summary><small>Покращити вигляд</small><div data-looks role="group" aria-label="Покращити вигляд"></div><div data-dress><small>Легкий мейк</small><div data-looks-pair role="group" aria-label="Легкий мейк"><button type="button" data-makeup="0">Ні</button><button type="button" data-makeup="1">Так</button></div></div><small>Фон</small><div data-choices role="group" aria-label="Фон відео"></div><input type="file" data-own accept="image/*" hidden></details>
@@ -946,13 +993,15 @@ function open(){
  $('[data-join]').onclick=()=>run(()=>enter());
  $('[data-quiet]').onclick=()=>run(()=>enter(true));
  $('[data-leave]').onclick=()=>confirmExit(false);
- for(const kind of ['camera','mic'])$('[data-'+kind+']').onclick=()=>run(()=>preview&&!room?togglePreview(kind):toggleMedia(kind));
+ for(const kind of ['camera','mic'])$('[data-'+kind+']').onclick=()=>run(()=>preview&&!room?togglePreview(kind):atDoor()?void(wish[kind]=!wish[kind]):toggleMedia(kind));
+ $('[data-later]').onclick=()=>shutdown();
+ $('[data-name] input').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('[data-join]').click()}};
  $('[data-check]').onclick=()=>run(startPreview);
  $('[data-own]').onchange=e=>{const file=e.target.files?.[0];e.target.value='';if(file)run(async()=>{const view=await cameraView();if(!view)return;await view.setOwn(file);await chooseBackground('own')})};
  for(const b of $('[data-dress]').querySelectorAll('button'))b.onclick=()=>run(()=>changeMakeup(b.dataset.makeup==='1'));
  $('[data-background]').addEventListener('toggle',e=>{if(e.target.open)paintBackgrounds()});
  $('[data-sound]').onclick=()=>run(async()=>{await room?.startAudio();});
- panel.addEventListener('keydown',e=>e.stopPropagation());
+ panel.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'&&atDoor()&&!busy)shutdown()});
  // Dragging the own picture chooses what stays in it. The picture is a mirror, so left and right change places.
  let grip=null;
  panel.addEventListener('pointerdown',e=>{
@@ -965,11 +1014,13 @@ function open(){
  });
  for(const end of ['pointerup','pointercancel'])panel.addEventListener(end,()=>{grip=null});
  window.dispatchEvent(new Event('mb-call-panel'));
- cameraView();run(refresh);schedule();
+ if(!invited)cameraView();run(refresh).then(()=>{if(atDoor()&&document.activeElement===panel)$('[data-join]').focus({preventScroll:true})});schedule();
 }
+// The teacher has begun: the door opens by itself.
+function invite(){if(!panel&&api()?.available()){door='invited';open(true)}}
 // From the invitation on the board straight into the lesson.
 async function openAndEnter(){
- open();const host=panel;
+ if(panel)collapse(false);else open();const host=panel;
  while(busy&&panel===host)await new Promise(done=>setTimeout(done,50));
  if(host&&panel===host&&!room&&!waiting)await run(()=>enter());
 }
@@ -1047,6 +1098,71 @@ html body.mb-lk-docked>#mb-room-waiting{left:calc((100vw + var(--lk-offset))/2);
 #mb-livekit-panel :is([data-lobby]:has([data-self][hidden]),.mb-lk-tile:not(:has(video:not([hidden])))) [data-zoom]{display:none}
 #mb-livekit-panel [data-zoom] button{width:30px;min-height:30px;padding:0;border-radius:50%;background:#0b0e16b8;font-size:20px;line-height:1}
 #mb-livekit-panel[data-zoomed] :is([data-self],[data-face],.mb-lk-tile[data-local] video){cursor:grab;touch-action:none}
+#mb-livekit-panel :is([data-stage],[data-side]){display:contents}
+#mb-livekit-panel :is([data-stage],[data-side])>*{flex:none}
+#mb-livekit-panel:not([data-door]) :is([data-door-head],[data-name],[data-later]){display:none}
+#mb-livekit-panel[data-door]:focus{outline:none}
+#mb-livekit-panel[data-door]{
+ inset:0;width:100%;height:100%!important;top:0!important;max-width:none;max-height:none!important;z-index:10040;border:0;border-radius:0;display:block;overflow:auto;
+ background:radial-gradient(ellipse at 78% 12%,#392c78 0,#15163a 42%,#070a1c 78%);font-size:16px
+}
+#mb-livekit-panel[data-door]>header,#mb-livekit-panel[data-door] :is([data-tiles],[data-screen],[data-admissions],.mb-lk-tools,[data-board-demo],[data-quality]){display:none}
+#mb-livekit-panel[data-door] .mb-lk-body{
+ display:grid;grid-template:"stage head" 1fr "stage side" 1fr "more side" auto/minmax(0,1.35fr) minmax(290px,1fr);align-content:center;
+ gap:18px clamp(24px,4vw,56px);width:min(1080px,100%);min-height:100%;margin:auto;padding:max(20px,env(safe-area-inset-top)) clamp(16px,3vw,32px) max(20px,env(safe-area-inset-bottom));overflow:visible
+}
+#mb-livekit-panel[data-door] [data-door-head]{grid-area:head;align-self:end;display:grid;gap:12px}
+#mb-livekit-panel[data-door] [data-door-head] p{display:flex;align-items:center;gap:9px;font-weight:700;color:#d9d5f5}
+#mb-livekit-panel[data-door] [data-door-head] img{height:30px;width:auto}
+#mb-livekit-panel[data-door] h2{margin:0;font:750 clamp(25px,3.1vw,36px)/1.18 Inter,"Segoe UI",system-ui,sans-serif;color:#fff;text-wrap:balance}
+#mb-livekit-panel[data-door] [data-door-head] span{color:#c9cbe4;line-height:1.45}
+#mb-livekit-panel[data-door] [data-side]{grid-area:side;display:grid;gap:12px;align-content:start}
+#mb-livekit-panel[data-door] [data-background]{grid-area:more}
+#mb-livekit-panel[data-door] [data-stage]{grid-area:stage;align-self:center;position:relative;display:grid;gap:12px}
+#mb-livekit-panel[data-door] [data-lobby]{grid-area:1/1;display:grid;min-height:min(250px,38dvh);aspect-ratio:4/3;max-height:62dvh;border-radius:20px;border:1px solid #ffffff24;box-shadow:0 18px 50px #0007}
+#mb-livekit-panel[data-door] [data-lobby] svg{width:104px;height:104px;padding:27px;margin-bottom:112px;background:#654db5;color:#fff}
+#mb-livekit-panel[data-door] [data-check]{grid-area:1/1;place-self:center;margin-top:62px;z-index:1;width:auto;min-height:44px;padding:8px 20px;border-radius:22px;font-size:15px;background:#ffffff1f;border-color:#ffffff40;color:#fff}
+#mb-livekit-panel[data-door] .mb-lk-controls{position:relative;grid-area:1/1;display:flex;align-items:flex-end;justify-content:center;gap:16px;padding:16px;background:none;border:0;pointer-events:none}
+#mb-livekit-panel[data-door] .mb-lk-controls button{pointer-events:auto;flex:none;width:68px;height:68px;min-height:0;border-radius:50%;gap:2px;font-size:11.5px;background:#262b45e6;border-color:#ffffff38}
+#mb-livekit-panel[data-door] .mb-lk-controls button[aria-pressed=false]{background:#ba3045}
+#mb-livekit-panel[data-door] .mb-lk-controls .mb-lk-strike{stroke:#fff}
+#mb-livekit-panel[data-door] [data-zoom]{right:10px;top:10px;bottom:auto}
+#mb-livekit-panel[data-door] [data-name]{display:grid;gap:6px;font-weight:600}
+#mb-livekit-panel[data-door] [data-name] input{min-height:50px;width:100%;padding:8px 14px;border:1px solid #6f6aa3;border-radius:12px;background:#0b0e24;color:#fff;font:500 17px Inter,"Segoe UI",system-ui,sans-serif}
+#mb-livekit-panel[data-door] [data-name] input:focus-visible{outline:2px solid #a5b4fc;outline-offset:1px}
+#mb-livekit-panel[data-door] [data-name] small{font-size:13px;font-weight:450;color:var(--lk-muted)}
+#mb-livekit-panel[data-door] [data-join]{min-height:60px;border-radius:16px;font-size:19px;font-weight:700;background:#654db5;border-color:#a08be8;box-shadow:0 8px 26px #654db580}
+#mb-livekit-panel[data-door] [data-entry]{font-size:14px;order:1;text-align:center}
+#mb-livekit-panel[data-door] [data-later]{order:2;min-height:46px;font-size:15px;background:transparent;color:#d9d5f5}
+#mb-livekit-panel[data-door] [data-privacy]{order:3;font-size:12.5px;text-align:center}
+#mb-livekit-panel[data-door] [data-status]{font-size:15px}
+#mb-livekit-panel[data-door] [data-status]:empty{display:none}
+#mb-livekit-panel[data-door][data-waiting] [data-status]{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:14px;background:#ffffff14;font-size:17px;font-weight:600}
+#mb-livekit-panel[data-door][data-waiting] [data-status]::before{content:'';flex:none;width:20px;height:20px;border:3px solid #ffffff3d;border-top-color:#c4b5fd;border-radius:50%;animation:mb-lk-turn 1s linear infinite}
+@keyframes mb-lk-turn{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){#mb-livekit-panel[data-door] [data-status]::before{animation-duration:4s!important}}
+@media(max-width:760px){
+ #mb-livekit-panel[data-door] .mb-lk-body{grid-template:"head" auto "stage" auto "side" auto "more" auto/minmax(0,1fr);gap:14px;max-width:520px}
+ #mb-livekit-panel[data-door] [data-door-head]{text-align:center;gap:8px}
+ #mb-livekit-panel[data-door] [data-door-head] p{justify-content:center}
+ #mb-livekit-panel[data-door] [data-door-head] span{font-size:14.5px}
+ #mb-livekit-panel[data-door] [data-lobby]{aspect-ratio:16/11;min-height:210px;max-height:38dvh}
+ #mb-livekit-panel[data-door] [data-lobby] svg{width:64px;height:64px;padding:16px;margin-bottom:124px}
+ #mb-livekit-panel[data-door] [data-check]{margin-top:0;min-height:40px}
+ #mb-livekit-panel[data-door] .mb-lk-controls{padding:10px}
+ #mb-livekit-panel[data-door] .mb-lk-controls button{width:62px;height:62px}
+}
+@media(max-height:460px) and (min-width:600px){
+ #mb-livekit-panel[data-door] .mb-lk-body{gap:10px 24px;padding-top:12px;padding-bottom:12px}
+ #mb-livekit-panel[data-door] h2{font-size:22px}
+ #mb-livekit-panel[data-door] :is([data-door-head] :is(p,span),[data-name] small){display:none}
+ #mb-livekit-panel[data-door] [data-side]{gap:8px}
+ #mb-livekit-panel[data-door] [data-lobby]{aspect-ratio:4/3;min-height:0;max-height:calc(100dvh - 70px)}
+ #mb-livekit-panel[data-door] [data-lobby] svg{width:64px;height:64px;padding:16px;margin-bottom:124px}
+ #mb-livekit-panel[data-door] [data-check]{margin-top:0}
+ #mb-livekit-panel[data-door] [data-name] input{min-height:44px}
+ #mb-livekit-panel[data-door] [data-join]{min-height:52px}
+}
 #mb-livekit-panel [data-level]{display:flex;align-items:center;gap:7px;color:var(--lk-muted)}
 #mb-livekit-panel [data-level] b{flex:1;height:8px;border-radius:4px;background:#2c323f;overflow:hidden}
 #mb-livekit-panel [data-level] i{display:block;height:100%;background:var(--lk-green);transform:scaleX(0);transform-origin:left;transition:transform .08s linear}
@@ -1203,5 +1319,5 @@ function callVideos(){
  for(const [track,el] of media)if(track.kind==='video'&&el.videoWidth&&!track.isMuted)list.push({el,screen:!!el.dataset.screen});
  return list;
 }
-window.mbLivekitPanel=Object.freeze({open,enter:openAndEnter,close:shutdown,checkClient,refreshAccess,refreshCall,callAudio,callVideos});
+window.mbLivekitPanel=Object.freeze({open:()=>open(),invite,enter:openAndEnter,close:shutdown,checkClient,refreshAccess,refreshCall,callAudio,callVideos});
 })();

@@ -137,9 +137,28 @@ const OVAL=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,3
 const LIPS=[61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185],MOUTH=[78,95,88,178,87,14,317,402,318,324,308,415,310,311,312,13,82,81,80,191];
 const EYES=[{lid:[33,246,161,160,159,158,157,173,133],fold:[247,30,29,27,28,56,190],low:[33,7,163,144,145]},{lid:[263,466,388,387,386,385,384,398,362],fold:[467,260,259,257,258,286,414],low:[263,249,390,373,374]}];
 const CHEEKS=[{at:[50,205],side:123,front:36},{at:[280,425],side:352,front:266}];
-// How much of the colour is laid on. The teacher found the full amount too much.
-const AMOUNT=.5;
-let marks=null,strength=0;
+const BROWS=[[70,63,105,66,107,190,56,28,27,29,30,247],[300,293,334,296,336,414,286,258,257,259,260,467]];
+// How dark each part is. The teacher wants the cheeks and lips barely tinted, the brows and lashes a little stronger.
+const CHEEK=.1,LIP=.12,BROW=.6,LASH=.42;
+let marks=null,hairs=null,spot=null,strength=0;
+// The brows get darker by their own hairs: what is darker than the skin around it is laid over the picture once more.
+// So nothing is drawn beside a brow, whatever its shape, and the skin keeps its colour.
+function brows(x,at,mw,mh){
+ hairs||=canvas(mw,mh);spot||=canvas(8,4);
+ if(hairs.width!==mw||hairs.height!==mh){hairs.width=mw;hairs.height=mh}
+ const m=hairs.getContext('2d'),s=spot.getContext('2d'),k=x.canvas.width/mw;m.globalCompositeOperation='source-over';m.clearRect(0,0,mw,mh);m.imageSmoothingQuality=s.imageSmoothingQuality='high';
+ for(const brow of BROWS){
+  const list=brow.map(at),xs=list.map(p=>p[0]),ys=list.map(p=>p[1]),left=Math.max(0,Math.floor(Math.min(...xs))),top=Math.max(0,Math.floor(Math.min(...ys))),w=Math.min(mw,Math.ceil(Math.max(...xs)))-left,h=Math.min(mh,Math.ceil(Math.max(...ys)))-top;
+  if(w<4||h<3)continue;
+  m.globalCompositeOperation='source-over';m.drawImage(x.canvas,left*k,top*k,w*k,h*k,left,top,w,h);
+  s.globalCompositeOperation='source-over';s.drawImage(hairs,left,top,w,h,0,0,8,4);
+  s.globalCompositeOperation='difference';s.fillStyle='#fff';s.fillRect(0,0,8,4);
+  m.globalCompositeOperation='color-dodge';m.drawImage(spot,0,0,8,4,left,top,w,h);
+ }
+ m.globalCompositeOperation='destination-in';m.beginPath();
+ for(const brow of BROWS){brow.forEach((i,n)=>n?m.lineTo(...at(i)):m.moveTo(...at(i)));m.closePath()}
+ m.fill();
+}
 // Colour is laid over the picture by multiplying, so the skin, the light on the lips and the features show through.
 // Half of the picture's size makes the edges soft. Without a face there is nothing to paint.
 function paint(x,points){
@@ -157,18 +176,30 @@ function paint(x,points){
  CHEEKS.forEach((c,n)=>{
   const [a,b]=c.at.map(at),r=size*.17,wide=Math.min(1,away(at(c.side),at(c.front))/(size*.24));if(wide<.25)return;
   m.save();m.translate((a[0]*2+b[0])/3,(a[1]*2+b[1])/3);m.rotate(tilt+(n?-.35:.35));m.scale(wide,.72);
-  const g=m.createRadialGradient(0,0,0,0,0,r);g.addColorStop(0,'rgba(240,120,130,.34)');g.addColorStop(.5,'rgba(240,120,130,.2)');g.addColorStop(1,'rgba(240,120,130,0)');
+  const g=m.createRadialGradient(0,0,0,0,0,r);g.addColorStop(0,`rgba(240,120,130,${CHEEK})`);g.addColorStop(.5,`rgba(240,120,130,${CHEEK*.6})`);g.addColorStop(1,'rgba(240,120,130,0)');
   m.fillStyle=g;m.fillRect(-r,-r,r*2,r*2);m.restore();
  });
  m.restore();
  m.lineCap=m.lineJoin='round';
  for(const eye of EYES){
-  m.fillStyle='rgba(140,95,100,.2)';m.beginPath();line([...eye.lid,...[...eye.fold].reverse()]);m.closePath();m.fill();
-  m.strokeStyle='rgba(50,32,36,.62)';m.lineWidth=Math.max(.7,size*.011);m.beginPath();line(eye.lid);m.stroke();
-  m.strokeStyle='rgba(70,45,50,.24)';m.lineWidth=Math.max(.5,size*.007);m.beginPath();line(eye.low);m.stroke();
+  m.fillStyle='rgba(140,95,100,.1)';m.beginPath();line([...eye.lid,...[...eye.fold].reverse()]);m.closePath();m.fill();
+  m.strokeStyle=`rgba(50,32,36,${LASH})`;m.lineWidth=Math.max(.7,size*.011);m.beginPath();line(eye.lid);m.stroke();
+  // Lashes: short hairs along the outer part of the lid, longer towards the corner. They go down with a closing eye.
+  const outer=at(eye.lid[0]),inner=at(eye.lid.at(-1)),span=away(outer,inner);
+  if(span>size*.08){
+   const open=Math.min(1,away(at(eye.lid[4]),at(eye.low[3]))/(span*.22)),ox=(outer[0]-inner[0])/span,oy=(outer[1]-inner[1])/span,side=ox<0?-1:1,ux=oy*side,uy=-ox*side,up=open*2-1;
+   m.lineWidth=Math.max(.5,size*.0045);m.beginPath();
+   for(let n=0;n<5;n+=.5){
+    const a=at(eye.lid[Math.floor(n)]),b=at(eye.lid[Math.ceil(n)]),px=(a[0]+b[0])/2,py=(a[1]+b[1])/2,out=.9-n*.16,long=span*(.15-n*.014);
+    m.moveTo(px,py);m.lineTo(px+(ox*out+ux*up)*long,py+(oy*out+uy*up)*long);
+   }
+   m.stroke();
+  }
+  m.strokeStyle='rgba(70,45,50,.12)';m.lineWidth=Math.max(.5,size*.007);m.beginPath();line(eye.low);m.stroke();
  }
- m.fillStyle='rgba(205,70,100,.43)';m.beginPath();line(LIPS);m.closePath();line(MOUTH);m.closePath();m.fill('evenodd');
- x.save();x.globalAlpha=strength*AMOUNT;x.globalCompositeOperation='multiply';x.imageSmoothingQuality='high';x.drawImage(marks,0,0,w,h);x.restore();
+ m.fillStyle=`rgba(205,70,100,${LIP})`;m.beginPath();line(LIPS);m.closePath();line(MOUTH);m.closePath();m.fill('evenodd');
+ brows(x,at,mw,mh);
+ x.save();x.globalCompositeOperation='multiply';x.imageSmoothingQuality='high';x.globalAlpha=strength*BROW;x.drawImage(hairs,0,0,w,h);x.globalAlpha=strength;x.drawImage(marks,0,0,w,h);x.restore();
 }
 // Looks for the face beside the rest of the work. Whatever goes wrong here, the picture itself goes on.
 function finder(){
