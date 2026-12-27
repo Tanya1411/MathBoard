@@ -259,6 +259,10 @@ try:
         teacher.context.route("**/face-landmarker.task", lambda r: r.abort())
         t.locator("[data-makeup='1']").click()
         expect(t.locator("[data-status]")).to_contain_text("Відео працює без нього", timeout=60000)
+        # The regular check of the state must not wipe the explanation off.
+        t.locator("[data-refresh]").click()
+        teacher.wait_for_timeout(1500)
+        expect(t.locator("[data-status]")).to_contain_text("Відео працює без нього")
         began = teacher.evaluate("document.querySelector('[data-self]').currentTime")
         teacher.wait_for_function("n=>document.querySelector('[data-self]').currentTime>n+.5", arg=began, timeout=15000)
         pupil.evaluate("localStorage.setItem('mb-camera-makeup','1')")

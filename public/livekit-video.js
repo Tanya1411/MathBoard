@@ -14,6 +14,8 @@ const inCall=()=>connected()||!!room&&['reconnecting','signalReconnecting'].incl
 // so a live call survives a short outage of the board server, but not a long one.
 const ACCESS_GRACE=60000;
 let unverifiedSince=0,notice='';
+// What went wrong with the camera's picture stays readable for a while: the regular check must not wipe it off.
+let trouble='',troubleUntil=0;
 // The teacher ends the lesson for everyone. A pupil who has asked to come in waits here with the chosen devices.
 let preview=null,waiting=null,prompting=false,soundBlocked=false,teacherSeen=false,teacherGone=0,relayWhy='';
 const TEACHER_GRACE=120000;
@@ -303,7 +305,7 @@ function removeParticipant(p){
  tiles.get(p.identity)?.remove();tiles.delete(p.identity);updateParticipants();
 }
 function disconnect(){const old=room;room=null;soundBlocked=false;teacherSeen=false;teacherGone=0;epoch++;clearInterval(measureTimer);clearMedia();if(old)Promise.resolve(old.disconnect()).catch(()=>{});render();}
-function shutdown(){endPreview();door='';wish={mic:true,camera:true};clearTimeout(accessTimer);releaseDock();clearTimeout(poll);poll=null;notice='';unverifiedSince=0;disconnect();waiting=null;panel?.remove();panel=null;state=null;busy=false;collapsed=false;window.dispatchEvent(new Event('mb-call-panel'));document.querySelector('#mb-livekit-open')?.setAttribute('aria-expanded','false');}
+function shutdown(){endPreview();trouble='';door='';wish={mic:true,camera:true};clearTimeout(accessTimer);releaseDock();clearTimeout(poll);poll=null;notice='';unverifiedSince=0;disconnect();waiting=null;panel?.remove();panel=null;state=null;busy=false;collapsed=false;window.dispatchEvent(new Event('mb-call-panel'));document.querySelector('#mb-livekit-open')?.setAttribute('aria-expanded','false');}
 function description(){
  if(state?.stopping)return 'Завершення відеозустрічі не підтверджено. Власник може повторити дію.';
  if(!state?.configured)return 'Відеозв’язок ще не налаштовано на сервері.';
@@ -362,7 +364,7 @@ async function refresh(){
  else room?.accept?.(next.people);
  watchTeacher();
  if(!panel)return true;
- render();say(description());
+ render();say(trouble&&Date.now()<troubleUntil?trouble:description());
  return true;
 }
 function finished(message){shutdown();api()?.tell?.(message);}
@@ -592,7 +594,7 @@ async function allowDevices(hold=false,want={mic:true,camera:true}){
  }
 }
 const HD={video:{width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30,max:30}}};
-const cameraView=()=>loadPeer('./camera-view.js','mbCamera').then(view=>{view.onTrouble(message=>{if(panel)say(message)});if(state)view.offer(!!state.owner);return view},()=>null);
+const cameraView=()=>loadPeer('./camera-view.js','mbCamera').then(view=>{view.onTrouble(message=>{trouble=message;troubleUntil=Date.now()+20000;if(panel)say(message)});if(state)view.offer(!!state.owner);return view},()=>null);
 // LiveKit opens the plain camera itself. A picture with a background, or a camera that is already being checked, is given to it.
 async function setCamera(r,on){
  const p=r.localParticipant;
@@ -715,6 +717,7 @@ async function zoomCamera(by){
 // The camera may be checked, sent directly or sent by LiveKit. The new picture goes wherever the old one went.
 async function changeCamera(view,change,undo){
  const host=panel,byLiveKit=!!room&&!room.peer&&!room.ownCamera&&!!room.localParticipant?.isCameraEnabled&&!view.live;
+ trouble='';
  const track=await change(),r=room;
  if(host!==panel||track===false)return track;
  if(preview?.camera&&!r)await showPreview(preview);
@@ -733,7 +736,8 @@ async function changeMakeup(on){
  const host=panel,view=await cameraView();if(!view)return;const before=view.makeup;
  try{
   await changeCamera(view,()=>view.dress(on),()=>view.dress(before));
-  if(host===panel)say(on?'Легкий мейк увімкнено. Він з’явиться за кілька секунд, і так вас бачитимуть інші.':'Без мейку.');
+  // On a slow device the model may have failed by now, and its explanation stays.
+  if(host===panel&&!(on&&view.unpainted))say(on?'Легкий мейк увімкнено. Він з’явиться за кілька секунд, і так вас бачитимуть інші.':'Без мейку.');
  }finally{if(host===panel)paintBackgrounds()}
 }
 async function chooseBackground(id){

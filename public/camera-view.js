@@ -140,7 +140,7 @@ const CHEEKS=[{at:[50,205],side:123,front:36},{at:[280,425],side:352,front:266}]
 const BROWS=[[70,63,105,66,107,190,56,28,27,29,30,247],[300,293,334,296,336,414,286,258,257,259,260,467]];
 // How dark each part is. The teacher wants the cheeks and lips barely tinted, the brows and lashes a little stronger.
 const CHEEK=.1,LIP=.12,BROW=.6,LASH=.42;
-let marks=null,hairs=null,spot=null,strength=0;
+let unpainted=false,marks=null,hairs=null,spot=null,strength=0;
 // The brows get darker by their own hairs: what is darker than the skin around it is laid over the picture once more.
 // So nothing is drawn beside a brow, whatever its shape, and the skin keeps its colour.
 function brows(x,at,mw,mh){
@@ -218,7 +218,7 @@ function finder(){
   },
   stop(){f.dead=true;worker.terminate();answer(null)}
  };
- const fail=()=>{if(f.dead)return;f.stop();trouble('Мейк на цьому пристрої не вмикається. Відео працює без нього.')};
+ const fail=()=>{if(f.dead)return;f.stop();unpainted=true;trouble('Мейк на цьому пристрої не вмикається. Відео працює без нього.')};
  worker.onerror=fail;
  worker.onmessage=({data})=>{if(data.error)fail();else if(data.ready)ready=true;else answer(data.points)};
  worker.postMessage({face:true});
@@ -395,7 +395,7 @@ async function improve(level){
  return live()?apply():null;
 }
 // Light make-up, on or off. Answers like choose.
-async function dress(on){makeup=!!on;keep(MAKEUP,on?'1':'0');return live()?apply():null}
+async function dress(on){makeup=!!on;unpainted=false;keep(MAKEUP,on?'1':'0');return live()?apply():null}
 // The page says whether this person may use make-up here.
 function offer(on){offered=!!on}
 // One step closer (1) or farther (-1). Answers like choose, and with false at the end of the way.
@@ -427,5 +427,5 @@ async function sample(id){
  if(!DRAW[id])return null;
  const c=canvas(160,90);DRAW[id](c.getContext('2d'),160,90);return c.toDataURL();
 }
-window.mbCamera=Object.freeze({dress,offer,get makeup(){return painted()},improve,LOOKS,get look(){return look},step,move,get zoom(){return scale()},get far(){return far()},get plain(){return plain()},get face(){return effect?.face||null},open,adopt,close,choose,setOwn,sample,CHOICES,get choice(){return choice},get live(){return live()},get track(){return output},onTrouble(fn){trouble=fn}});
+window.mbCamera=Object.freeze({dress,offer,get makeup(){return painted()},get unpainted(){return unpainted},improve,LOOKS,get look(){return look},step,move,get zoom(){return scale()},get far(){return far()},get plain(){return plain()},get face(){return effect?.face||null},open,adopt,close,choose,setOwn,sample,CHOICES,get choice(){return choice},get live(){return live()},get track(){return output},onTrouble(fn){trouble=fn}});
 })();
