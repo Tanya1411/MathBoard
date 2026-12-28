@@ -37,7 +37,7 @@ document.head.append($('style',{textContent:`
 .page-card[data-closed] .mb-page-lock{background:var(--mm-fill,#654db5);color:#fff}
 .page-card[data-closed] .page-thumb{opacity:.45}
 body:is(.lesson-presenting,.mb939-classroom,.mb128-student-mode) :is(#mb-page-state,#mb-page-menu,#mb-block-steps,.mb-page-lock){display:none!important}
-body:has(#mb-page-menu) :is(#mb311-sync-badge,#mb-room-places,#mb-room-participant){visibility:hidden}
+body:has(#mb-page-menu) :is(#mb-room-access,#mb311-sync-badge,#mb-room-places,#mb-room-participant){visibility:hidden}
 #mb-page-menu .go[aria-current]{border-color:var(--accent);color:var(--accent)}
 #mb-block-steps{position:absolute;z-index:18;right:6px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:6px}
 #mb-block-steps button{display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);box-shadow:0 3px 12px #0003;cursor:pointer}
@@ -49,6 +49,7 @@ body:has(#mb-page-menu) :is(#mb311-sync-badge,#mb-room-places,#mb-room-participa
 #mb-teacher-only .left button{left:auto;right:-2px}
 @media(pointer:coarse){#mb-teacher-only button{min-height:40px}}
 @media(max-width:700px){#mb-page-menu{right:6px;bottom:54px}}
+@media(max-height:480px){#mb-page-menu{bottom:60px;max-height:calc(100% - 66px)}}
 @media(max-width:480px){#mb-page-menu{bottom:98px}#mb-page-state{font-size:12px}}
 `}));
 

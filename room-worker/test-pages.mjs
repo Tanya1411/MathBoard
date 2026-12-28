@@ -91,7 +91,11 @@ assert.deepEqual(pages(merged),[[1,2,10,13],[],[],[12]]);assert.deepEqual(pages(
 
 // What a pupil may not do.
 const attempt=async(change,expect=423)=>{const d=JSON.parse((await read(me)).raw);change(d);await write(me,revision,JSON.stringify(d),expect)};
-await attempt(d=>{d.pages[0][0].x=99});await attempt(d=>{d.pages[0].splice(1,1)});await attempt(d=>{d.pages[0][0].studentWork=true});
+await attempt(d=>{d.pages[0][0].x=99});await attempt(d=>{d.pages[0].splice(1,1)});
+// A pupil's page of an older version calls the teacher's object the pupil's own: the room does not believe it.
+await attempt(d=>{d.pages[0][0].studentWork=true},200);assert(!('studentWork' in JSON.parse((await read(own)).raw).pages[0][0]));
+{const plain=board([[point(1),point(2,{studentWork:true})]],[{}]),d=JSON.parse(plain);d.pages[0][0].studentWork=true;d.pages[0].push(point(3,{studentWork:true}));
+ assert.deepEqual(JSON.parse(unveil(JSON.stringify(d),plain)).pages[0].map(o=>o.studentWork===true),[false,true,true])}
 await attempt(d=>{d.pages[1].push(point(40))});await attempt(d=>{delete d.lessonV4.pages[1].access});await attempt(d=>{d.pages.splice(1,1);d.lessonV4.pages.splice(1,1)});await attempt(d=>{delete d.lessonV4.pages[0].studentLocked});
 assert.deepEqual(pages(await read(own)),[[1,2,10,13],[5,6,11],[],[12]]);
 {const d=JSON.parse((await read(me)).raw);d.pages[0]=d.pages[0].filter(o=>o._id!==10);d.pages[0].find(o=>o._id===13).x=7;revision=(await write(me,revision,JSON.stringify(d))).revision}

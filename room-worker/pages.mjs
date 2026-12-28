@@ -76,8 +76,15 @@ export function hiddenFrom(raw){return marked(raw)?hiddenIds(JSON.parse(raw)):ne
 // A board from a pupil, completed with what they were not shown. `base` is the version it was made from.
 // Returns null when marked pages were moved, removed or filled: their order belongs to the teacher.
 export function unveil(sent,base){
- if(!marked(base)&&!marked(sent))return sent;
+ const claims=sent.includes('"studentWork":true');
+ if(!claims&&!marked(base)&&!marked(sent))return sent;
  const d=JSON.parse(sent),b=JSON.parse(base),hidden=hiddenIds(b);let changed=false;
+ // Whose an object is was settled when it came to the room. Pages of an older version of the site
+ // marked what the teacher had just added as the pupil's.
+ if(claims){
+  const others=new Set(b.pages.flat().filter(o=>o.studentWork!==true).map(o=>o._id));
+  for(const page of d.pages)for(const o of page)if(o.studentWork===true&&others.has(o._id)){delete o.studentWork;changed=true}
+ }
  // An object under the number of a hidden one would take its place.
  if(hidden.size&&d.pages.some(page=>page.some(o=>hidden.has(o._id))))return null;
  for(const page of d.pages)for(const o of page)if(o.teacherOnly!==undefined){delete o.teacherOnly;changed=true}
