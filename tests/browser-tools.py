@@ -319,6 +319,28 @@ try:
             assert not errors, errors
             ctx.close()
 
+        # A power stays a power when it is written after a pause and low beside its digit,
+        # wherever the hand's own line was between the lines of the grid.
+        ctx, page, errors = open_board(browser, viewport={"width": 1440, "height": 900})
+        area = page.locator("#wrap canvas").first.bounding_box()
+        for shift in (0, 8, 15, 23):
+            for size, lift in ((.5, .65), (.6, .45), (.5, .4)):
+                page.evaluate("window.mb19.selectTool('pen')")
+                page.click('.mb669-tool[aria-label="Охайне письмо"]')
+                ink(digit(300, 400 + shift, 34))
+                page.wait_for_timeout(1350)
+                base_sign, = boxes(1)
+                full = base_sign["Y"] - base_sign["y"]
+                ink(digit(area["x"] + base_sign["X"] + 3, area["y"] + base_sign["Y"] - full * lift, full * size))
+                page.wait_for_timeout(1350)
+                power, = boxes(1)
+                assert 0 < power["x"] - base_sign["X"] < 9, (shift, size, lift, base_sign, power)
+                assert power["Y"] < base_sign["Y"] - full * .25, (shift, size, lift, base_sign, power)
+                page.keyboard.press("Control+z")
+                page.keyboard.press("Control+z")
+        assert not errors, errors
+        ctx.close()
+
         # Brackets keep to the signs they enclose and take no cell, with or without a pause after them.
         def bracket(x, y, h, side, low=.12):
             tall = h * (1.12 + low)

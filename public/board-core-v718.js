@@ -13768,7 +13768,9 @@ window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount,titleFor:o=>o.type==
  function cellFit(tall,g){const n=tall<g*1.7?1:Math.max(2,Math.round(tall/g-.2));return {cell:g*n,scale:clamp(g*n*.9/tall,.5,1.8)}}
  // A small sign above the line, such as a power.
  // `hand` is the size of the writing before it was scaled to the cells.
- const isRaised=(b,base,tall,hand=tall)=>b.cy<base-tall*.6&&(b.h<tall*.85&&b.Y<base-tall*.35||b.h<hand*.85&&b.Y<base-tall*.5);
+ const isRaised=(b,base,tall,hand=tall)=>b.cy<base-tall*.6&&(b.h<tall*.85&&b.Y<base-tall*.35||b.h<Math.max(tall,hand*.85)&&b.Y<base-tall*.5)||isSmallPower(b,base,tall);
+ // Many people write the power low, with its bottom only a third of the way up the digit.
+ const isSmallPower=(b,base,tall)=>b.h<tall*.66&&b.h>tall*.25&&b.cy<base-tall*.5&&b.Y<base-tall*.25;
  // Plus, minus, equals and other small signs that float above the line stand at half the height of digits.
  function isOperator(ss,p,base,tall){
   const b=p.b,parts=p.ids.map(i=>bounds([ss[i]])),flat=q=>q.w>=tall*.15&&q.w<=tall*1.1&&q.h<=q.w*.45;
@@ -13872,9 +13874,12 @@ window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount,titleFor:o=>o.type==
   const size=high(fresh.filter(p=>!bracket(p)&&!isRaised(p.b,base,tall,hand)).map(p=>p.b.h).filter(h=>h>=tall*.45)),scale=[1,prior.scale].sort((a,b)=>Math.abs(Math.log(size*a/tall||1))-Math.abs(Math.log(size*b/tall||1)))[0]||1,wrote=Math.max(size,tall);
   // A letter such as y hangs below the line: its top is too low for a full sign.
   const hangs=p=>!kept.every(bracket)&&p.b.Y-base>wrote*.2&&base-p.b.y<wrote*.68;
-  const near=p=>!bracket(p)&&p.b.h>=wrote*.45&&!hangs(p)&&Math.min(Math.abs(base-p.b.Y),Math.abs(prior.sourceBase-p.b.Y))<=Math.max(g*.48,wrote*.36),bodies=fresh.filter(near),ahead=fresh.length?fresh[0].b.x-Math.max(...kept.filter(q=>q.b.cx<fresh[0].b.cx).map(q=>q.b.X)):0,
+  const ahead=fresh.length?fresh[0].b.x-Math.max(...kept.filter(q=>q.b.cx<fresh[0].b.cx).map(q=>q.b.X)):0,
    // The hand went on along its own line, past the signs that have moved into the cells.
-   drifted=Number.isFinite(ahead)&&ahead>tall&&Math.abs(fresh[0].b.x-writtenEdge([...old]))<hand*1.6,line=quant(bodies.map(p=>p.b.Y),.5)||(drifted?prior.sourceBase:base);
+   drifted=Number.isFinite(ahead)&&ahead>tall&&Math.abs(fresh[0].b.x-writtenEdge([...old]))<hand*1.6,
+   // A power beside aligned signs must not be taken for a digit that sets the line, even when it ends near the line of the hand.
+   lifted=p=>!drifted&&(isSmallPower(p.b,base,tall)||p.b.h<tall*.9&&p.b.Y<base-tall*.55),
+   near=p=>!bracket(p)&&!lifted(p)&&p.b.h>=wrote*.45&&!hangs(p)&&Math.min(Math.abs(base-p.b.Y),Math.abs(prior.sourceBase-p.b.Y))<=Math.max(g*.48,wrote*.36),bodies=fresh.filter(near),line=quant(bodies.map(p=>p.b.Y),.5)||(drifted?prior.sourceBase:base);
   let run=[];const place=()=>{if(!run.length)return;
    const before=kept.filter(q=>q.b.cx<run[0].b.cx).sort((a,b)=>b.b.X-a.b.X)[0]||null,spots=cellColumns(run,{bracket,tall:wrote,hand:Math.max(hand,wrote),full:tall,scale,cell,left,base:line,taken,before,reach:before?writtenEdge(before.ids):-Infinity,start:p=>Math.round((p.b.cx-left)/cell-.5),sign:(p,l)=>isOperator(ss,p,l,wrote)||drifted&&isOperator(ss,p,base,wrote)});
    for(const p of run){const spot=spots.get(p),at=left+spot.at,body=bodies.includes(p),even=body?evenHeight(p.b.h*scale,tall):1;
