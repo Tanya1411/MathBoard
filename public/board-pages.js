@@ -48,7 +48,7 @@ document.head.append($('style',{textContent:`
 #mb-stages .list{position:relative;display:flex;gap:4px;min-width:0;overflow-x:auto;overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-x}#mb-stages .list::-webkit-scrollbar{display:none}
 #mb-stages button{flex:none;display:flex;align-items:center;gap:6px;max-width:240px;min-height:28px;box-sizing:border-box;padding:3px 11px;border:0;border-radius:7px;background:none;color:inherit;font:inherit;cursor:pointer;touch-action:pan-x;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #mb-stages button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#mb-stages svg{flex:none;width:15px;height:15px}
-#mb-stages button:hover,#mb-stages [aria-current]{background:var(--accent-soft)}#mb-stages [data-closed]{color:var(--muted)}#mb-stages [data-next]{background:var(--mm-fill,#654db5);color:#fff}
+#mb-stages button:hover{background:var(--accent-soft)}#mb-stages [data-closed]{color:var(--muted)}#mb-stages [data-next]{color:inherit;box-shadow:inset 0 0 0 1px #7c63d1}#mb-stages [aria-current]{background:var(--mm-fill,#654db5);color:#fff}
 #mb-stages .moving{position:relative;z-index:1;background:var(--accent-soft);box-shadow:0 3px 10px #0005;cursor:grabbing}
 #mb-stages input{box-sizing:content-box;min-width:4ch;max-width:200px;height:26px;padding:0 9px;border:1px solid var(--accent);border-radius:7px;background:none;color:inherit;font:inherit}
 #mb-stages input::selection{background:var(--mm-fill,#654db5);color:#fff}
@@ -76,7 +76,7 @@ body:has(#mb-page-menu) :is(#mb-room-access,#mb311-sync-badge,#mb-room-places,#m
 
 const good=b=>b&&typeof b.name==='string'&&[b.x,b.y,b.w,b.h].every(Number.isFinite)&&b.w>=1&&b.h>=1;
 const blocksOf=page=>page.blocks.filter(good).slice(0,MOST);
-const steps=[],lastBlock=new Map();
+const steps=[],lastBlock=new Map(),lastStage=new Map();
 let frames=null,placing=0,tabs=null,naming=null,tap=0,gather=null;
 let state=null,cover=null,menu=null,launch=null,renaming=-1,queued=0,drawn='',moving=false;
 
@@ -195,6 +195,7 @@ function pickStage(stage){
 }
 function setStage(block,open){
  if(!(open?api.openStage(block):api.closeStage(block)))return;
+ if(open)lastStage.set(api.page,block.stage);
  if(open)lastBlock.set(api.page,blocksOf(api.list()[api.page]).findIndex(b=>b.stage===block.stage));
  api.say(open?'Етап «'+block.name+'» відкрито для учня.':'Етап «'+block.name+'» закрито.');window.mbRoomTouch?.();
 }
@@ -248,6 +249,14 @@ function blockAt(blocks){
  if(holds(blocks[last]))return last;
  const here=blocks.findIndex(holds);return here>=0?here:Math.min(last,blocks.length-1);
 }
+// The stage the lesson is at: the one opened or chosen last while it is on the screen, else the one in the middle.
+// On a shared board pupils are never at a closed stage. A board just loaded is at the last open one.
+function stageAt(blocks){
+ const v=api.screen(),stages=blocks.filter(b=>b.stage&&!(api.shared&&b.closed)),last=stages.find(b=>b.stage===lastStage.get(api.page));
+ const inside=(x,y,b)=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h,seen=v&&{x:v.x-v.w/2,y:v.y-v.h/2,w:v.w,h:v.h};
+ if(last&&seen&&inside(last.x+last.w/2,last.y+last.h/2,seen))return last;
+ return v&&stages.find(b=>inside(v.x,v.y,b))||last||(api.shared?stages.at(-1):null);
+}
 function stepBlock(delta){
  const blocks=blocksOf(api.list()[api.page]),to=blockAt(blocks)+delta;
  if(to<0||to>=blocks.length)return;
@@ -268,7 +277,8 @@ function paintSteps(){
   b.hidden=!blocks.length;b.style.display=b.hidden?'none':'';b.disabled=!next;
   const label=word+' блок'+(next?': '+next.name:'');if(b.title!==label){b.title=label;b.setAttribute('aria-label',label)}
  }
- if(tabs)for(const b of tabs.firstChild.children){if(b.dataset.stage===blocks[at]?.stage)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')}
+ const now=tabs&&stageAt(blocks)?.stage;
+ if(tabs)for(const b of tabs.firstChild.children){if(b.dataset.stage===now)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')}
  menu?.querySelectorAll('.go').forEach((b,k)=>{if(k===at)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')});
 }
 // Frames around answers and hints that pupils do not see, each with its button.
@@ -300,6 +310,7 @@ window.mbBoardPagesDrawn=()=>{if(!placing)placing=requestAnimationFrame(()=>{pla
 function showBlock(block,close=true){
  if(window.mbRoomOwnStep&&!window.mbRoomOwnStep()){api.say('Під час пояснення сторінку гортає вчитель.');return false}
  lastBlock.set(api.page,blocksOf(api.list()[api.page]).findIndex(b=>b.name===block.name&&b.x===block.x&&b.y===block.y));
+ if(block.stage)lastStage.set(api.page,block.stage);
  const shown=api.showBlock(block);window.mbRoomTouch?.();
  if(close&&(innerWidth<=700||window.mbPupil))closeMenu();
  return shown;
