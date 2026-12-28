@@ -431,6 +431,9 @@ try:
         wait_for(lambda: len(pens(pupil)) == 1, pupil)
         assert ahead.inner_text().split("\n") == ["Відкрити: Правило", "2 з 3"]
         assert names(pupil) == ["Розминка"]
+        # The save badge does not cover what the board says about it.
+        said, badge = [teacher.locator(s).bounding_box() for s in ("#msg", "#mb311-sync-badge")]
+        assert said["x"] + said["width"] < badge["x"] or said["y"] + said["height"] < badge["y"], (said, badge)
         # Undo does not take an open stage away from the pupil.
         teacher.evaluate("document.activeElement?.blur()")
         teacher.keyboard.press("Control+z")

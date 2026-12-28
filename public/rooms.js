@@ -1918,6 +1918,8 @@ function installAccessButton(){
   html body .bar>.top>#mb-room-access+#mb-livekit-open{margin-left:0!important}
   html body>#mb-room-access{position:fixed;right:12px;bottom:65px;z-index:1001;display:grid;place-items:center;width:44px;height:44px;padding:0;overflow:visible;background:#ffdf70;color:#262014;border:1px solid #dbb746;border-radius:9px;box-shadow:0 2px 8px #070a1c30}
   html body>#mb-room-access span{display:none}
+  /* The save badge stands where short messages are, so on a shared board they go to the other side. */
+  body:not(.mb1708-mobile):has(>#mb311-sync-badge) #wrap>#msg{right:auto;left:12px;bottom:64px!important}
   html body:has(>#mb-room-access) #mb311-sync-badge{right:64px;max-width:calc(100vw - 76px);min-height:44px}
   html body .bar>.top>#mb-room-access:hover{background:#ffedac!important}
   #mb-room-access b:not([hidden]){position:absolute;right:-4px;top:-5px;min-width:18px;padding:0 3px;box-sizing:border-box;line-height:18px;font-size:11px;color:white;background:#b51a40;border-radius:12px;box-shadow:0 0 0 2px var(--panel,#101528);z-index:1}
@@ -2778,13 +2780,12 @@ function installParticipantStyle(){
  #mb-room-panel li{display:grid;gap:5px;padding:9px;background:#222731;border:1px solid #383f4b;border-radius:10px;min-width:0}
  #mb-room-panel li strong:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#9099a7;margin-right:6px}
  body:not(:has(#mb310-rooms [data-cursor-names]:not(:checked),#mb-livekit-panel[data-starting-share],#mb-livekit-panel [data-share][aria-pressed="true"])) #mb-room-panel [data-private-name]~[data-number]{display:none}
- #mb-room-panel li strong [data-rename]{min-height:28px;width:28px;padding:0;margin-left:6px;background:none;border:0}
+ #mb-room-panel li strong [data-rename]{display:inline-block;min-height:28px;width:28px;padding:0;margin-left:6px;background:none;border:0}
  #mb-room-panel li[data-online] strong:before{background:#60e3ad}
  #mb-room-panel li[data-waiting]{border-color:#ffe27a}
  #mb-room-panel li span,#mb-room-panel [data-count]{font-size:13px;color:#cbd1dc}
  #mb-room-panel [data-waiting] span,#mb-room-panel [data-message]{color:#ffe27a}
  #mb-room-panel :is([data-count],[data-message]):not(:empty){margin:8px 0}
- #mb-room-panel bdi:after{content:" · "}
  body:has(#mb310-rooms [data-cursor-names]:not(:checked),#mb-livekit-panel[data-starting-share],#mb-livekit-panel [data-share][aria-pressed="true"]) #mb-room-panel [data-private-name]{display:none}
  body:has(#mb310-rooms [data-cursor-names]:not(:checked),#mb-livekit-panel[data-starting-share],#mb-livekit-panel [data-share][aria-pressed="true"]) #mb-room-places [data-private-name]{display:none}
  body:has(#mb310-rooms [data-cursor-names]:not(:checked),#mb-livekit-panel[data-starting-share],#mb-livekit-panel [data-share][aria-pressed="true"]) #mb-room-places [data-public-name]{display:inline}
