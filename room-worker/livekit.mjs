@@ -165,7 +165,7 @@ export async function videoAction(storage,room,member,action,d,env,now,boardAcce
  const cloud=!!(current()||room.video?.cloudUrl||config?.cloud);
  if(cloud&&['video-admit','video-token','video-stop'].includes(action)&&
     (!room.video||d.generation!==room.video.name))return err('Video meeting changed',409);
- const state=()=>json({configured:!!chosen(),cloud,boardDemo:boardDemonstration(room),canShareScreen:owner&&!!chosen(),
+ const state=()=>json({configured:!!chosen(),cloud,boardDemo:boardDemonstration(room),canShareScreen:!!chosen()&&(owner||allowed(room.video,member)),
   ...(own()?.cloud?{cloudUrl:candidate.url}:{}),
   ...(current()?{provider:'cloudflare',...callView(room.video,member,room,d,now),...(owner?{usage:callUsage(room.video,now)}:{})}:
    room.video?directView(room,member,d,now):owner?{trial:!!other&&!room.video,...(room.lastCall&&other?{lastCall:room.lastCall}:{})}:{}),active:!!room.video&&!room.video.stopping,stopping:!!room.video?.stopping,allowed:!!chosen()&&allowed(room.video,member),asked:!!room.video?.asked?.[member.id],owner,
@@ -240,8 +240,7 @@ export async function videoAction(storage,room,member,action,d,env,now,boardAcce
     await service(config,'CreateRoom',{roomCreate:true},{name:video.name,max_participants:32,empty_timeout:300,departure_timeout:20});
    }
    if(config.cloud&&!row.issued){row.issued=true;await storage.put('room',room);}
-   const sources=owner?['camera','microphone','screen_share']:['camera','microphone'];
-   const token=await signLivekit(config,identity,{roomJoin:true,room:video.name,canSubscribe:true,canPublish:true,canPublishSources:sources,canPublishData:false,canUpdateOwnMetadata:false},now,member.label);
+   const token=await signLivekit(config,identity,{roomJoin:true,room:video.name,canSubscribe:true,canPublish:true,canPublishSources:['camera','microphone','screen_share'],canPublishData:false,canUpdateOwnMetadata:false},now,member.label);
    return json({url:config.url,token,generation:video.name});
   }
   return err('Unknown video action',400);
