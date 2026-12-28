@@ -194,7 +194,14 @@ function reminderPlan(data,day,names){
  }
  return {sids,lessons,...(names?{names:Object.fromEntries(sids.map(id=>[id,known.get(id)]))}:{})};
 }
-if(typeof module==='object'&&module.exports){module.exports={setMember,repriceComing,activeMembers,reminderPlan,empty,decode,encode,merge,put,remove,alive,occurrences,splitWeekly,removeStudent,ledger,monthTotals,addDays,weekStart,endTime};return;}
+// A move agreed in Telegram or here. Times are minutes since 1970 on the teacher's own clock, as in the plan above.
+const placeOf=at=>{const d=new Date(at*60000);return {date:localDay(d),time:pad(d.getHours())+':'+pad(d.getMinutes())};};
+function moveLesson(data,{gid,at,to},now){
+ const was=placeOf(at),l=occurrences(data,was.date,was.date).find(x=>x.sid===gid&&x.time===was.time);
+ if(!l)return false;
+ put(data,'lessons',{...l,...placeOf(to),weekly:false,until:''},now);return true;
+}
+if(typeof module==='object'&&module.exports){module.exports={moveLesson,setMember,repriceComing,activeMembers,reminderPlan,empty,decode,encode,merge,put,remove,alive,occurrences,splitWeekly,removeStudent,ledger,monthTotals,addDays,weekStart,endTime};return;}
 
 /* ---------- Storage ---------- */
 const PREFIX='mathboard-students-v1:',ACTIVE='mathboard-students-active-v1';
@@ -260,12 +267,13 @@ function sync(){
 /* ---------- Telegram reminders ---------- */
 // The server is the only record of what is connected, so every device of the teacher shows the same.
 const REMIND_HINT='mathboard-remind-v1:';
+let remindRead=0;const movesDone=new Set();
 let remind=null,remindAccount='',remindRun=null,remindAgain=false,remindError='';
 const remindCall=(action,extra={})=>window.mbTeacher.call('remind-'+action,extra);
 const remindHint=on=>{try{if(on===undefined)return localStorage.getItem(REMIND_HINT+account)==='1';if(on)localStorage.setItem(REMIND_HINT+account,'1');else localStorage.removeItem(REMIND_HINT+account);}catch{}return false;};
 async function readReminders(){
  const who=account,d=await remindCall('read');if(who!==account)return;
- remind=d;remindAccount=account;remindHint(!!d.active);
+ remind=d;remindAccount=account;remindRead=Date.now();remindHint(!!d.active);paintRequests();
 }
 // Runs after a successful merge with Drive, so an old device cannot replace a newer schedule.
 function updateReminders(){
@@ -273,13 +281,22 @@ function updateReminders(){
  if(remindRun){remindAgain=true;return remindRun;}
  remindRun=(async()=>{
   if(remindAccount!==account)remind=null;
-  if(!remind)await readReminders();
+  if(!remind||Date.now()-remindRead>30000)await readReminders();
   if(!remind?.active)return;
+  // Agreed moves enter the schedule first. Saving it brings us back here with the new times.
+  const agreed=(remind.requests||[]).filter(m=>m.yes),coming=agreed.filter(m=>!movesDone.has(m.id));
+  if(coming.length){
+   let moved=false;if(!change(d=>{for(const m of coming)moved=moveLesson(d,m)||moved;}))return;
+   for(const m of coming)movesDone.add(m.id);
+   refreshView();if(moved)return;
+  }
   for(const sid of Object.keys(remind.links))if(data.students.get(sid)?.del){await remindCall('unlink',{sid});delete remind.links[sid];}
   if(!data.students.size)return;
   const plan={...reminderPlan(data,localDay(new Date()),remind.names),zone:Intl.DateTimeFormat().resolvedOptions().timeZone||'Europe/Kyiv'};
   const mark=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(plan)))),x=>x.toString(16).padStart(2,'0')).join('');
   if(mark!==remind.mark){await remindCall('plan',{...plan,mark});if(remind)remind.mark=mark;}
+  // Only now is the new time both on the teacher's Drive and in the plan of the server.
+  if(agreed.length){await remindCall('moved',{ids:agreed.slice(0,20).map(m=>m.id)});if(remind)remind.requests=remind.requests.filter(m=>!agreed.slice(0,20).includes(m));}
   remindError='';
  })().catch(e=>{remindError=e?.message||'error';console.warn('MathBoard reminders:',e?.message);}).finally(()=>{
   remindRun=null;paintSync();paintRemindTab();if(remindAgain){remindAgain=false;void updateReminders();}
@@ -288,6 +305,35 @@ function updateReminders(){
 }
 const remindFail=e=>window.mbDialogs.alert(e?.code===503?'Telegram зараз не відповідає. Спробуйте за хвилину.':e?.code===429?'Забагато повідомлень або підключень. Спробуйте за годину.':e?.code===404?'Telegram цього учня вже від’єднано.':e?.name==='TypeError'||e?.name==='TimeoutError'?'Немає зв’язку із сервером. Спробуйте ще раз.':e?.message||'Не вдалося виконати дію.');
 const linkedCount=sid=>remindAccount===account&&remind?.links?.[sid]||0;
+
+/* ---------- Requests to move a lesson ---------- */
+const requests=()=>remindAccount===account&&remind?.active?(remind.requests||[]).filter(m=>!m.yes&&data.students.get(m.gid)&&!data.students.get(m.gid).del):[];
+let shownRequests='';
+function paintRequests(){
+ const list=requests(),n=list.length,ids=list.map(m=>m.id).join(),b=document.getElementById('mb-students-open');
+ if(ids!==shownRequests){shownRequests=ids;if(view==='week')refreshView();}
+ if(!b)return;
+ b.textContent=n?'Учні · '+n:'Учні';b.title=n?'Просять перенести заняття: '+n:'Учні, розклад і оплати';b.toggleAttribute('data-asked',n>0);
+}
+async function answerRequest(m,yes,box){
+ for(const b of box.querySelectorAll('button'))b.disabled=true;
+ try{
+  const {sent}=await remindCall('answer',{id:m.id,yes});
+  if(!sent)void window.mbDialogs.alert('Відповідь збережено, але повідомлення в Telegram не доставлено. Напишіть учневі самі.');
+ }catch(e){await (e?.code===409?window.mbDialogs.alert('На цей час уже є інше заняття. Змініть час у розкладі або відмовте.'):e?.code===404?window.mbDialogs.alert('Це прохання вже не діє.'):remindFail(e));}
+ try{await readReminders();await updateReminders();}catch(e){console.warn('MathBoard reminders:',e?.message);}
+ render();
+}
+function requestRows(){
+ const when=at=>{const p=placeOf(at);return dayDate(p.date).toLocaleDateString('uk-UA',{weekday:'short',day:'numeric',month:'short'})+', '+p.time;};
+ return requests().map(m=>{
+  const name=data.students.get(m.sid)?.name||'Учень',group=m.gid!==m.sid?' ('+data.students.get(m.gid).name+')':'';
+  const box=h('section',{class:'st-request','aria-label':'Прохання перенести: '+name},
+   h('span',{},h('b',{text:name+group}),' просить перенести: '+when(m.at)+' → ',h('b',{text:when(m.to)})),
+   h('div',{class:'st-row'},button('Погодитись',()=>answerRequest(m,true,box),'st-main',{'aria-label':'Погодитись: '+name}),button('Не можу',()=>answerRequest(m,false,box),'',{'aria-label':'Не можу: '+name})));
+  return box;
+ });
+}
 
 /* ---------- Interface ---------- */
 let dialog=null,view='week',shownWeek='',shownMonth='',openStudent='',openGroup='',editing=null;
@@ -375,9 +421,10 @@ function remindView(){
   h('div',{class:'st-row'},button('Увійти через Google',()=>withDrive(()=>{open();view='remind';render();void loadRemindView();}),'st-main'))];
  if(remindAccount!==account||!remind?.leads.length)return [h('p',{class:'st-empty',text:remindError?'Немає зв’язку із сервером.':'Завантаження…'}),remindError&&button('Спробувати ще раз',()=>{remindError='';void loadRemindView();})].filter(Boolean);
  if(!remind.bot.name)return [h('p',{class:'st-empty',text:remind.bot.problem==='invalid'?'Telegram не приймає ключ бота. Перевірте секрет TELEGRAM_BOT_TOKEN у Cloudflare.':'Telegram зараз не відповідає. Спробуйте за хвилину.'}),remindButton('Спробувати ще раз',reloadReminders)];
- const save=async change=>{const next={leads:remind.leads,names:remind.names,...change};await remindCall('set',next);await reloadReminders();};
- const list=people(),names=h('input',{type:'checkbox',checked:remind.names});
- names.onchange=async()=>{names.disabled=true;try{await save({names:names.checked});}catch(e){names.checked=!names.checked;await remindFail(e);}finally{names.disabled=false;}};
+ const save=async change=>{const next={leads:remind.leads,names:remind.names,moves:remind.moves,...change};await remindCall('set',next);await reloadReminders();};
+ const toggle=key=>{const box=h('input',{type:'checkbox',checked:remind[key]});
+  box.onchange=async()=>{box.disabled=true;try{await save({[key]:box.checked});}catch(e){box.checked=!box.checked;await remindFail(e);}finally{box.disabled=false;}};return box;};
+ const list=people();
  return [
   h('div',{class:'st-row st-remind-me'},h('span',{},h('b',{text:'Мої нагадування'}),h('small',{text:remind.me?'Telegram підключено':'Бот писатиме вам перед заняттями'})),
    remind.me?remindButton('Від’єднати мій Telegram',async()=>{await remindCall('unlink',{me:true});await reloadReminders();})
@@ -390,7 +437,8 @@ function remindView(){
   h('div',{class:'st-chips',role:'group','aria-label':'Коли нагадувати'},LEADS.map(([lead,text])=>{const on=remind.leads.includes(lead);
    return remindButton(text,async()=>{const leads=on?remind.leads.filter(x=>x!==lead):[...remind.leads,lead];if(!leads.length){await window.mbDialogs.alert('Залиште хоча б один час нагадування.');return;}await save({leads});},'st-chip',{'aria-pressed':String(on)});})),
   h('small',{text:'Учням бот пише щоразу, вам — лише '+(LEADS.findLast(([lead])=>remind.leads.includes(lead))?.[1].toLowerCase()||'')+' до заняття.'}),
-  h('label',{class:'st-check'},names,h('span',{text:'Писати мені імена учнів (тоді їх зберігатиме й сервер дошки)'})),
+  h('label',{class:'st-check'},toggle('moves'),h('span',{text:'Учні й батьки можуть попросити перенести заняття'})),
+  h('label',{class:'st-check'},toggle('names'),h('span',{text:'Писати мені імена учнів (тоді їх зберігатиме й сервер дошки)'})),
   h('strong',{text:'Учні та батьки'}),
   h('small',{text:'Надішліть учневі його посилання. Він відкриє його в Telegram і натисне «Почати». Те саме посилання підходить батькам і всій групі.'}),
   list.length?h('div',{class:'st-people'},list.map(s=>{
@@ -444,7 +492,7 @@ function weekView(){
     l.topic&&h('small',{text:l.topic}),h('div',{class:'st-row'},h('span',{text:l.price?money(l.price)+(l.group?' × '+l.parts.length:''):'Без оплати'}),!l.group&&paidButton(l,l.parts[0])),
     l.group&&l.price>0&&h('div',{class:'st-row st-members'},l.parts.map(p=>paidButton(l,p,names.get(p.sid)))),day===now&&known.has(l.sid)&&startButton(known.get(l.sid),'st-main st-start')))));
  }
- return [h('div',{class:'st-bar'},button('‹',go(-7),'',{'aria-label':'Попередній тиждень'}),h('strong',{text:shortDay(shownWeek)+' – '+shortDay(end)}),button('›',go(7),'',{'aria-label':'Наступний тиждень'}),
+ return [...requestRows(),h('div',{class:'st-bar'},button('‹',go(-7),'',{'aria-label':'Попередній тиждень'}),h('strong',{text:shortDay(shownWeek)+' – '+shortDay(end)}),button('›',go(7),'',{'aria-label':'Наступний тиждень'}),
   shownWeek!==weekStart(now)&&button('Сьогодні',()=>{shownWeek=weekStart(today());render();}),
   button('+ Заняття',()=>startLesson(now>=shownWeek&&now<=end?now:shownWeek),'st-main')),h('div',{class:'st-week'},days)];
 }
@@ -604,7 +652,7 @@ function open(){
   for(const type of ['keydown','keyup','pointerdown','click','paste','copy','cut'])dialog.addEventListener(type,e=>e.stopPropagation());
   document.body.append(dialog);
  }
- dialog.showModal();render();showToday();sync();paintRemindTab();void askForBot();
+ dialog.showModal();remindRead=0;render();showToday();sync();paintRemindTab();void askForBot();
 }
 function style(){
  document.head.append(h('style',{id:'mb-students-style',text:`
@@ -623,7 +671,7 @@ function style(){
 #mb-students .st-link{min-height:24px;padding:0;border:0;text-decoration:underline;font-size:12px;color:var(--accent)}
 #mb-students input:not([type=checkbox]){width:100%;min-width:0;min-height:40px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:inherit;font:16px/1.2 system-ui,sans-serif}
 #mb-students label{display:grid;gap:4px;font-size:12px;color:var(--muted)}#mb-students label input{color:var(--ink)}
-#mb-students .st-check{display:flex;align-items:center;gap:9px;min-height:40px;font-size:14px;color:inherit}#mb-students .st-check input{width:20px;height:20px;margin:0}
+#mb-students .st-check{display:flex;align-items:center;gap:9px;min-height:40px;font-size:14px;color:inherit}#mb-students .st-check input{width:20px;height:20px;margin:0;accent-color:var(--mm-focus,var(--accent))}
 #mb-students .st-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#mb-students .st-bar .st-main{margin-left:auto}
 #mb-students .st-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;flex:1 0 auto}
 #mb-students .st-day{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);border-radius:10px;padding:8px;min-width:0}#mb-students .st-today{border-color:var(--accent)}
@@ -643,6 +691,7 @@ function style(){
 #mb-students .st-head-row{display:flex;align-items:center}#mb-students .st-head-row .st-person{flex:1;min-width:0}#mb-students .st-head-row .st-start{flex:none;margin-right:8px}
 #mb-students .st-lesson .st-start{position:relative;z-index:1;width:100%;padding:6px 4px;background:var(--panel)}
 #mb-students .st-link-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#mb-students .st-link-row input{flex:1 1 200px;width:auto}#mb-students .st-link-row a{color:var(--accent)}#mb-students [hidden]{display:none!important}
+#mb-students .st-request{display:flex;align-items:center;justify-content:space-between;gap:8px 14px;flex-wrap:wrap;padding:8px 12px;border:1px solid var(--accent);border-radius:10px;background:var(--accent-soft)}#mb-students .st-request>span{flex:1 1 260px;overflow-wrap:anywhere}#mb-students .st-request .st-main{background:var(--panel)}
 #mb-students .st-remind-me>span{display:grid}#mb-students .st-remind-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px}#mb-students .st-remind-row .st-name{flex:1 1 140px}#mb-students .st-remind-row input{flex:1 1 100%}
 #mb-students .st-details{display:grid;gap:12px;padding:12px;border-top:1px solid var(--line)}#mb-students .st-details>.st-danger{justify-self:start}
 #mb-students .st-members{position:relative;z-index:1;justify-content:flex-start;pointer-events:none}#mb-students .st-members>*{pointer-events:auto;max-width:100%;text-align:left;overflow-wrap:anywhere}
@@ -660,7 +709,7 @@ function install(){
  if(!b){
   b=button('Учні',open,'',{id:'mb-students-open','aria-haspopup':'dialog',title:'Учні, розклад і оплати'});
   // Beside the save indicator, one tap away on every screen size.
-  document.head.append(h('style',{text:'#mb709-board-tabs>#mb-students-open{flex:0 0 auto;order:9;margin-left:6px;min-height:28px;padding:3px 11px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:600 12px system-ui;cursor:pointer}#mb709-board-tabs>#mb-students-open:hover{background:var(--accent-soft)}@media(pointer:coarse){#mb709-board-tabs>#mb-students-open{min-height:34px}}'}));
+  document.head.append(h('style',{text:'#mb709-board-tabs>#mb-students-open{flex:0 0 auto;order:9;margin-left:6px;min-height:28px;padding:3px 11px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:600 12px system-ui;cursor:pointer}#mb709-board-tabs>#mb-students-open:hover,#mb709-board-tabs>#mb-students-open[data-asked]{background:var(--accent-soft)}#mb709-board-tabs>#mb-students-open[data-asked]{border-color:var(--accent)}@media(pointer:coarse){#mb709-board-tabs>#mb-students-open{min-height:34px}}'}));
  }
  if(b.parentNode!==nav)nav.append(b);
  if(b.hidden===allowed())b.hidden=!allowed();
@@ -683,7 +732,7 @@ async telegramPupils(){
 },
 sendHomework:(sid,row)=>remindCall('homework',{sid,id:row.id,title:row.title})};
 // Back from Telegram: show that the chat is connected.
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&dialog?.open&&view==='remind')void loadRemindView();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return;if(dialog?.open&&view==='remind')void loadRemindView();else if(remindHint()&&signedIn()&&allowed()&&Date.now()-remindRead>60000)scheduleSync(500);});
 load();
 new MutationObserver(install).observe(document.body,{childList:true,attributes:true,attributeFilter:['class']});
 let tries=0;const timer=setInterval(()=>{install();if(document.getElementById('mb-students-open')||++tries>100)clearInterval(timer);},100);

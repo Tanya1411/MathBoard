@@ -15,7 +15,7 @@ const env={ALLOWED_ORIGIN:origin+',https://other.example',ROOM_CREATE_KEY:secret
   return objects.get(id);
  }}};
 // A stand-in for Telegram. `fate` decides what happens to a message for one chat.
-let hook=null,sent=[],fate={};const methods=[];
+let toasts=[],keys=[],hook=null,sent=[],fate={};const methods=[];
 globalThis.fetch=async(url,o)=>{
  const m=String(url).match(/^https:\/\/api\.telegram\.org\/bot([^/]+)\/(\w+)$/);assert.ok(m,'only Telegram is called: '+url);
  assert.equal(m[1],BOT);const d=JSON.parse(o.body);methods.push(m[2]);
@@ -23,6 +23,8 @@ globalThis.fetch=async(url,o)=>{
  if(m[2]==='setWebhook'){hook=d;return Response.json({ok:true,result:true})}
  if(fate[d.chat_id]==='blocked')return Response.json({ok:false,error_code:403,description:'Forbidden: bot was blocked by the user'},{status:403});
  if(fate[d.chat_id]==='down')return Response.json({ok:false,error_code:502},{status:502});
+ if(m[2]==='answerCallbackQuery'){toasts.push(d.text||'');return Response.json({ok:true})}
+ if(d.reply_markup)keys=d.reply_markup.inline_keyboard.flat();
  sent.push([d.chat_id,d.text]);return Response.json({ok:true,result:{}});
 };
 // A session lasts eight hours of the moving clock, so each request signs in anew.
@@ -34,6 +36,10 @@ async function call(body,expect=200){
 async function say(chat,text,key=hook.secret_token,type='private'){
  const r=await worker.fetch(new Request(hook.url,{method:'POST',headers:{'Content-Type':'application/json','X-Telegram-Bot-Api-Secret-Token':key},body:JSON.stringify({update_id:1,message:{chat:{id:chat,type},text}})}),env);
  const raw=await r.text();return {status:r.status,...(raw?JSON.parse(raw):{})};
+}
+async function press(chat,data,type='private'){
+ const r=await worker.fetch(new Request(hook.url,{method:'POST',headers:{'Content-Type':'application/json','X-Telegram-Bot-Api-Secret-Token':hook.secret_token},body:JSON.stringify({update_id:1,callback_query:{id:'7',data,message:{message_id:5,chat:{id:chat,type}}}})}),env);
+ assert.equal(r.status,200);const raw=await r.text(),d=raw?JSON.parse(raw):{};return {...d,keys:d.reply_markup?.inline_keyboard.flat()||[]};
 }
 const clock=Date.now,MIN=60000,HOUR=60*MIN;let time=Date.parse('2026-12-28T08:00:00+02:00');Date.now=()=>time;
 const teacherToken='one',{subject}=await signTeacherSession('one',secret);
@@ -137,6 +143,67 @@ for(let i=0;i<2;i++){
  await plan2([[1,at('2027-01-13T16:00'),60],[0,at('2027-01-13T16:00'),60,1]]);
 }
 await plan2([[1,at('2027-01-13T16:00'),60],[0,at('2027-01-13T16:00'),60,2]]).then(()=>assert.fail('unknown group'),()=>{});
+
+// A pupil asks to move a lesson: a day, an hour, and the teacher answers with one tap.
+sent=[];time=Date.parse('2027-01-14T10:00:00+02:00');
+await call({action:'remind-unlink',teacherToken,sid:b});
+const lessons=[[0,at('2027-01-18T16:00'),60],[1,at('2027-01-19T17:00'),60],[0,at('2027-01-25T16:00'),60]];
+await plan2(lessons);assert.deepEqual(hook.allowed_updates,['message','callback_query']);
+await until('2027-01-18T10:00');await until('2027-01-18T15:00');
+assert.match(keys[0].callback_data,/^a:[a-f0-9]{12}:\d+$/);
+time=Date.parse('2027-01-18T10:00:00+02:00');
+const menu=await say(1,'/move');assert.deepEqual(menu.reply_markup.inline_keyboard.flat().map(k=>k.text),['сьогодні о 16:00','25 січня о 16:00']);
+const ask=menu.reply_markup.inline_keyboard[0][0].callback_data;
+let r=await press(1,ask);assert.equal(r.method,'sendMessage');assert.equal(r.keys.length,14);assert.equal(r.keys[1].text,'вт, 19.01');
+assert.ok(r.keys.every(k=>Buffer.byteLength(k.callback_data)<=64));
+r=await press(1,r.keys[1].callback_data);assert.equal(r.method,'editMessageText');
+const times=r.keys.map(k=>k.text);assert.ok(['16:00','18:00','08:00','21:00'].every(t=>times.includes(t))&&!['16:30','17:00','17:30'].some(t=>times.includes(t)),'hours of other lessons are not offered');
+const six=r.keys.find(k=>k.text==='18:00').callback_data,four=r.keys.find(k=>k.text==='16:00').callback_data;
+sent=[];r=await press(1,six);assert.match(r.text,/Прохання надіслано\.\nЗараз: сьогодні о 16:00\nПросите: завтра, 19 січня, о 18:00/);
+assert.deepEqual(sent.map(([c])=>c),[9]);assert.ok(!sent[0][1].includes('Андрій'));
+const old=keys[0].callback_data;
+// Another wish for the same lesson replaces the first one.
+sent=[];await press(1,four);assert.equal((await read()).requests.length,1);const [yes,no]=keys.map(k=>k.callback_data);
+sent=[];assert.match((await press(9,old)).text,/не діє/);
+for(const chat of [1,8])assert.match((await press(chat,yes)).text,/не діє/,'only the teacher answers');
+assert.deepEqual(sent,[]);await call({action:'remind-answer',teacherToken:'two',id:yes.slice(2),yes:true},404);
+await call({action:'remind-answer',teacherToken,id:'x',yes:true},400);await call({action:'remind-answer',id:yes.slice(2),yes:true},401);
+// Refused: the lesson stays, and another time is one tap away.
+r=await press(9,no);assert.match(r.text,/Відмовлено\. Учневі повідомлено/);
+assert.equal(sent.length,1);assert.match(sent[0][1],/не може.*\nЗаняття лишається: сьогодні о 16:00/);assert.equal(keys[0].callback_data,ask);
+assert.equal((await read()).requests.length,0);
+// Agreed: reminders follow the new time at once, also when an old schedule arrives from another tab.
+await press(1,six);const agree=keys[0].callback_data;sent=[];
+assert.match((await press(9,agree)).text,/✅ Перенесено/);assert.match(sent[0][1],/перенесено\.\nБуло: сьогодні о 16:00\nТепер: завтра, 19 січня, о 18:00/);
+assert.match((await press(9,agree)).text,/не діє/);
+state=await read();assert.deepEqual([state.mark,state.requests.length,state.requests[0].yes,state.requests[0].to],['',1,true,at('2027-01-19T18:00')]);
+await plan2(lessons);sent=[];
+assert.deepEqual(await until('2027-01-18T23:00'),[],'the old time is forgotten');
+assert.deepEqual((await until('2027-01-19T17:30')).map(([c,x])=>[c,x.includes('18:00')]),[[9,false],[1,true],[9,true]]);
+await call({action:'remind-moved',teacherToken,ids:[agree.slice(2)]});assert.equal((await read()).requests.length,0);
+// The time may be taken before the teacher answers.
+r=await press(1,(await say(1,'можна пізніше?')).reply_markup.inline_keyboard.at(-1)[0].callback_data);
+r=await press(1,r.keys.find(k=>k.text==='вт, 26.01').callback_data);await press(1,r.keys.find(k=>k.text==='10:00').callback_data);
+const late=keys[0].callback_data;await plan2([lessons[2],[1,at('2027-01-26T10:30'),60]]);
+toasts=[];await press(9,late);assert.match(toasts[0],/є інше заняття/);await call({action:'remind-answer',teacherToken,id:late.slice(2),yes:true},409);
+// A lesson changed by hand ends the request; so does switching requests off.
+await plan2([[0,at('2027-01-27T16:00'),60]]);assert.equal((await read()).requests.length,0);
+await call({action:'remind-set',teacherToken,leads:[60],names:false,moves:false});
+assert.equal((await read()).moves,false);assert.match((await say(1,'/move')).text,/лише нагадує/);
+r=await press(1,ask.replace(/\d+$/,at('2027-01-27T16:00')));assert.match(r.text,/не приймає/);
+keys=[];await until('2027-01-27T15:00');assert.deepEqual(keys,[],'no button either');
+await call({action:'remind-set',teacherToken,leads:[60],names:false});assert.equal((await read()).moves,false,'an older page keeps the choice');
+await call({action:'remind-set',teacherToken,leads:[60],names:false,moves:true});
+// A member asks about the lesson of the group: it moves for everybody. Ten requests an hour are enough.
+await say(3,'/start '+token((await call({action:'remind-link',teacherToken,sid:b})).url));
+await plan2([[1,at('2027-02-02T16:00'),60],[0,at('2027-02-02T16:00'),60,1]]);
+const own2=(await say(1,'/move')).reply_markup.inline_keyboard[0][0].callback_data,mark2=own2.split(':')[1],from=at('2027-02-02T16:00');
+for(let i=0;i<10;i++)await press(1,'t:'+mark2+':'+from+':'+at('2027-02-03T1'+i+':00'));
+toasts=[];await press(1,'t:'+mark2+':'+from+':'+at('2027-02-03T12:00'));assert.match(toasts[0],/Забагато/);
+sent=[];const group=(await read()).requests;assert.deepEqual([group.length,group[0].sid,group[0].gid],[1,a,b]);
+assert.equal((await call({action:'remind-answer',teacherToken,id:group[0].id,yes:true})).sent,2);assert.deepEqual(sent.map(([c])=>c).sort(),[1,3]);
+await press(1,'t:'+mark2+':1:2');await press(1,'мотлох');await press(1,own2,'group');await press(1,'d:'+mark2+':'+at('2027-02-03T19:00')+':2027-99-99');
+await call({action:'remind-unlink',teacherToken,sid:b});
 
 // Another teacher sees nothing of this; turning reminders off leaves nothing behind.
 const other='two';assert.equal((await call({action:'remind-read',teacherToken:other})).active,false);

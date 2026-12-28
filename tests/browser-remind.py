@@ -1,4 +1,5 @@
 """Telegram reminders from the teacher's window to the bot, against the real Worker code in memory."""
+import hashlib
 import json
 import os
 import re
@@ -176,6 +177,68 @@ try:
         assert plan["lessons"][0][1:] == [local, 60]
         assert "Андрій" not in json.dumps(sent, ensure_ascii=False) and "Андрій" not in telegram()["stored"]
 
+        # The pupil asks to move the lesson; the teacher sees it on the board and agrees in one click.
+        minute = "([d,t])=>new Date(d+'T'+t).getTime()/60000"
+
+        def ask(hour, days=3):
+            moved = (datetime.now() + timedelta(days=days)).strftime("%Y-%m-%d")
+            step = telegram(chat=1, press="a:" + mark + ":" + str(current))["reply"]
+            day = next(k for row in step["reply_markup"]["inline_keyboard"] for k in row if k["callback_data"].endswith(moved))
+            step = telegram(chat=1, press=day["callback_data"])["reply"]
+            told = telegram(chat=1, press=next(k for row in step["reply_markup"]["inline_keyboard"] for k in row if k["text"] == hour)["callback_data"])
+            return page.evaluate(minute, [moved, hour]), told["messages"]
+
+        def look_again():
+            page.wait_for_timeout(1500)
+            box.get_by_role("button", name="Закрити").click()
+            page.click("#mb-students-open")
+
+        plan_ids = plan["sids"]
+        subject = next(row[0] for row in json.loads(telegram()["stored"]) if row[0].startswith("reminders:")).split(":", 1)[1]
+        mark = hashlib.sha256(f"mathboard-move-v1:{subject}:{plan_ids[plan['lessons'][0][0]]}".encode()).hexdigest()[:12]
+        current = local
+        wanted, _ = ask("18:00")
+        look_again()
+        row = box.get_by_label("Прохання перенести: Андрій")
+        row.wait_for()
+        assert "18:00" in row.inner_text() and "16:00" in row.inner_text(), row.inner_text()
+        assert page.locator("#mb-students-open").inner_text() == "Учні · 1"
+        shot(page, "perenesty")
+        telegram()
+        row.get_by_role("button", name="Погодитись").click()
+        row.wait_for(state="detached")
+        for _ in range(50):
+            if any(d["action"] == "remind-moved" for d in sent):
+                break
+            page.wait_for_timeout(200)
+        assert any(d["action"] == "remind-moved" for d in sent), "the server is told that the schedule has the new time"
+        assert plans()[-1]["lessons"][0][1] == wanted
+        saved = json.loads(files[0])["lessons"]
+        assert [x["time"] for x in saved] == ["18:00"], saved
+        assert page.locator("#mb-students-open").inner_text() == "Учні"
+        assert "перенесено" in telegram()["messages"][0]["text"]
+
+        # Refused: nothing in the schedule changes.
+        current = wanted
+        ask("10:00", 4)
+        look_again()
+        row.get_by_role("button", name="Не можу").click()
+        row.wait_for(state="detached")
+        assert "не може" in telegram()["messages"][-1]["text"]
+        assert [x["time"] for x in json.loads(files[0])["lessons"]] == ["18:00"]
+
+        # Agreed in Telegram while the board is open: the schedule follows by itself on the next look.
+        current, told = ask("16:00", 2)
+        yes = told[-1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"]
+        telegram(chat=9, press=yes)
+        look_again()
+        for _ in range(50):
+            if [x["time"] for x in json.loads(files[0])["lessons"]] == ["16:00"]:
+                break
+            page.wait_for_timeout(200)
+        assert [x["time"] for x in json.loads(files[0])["lessons"]] == ["16:00"]
+        page.wait_for_timeout(1500)
+
         # Times are switched with one click; the last one cannot be removed.
         box.get_by_role("button", name="Нагадування", exact=True).click()
         box.get_by_role("button", name="За день").click()
@@ -240,6 +303,17 @@ try:
         small.get_by_role("button", name="Нагадування", exact=True).click()
         small.get_by_text("✓ Підключено: 1").wait_for()
         shot(phone, "telefon")
+        ask("19:00", 5)
+        small.get_by_role("button", name="Розклад").click()
+        small.get_by_role("button", name="Закрити").click()
+        phone.click("#mb1708-toolbar [data-menu]")
+        phone.click("#mb-students-open")
+        asked = small.get_by_label("Прохання перенести: Андрій")
+        asked.wait_for()
+        # The phone keeps this button in the menu, but a waiting request brings it onto the board.
+        phone.wait_for_function("(b=>b.checkVisibility()&&b.textContent==='Учні · 1'&&!b.closest('.top'))(document.querySelector('#mb-students-open'))")
+        assert all(b["height"] >= 40 for b in [asked.get_by_role("button").nth(i).bounding_box() for i in range(2)])
+        shot(phone, "perenesty-telefon")
         # System fonts differ between devices, so a narrow phone with wide letters has to fit too.
         phone.set_viewport_size({"width": 360, "height": 740})
         phone.add_style_tag(content="#mb-students,#mb-students *{font-family:'DejaVu Sans',Verdana,sans-serif!important}")

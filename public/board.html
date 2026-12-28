@@ -8047,10 +8047,12 @@ html body.mb681-teaching-dock #mb19-quick-dock.collapsed .mb19-dock-items{displa
 html body.mb681-teaching-dock #mb19-quick-dock.collapsed .mb19-dock-items>:not([data-dtool="laser"]){display:none!important}
 /* The boards share the first row with the menus. */
 #mb709-board-tabs .mb709-close:disabled{display:none!important}
-.bar>.top>#mb709-board-tabs{order:2;flex:1 1 330px;padding:0 0 0 12px;background:none}
+.bar>.top>#mb709-board-tabs{order:2;flex:1 1 250px;padding:0 0 0 12px;background:none}
 html body.mb669-active:not(.mb1708-mobile) .bar>.top:has(>#mb709-board-tabs)>.mb18-left-cluster{flex:0 1 auto!important}
 .bar>.top>#mb709-board-tabs .mb709-strip{min-width:66px}
 body.mb-signed-out #mb721-save-indicator[data-state=idle]{display:none!important}
+/* Wider system fonts must not push the boards into a second row of a tablet. */
+@media(max-width:1100px){html body.mb669-active:not(.mb1708-mobile) .bar>.top #mb669-menu#mb669-menu>button{padding-inline:5px!important}}
 body.mb-signed-out #mb721-save-indicator[data-state=idle]~#mb-students-open{margin-left:auto}
 /* A pupil on the teacher's board does not run the lesson. */
 body.mb-pupil :is(#mb18-lesson-btn,#mb669-ribbon .mb669-tool[aria-label="Очистити дошку"],#mb19-quick-dock [aria-label="Шторка"],#mb19-quick-dock [aria-label="Відео YouTube"]){display:none!important}
@@ -8078,11 +8080,11 @@ function arrangeRibbon(){
  const box=document.createElement('div');box.id='mb-ribbon-style';ribbon.append(box);box.append(size,colours);
  for(const label of ['Дублювати','Видалити']){const b=ribbon.querySelector('.mb669-tool[aria-label="'+label+'"]');if(b)box.append(b)}
 }
-// On a phone the boards are in «Меню», unless there is something to see there: several boards, a recording or a failed save.
+// On a phone the boards are in «Меню», unless there is something to see there: several boards, a recording, a failed save or a pupil's request.
 function placeBoards(){
  const nav=$('mb709-board-tabs'),wrap=$('wrap'),top=document.querySelector('.bar>.top');if(!nav||!wrap||!top)return;
  if(watched!==nav){watched=nav;watch(nav,{childList:true,subtree:true,attributes:true,attributeFilter:['data-on','data-state','hidden']})}
- const shown=body.classList.contains('mb1708-mobile')&&(nav.querySelectorAll('.mb709-tab').length>1||!!nav.querySelector('#mb-recorder[data-on],#mb721-save-indicator[data-state=error]:not([hidden])'));
+ const shown=body.classList.contains('mb1708-mobile')&&(nav.querySelectorAll('.mb709-tab').length>1||!!nav.querySelector('#mb-recorder[data-on],#mb721-save-indicator[data-state=error]:not([hidden]),#mb-students-open[data-asked]'));
  // An open name field would lose its text when moved.
  if(nav.querySelector('.mb709-name-edit'))return;
  if(shown){if(nav.nextElementSibling!==wrap)wrap.before(nav)}else if(nav.parentNode!==top)top.append(nav);
