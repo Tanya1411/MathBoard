@@ -13984,7 +13984,48 @@ action('1. Дошка: створити код',async()=>{let p=create('board');
 action('2. Телефон: прийняти код і створити відповідь',async()=>{let offer=read('offer'),p=create('remote');await p.setRemoteDescription(offer);await p.setLocalDescription(await p.createAnswer());await gather(p);box.value=JSON.stringify(p.localDescription);st.textContent='Передайте відповідь на дошку'});
 action('3. Дошка: прийняти відповідь',async()=>{if(role130!=='board'||!peer130)throw Error('Спочатку створіть код дошки');await peer130.setRemoteDescription(read('answer'));st.textContent='Встановлення з’єднання…'});
 for(let [t,v] of [['‹ Попередня','prev'],['Наступна ›','next']])btn(d,t,()=>{if(role130==='remote'&&channel130?.readyState==='open')channel130.send(v);else st.textContent='Пульт не підключено'});btn(d,'Від’єднати',()=>{stop130();st.textContent='Від’єднано'});d.addEventListener('close',()=>{if(role130==='remote'||channel130?.readyState!=='open')stop130()});finish(d)}
-function link132(){let d=dialog('Посилання на копію уроку');if(!d)return;note(d,'Посилання містить повний урок, включно з відповідями та нотатками. Передавайте лише тим, кому дозволено бачити ці дані. Це не хмарна синхронізація.');let f=field(d,'Посилання',''),st=note(d,'');f.readOnly=true;btn(d,'Створити посилання',async()=>{try{if(!['https:','http:'].includes(location.protocol))throw Error('Відкрийте опублікований сайт');if(!await window.mbDialogs.confirm('Включити всі сторінки, відповіді та нотатки в посилання?'))return;let raw=window.mb78CloudBoard.snapshot();window.mb78CloudBoard.validate(raw);if(raw.length>6000)throw Error('Урок завеликий для посилання. Використайте JSON або Google Drive.');let u=new URL(location.href);u.search='';u.hash='mbLesson='+encodeURIComponent(raw);if(u.href.length>12000)throw Error('Посилання завелике. Використайте JSON.');f.value=u.href;st.textContent='Посилання створено; скопіюйте його вручну або кнопкою.'}catch(e){st.textContent=e.message}});btn(d,'Копіювати',async()=>{try{if(!f.value)return;await navigator.clipboard.writeText(f.value);st.textContent='Скопійовано'}catch{f.select();st.textContent='Скопіюйте виділене посилання вручну'}});finish(d)}
+// The lesson as a pupil may have it: without closed pages, objects only the teacher sees, answers hidden for a
+// presentation, everything that cannot be drawn without them, and the teacher's notes.
+function mbPupilCopy(raw){
+ const d=JSON.parse(raw),plan=Array.isArray(d.lessonV4?.pages)?d.lessonV4.pages:null,open=d.pages.map((_,i)=>i).filter(i=>plan?.[i]?.access!=='closed');
+ if(!open.length)throw Error('Усі сторінки закриті для учня. Відкрийте хоча б одну.');
+ const gone=new Set(d.pages.flatMap((page,i)=>page.filter(o=>!open.includes(i)||o.teacherOnly||o.mb954Answer).map(o=>o._id)));
+ const leans=v=>!!v&&typeof v==='object'&&Object.entries(v).some(([k,x])=>['$id','graphId','mb86PlaneId','otherId'].includes(k)&&x!=null&&x!==''&&gone.has(Number(x))||leans(x));
+ for(let before=-1;before!==gone.size;){before=gone.size;if(before)for(const o of d.pages.flat())if(!gone.has(o._id)&&leans(o))gone.add(o._id)}
+ d.pages=open.map(i=>d.pages[i].filter(o=>!gone.has(o._id)));d.pi=0;
+ for(const o of d.pages.flat())if(Array.isArray(o.keepInkIds)){o.keepInkIds=o.keepInkIds.filter(id=>!gone.has(id));if(!o.keepInkIds.length)delete o.keepInkIds}
+ if(plan)d.lessonV4.pages=open.map((i,at)=>{
+  const m=plan[i];if(!m||typeof m!=='object')return m;
+  const copy={...m,notes:''};
+  if(Array.isArray(m.blocks)){copy.blocks=m.blocks.filter(b=>!b?.stage||d.pages[at].some(o=>o.lessonStage===b.stage));if(!copy.blocks.length)delete copy.blocks}
+  return copy;
+ });
+ if(d.imgs){const used=new Set(d.pages.flat().filter(o=>o.type==='img').map(o=>o.iid));d.imgs=Object.fromEntries(Object.entries(d.imgs).filter(([id])=>used.has(id)))}
+ return JSON.stringify(d);
+}
+function link132(){
+ const d=dialog('Посилання на копію уроку');if(!d)return;
+ note(d,'У копії немає того, що приховано від учня: закритих сторінок, об’єктів «Бачить лише вчитель», прихованих відповідей і ваших нотаток. Відповіді до задач із каталогу й карток лишаються, щоб учень міг себе перевірити.');
+ const label=document.createElement('label'),all=document.createElement('input');
+ all.type='checkbox';all.dataset.whole='';all.style.cssText='width:20px;height:20px;flex:none;margin:0';label.style.cssText='display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer';
+ label.append(all,'Для колеги: разом із прихованим і нотатками');if(!window.mbPupil)d.append(label);
+ const f=field(d,'Посилання',''),st=note(d,'');f.readOnly=true;
+ // A link made for the other reader must not be copied by mistake.
+ all.onchange=()=>{f.value='';st.textContent=''};
+ btn(d,'Створити посилання',()=>{
+  f.value='';
+  try{
+   if(!['https:','http:'].includes(location.protocol))throw Error('Відкрийте опублікований сайт');
+   let raw=window.mb78CloudBoard.snapshot();if(!all.checked)raw=mbPupilCopy(raw);window.mb78CloudBoard.validate(raw);
+   if(raw.length>6000)throw Error('Урок завеликий для посилання. Використайте JSON або Google Drive.');
+   const u=new URL(location.href);u.search='';u.hash='mbLesson='+encodeURIComponent(raw);
+   if(u.href.length>12000)throw Error('Посилання завелике. Використайте JSON.');
+   f.value=u.href;st.textContent=all.checked?'Посилання для колеги створено: у ньому весь урок.':'Посилання створено: прихованого в ньому немає.';
+  }catch(e){st.textContent=e.message}
+ });
+ btn(d,'Копіювати',async()=>{try{if(!f.value)return;await navigator.clipboard.writeText(f.value);st.textContent='Скопійовано'}catch{f.select();st.textContent='Скопіюйте виділене посилання вручну'}});
+ finish(d);
+}
 async function receive132(){if(!location.hash.startsWith('#mbLesson='))return;let raw;try{if(location.hash.length>12000)throw Error('Посилання завелике');raw=decodeURIComponent(location.hash.slice(10));window.mb78CloudBoard.validate(raw)}catch(e){void window.mbDialogs.alert('Некоректне посилання на урок: '+e.message);return}if(!await window.mbDialogs.replaceLesson('Відкрити урок із посилання? Це замінить поточний урок. Спочатку збережіть його, якщо потрібно.'))return;try{if(window.mb78CloudBoard.load(raw))history.replaceState(null,'',location.pathname+location.search)}catch(e){void window.mbDialogs.alert(e.message)}}
 window.addEventListener('load',()=>setTimeout(receive132,400),{once:true});
 window.mb132Tools={normalize:voiceNormalize128,spoken:spoken129};
