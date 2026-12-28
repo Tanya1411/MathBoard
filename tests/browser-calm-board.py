@@ -119,6 +119,22 @@ try:
         assert tool("Олівець").is_visible() and page.locator(".mb670-service").is_visible()
         page.context.close()
 
+        # On touch screens, where buttons are larger, the toolbar stays in one row and the board does not jump.
+        for width in (768, 1024, 1180, 1280, 1366):
+            page = open_board(browser, width, 1000, True)
+            tops = [page.locator("#c").bounding_box()["y"]]
+            for step in ("pen", "draw", "select", "line", "eraser"):
+                if step == "draw":
+                    drag(page, (200, 400), (400, 400))
+                    page.evaluate("mb19.selectTool('select')")
+                    page.mouse.click(300, 400)
+                else:
+                    page.evaluate("t=>mb19.selectTool(t)", step)
+                page.wait_for_timeout(200)
+                tops.append(page.locator("#c").bounding_box()["y"])
+            assert max(tops) - min(tops) < 1, (width, tops)
+            page.context.close()
+
         # On a phone the boards are in the menu until there are several; the bin stands on the board beside an object.
         page = open_board(browser, 390, 664, True, True)
         bin_, boards = page.locator("#mb-phone-delete"), page.locator("#mb709-board-tabs")

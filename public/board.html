@@ -8098,7 +8098,8 @@ function sync(){
  queued=false;arrangeRibbon();placeBoards();dock();
  const api=window.mb19;if(!api?.getState)return;
  const st=api.getState(),selected=api.hasSelection();
- body.classList.toggle('mb-has-selection',selected);
+ // A drawing tool brings its size and colours instead: both together would not fit in one row.
+ body.classList.toggle('mb-has-selection',selected&&(st.handMode||st.tool==='select'));
  body.classList.toggle('mb-can-colour',selected||!st.handMode&&!['select','eraser','laser'].includes(st.tool));
  body.classList.toggle('mb-pupil',!!window.mbPupil);
  const login=$('mb-teacher-menu-login');body.classList.toggle('mb-signed-out',!!login&&!login.hidden&&login.dataset.signedIn!=='true');
