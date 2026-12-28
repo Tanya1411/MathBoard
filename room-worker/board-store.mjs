@@ -1,6 +1,6 @@
 // How a shared board is kept: a small record, its versions as separate compressed values, and photos apart from both.
 // Everything stays in the room's own storage object, so a photo is exactly as closed as its board and goes with it.
-import {closedPages} from './pages.mjs';
+import {closedPages,hasTeacherOnly} from './pages.mjs';
 export const MAX_BOARD=2*1024*1024, MAX_IMAGE=1500000, MAX_IMAGES=40*1024*1024, MAX_IMAGE_COUNT=400;
 const HISTORY_COUNT=10, HISTORY_BYTES=6*1024*1024, SLOTS=HISTORY_COUNT+1, YOUNG=10*60*1000;
 const INK=new Set(['pen','marker','eraser']), IMAGE=/^data:image\/(?:png|jpeg|jpg|webp|gif|bmp|svg\+xml|avif|x-icon);/i;
@@ -71,7 +71,7 @@ export class BoardStore{
  async version(revision,raw,puts){
   const data=await squeeze(raw);puts[slot(revision)]={revision,data};
   const d=JSON.parse(raw),closed=closedPages(d);
-  return {revision,bytes:data.length,pages:d.pages.length,...(closed.length?{closed}:{})};
+  return {revision,bytes:data.length,pages:d.pages.length,...(closed.length?{closed}:{}),...(hasTeacherOnly(d)?{hides:true}:{})};
  }
  // Adds a version. The caller writes `puts` together with the room, so both change or neither does.
  async next(board,raw,member,now,kind){

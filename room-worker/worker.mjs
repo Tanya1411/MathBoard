@@ -723,7 +723,7 @@ export class Room {
   if(['feedback-list','feedback-add','feedback-reply','feedback-resolve','feedback-delete'].includes(action)){
    const board=await this.boards.read(), threads=await this.storage.get('feedback')||[];
    if(!board.revision)return err('No published lesson',409);
-   const owner=member.role==='owner',hidden=owner||!board.closed?.length?new Set():hiddenFrom(await this.boards.content(board));
+   const owner=member.role==='owner',hidden=owner||!board.closed?.length&&!board.hides?new Set():hiddenFrom(await this.boards.content(board));
    const result=()=>json({revision:board.revision,threads:threads.filter(t=>!hidden.has(t.objectId))});
    if(action==='feedback-list')return result();
    if(action==='feedback-reply'){if(!owner&&!(roleOf(member)==='editor'&&policy(s,member).canEdit))return err('Editor only',403);}

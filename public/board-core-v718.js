@@ -277,7 +277,7 @@ var mbTextRef=null,mbTextDone=null;
 function mbLiveText(){
  if(!tp||!mbTextRef)return null;
  const it=mb695InlineEdit?.item,text=txt.value;
- if(it?.face||!it&&fref())return null;
+ if(it?.face||it?.teacherOnly||!it&&fref())return null;
  return {ref:mbTextRef,page:pi,x:tp.x,y:tp.y,text,color,fs:TX.fs,ff:TX.ff,b:TX.b,i:TX.i,u:TX.u,s:TX.s,styles:mb698Rebase(mb698Draft,text).styles,width:it?.mb698Width,edits:it?._id};
 }
 function draw(){
@@ -310,8 +310,9 @@ function mbPupilPages(){
  pages.forEach((pg,i)=>{
   // Nothing can be left on a page the pupil does not see.
   if(mbPageClosed(i)){if(pg.length)pg.length=0;return}
-  // What a pupil adds to a locked page stays their own. mbPupilKnown knows the objects the room already has.
-  if(mbPageMeta(i)?.studentLocked===true&&window.mbPupilKnown)for(const it of pg)if(it.studentWork!==true&&it.studentLocked!==true&&!window.mbPupilKnown(it._id))it.studentWork=true;
+  // What a pupil adds stays their own: on a locked page, and when the teacher clears only their work.
+  // mbPupilKnown knows the objects the room already has.
+  if(window.mbPupilKnown)for(const it of pg)if(it.studentWork!==true&&it.studentLocked!==true&&!window.mbPupilKnown(it._id))it.studentWork=true;
  });
 }
 function mb65Locked(it){return !!(it&&(it.groupLocked||it.layerLocked||it.locked||mbRoomLocked(it)))}
@@ -1212,7 +1213,7 @@ function mbUnpackPoints(text){
 function mbUnpackLesson(d){if(Array.isArray(d?.pages))for(const pg of d.pages)if(Array.isArray(pg))for(const o of pg)if(o&&typeof o.pts==='string'&&MB_INK.has(o.type))o.pts=mbUnpackPoints(o.pts);return d}
 // The same precision on this screen and on the server, otherwise every reply would look like a change.
 function mbRoundInk(){for(const pg of pages)for(const it of pg)if(MB_INK.has(it.type)&&!it.face&&Array.isArray(it.pts))for(const p of it.pts){p.x=Math.round(p.x*100)/100;p.y=Math.round(p.y*100)/100}}
-function snap(includeImages=false,meta,shared=false){pages[pi]=items;const pageSet=new Set(pages);if(mbOnlineBoard)mbRoundInk();for(const pg of pages)for(const it of pg)if(!it._id)it._id=mbRoomNextId();
+function snap(includeImages=false,meta,shared=false){pages[pi]=items;const pageSet=new Set(pages);if(mbOnlineBoard)mbRoundInk();for(const pg of pages)for(const it of pg)if(!it._id){if(!window.mbPupil)delete it.studentWork;it._id=mbRoomNextId()}
  mbPupilPages();
  const data={pi:pi,pages:pages};if(meta!==undefined)data.lessonV4=meta;if(includeImages){data.imgs=Object.create(null);for(const id of mbImageIds(pages))if(IMGS[id])data.imgs[id]=IMGS[id]}
  return JSON.stringify(data,function(k,v){if(k!==''&&v&&typeof v==='object'&&!Array.isArray(v)&&v._id&&!pageSet.has(this))return{$id:v._id};if(shared&&k==='pts'&&Array.isArray(v)&&this._id&&MB_INK.has(this.type)&&!this.face)return mbPackPoints(v);return v})}
@@ -1475,7 +1476,7 @@ function mb629ExportGuard(){
 }
 function mb629VisibleImages(pg,opt){
  const old=items,prior=layerHidden,ids=new Set();
- try{items=pg;if(opt.hideAnswers)layerHidden=function(it,seen){return !!it?.mb954Answer||prior(it,seen)};
+ try{items=pg;if(opt.hideAnswers)layerHidden=function(it,seen){return !!(it?.mb954Answer||it?.teacherOnly)||prior(it,seen)};
  for(const it of pg)if(it.type==='img'&&!layerHidden(it))ids.add(it.iid);return ids;
  }finally{items=old;layerHidden=prior}
 }
@@ -1512,7 +1513,7 @@ function mbExportCanvas(pg,opt){
  canvas.width=layer.width=ow;canvas.height=layer.height=oh;
  var old={items:items,W:W,H:H,dpr:dpr,zoom:viewZoom,x:viewPanX,y:viewPanY,bg:bg,ui:NOUI,hidden:layerHidden};
  try{items=pg;NOUI=true;
- if(opt.hideAnswers){const prior=layerHidden;layerHidden=function(it,seen){return !!it?.mb954Answer||prior(it,seen)}}
+ if(opt.hideAnswers){const prior=layerHidden;layerHidden=function(it,seen){return !!(it?.mb954Answer||it?.teacherOnly)||prior(it,seen)}}
  var bounds=opt.area==='fit'?mbExportBounds(pg):null;
  W=baseW;H=baseH;dpr=ow/baseW;
  if(opt.area==='view'&&opt.viewW){viewZoom=opt.zoom;viewPanX=opt.panX;viewPanY=opt.panY}
@@ -12080,6 +12081,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
       if(it.kind==='sticky-note'&&!mb65Locked(it))add('Властивості',()=>mb95Gear.click());
       else add('Властивості',()=>{inspectorOwner=it;inspectorPinned=true;ensureSelectionInspector();window.mathboardRefreshInspector?.();syncContextBar(true);draw()});
     }
+    mbTeacherOnlyActions(list,add);
     rcRender(nodes);
     // Place the menu in free space outside the union of selected object bounds.
     const wr=wrap.getBoundingClientRect(), area=rcArea(), gap=12;
@@ -14474,7 +14476,7 @@ window.mbRelease112={algebra198,arithmetic193,applied188,mb233Valid,mb228Sequenc
  })();
 
 
- var mb309BeforeBinding=null;window.mb78CloudBoard={preview(raw){const oldImages=IMGS,oldCache=imgC,oldItems=items,oldBg=bg,oldCell=CELL,oldUnit=UNIT,oldSX=SX,oldSY=SY,oldGX=gridOriginX,oldGY=gridOriginY,root=document.documentElement,oldTheme=root.dataset.boardTheme;let c;try{const d=mbValidateLesson(raw),a=d.boardAppearance||{},theme=mb719Theme(a.theme)||mb719Theme(document.getElementById('theme')?.value)||'light',map=Object.create(null);bg=mb719Background(a.bg)||bg;const positive=(v,old,min=.001)=>Number.isFinite(v)&&v>=min&&v<=10000?v:old;CELL=positive(a.cell,CELL,4);UNIT=positive(a.unit,UNIT,4);SX=positive(a.sx,SX);SY=positive(a.sy,SY);gridOriginX=Number.isFinite(a.gridX)&&Math.abs(a.gridX)<1e7?a.gridX:gridOriginX;gridOriginY=Number.isFinite(a.gridY)&&Math.abs(a.gridY)<1e7?a.gridY:gridOriginY;root.dataset.boardTheme=theme;for(const p of d.pages)for(const o of p)if(o._id!=null)map[o._id]=o;for(const p of d.pages)for(const o of p)for(const k of Object.keys(o))o[k]=fixRefs(o[k],map);IMGS=d.imgs||{};imgC=Object.create(null);for(const k of Object.keys(IMGS))if(oldImages[k]===IMGS[k]&&oldCache[k]?.complete)imgC[k]=oldCache[k];const pg=d.pages.find(p=>{items=p;return p.some(o=>!layerHidden(o)&&!o.mb954Answer)})||d.pages[0];if(!pg)return null;items=pg;for(const width of [1600,1280,960]){c=mbExportCanvas(pg,{area:'fit',format:'screen',paper:'theme',theme,width,fitZoomMax:2.5,hideAnswers:true});const png=c.toDataURL('image/png');if(/^data:image\/png;base64,/.test(png)&&png.length<1900000)return png;for(const quality of [.96,.92,.86]){const jpg=c.toDataURL('image/jpeg',quality);if(/^data:image\/jpeg;base64,/.test(jpg)&&jpg.length<1900000)return jpg}c.width=c.height=1;c=null}return null}catch{return null}finally{if(c)c.width=c.height=1;items=oldItems;IMGS=oldImages;imgC=oldCache;bg=oldBg;CELL=oldCell;UNIT=oldUnit;SX=oldSX;SY=oldSY;gridOriginX=oldGX;gridOriginY=oldGY;if(oldTheme===undefined)delete root.dataset.boardTheme;else root.dataset.boardTheme=oldTheme}},markCloudBoundary(){mb309BeforeBinding=new Set(hist.filter((_,i)=>i!==hpos))},clearCloudBoundary(){mb309BeforeBinding=null},cloudReady(){return !mbRecoveryBlocked&&!mb67Conflict&&!mbDirty&&!document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom')},snapshot(){if(document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom'))throw Error('Вийдіть з режиму презентації або учня.');window.mb19?.finishStickyText?.();commitText();window.mb19?.finishStickyNeat?.();window.mb36Neat?.finish?.();return mbWholeBoard()},validate(raw){mbValidateLesson(raw);return true},blank(){const d=JSON.parse(full());return d.pages.every(p=>!p.length)&&!d.lessonV4?.goal&&(d.lessonV4?.pages||[]).every(p=>Object.entries(p).every(([k,v])=>k==='title'||!v))},load(raw){if(document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom'))throw Error('Вийдіть з режиму презентації або учня.');return mbLoadLesson(raw,true)}};
+ var mb309BeforeBinding=null;window.mb78CloudBoard={preview(raw){const oldImages=IMGS,oldCache=imgC,oldItems=items,oldBg=bg,oldCell=CELL,oldUnit=UNIT,oldSX=SX,oldSY=SY,oldGX=gridOriginX,oldGY=gridOriginY,root=document.documentElement,oldTheme=root.dataset.boardTheme;let c;try{const d=mbValidateLesson(raw),a=d.boardAppearance||{},theme=mb719Theme(a.theme)||mb719Theme(document.getElementById('theme')?.value)||'light',map=Object.create(null);bg=mb719Background(a.bg)||bg;const positive=(v,old,min=.001)=>Number.isFinite(v)&&v>=min&&v<=10000?v:old;CELL=positive(a.cell,CELL,4);UNIT=positive(a.unit,UNIT,4);SX=positive(a.sx,SX);SY=positive(a.sy,SY);gridOriginX=Number.isFinite(a.gridX)&&Math.abs(a.gridX)<1e7?a.gridX:gridOriginX;gridOriginY=Number.isFinite(a.gridY)&&Math.abs(a.gridY)<1e7?a.gridY:gridOriginY;root.dataset.boardTheme=theme;for(const p of d.pages)for(const o of p)if(o._id!=null)map[o._id]=o;for(const p of d.pages)for(const o of p)for(const k of Object.keys(o))o[k]=fixRefs(o[k],map);IMGS=d.imgs||{};imgC=Object.create(null);for(const k of Object.keys(IMGS))if(oldImages[k]===IMGS[k]&&oldCache[k]?.complete)imgC[k]=oldCache[k];const pg=d.pages.find(p=>{items=p;return p.some(o=>!layerHidden(o)&&!o.mb954Answer&&!o.teacherOnly)})||d.pages[0];if(!pg)return null;items=pg;for(const width of [1600,1280,960]){c=mbExportCanvas(pg,{area:'fit',format:'screen',paper:'theme',theme,width,fitZoomMax:2.5,hideAnswers:true});const png=c.toDataURL('image/png');if(/^data:image\/png;base64,/.test(png)&&png.length<1900000)return png;for(const quality of [.96,.92,.86]){const jpg=c.toDataURL('image/jpeg',quality);if(/^data:image\/jpeg;base64,/.test(jpg)&&jpg.length<1900000)return jpg}c.width=c.height=1;c=null}return null}catch{return null}finally{if(c)c.width=c.height=1;items=oldItems;IMGS=oldImages;imgC=oldCache;bg=oldBg;CELL=oldCell;UNIT=oldUnit;SX=oldSX;SY=oldSY;gridOriginX=oldGX;gridOriginY=oldGY;if(oldTheme===undefined)delete root.dataset.boardTheme;else root.dataset.boardTheme=oldTheme}},markCloudBoundary(){mb309BeforeBinding=new Set(hist.filter((_,i)=>i!==hpos))},clearCloudBoundary(){mb309BeforeBinding=null},cloudReady(){return !mbRecoveryBlocked&&!mb67Conflict&&!mbDirty&&!document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom')},snapshot(){if(document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom'))throw Error('Вийдіть з режиму презентації або учня.');window.mb19?.finishStickyText?.();commitText();window.mb19?.finishStickyNeat?.();window.mb36Neat?.finish?.();return mbWholeBoard()},validate(raw){mbValidateLesson(raw);return true},blank(){const d=JSON.parse(full());return d.pages.every(p=>!p.length)&&!d.lessonV4?.goal&&(d.lessonV4?.pages||[]).every(p=>Object.entries(p).every(([k,v])=>k==='title'||!v))},load(raw){if(document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom'))throw Error('Вийдіть з режиму презентації або учня.');return mbLoadLesson(raw,true)}};
 function mbRoomPatchPlan(before,after){
  if(before.pages.length!==after.pages.length)return null;
  const changes=[],adds=[];
@@ -14587,6 +14589,23 @@ window.mb311RoomBoard={
  if(!mbPersist(HLAST))throw Error('Локальне збереження кімнати не підтверджено.');window.mathboardRefreshInspector?.();window.mathboardRefreshPageStrip?.();return true
  }catch(e){restore(old);hist=[snap()];hpos=0;HLAST=hist[0];throw e}}
 };
+function mbForgetSteps(){hist=[snap()];hpos=0;HLAST=hist[0];redo=[];mbHistImageCache.clear();mbHistImageCache.set(HLAST,mbImageIds(pages));mbDirty=true}
+// Objects this one cannot be drawn without, among `set`.
+function mbLeansOn(o,set,byId){
+ const out=mbGroupRefs(o,set);
+ for(const id of [o.graphId,o.mb86PlaneId,o.mb168Marks?.otherId]){const q=id!=null&&id!==''&&byId.get(Number(id));if(q&&set.has(q))out.add(q)}
+ return out;
+}
+// Answers and hints beside a task: `teacherOnly` holds a mark shared by the objects that were hidden together.
+// room-worker/pages.mjs keeps them away from pupils.
+const mbHiddenKey=o=>o.teacherOnly===true?'#'+o._id:o.teacherOnly;
+function mbTeacherOnlyActions(list,add){
+ if(!window.mbBoardPages?.owner())return;
+ const all=[...new Set(list.flatMap(o=>mbGroupMembers(o)))],keys=new Set(all.filter(o=>o.teacherOnly).map(mbHiddenKey));
+ if(all.some(o=>!o.teacherOnly))add('Бачить лише вчитель',()=>window.mbBoardPages.hide(all));
+ if(keys.size)add('Показати учневі',()=>window.mbBoardPages.reveal(keys));
+}
+{const shown=layerHidden;layerHidden=function(it,seen){return !!it?.teacherOnly&&document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom')||shown(it,seen)}}
 // Pages of the lesson for public/board-pages.js: what pupils see, what they may change, and named places on a page.
 window.mbBoardPages={
  get page(){return pi},
@@ -14603,9 +14622,56 @@ window.mbBoardPages={
    if(v.locked===true)m.studentLocked=true;else if(v.locked===false)delete m.studentLocked;
   }
   // Undo must never open or close a page for pupils, so earlier steps end here.
-  hist=[snap()];hpos=0;HLAST=hist[0];redo=[];mbHistImageCache.clear();mbHistImageCache.set(HLAST,mbImageIds(pages));mbDirty=true;
+  mbForgetSteps();
   mbBoardV3.persistLessonMeta();window.mathboardRefreshPageStrip?.();window.mathboardRefreshInspector?.();
   window.dispatchEvent(new Event('mb-pages'));return true;
+ },
+ // Hides objects of this page from pupils, with everything that leans on them.
+ hide(list){
+  if(!this.owner())return false;
+  commitText();commitHist();
+  const set=new Set(list.filter(o=>items.includes(o))),byId=new Map(items.map(o=>[o._id,o]));if(!set.size)return false;
+  for(let grew=true;grew;){grew=false;for(const o of items)if(!set.has(o)&&mbLeansOn(o,set,byId).size){set.add(o);grew=true}}
+  const key=mbGroupId();for(const o of set)o.teacherOnly=key;
+  // On a shared board undo would show the answer to pupils.
+  if(mbOnlineBoard){mbForgetSteps();mbBoardV3.persistLessonMeta()}else{redo=[];commitHist()}
+  this.changed();msg.textContent='Учень цього не бачить. Коли буде потрібно, натисніть «Показати учневі».';return true;
+ },
+ reveal(keys){
+  if(!this.owner())return false;
+  commitText();commitHist();
+  const list=items.filter(o=>o.teacherOnly&&keys.has(mbHiddenKey(o)));for(const o of list)delete o.teacherOnly;
+  redo=[];commitHist();this.changed();msg.textContent='Учень це бачить.';return list.length>0;
+ },
+ changed(){draw();window.mathboardRefreshInspector?.();window.mathboardRefreshPageStrip?.();window.dispatchEvent(new Event('mb-pages'))},
+ // Where the hidden objects are on the screen, one frame for those hidden together.
+ hiddenPlaces(){
+  if(!this.owner()||!W||!H)return [];
+  const sets=new Map(),kx=cv.clientWidth/W,ky=cv.clientHeight/H;
+  for(const o of items){
+   if(!o.teacherOnly||layerHidden(o))continue;let b;try{b=bbox(o)}catch{}
+   if(!b||!b.every(Number.isFinite))continue;
+   const key=mbHiddenKey(o),s=sets.get(key);sets.set(key,s?[Math.min(s[0],b[0]),Math.min(s[1],b[1]),Math.max(s[2],b[2]),Math.max(s[3],b[3])]:b);
+  }
+  return [...sets].map(([key,b])=>{
+   const p=worldToScreen({x:b[0],y:b[1]}),q=worldToScreen({x:b[2],y:b[3]});
+   return {key,x:cv.offsetLeft+p.x*kx,y:cv.offsetTop+p.y*ky,w:(q.x-p.x)*kx,h:(q.y-p.y)*ky};
+  });
+ },
+ // What pupils wrote on this page. An object the task leans on stays, and so does one the teacher pinned.
+ pupilWork(){
+  const work=new Set(items.filter(o=>o.studentWork===true&&!mb618Protected(o)));if(!work.size)return work;
+  const byId=new Map(items.map(o=>[o._id,o]));
+  for(let grew=true;grew;){grew=false;for(const o of items)if(!work.has(o))for(const q of mbLeansOn(o,work,byId)){work.delete(q);grew=true}}
+  return work;
+ },
+ async clearPupilWork(){
+  const page=items;if(!this.owner()||!this.pupilWork().size)return false;
+  if(mbOnlineBoard&&!await window.mbDialogs.confirm('Очистити роботу учня на цій сторінці? Завдання й ваші записи залишаться.'))return false;
+  if(items!==page||!this.owner())return false;
+  commitText();commitHist();const work=this.pupilWork();if(!work.size)return false;
+  mb86Start();pages[pi]=items=items.filter(o=>!work.has(o));sel=null;FACE=null;AP=null;v917Group?.clear();mb86Finish();
+  this.changed();msg.textContent='Роботу учня прибрано. Повернути: Ctrl+Z або кнопка «Скасувати».';return true;
  },
  // A block is a named rectangle of the page in board units.
  setBlocks(i,blocks){
@@ -14628,6 +14694,7 @@ window.mbBoardPages={
  card(i){return document.querySelectorAll('.page-cards>.page-card')[i]||null},
  say(text){msg.textContent=text}
 };
+{const paint=draw;draw=function(){const r=paint.apply(this,arguments);if(!NOUI)window.mbBoardPagesDrawn?.();return r}}
 const mbShowPageBlocks=showPage;showPage=function(n){const before=items,result=mbShowPageBlocks.apply(this,arguments);if(items!==before)window.mbBoardPages.showFirst();return result};
 // Videos lie above the canvas; public/board-video.js looks after their players.
 window.mbBoardVideo?.mount({
