@@ -409,8 +409,10 @@ try:
             teacher.mouse.click(*teacher.evaluate(spot, [220, y]), button="right")
             action("Етап уроку").click()
             teacher.wait_for_timeout(300)
-        ahead = teacher.locator("#mb-next-stage")
-        assert ahead.inner_text().split("\n") == ["Відкрити: Розминка", "1 з 3"], ahead.inner_text()
+        # Every stage stands over the board by name, and the first closed one says what a tap does.
+        tabs, ahead = teacher.locator("#mb-stages button"), teacher.locator("#mb-stages [data-next]")
+        row = lambda: tabs.all_inner_texts()
+        assert row() == ["Відкрити: Розминка", "Правило", "Разом"] and not pupil.locator("#mb-stages").count(), row()
         pens = lambda page: [round(o["pts"][0]["y"]) for o in held(page)["pages"][2] if o["type"] == "pen" and o["pts"][0]["y"] > 1000]
         wait_for(lambda: pens(pupil) == [], pupil)
         names = lambda page: [b["name"] for b in held(page)["lessonV4"]["pages"][2].get("blocks", [])]
@@ -429,7 +431,7 @@ try:
         # One tap opens the next stage; the pupil sees it and works, and the stages ahead stay as they were.
         ahead.click()
         wait_for(lambda: len(pens(pupil)) == 1, pupil)
-        assert ahead.inner_text().split("\n") == ["Відкрити: Правило", "2 з 3"]
+        assert row() == ["Розминка", "Відкрити: Правило", "Разом"], row()
         assert names(pupil) == ["Розминка"]
         # The save badge does not cover what the board says about it.
         said, badge = [teacher.locator(s).bounding_box() for s in ("#msg", "#mb311-sync-badge")]
@@ -438,18 +440,27 @@ try:
         teacher.evaluate("document.activeElement?.blur()")
         teacher.keyboard.press("Control+z")
         teacher.wait_for_timeout(1200)
-        assert len(pens(pupil)) == 1 and ahead.inner_text().split("\n")[1] == "2 з 3"
+        assert len(pens(pupil)) == 1 and row() == ["Розминка", "Відкрити: Правило", "Разом"]
         draw(pupil, "pen", 1380)
         wait_for(lambda: len(stored(owner)["pages"][2]) == before + 6, pupil)
         assert [b["name"] for b in stored(owner)["lessonV4"]["pages"][2]["blocks"]] == ["Розминка", "Правило", "Разом"]
         shot(teacher, "etapy-pershyi")
         shot(pupil, "etapy-uchen")
-        # Out of order, by the frame of the stage itself.
-        teacher.locator("#mb-teacher-only button", has_text="Разом").click()
+        # Out of order, by its name over the board.
+        tabs.nth(2).click()
         wait_for(lambda: names(pupil) == ["Розминка", "Разом"], pupil)
         ahead.click()
         wait_for(lambda: len(pens(pupil)) == 6, pupil)
         ahead.wait_for(state="detached")
+        assert row() == ["Розминка", "Правило", "Разом"]
+        # An open stage is a way back to it, for the teacher and the pupil.
+        # The pupil has just been writing, and for a few seconds after that the board does not move under the hand.
+        pupil.wait_for_timeout(4500)
+        teacher.evaluate("mb311RoomBoard.followView(2,{x:9000,y:9000,w:800,h:600})")
+        tabs.nth(0).click()
+        for page in (teacher, pupil):
+            wait_for(lambda: abs(page.evaluate("mb311RoomBoard.presentationView().y") - 1300) < 160, page)
+        assert tabs.nth(0).get_attribute("aria-current") and len(pens(pupil)) == 6
         # A stage far away comes to both screens when it opens.
         teacher.evaluate("mb311RoomBoard.followView(2,{x:9000,y:9000,w:800,h:600})")
         teacher.click("#mb-page-blocks")
@@ -462,7 +473,7 @@ try:
         # For the next lesson everything is closed again; the pupil's own writing stays.
         teacher.click("#mb-page-menu [data-stages]")
         wait_for(lambda: names(pupil) == [] and len(pens(pupil)) == 1, pupil)
-        assert ahead.inner_text().split("\n") == ["Відкрити: Розминка", "1 з 3"]
+        assert row() == ["Відкрити: Розминка", "Правило", "Разом"], row()
         # The order of the stages changes by dragging or with the arrow keys, and the room keeps it.
         order = lambda: [b["name"] for b in stored(owner)["lessonV4"]["pages"][2]["blocks"]]
         grips = [g.bounding_box() for g in teacher.locator("#mb-page-menu .grip").all()]
@@ -474,11 +485,11 @@ try:
         shot(teacher, "etapy-poriadok")
         teacher.mouse.up()
         wait_for(lambda: order() == ["Разом", "Розминка", "Правило"], teacher)
-        assert ahead.inner_text().split("\n") == ["Відкрити: Разом", "1 з 3"] and names(pupil) == []
+        assert row() == ["Відкрити: Разом", "Розминка", "Правило"] and names(pupil) == []
         teacher.locator("#mb-page-menu .grip").first.press("ArrowDown")
         teacher.keyboard.press("ArrowDown")
         wait_for(lambda: order() == ["Розминка", "Правило", "Разом"], teacher)
-        assert ahead.inner_text().split("\n") == ["Відкрити: Розминка", "1 з 3"]
+        assert row() == ["Відкрити: Розминка", "Правило", "Разом"], row()
         teacher.keyboard.press("Escape")
         teacher.evaluate("mb311RoomBoard.followView(2,{x:400,y:300,w:800,h:600})")
         # Several objects are put together with one tap on the button beside them.
@@ -494,7 +505,7 @@ try:
         teacher.mouse.up()
         teacher.click("#mb-make-stage")
         wait_for(lambda: len({o.get("lessonStage") for o in stored(owner)["pages"][2][-2:]} - {None}) == 1, teacher)
-        assert ahead.inner_text().split("\n")[1] == "1 з 4" and not teacher.locator("#mb-make-stage").count()
+        assert tabs.count() == 4 and not teacher.locator("#mb-make-stage").count()
         print("PASS stages of a lesson on one page", flush=True)
         go(teacher, 0)
 
@@ -570,6 +581,16 @@ try:
         open_lesson(own, more)
         own.locator("#mb-action-dialog").get_by_role("button", name="Замінити дошку").click()
         own.wait_for_function("JSON.parse(mb78CloudBoard.snapshot()).pages.length===2")
+        # On a personal board a stage is prepared: its name leads to it and opens nothing.
+        prepared = task(1, "Готую вдома") | {"lessonStage": "s1", "teacherOnly": "s1"}
+        open_lesson(own, {"pi": 0, "pages": [[prepared]], "lessonV4": {"title": "Удома", "grade": "", "goal": "", "pages": [{"title": "Етапи", "notes": "", "blocks": [{"name": "Правило", "x": 0, "y": 0, "w": 300, "h": 120, "stage": "s1"}]}]}})
+        own.locator("#mb-action-dialog").get_by_role("button", name="Замінити дошку").click()
+        lone = own.locator("#mb-stages button")
+        lone.wait_for()
+        assert lone.all_inner_texts() == ["Правило"], lone.all_inner_texts()
+        lone.click()
+        own.wait_for_timeout(300)
+        assert held(own)["pages"][0][0].get("teacherOnly") and lone.get_attribute("data-closed") is not None
         print("PASS personal board: added pages, undo, replacing, formula size", flush=True)
         browser.close()
     assert not errors, errors
