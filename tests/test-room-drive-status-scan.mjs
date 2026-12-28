@@ -11,7 +11,7 @@ const row={id:'a',name:'Дошка',raw:'snapshot',meaningful:true};
 function fixture(options={}){
  let scans=0;
  const context=vm.createContext({
-  allConfirmed:new Map(options.confirmed||[]),allErrors:new Map(options.errors||[]),
+  room:options.room?{state:()=>options.room}:null,allConfirmed:new Map(options.confirmed||[]),allErrors:new Map(options.errors||[]),
   allManualError:options.manualError||'',authOK:()=>options.auth!==false,
   navigator:{onLine:options.online!==false},allBusy:!!options.busy,allManualPending:options.manual||0,
   allBoards:()=>({active:()=>row.id,list:()=>{scans++;if(options.fail)throw Error('storage error');return options.rows||[row]}})
@@ -35,6 +35,10 @@ for(const [options,state] of [
  [{confirmed,rows:[{...row,name:'Нова назва'}]},'pending']
 ]){
  const f=fixture(options);assert.equal(f.scans,1);assert.equal(f.status.state,state);
+}
+// A shared board has its own state and never reads the personal boards.
+for(const [room,state] of [[{at:0,pending:true},'pending'],[{at:Date.now()},'saved'],[{at:0,saving:true},'saving'],[{at:0,error:'quota'},'error'],[{at:0},'idle']]){
+ const f=fixture({room,fail:true});assert.equal(f.scans,0);assert.equal(f.status.state,state);
 }
 assert.match(fixture({confirmed,online:false}).status.detail,/Останнє підтверджене/);
 console.log('Drive status skips unrelated board reads when disconnected, offline or saving');
