@@ -5,7 +5,6 @@ const api=window.mbBoardPages,wrap=document.getElementById('wrap');if(!api||!wra
 const $=(tag,props={},...children)=>{const el=Object.assign(document.createElement(tag),props);el.append(...children.filter(x=>x!=null));return el};
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>';
 const LOCK='M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3',LIST='M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01',CROSS='M7 7l10 10M17 7L7 17',UP='M6 15l6-6 6 6',DOWN='M6 9l6 6 6-6',SHUT='M4 12c2-4 5-6 8-6s6 2 8 6c-2 4-5 6-8 6s-6-2-8-6zM5 5l14 14',EYE='M4 12c2-4 5-6 8-6s6 2 8 6c-2 4-5 6-8 6s-6-2-8-6zM12 9.500a2.500 2.500 0 1 0 0 5a2.500 2.500 0 0 0 0-5z';
-const PEN='M5 19l1-4L16.500 4.500l3 3L9 18zM14 7l3 3',TICK='M5 12.500l4.500 4.500L19 7.500';
 const GRIP='M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01';
 const NAMES=['Розминка','Правило','Разом','Самостійно','Домашнє завдання'],MOST=30;
 document.head.append($('style',{textContent:`
@@ -47,15 +46,14 @@ document.head.append($('style',{textContent:`
 #mb-page-state [data-open]{background:#fff;color:#33246f}
 #mb-stages{position:absolute;z-index:18;top:10px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:2px;width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);box-shadow:0 4px 14px #0003;font:600 13px system-ui,sans-serif}
 #mb-stages .list{position:relative;display:flex;gap:4px;min-width:0;overflow-x:auto;overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-x}#mb-stages .list::-webkit-scrollbar{display:none}
-#mb-stages button{flex:none;display:flex;align-items:center;gap:6px;max-width:240px;min-height:28px;box-sizing:border-box;padding:3px 11px;border:0;border-radius:7px;background:none;color:inherit;font:inherit;cursor:pointer;touch-action:pan-x}
+#mb-stages button{flex:none;display:flex;align-items:center;gap:6px;max-width:240px;min-height:28px;box-sizing:border-box;padding:3px 11px;border:0;border-radius:7px;background:none;color:inherit;font:inherit;cursor:pointer;touch-action:pan-x;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #mb-stages button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#mb-stages svg{flex:none;width:15px;height:15px}
 #mb-stages button:hover,#mb-stages [aria-current]{background:var(--accent-soft)}#mb-stages [data-closed]{color:var(--muted)}#mb-stages [data-next]{background:var(--mm-fill,#654db5);color:#fff}
-#mb-stages .arrange{justify-content:center;width:30px;padding:0;color:var(--muted)}#mb-stages .arrange[aria-pressed=true]{background:var(--mm-fill,#654db5);color:#fff}
-#mb-stages .row{flex:none;display:flex;align-items:center;border-radius:7px;background:var(--accent-soft)}#mb-stages .row.moving{position:relative;z-index:1;box-shadow:0 3px 10px #0005}
-#mb-stages .grip{justify-content:center;width:24px;padding:0;color:var(--muted);cursor:grab;touch-action:none}#mb-stages .grip svg{stroke-width:2.6}#mb-stages .moving .grip{cursor:grabbing}
-#mb-stages input{box-sizing:content-box;min-width:4ch;max-width:200px;height:26px;padding:0 8px 0 2px;border:1px solid transparent;border-radius:6px;background:none;color:inherit;font:inherit}
+#mb-stages .moving{position:relative;z-index:1;background:var(--accent-soft);box-shadow:0 3px 10px #0005;cursor:grabbing}
+#mb-stages input{box-sizing:content-box;min-width:4ch;max-width:200px;height:26px;padding:0 9px;border:1px solid var(--accent);border-radius:7px;background:none;color:inherit;font:inherit}
+#mb-stages input::selection{background:var(--mm-fill,#654db5);color:#fff}
 #mb-stages :is(button,input):focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-@media(pointer:coarse){#mb-stages button{min-height:34px}#mb-stages .arrange{width:36px}#mb-stages .grip{width:32px}#mb-stages input{height:32px;font-size:16px}}
+@media(pointer:coarse){#mb-stages button{min-height:34px}#mb-stages input{height:32px;font-size:16px}}
 #mb-make-stage{position:absolute;left:0;top:0;z-index:18;min-height:40px;padding:6px 14px;border:0;border-radius:10px;background:var(--mm-fill,#654db5);color:#fff;box-shadow:0 5px 18px #0003;font:700 14px system-ui,sans-serif;white-space:nowrap;cursor:pointer;touch-action:manipulation}
 #mb-page-menu .small[aria-pressed=false]{background:var(--mm-fill,#654db5);color:#fff}
 #mb-page-shut{position:absolute;z-index:16;inset:0;box-sizing:border-box;border:5px solid #7c63d1;border-radius:inherit;pointer-events:none}
@@ -71,7 +69,7 @@ body:has(#mb-page-menu) :is(#mb-room-access,#mb311-sync-badge,#mb-room-places,#m
 #mb-teacher-only .below button{bottom:auto;top:calc(100% + 4px)}
 #mb-teacher-only .left button{left:auto;right:-2px}
 @media(pointer:coarse){#mb-teacher-only button{min-height:40px}}
-@media(max-width:700px){#mb-stages{top:44px;max-width:calc(100% - 16px)}#mb-stages .list>button{max-width:60vw}#mb-teacher-only button{max-width:46vw}#mb-teacher-only button span{overflow:hidden;text-overflow:ellipsis}#mb-page-menu{right:6px;bottom:54px}#mb-page-state button{padding:6px 9px;white-space:nowrap}#mb-page-state{left:8px;transform:none;gap:6px;max-width:calc(100% - 66px)}}
+@media(max-width:700px){#mb-stages{top:44px;max-width:calc(100% - 16px)}#mb-stages button{max-width:60vw}#mb-teacher-only button{max-width:46vw}#mb-teacher-only button span{overflow:hidden;text-overflow:ellipsis}#mb-page-menu{right:6px;bottom:54px}#mb-page-state button{padding:6px 9px;white-space:nowrap}#mb-page-state{left:8px;transform:none;gap:6px;max-width:calc(100% - 66px)}}
 @media(max-height:480px){#mb-page-menu{bottom:60px;max-height:calc(100% - 66px)}}
 @media(max-width:480px){#mb-page-menu{bottom:98px}#mb-page-state{font-size:12px}}
 `}));
@@ -79,7 +77,7 @@ body:has(#mb-page-menu) :is(#mb-room-access,#mb311-sync-badge,#mb-room-places,#m
 const good=b=>b&&typeof b.name==='string'&&[b.x,b.y,b.w,b.h].every(Number.isFinite)&&b.w>=1&&b.h>=1;
 const blocksOf=page=>page.blocks.filter(good).slice(0,MOST);
 const steps=[],lastBlock=new Map();
-let frames=null,placing=0,tabs=null,arranging=-1,gather=null;
+let frames=null,placing=0,tabs=null,naming=null,tap=0,gather=null;
 let state=null,cover=null,menu=null,launch=null,renaming=-1,queued=0,drawn='',moving=false;
 
 function mark(changes){
@@ -114,33 +112,30 @@ function paintState(page){
 }
 // Stages of the lesson stand over the board by name. A tap opens a closed one to pupils and leads to an open one;
 // the first closed one says so in words. On a personal board there is nobody to open to, so a tap only leads.
-// While names and order are being changed nothing opens, so a touch cannot show a stage to pupils by mistake.
+// A double tap changes the name and dragging changes the order.
 function paintStages(page){
  const stages=blocksOf(page).filter(b=>b.stage),shared=api.shared;
- if(!stages.length||page.closed||!api.owner()){tabs?.remove();tabs=null;arranging=-1;return}
+ if(!stages.length||page.closed||!api.owner()){tabs?.remove();tabs=naming=null;return}
  if(moving)return;
- if(arranging!==api.page)arranging=-1;
+ if(naming&&naming.page!==api.page)naming=null;
  if(!tabs){
-  const pen=$('button',{type:'button',className:'arrange',innerHTML:icon(PEN)});pen.onclick=()=>arrange(arranging<0);
-  tabs=$('div',{id:'mb-stages'},$('div',{className:'list'}),pen);tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Етапи уроку');wrap.append(tabs);
+  tabs=$('div',{id:'mb-stages'},$('div',{className:'list'}));tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Етапи уроку');wrap.append(tabs);
+  // A finger that has taken a stage moves it, and the row must not scroll under it.
+  tabs.addEventListener('touchmove',e=>{if(moving&&e.cancelable)e.preventDefault()},{passive:false});tabs.oncontextmenu=e=>e.preventDefault();
  }
- const [row,pen]=tabs.children,on=arranging>=0,next=shared?stages.find(b=>b.closed):null;let moved=false;
- if(pen.getAttribute('aria-pressed')!==String(on)){
-  pen.innerHTML=icon(on?TICK:PEN);pen.title=on?'Готово':'Змінити назви й порядок етапів';pen.setAttribute('aria-label',pen.title);pen.setAttribute('aria-pressed',String(on));row.replaceChildren();
- }
+ const row=tabs.firstChild,next=shared?stages.find(b=>b.closed):null;let moved=false;
  while(row.children.length>stages.length)row.lastChild.remove();
  stages.forEach((block,k)=>{
-  const old=row.children[k],key=[on,block.stage,block.name,!!block.closed,block===next,shared].join('\n');
-  // A half-written name stays when somebody else's change arrives.
-  if(old&&(old.mbKey===key||on&&old.contains(document.activeElement)&&old.dataset.stage===block.stage))return;
-  const b=on?stageRow(block,k):old||$('button',{type:'button'});
+  const old=row.children[k],field=naming?.stage===block.stage,key=field?'field '+block.stage:[block.stage,block.name,!!block.closed,block===next,shared].join('\n');
+  if(old?.mbKey===key)return;
+  const b=field?nameField(block):old?.localName==='button'?old:stageButton();
   b.mbKey=key;b.dataset.stage=block.stage;if(b!==old){if(old)old.replaceWith(b);else row.append(b)}
-  if(on)return;
-  b.onclick=()=>pickStage(block.stage);b.toggleAttribute('data-closed',!!block.closed);
+  if(field){b.focus({preventScroll:true});b.select();showTab(row,b);return}
+  b.toggleAttribute('data-closed',!!block.closed);
   if(block===next&&!b.hasAttribute('data-next'))moved=true;b.toggleAttribute('data-next',block===next);
   b.innerHTML=block.closed?icon(SHUT):'';b.append($('span',{textContent:(block===next?'Відкрити: ':'')+block.name}));
   const what=shared&&block.closed?'Відкрити для учня':block.closed?'Учень ще не бачить. Перейти':'Перейти';
-  b.title=what;b.setAttribute('aria-label',what+': '+block.name);
+  b.title=what+'. Подвійне натискання змінює назву, перетягування змінює порядок';b.setAttribute('aria-label',what+': '+block.name);
  });
  if(moved)showTab(row,row.querySelector('[data-next]'));
 }
@@ -149,28 +144,50 @@ function showTab(row,b){
  const from=(b.previousElementSibling||b).offsetLeft;
  if(from<row.scrollLeft||b.offsetLeft+b.offsetWidth>row.scrollLeft+row.clientWidth)row.scrollLeft=from;
 }
-function arrange(on){
- if(!on&&tabs?.contains(document.activeElement))document.activeElement.blur();
- arranging=on?api.page:-1;paintStages(api.list()[api.page]);if(launch)paintSteps();
+const TWICE=350;
+function stageButton(){
+ const b=$('button',{type:'button'}),repaint=()=>{paintStages(api.list()[api.page]);if(launch)paintSteps();return tabs};
+ let dragged=false;
+ const rename=()=>{naming={stage:b.dataset.stage,page:api.page};repaint()};
+ const drop=to=>{
+  const blocks=blocksOf(api.list()[api.page]),stages=blocks.filter(q=>q.stage);
+  return !!stages[to]&&moveBlock(blocks.findIndex(q=>q.stage===b.dataset.stage),blocks.indexOf(stages[to]));
+ };
+ // One tap waits for a possible second one, so changing a name never shows a closed stage to pupils.
+ b.onclick=e=>{
+  const stage=b.dataset.stage,again=tap&&tap.stage===stage;if(tap)clearTimeout(tap.timer);tap=0;
+  // The keyboard has no second tap to wait for.
+  if(!e.detail)pickStage(stage);else if(dragged)return;else if(again)rename();else tap={stage,timer:setTimeout(()=>{tap=0;pickStage(stage)},TWICE)};
+ };
+ b.onkeydown=e=>{
+  if(e.key==='F2'){e.preventDefault();e.stopPropagation();rename();return}
+  const step=e.shiftKey&&{ArrowLeft:-1,ArrowRight:1}[e.key];if(!step)return;
+  e.preventDefault();e.stopPropagation();const to=[...b.parentElement.children].indexOf(b)+step;if(drop(to))repaint()?.firstChild.children[to]?.focus();
+ };
+ // A mouse takes the stage as soon as it moves; a finger holds it first, because a swipe scrolls the row.
+ b.onpointerdown=e=>{
+  dragged=false;if(moving||e.button||b.parentElement.children.length<2)return;
+  let hold=0;
+  const stop=()=>{clearTimeout(hold);removeEventListener('pointermove',move,true);removeEventListener('pointerup',stop,true);removeEventListener('pointercancel',stop,true)};
+  const take=()=>{stop();dragged=true;drag(b,b,[...b.parentElement.children].indexOf(b),e,true,drop,repaint)};
+  const move=q=>{if(Math.hypot(q.clientX-e.clientX,q.clientY-e.clientY)<=6)return;if(e.pointerType==='mouse')take();else stop()};
+  addEventListener('pointermove',move,true);addEventListener('pointerup',stop,true);addEventListener('pointercancel',stop,true);
+  if(e.pointerType!=='mouse')hold=setTimeout(()=>{if(b.isConnected)take();else stop()},400);
+ };
+ return b;
 }
-// The name is a field at once and the grip beside it moves the stage.
-function stageRow(block,k){
- const input=$('input',{type:'text',value:block.name,maxLength:60}),fit=()=>{input.style.width=Math.max(4,input.value.length+1)+'ch'};
+function nameField(block){
+ const {page}=naming,input=$('input',{type:'text',value:block.name,maxLength:60}),fit=()=>{input.style.width=Math.max(4,input.value.length+1)+'ch'};
+ let keep=true;
  input.setAttribute('aria-label','Назва етапу');input.oninput=fit;fit();
- input.onkeydown=e=>{
-  e.stopPropagation();if(e.key!=='Enter'&&e.key!=='Escape')return;
-  e.preventDefault();if(e.key==='Escape')input.value=block.name;input.blur();
- };
+ input.onkeydown=e=>{e.stopPropagation();if(e.key!=='Enter'&&e.key!=='Escape')return;e.preventDefault();keep=e.key==='Enter';input.blur()};
  input.onblur=()=>{
-  const name=input.value.trim(),i=arranging,blocks=i<0?[]:blocksOf(api.list()[i]),was=blocks.find(b=>b.stage===block.stage);
-  if(!was||!name||name===was.name){input.value=was?.name??block.name;fit();return}
-  if(api.setBlocks(i,blocks.map(b=>b===was?{...b,name}:b)))window.mbRoomTouch?.();else{input.value=was.name;fit()}
+  const name=input.value.trim(),blocks=blocksOf(api.list()[page]||{blocks:[]});naming=null;
+  if(keep&&name&&blocks.some(b=>b.stage===block.stage&&b.name!==name)&&api.setBlocks(page,blocks.map(b=>b.stage===block.stage?{...b,name}:b)))window.mbRoomTouch?.();
+  // Later, because a repaint may be what takes the field away.
+  requestAnimationFrame(()=>{const now=api.list()[api.page];if(now)paintStages(now);if(launch)paintSteps()});
  };
- const grip=gripOf(block,k,true,to=>{
-  const blocks=blocksOf(api.list()[api.page]),stages=blocks.filter(b=>b.stage);
-  return !!stages[to]&&moveBlock(blocks.findIndex(b=>b.stage===block.stage),blocks.indexOf(stages[to]));
- },()=>{paintStages(api.list()[api.page]);return tabs});
- return $('div',{className:'row'},grip,input);
+ return input;
 }
 function pickStage(stage){
  const block=blocksOf(api.list()[api.page]).find(b=>b.stage===stage);if(!block)return;
@@ -307,36 +324,37 @@ function moveBlock(from,to){
  if(!api.setBlocks(i,blocks))return false;
  lastBlock.delete(i);window.mbRoomTouch?.();api.say('«'+block.name+'»: місце '+(to+1)+' з '+blocks.length+'.');return true;
 }
-// One grip for the list in the menu and, across, for the row over the board. `drop` puts the block in its new place,
-// `repaint` draws the list again and returns what holds it.
-function gripOf(block,k,across,drop,repaint){
- const grip=$('button',{type:'button',className:'grip',innerHTML:icon(GRIP),title:'Перетягніть, щоб змінити порядок'});
- grip.setAttribute('aria-label','Змінити порядок: '+block.name+'. Стрілки '+(across?'ліворуч і праворуч':'вгору та вниз'));
- grip.onkeydown=e=>{
-  const step={[across?'ArrowLeft':'ArrowUp']:-1,[across?'ArrowRight':'ArrowDown']:1}[e.key];if(!step)return;
-  e.preventDefault();e.stopPropagation();if(!drop(k+step))return;
-  repaint()?.querySelectorAll('.grip')[k+step]?.focus();
+// Moves the k-th of the list, taken by `handle`, down the list or across it. `drop` puts it in its new place, `repaint` draws the list again.
+function drag(row,handle,k,e,across,drop,repaint){
+ const at=q=>across?q.clientX:q.clientY,scroll=across?'scrollLeft':'scrollTop',shift=v=>v?`translate${across?'X':'Y'}(${v}px)`:'';
+ const list=row.parentElement,rows=[...list.children],start=at(e),scrolled=list[scroll],page=api.page;
+ const spans=rows.map(r=>across?[r.offsetLeft,r.offsetWidth]:[r.offsetTop,r.offsetHeight]),[own,size]=spans[k],[last,lastSize]=spans.at(-1);
+ let to=k,y=start,frame=0;moving=true;row.classList.add('moving');try{handle.setPointerCapture(e.pointerId)}catch{}
+ // The others make room for the row, and the list scrolls under a finger held at its edge.
+ const place=()=>{
+  const by=Math.max(spans[0][0]-own,Math.min(last+lastSize-own-size,y-start+list[scroll]-scrolled)),middle=j=>spans[j][0]+spans[j][1]/2;
+  to=k;while(to<rows.length-1&&own+by+size>middle(to+1))to++;while(to<=k&&to>0&&own+by<middle(to-1))to--;
+  rows.forEach((r,j)=>{r.style.transform=shift(r===row?by:j>k&&j<=to?-size-4:j<k&&j>=to?size+4:0)});
  };
- const at=e=>across?e.clientX:e.clientY,scroll=across?'scrollLeft':'scrollTop',shift=v=>v?`translate${across?'X':'Y'}(${v}px)`:'';
+ const roll=()=>{const b=list.getBoundingClientRect(),[a,z]=across?[b.left,b.right]:[b.top,b.bottom],d=y===start?0:y<a+20?-6:y>z-20?6:0;if(d){list[scroll]+=d;place()}frame=requestAnimationFrame(roll)};
+ frame=requestAnimationFrame(roll);
+ const end=keep=>{
+  cancelAnimationFrame(frame);moving=false;handle.onpointermove=handle.onpointerup=handle.onpointercancel=handle.onlostpointercapture=null;
+  for(const r of rows)r.style.transform='';row.classList.remove('moving');
+  if(keep&&to!==k&&page===api.page)drop(to);repaint();
+ };
+ handle.onpointermove=q=>{y=at(q);place()};handle.onpointerup=()=>end(true);handle.onpointercancel=handle.onlostpointercapture=()=>end(false);
+}
+function gripOf(block,k){
+ const grip=$('button',{type:'button',className:'grip',innerHTML:icon(GRIP),title:'Перетягніть, щоб змінити порядок'}),repaint=()=>{drawn='';paintMenu()};
+ grip.setAttribute('aria-label','Змінити порядок: '+block.name+'. Стрілки вгору та вниз');
+ grip.onkeydown=e=>{
+  const step={ArrowUp:-1,ArrowDown:1}[e.key];if(!step)return;
+  e.preventDefault();e.stopPropagation();if(!moveBlock(k,k+step))return;
+  repaint();menu?.querySelectorAll('.grip')[k+step]?.focus();
+ };
  grip.onpointerdown=e=>{
-  if(moving||e.button)return;e.preventDefault();grip.focus({preventScroll:true});
-  const row=grip.parentElement,list=row.parentElement,rows=[...list.children],start=at(e),scrolled=list[scroll],page=api.page;
-  const spans=rows.map(r=>across?[r.offsetLeft,r.offsetWidth]:[r.offsetTop,r.offsetHeight]),[own,size]=spans[k],[end0,endSize]=spans.at(-1);
-  let to=k,y=start,frame=0;moving=true;row.classList.add('moving');try{grip.setPointerCapture(e.pointerId)}catch{}
-  // The others make room for the row, and the list scrolls under a finger held at its edge.
-  const place=()=>{
-   const by=Math.max(spans[0][0]-own,Math.min(end0+endSize-own-size,y-start+list[scroll]-scrolled)),middle=j=>spans[j][0]+spans[j][1]/2;
-   to=k;while(to<rows.length-1&&own+by+size>middle(to+1))to++;while(to<=k&&to>0&&own+by<middle(to-1))to--;
-   rows.forEach((r,j)=>{r.style.transform=shift(r===row?by:j>k&&j<=to?-size-4:j<k&&j>=to?size+4:0)});
-  };
-  const roll=()=>{const b=list.getBoundingClientRect(),[a,z]=across?[b.left,b.right]:[b.top,b.bottom],d=y<a+20?-6:y>z-20?6:0;if(d){list[scroll]+=d;place()}frame=requestAnimationFrame(roll)};
-  frame=requestAnimationFrame(roll);
-  const end=keep=>{
-   cancelAnimationFrame(frame);moving=false;grip.onpointermove=grip.onpointerup=grip.onpointercancel=grip.onlostpointercapture=null;
-   for(const r of rows)r.style.transform='';row.classList.remove('moving');
-   if(keep&&to!==k&&page===api.page)drop(to);repaint();
-  };
-  grip.onpointermove=q=>{y=at(q);place()};grip.onpointerup=()=>end(true);grip.onpointercancel=grip.onlostpointercapture=()=>end(false);
+  if(moving||e.button)return;e.preventDefault();grip.focus({preventScroll:true});drag(grip.parentElement,grip,k,e,false,to=>moveBlock(k,to),repaint);
  };
  return grip;
 }
@@ -358,11 +376,11 @@ function blockRow(block,k,owner,i,many){
  }
  const go=$('button',{type:'button',className:'go',textContent:block.name,title:'Показати блок на весь екран'});go.onclick=()=>showBlock(block);
  if(!owner)return $('div',{className:'row'},go);
- const edit=$('button',{type:'button',className:'small',innerHTML:icon(PEN),title:'Перейменувати'}),drop=$('button',{type:'button',className:'small',innerHTML:icon(CROSS),title:'Прибрати зі списку'});
+ const edit=$('button',{type:'button',className:'small',innerHTML:icon('M5 19l1-4L16.500 4.500l3 3L9 18zM14 7l3 3'),title:'Перейменувати'}),drop=$('button',{type:'button',className:'small',innerHTML:icon(CROSS),title:'Прибрати зі списку'});
  edit.setAttribute('aria-label','Перейменувати: '+block.name);drop.setAttribute('aria-label','Прибрати зі списку: '+block.name);
  edit.onclick=()=>{renaming=k;paintMenu()};
  drop.onclick=()=>{api.setBlocks(i,blocksOf(api.list()[i]).filter((_,j)=>j!==k));paintMenu();window.mbRoomTouch?.()};
- const grip=many?gripOf(block,k,false,to=>moveBlock(k,to),()=>{drawn='';paintMenu();return menu}):null;
+ const grip=many?gripOf(block,k):null;
  if(!block.stage)return $('div',{className:'row'},grip,go,edit,drop);
  const see=$('button',{type:'button',className:'small',innerHTML:icon(block.closed?SHUT:EYE),title:block.closed?'Учень не бачить. Відкрити':'Учень бачить. Закрити'});
  see.setAttribute('aria-pressed',String(!block.closed));see.setAttribute('aria-label',see.title+': '+block.name);see.onclick=()=>setStage(block,block.closed);
@@ -422,7 +440,7 @@ function toggleMenu(){
  menu=$('section',{id:'mb-page-menu'});wrap.append(menu);launch.setAttribute('aria-expanded','true');paintMenu();
 }
 document.addEventListener('pointerdown',e=>{if(menu&&!menu.contains(e.target)&&!launch?.contains(e.target)&&(window.mbPupil||e.target.closest?.('canvas,dialog,.bar')))closeMenu()},true);
-document.addEventListener('pointerdown',e=>{if(arranging>=0&&e.target.closest?.('canvas'))arrange(false)},true);
+document.addEventListener('pointerdown',e=>{if(naming&&e.target.closest?.('canvas'))document.activeElement?.blur()},true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&menu&&!e.defaultPrevented){closeMenu();launch?.focus({preventScroll:true})}});
 
 function paint(){
