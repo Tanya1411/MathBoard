@@ -14649,7 +14649,9 @@ function mbJoinHidden(){
  const boxes=mbHiddenBoxes();
  for(const o of items){
   if(o._id||o.teacherOnly)continue;let b;try{b=bbox(o)}catch{}
-  const key=b&&b.every(Number.isFinite)&&mbHiddenAt((b[0]+b[2])/2,(b[1]+b[3])/2,boxes);if(!key)continue;
+  if(!b||!b.every(Number.isFinite))continue;
+  // Also what only begins there: it was hidden while it was being written.
+  const from=o.pts?.[0]||o.a,key=mbHiddenAt((b[0]+b[2])/2,(b[1]+b[3])/2,boxes)||from&&!o.face&&mbHiddenAt(from.x,from.y,boxes);if(!key)continue;
   o.teacherOnly=key;if(items.some(q=>q.lessonStage===key))o.lessonStage=key;
  }
 }
@@ -14725,7 +14727,9 @@ window.mbBoardPages={
   if(!this.owner())return false;
   commitText();commitHist();
   const list=items.filter(o=>o.teacherOnly&&keys.has(mbHiddenKey(o)));for(const o of list)delete o.teacherOnly;
-  redo=[];commitHist();this.changed();msg.textContent='Учень це бачить.';return list.length>0;
+  // Pupils work with what they were shown, so on a shared board undo must not take it away from them.
+  if(mbOnlineBoard)mbForgetSteps();else{redo=[];commitHist()}
+  this.changed();msg.textContent='Учень це бачить.';return list.length>0;
  },
  changed(){draw();window.mathboardRefreshInspector?.();window.mathboardRefreshPageStrip?.();window.dispatchEvent(new Event('mb-pages'))},
  // Several selected objects that pupils see, and where they are on the screen.
