@@ -2275,7 +2275,7 @@ cv.addEventListener('dblclick',function(e){if(tool==='formula')return;var h=hit(
    const way=await window.mbDialogs.openLesson();
    if(!way||ticket!==mb617LessonRead)return;
    if(way==='append')msg.textContent='Додано сторінок: '+window.mb336Packages.appendLesson(raw)+'.';
-   else if(mbLoadLesson(raw,true))msg.textContent='Урок відкрито';
+   else if(mbLoadLesson(raw,true)){window.mbBoardPages?.showFirst();msg.textContent='Урок відкрито'}
   }catch(e){if(ticket===mb617LessonRead)mbFileError(e instanceof SyntaxError?'Файл JSON пошкоджений або має інший формат.':'Не вдалося відкрити файл. '+e.message)}
  }
 (function(){
@@ -5081,7 +5081,7 @@ function appendLesson(raw){
  if(!mbOnlineBoard&&size336(merged)>15*1024*1024)throw Error('Разом урок перевищує 15 МіБ.');
  const kept=full();
  try{restore(merged);commitHist()}catch(e){restore(kept);throw e}
- window.mathboardRefreshPageStrip?.();window.mathboardRefreshInspector?.();window.dispatchEvent(new Event('mb-pages'));
+ window.mathboardRefreshPageStrip?.();window.mathboardRefreshInspector?.();window.dispatchEvent(new Event('mb-pages'));window.mbBoardPages?.showFirst();
  return extra.pages.length;
 }
 window.mb336Packages={export:export336,inspect:checked336,merge:merge336,append:append336,appendLesson,open:packageOpen336};
@@ -14617,9 +14617,15 @@ window.mbBoardPages={
   const top=12,bottom=64,z=Math.max(.2,Math.min(5,(W-24)/v.w,(H-top-bottom)/v.h));
   return mb619ApplyView({z,x:W/2-(v.x+v.w/2)*z,y:top+(H-top-bottom)/2-(v.y+v.h/2)*z});
  },
+ // A page with blocks opens at its first one: the view left from another page may show an empty place here.
+ showFirst(){
+  const b=(mbPageMeta()?.blocks||[]).find?.(b=>b&&typeof b.name==='string'&&[b.x,b.y,b.w,b.h].every(Number.isFinite)&&b.w>=1&&b.h>=1);
+  return !!b&&this.showBlock(b);
+ },
  card(i){return document.querySelectorAll('.page-cards>.page-card')[i]||null},
  say(text){msg.textContent=text}
 };
+const mbShowPageBlocks=showPage;showPage=function(n){const before=items,result=mbShowPageBlocks.apply(this,arguments);if(items!==before)window.mbBoardPages.showFirst();return result};
 // Videos lie above the canvas; public/board-video.js looks after their players.
 window.mbBoardVideo?.mount({
  wrap:document.getElementById('wrap'),canvas:cv,canEdit:()=>mb18v20CanEdit(),target:()=>mb617ImageTarget(),insert:addImage,
