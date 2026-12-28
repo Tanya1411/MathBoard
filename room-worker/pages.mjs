@@ -2,14 +2,17 @@
 // Both are marks in the lesson plan of the board: lessonV4.pages[i].access==='closed' and .studentLocked===true.
 // The room keeps the whole board. A pupil receives a closed page empty, with its title alone, and whatever
 // a pupil sends back gets the content of closed pages from the room's own copy.
-// The teacher's notes to a page (lessonV4.pages[i].notes) are never sent to pupils either.
+// The teacher's notes to a page (lessonV4.pages[i].notes) are never sent to pupils either, and neither are
+// objects marked `teacherOnly`: answers and hints that wait beside a task.
+const INK=new Set(['pen','marker','eraser']);
 const LINKS=['$id','graphId','mb86PlaneId'];
 const metaOf=(d,i)=>{const m=d?.lessonV4?.pages?.[i];return m&&typeof m==='object'?m:null};
 const isClosed=(d,i)=>metaOf(d,i)?.access==='closed';
 const isLocked=(d,i)=>metaOf(d,i)?.studentLocked===true;
-const marked=raw=>typeof raw==='string'&&/"access":|"studentLocked":|"notes":"[^"]/.test(raw);
+const marked=raw=>typeof raw==='string'&&/"access":|"studentLocked":|"notes":"[^"]|"teacherOnly":/.test(raw);
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 export const closedPages=d=>d.pages.flatMap((_,i)=>isClosed(d,i)?[i]:[]);
+export const hasTeacherOnly=d=>d.pages.some(page=>page.some(o=>o.teacherOnly));
 
 function links(object){
  const out=[],stack=[object];
@@ -23,10 +26,10 @@ function links(object){
  }
  return out;
 }
-// Objects of closed pages, and objects elsewhere that cannot be drawn without them.
+// Objects of closed pages, objects only the teacher sees, and objects elsewhere that cannot be drawn without them.
 function hiddenIds(d){
  const ids=new Set(),open=[];
- d.pages.forEach((page,i)=>{for(const o of page)if(isClosed(d,i))ids.add(o._id);else open.push(o)});
+ d.pages.forEach((page,i)=>{for(const o of page)if(isClosed(d,i)||o.teacherOnly)ids.add(o._id);else open.push(o)});
  if(!ids.size)return ids;
  for(let grew=true;grew;){
   grew=false;
@@ -56,11 +59,14 @@ const usedPhotos=d=>new Set(d.pages.flat().filter(o=>o.type==='img').map(o=>o.ii
 // What a pupil receives.
 export function veil(raw){
  if(!marked(raw))return raw;
- const d=JSON.parse(raw),noted=withNotes(d);if(!closedPages(d).length&&!noted.length)return raw;
+ const d=JSON.parse(raw),noted=withNotes(d);if(!closedPages(d).length&&!noted.length&&!hasTeacherOnly(d))return raw;
  for(const m of noted)m.notes='';
  const hidden=hiddenIds(d);
  d.pages=d.pages.map((page,i)=>isClosed(d,i)?[]:page.filter(o=>!hidden.has(o._id)));
- d.lessonV4.pages=d.lessonV4.pages.map((m,i)=>isClosed(d,i)?{title:typeof m.title==='string'?m.title:'',notes:'',access:'closed'}:m);
+ for(const page of d.pages)for(const o of page)if(Array.isArray(o.keepInkIds)&&o.keepInkIds.some(id=>hidden.has(id))){
+  o.keepInkIds=o.keepInkIds.filter(id=>!hidden.has(id));if(!o.keepInkIds.length)delete o.keepInkIds;
+ }
+ if(Array.isArray(d.lessonV4?.pages))d.lessonV4.pages=d.lessonV4.pages.map((m,i)=>isClosed(d,i)?{title:typeof m.title==='string'?m.title:'',notes:'',access:'closed'}:m);
  if(d.imgs){const used=usedPhotos(d);d.imgs=Object.fromEntries(Object.entries(d.imgs).filter(([id])=>used.has(id)))}
  return JSON.stringify(d);
 }
@@ -71,7 +77,11 @@ export function hiddenFrom(raw){return marked(raw)?hiddenIds(JSON.parse(raw)):ne
 // Returns null when marked pages were moved, removed or filled: their order belongs to the teacher.
 export function unveil(sent,base){
  if(!marked(base)&&!marked(sent))return sent;
- const d=JSON.parse(sent),b=JSON.parse(base);let changed=false;
+ const d=JSON.parse(sent),b=JSON.parse(base),hidden=hiddenIds(b);let changed=false;
+ // An object under the number of a hidden one would take its place.
+ if(hidden.size&&d.pages.some(page=>page.some(o=>hidden.has(o._id))))return null;
+ for(const page of d.pages)for(const o of page)if(o.teacherOnly!==undefined){delete o.teacherOnly;changed=true}
+ const to=whereNow(b,d);
  for(let i=0;i<b.pages.length;i++){
   const closed=isClosed(b,i),locked=isLocked(b,i);
   if(!closed&&isClosed(d,i))return null;
@@ -89,23 +99,29 @@ export function unveil(sent,base){
  // Notes come only from the room's copy, whatever the pupil's page says about them.
  const plan=Array.isArray(d.lessonV4?.pages)?d.lessonV4.pages:[];
  if(withNotes(b).length||withNotes(d).length){
-  const to=whereNow(b,d),mine=new Map(to.map((j,i)=>[j,i]));
+  const mine=new Map(to.map((j,i)=>[j,i]));
   d.pages.forEach((_,j)=>{
    const m=metaOf(d,j),from=metaOf(b,mine.get(j)),notes=from?.notes||'';if(!m||(m.notes||'')===notes)return;
    m.notes=notes;changed=true;
   });
   for(const m of plan.slice(d.pages.length))if(m?.notes){m.notes='';changed=true}
  }
- if(!changed)return sent;
- const hidden=hiddenIds(b),here=new Set(d.pages.flat().map(o=>o._id));
+ if(!changed&&!hidden.size)return sent;
+ const here=new Set(d.pages.flat().map(o=>o._id));
  b.pages.forEach((page,i)=>{
-  if(isClosed(b,i))return;
+  const now=d.pages[to[i]];if(isClosed(b,i)||!now)return;
   page.forEach((o,at)=>{
-   if(!hidden.has(o._id)||here.has(o._id)||!d.pages[i])return;
+   if(!hidden.has(o._id)||here.has(o._id))return;
    // Back to its place: right after the nearest earlier object that is still here.
-   let to=0;for(let k=at-1;k>=0;k--){const j=d.pages[i].findIndex(x=>x._id===page[k]._id);if(j>=0){to=j+1;break}}
-   d.pages[i].splice(to,0,o);here.add(o._id);
+   let place=0;for(let k=at-1;k>=0;k--){const j=now.findIndex(x=>x._id===page[k]._id);if(j>=0){place=j+1;break}}
+   now.splice(place,0,o);here.add(o._id);
   });
+  // A pupil's eraser must not cut writing they were not shown.
+  const kept=page.filter(o=>hidden.has(o._id)&&INK.has(o.type)).map(o=>o._id),before=new Map(page.map(o=>[o._id,o]));
+  if(kept.length)for(const o of now)if(o.type==='eraser'){
+   const add=before.has(o._id)?kept.filter(id=>before.get(o._id).keepInkIds?.includes(id)):kept;
+   if(add.length)o.keepInkIds=[...new Set([...(o.keepInkIds||[]),...add])];
+  }
  });
  if(b.imgs)for(const o of b.pages.flat())if(o.type==='img'&&hidden.has(o._id)&&b.imgs[o.iid]!==undefined){(d.imgs||={});d.imgs[o.iid]=b.imgs[o.iid]}
  return JSON.stringify(d);

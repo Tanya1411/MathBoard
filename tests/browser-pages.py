@@ -289,17 +289,83 @@ try:
         teacher.wait_for_function("document.querySelectorAll('#mb-page-menu .go').length===14")
         seen_all = """()=>[...document.querySelectorAll('#mb-page-menu label,#mb-page-menu [data-all],#mb-page-menu [data-add]')].map(b=>{const r=b.getBoundingClientRect();
           return r.height>0&&b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))})"""
-        assert teacher.evaluate(seen_all) == [True] * 4, teacher.evaluate(seen_all)
+        assert teacher.evaluate(seen_all) == [True] * 5, teacher.evaluate(seen_all)
         last = teacher.locator("#mb-page-menu .go").last
         last.scroll_into_view_if_needed()
         shot(teacher, "bahato-blokiv")
         down = teacher.evaluate("document.querySelector('#mb-page-menu .list').scrollTop")
-        assert down > 0 and teacher.evaluate(seen_all) == [True] * 4
+        assert down > 0 and teacher.evaluate(seen_all) == [True] * 5
         teacher.evaluate("window.dispatchEvent(new Event('mb-pages'))")
         teacher.wait_for_timeout(200)
         assert teacher.evaluate("document.querySelector('#mb-page-menu .list').scrollTop") == down, "a redraw keeps the place in the list"
         last.click()
         teacher.set_viewport_size({"width": 1366, "height": 768})
+
+        # The next and the previous block without the menu, for both; the ends of the list have no way further.
+        teacher.evaluate("""()=>{const l=JSON.parse(mb78CloudBoard.snapshot()).lessonV4.pages[0].blocks[0];
+          mbBoardPages.setBlocks(0,['Розминка','Правило','Разом'].map((name,i)=>({...l,name,x:i*3000,y:100})))}""")
+        teacher.click("#mb-page-blocks")
+        pupil.wait_for_function("JSON.parse(mb311RoomBoard.read()).lessonV4.pages[0].blocks?.length===3", timeout=10000)
+        for page in (teacher, pupil):
+            go(page, 2)
+            assert not page.locator("#mb18-page-pill [data-step]").first.is_visible(), "no blocks, no buttons"
+            go(page, 0)
+            back, ahead = page.locator("#mb18-page-pill [data-step='-1']"), page.locator("#mb18-page-pill [data-step='1']")
+            ahead.and_(page.locator("[title*='Правило'],[aria-label*='Правило']")).wait_for()
+            assert back.is_disabled()
+            for n in (1, 2):
+                ahead.click()
+                page.wait_for_timeout(150)
+                assert abs(page.evaluate("mb311RoomBoard.presentationView().x") - (n * 3000 + block["w"] / 2)) < 40
+            assert ahead.is_disabled()
+            back.click()
+            page.wait_for_timeout(150)
+            assert abs(page.evaluate("mb311RoomBoard.presentationView().x") - (3000 + block["w"] / 2)) < 40
+        shot(teacher, "knopky-blokiv")
+        # Panned by hand to the third block: the way back leads to the second one.
+        teacher.evaluate("mb311RoomBoard.followView(0,{x:6100,y:200,w:600,h:300})")
+        teacher.locator("#mb18-page-pill [data-step='-1'][title*='Правило'],#mb18-page-pill [data-step='-1'][aria-label*='Правило']").wait_for()
+        print("PASS steps between blocks", flush=True)
+
+        # An answer beside the task: only the teacher has it until they show it.
+        for page in (teacher, pupil):
+            go(page, 2)
+            page.evaluate("mb311RoomBoard.followView(2,{x:400,y:300,w:800,h:600})")
+        draw(teacher, "pen", 420)
+        wait_for(lambda: len(stored(owner)["pages"][2]) == 3, teacher)
+        teacher.evaluate("mb19.selectTool('select')")
+        spot = "([x,y])=>{const v=mb311RoomBoard.cursorView(),p=mb311RoomBoard.cursorProject({page:2,x,y});return [v.left+p.x,v.top+p.y]}"
+        teacher.mouse.click(*teacher.evaluate(spot, [220, 420]), button="right")
+        teacher.get_by_role("menuitem", name="Бачить лише вчитель").or_(teacher.get_by_role("button", name="Бачить лише вчитель")).first.click()
+        reveal = teacher.locator("#mb-teacher-only button")
+        reveal.wait_for()
+        shot(teacher, "lyshe-vchytel")
+        pupil.wait_for_function("JSON.parse(mb311RoomBoard.read()).pages[2].length===2", timeout=10000)
+        assert "teacherOnly" not in json.dumps(held(pupil))
+        teacher.keyboard.press("Control+z")
+        teacher.wait_for_timeout(300)
+        assert reveal.count(), "undo does not show the answer"
+        # The pupil's eraser over the place does not harm the hidden answer.
+        draw(pupil, "eraser", 420)
+        wait_for(lambda: any(o["type"] == "eraser" and o.get("keepInkIds") for o in stored(owner)["pages"][2]), pupil)
+        reveal.click()
+        pupil.wait_for_function("JSON.parse(mb311RoomBoard.read()).pages[2].filter(o=>o.type==='pen').length===2", timeout=10000)
+        assert not reveal.count()
+        print("PASS answers only the teacher sees", flush=True)
+
+        # The pupil's writing goes, the task and the teacher's writing stay, and undo brings the writing back.
+        teacher.click("#mb-page-blocks")
+        teacher.locator("#mb-page-menu [data-clear]").click()
+        teacher.locator("#mb-action-dialog button[type=submit]").click()
+        wait_for(lambda: len(stored(owner)["pages"][2]) == 2, teacher)
+        assert not any(o.get("studentWork") for o in stored(owner)["pages"][2])
+        assert [o["type"] for o in stored(owner)["pages"][2]] == ["text", "pen"]
+        pupil.wait_for_function("JSON.parse(mb311RoomBoard.read()).pages[2].length===2", timeout=10000)
+        teacher.click("#mb-page-blocks")
+        teacher.keyboard.press("Control+z")
+        wait_for(lambda: len(stored(owner)["pages"][2]) == 4, teacher)
+        print("PASS clearing only the pupil's work", flush=True)
+        go(teacher, 0)
 
         # Pages from a file join the end of a shared board; the pupil's writing stays.
         photo = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="

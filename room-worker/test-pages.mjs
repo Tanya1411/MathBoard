@@ -49,6 +49,20 @@ const photo='data:image/png;base64,U0VDUkVU';
  const left=JSON.parse(raw);left.lessonV4.pages.push({title:'',notes:'SECRET-C'});assert(!/SECRET/.test(veil(JSON.stringify(left))));
 }
 
+// Objects only the teacher sees: hidden with whatever leans on them, kept in place, safe from a pupil's eraser.
+{
+ const pen=(id,extra={})=>({_id:id,type:'pen',pts:'0 0 1 1',...extra});
+ const raw=board([[point(1),pen(2,{teacherOnly:'k',text:'SECRET'}),{_id:3,type:'label',of:{$id:2}},point(4),{_id:5,type:'eraser',pts:'0 0'},{_id:6,type:'img',iid:'i6',teacherOnly:true}],[point(9)]],[{},{}],{i6:photo}),seen=veil(raw),d=JSON.parse(seen);
+ assert.deepEqual(d.pages[0].map(o=>o._id),[1,4,5]);assert(!/SECRET|U0VD|teacherOnly/.test(seen));assert.deepEqual(d.imgs,{});assert.equal(unveil(seen,raw),raw);
+ const after=change=>{const x=JSON.parse(seen);change(x);const back=unveil(JSON.stringify(x),raw);return back&&JSON.parse(back)};
+ let back=after(x=>x.pages[0].push({_id:7,type:'eraser',pts:'0 0'}));
+ assert.deepEqual(back.pages[0].map(o=>o._id),[1,2,3,4,5,6,7]);assert.deepEqual(back.pages[0].at(-1).keepInkIds,[2]);assert(!('keepInkIds' in back.pages[0][4]),'the eraser that was there before stays as it was');
+ const again=veil(JSON.stringify(back));assert(!/keepInkIds/.test(again));assert.equal(unveil(again,JSON.stringify(back)),JSON.stringify(back));
+ back=after(x=>{x.pages.unshift([]);x.lessonV4.pages.unshift({title:'',notes:''})});assert.deepEqual(back.pages[1].map(o=>o._id),[1,2,3,4,5,6]);assert(back.imgs.i6);
+ assert.equal(after(x=>x.pages[0].push(point(2))),null);
+ assert(!('teacherOnly' in after(x=>{x.pages[0][0].teacherOnly=true}).pages[0][0]),'a pupil hides nothing');
+}
+
 const teacherToken=(await signTeacherSession('one',secret)).teacherToken;
 const mine=await call({action:'lasting-open',teacherToken,sid:'pupil-1'}),own={room:mine.room,token:mine.token};
 const joined=await call({action:'lasting-join',code:mine.code,name:'Оля'}),me={room:joined.room,token:joined.token};
@@ -104,6 +118,15 @@ const shown=await live(0,5);assert(shown.includes('ink')&&shown.includes('ink-te
 // The recorded lesson has no closed pages either.
 const lessons=(await call({action:'replay-list',...me})).lessons;assert.equal(lessons.length,1);
 assert(!/SECRET|mbimg/.test(JSON.stringify(await call({action:'replay-read',...me,id:lessons[0].id}))));
+
+// An answer beside the task: absent for the pupil with its comments, until the teacher shows it.
+{const d=JSON.parse((await read(own)).raw);d.pages[2].push(point(60,{text:'SECRET-ANSWER',teacherOnly:'k'}));revision=(await write(own,revision,JSON.stringify(d))).revision}
+await call({action:'feedback-add',...own,base:revision,id:60,text:'SECRET-HINT'});
+assert(!/SECRET/.test((await read(me)).raw));assert(!/SECRET/.test(JSON.stringify(await call({action:'feedback-list',...me}))));
+{const d=JSON.parse((await read(me)).raw);d.pages[2].push(point(61));revision=(await write(me,revision,JSON.stringify(d))).revision}
+assert.deepEqual(pages(await read(own))[2],[60,61]);
+{const d=JSON.parse((await read(own)).raw);delete d.pages[2][0].teacherOnly;revision=(await write(own,revision,JSON.stringify(d))).revision}
+assert(/SECRET-ANSWER/.test((await read(me)).raw));
 
 // One tap opens the page.
 {const d=JSON.parse((await read(own)).raw);delete d.lessonV4.pages[1].access;revision=(await write(own,revision,JSON.stringify(d))).revision}

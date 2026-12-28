@@ -4,7 +4,7 @@
 const api=window.mbBoardPages,wrap=document.getElementById('wrap');if(!api||!wrap)return;
 const $=(tag,props={},...children)=>{const el=Object.assign(document.createElement(tag),props);el.append(...children.filter(x=>x!=null));return el};
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>';
-const LOCK='M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3',OPEN='M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 6.700-1.400',LIST='M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01',CROSS='M7 7l10 10M17 7L7 17';
+const LOCK='M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3',OPEN='M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 6.700-1.400',LIST='M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01',CROSS='M7 7l10 10M17 7L7 17',UP='M6 15l6-6 6 6',DOWN='M6 9l6 6 6-6',EYE='M4 12c2-4 5-6 8-6s6 2 8 6c-2 4-5 6-8 6s-6-2-8-6zM12 9.500a2.500 2.500 0 1 0 0 5a2.500 2.500 0 0 0 0-5z';
 const NAMES=['Розминка','Правило','Разом','Самостійно','Домашнє завдання'],MOST=30;
 document.head.append($('style',{textContent:`
 #mb-page-state{position:absolute;z-index:19;top:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;max-width:calc(100% - 24px);box-sizing:border-box;padding:6px 6px 6px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);box-shadow:0 5px 18px #0002;font:600 13px system-ui,sans-serif}
@@ -36,14 +36,26 @@ document.head.append($('style',{textContent:`
 .page-card .mb-page-lock:hover:not(:disabled){background:var(--accent-soft);color:var(--ink)}
 .page-card[data-closed] .mb-page-lock{background:var(--mm-fill,#654db5);color:#fff}
 .page-card[data-closed] .page-thumb{opacity:.45}
-body:is(.lesson-presenting,.mb939-classroom,.mb128-student-mode) :is(#mb-page-state,#mb-page-menu,.mb-page-lock){display:none!important}
+body:is(.lesson-presenting,.mb939-classroom,.mb128-student-mode) :is(#mb-page-state,#mb-page-menu,#mb-block-steps,.mb-page-lock){display:none!important}
 body:has(#mb-page-menu) :is(#mb311-sync-badge,#mb-room-places,#mb-room-participant){visibility:hidden}
+#mb-page-menu .go[aria-current]{border-color:var(--accent);color:var(--accent)}
+#mb-block-steps{position:absolute;z-index:18;right:6px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:6px}
+#mb-block-steps button{display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);box-shadow:0 3px 12px #0003;cursor:pointer}
+#mb-block-steps button:disabled{opacity:.4}
+#mb-teacher-only{position:absolute;z-index:16;inset:0;overflow:hidden;pointer-events:none;border-radius:inherit}
+#mb-teacher-only>div{position:absolute;left:0;top:0;box-sizing:border-box;border:2px dashed #7c63d1;border-radius:8px}
+#mb-teacher-only button{position:absolute;left:-2px;bottom:calc(100% + 4px);display:flex;align-items:center;gap:6px;min-height:32px;padding:4px 10px;border:0;border-radius:8px;background:var(--mm-fill,#654db5);color:#fff;font:700 13px system-ui,sans-serif;white-space:nowrap;cursor:pointer;pointer-events:auto}
+#mb-teacher-only .below button{bottom:auto;top:calc(100% + 4px)}
+#mb-teacher-only .left button{left:auto;right:-2px}
+@media(pointer:coarse){#mb-teacher-only button{min-height:40px}}
 @media(max-width:700px){#mb-page-menu{right:6px;bottom:54px}}
 @media(max-width:480px){#mb-page-menu{bottom:98px}#mb-page-state{font-size:12px}}
 `}));
 
 const good=b=>b&&typeof b.name==='string'&&[b.x,b.y,b.w,b.h].every(Number.isFinite)&&b.w>=1&&b.h>=1;
 const blocksOf=page=>page.blocks.filter(good).slice(0,MOST);
+const steps=[],lastBlock=new Map();
+let frames=null,placing=0;
 let state=null,cover=null,menu=null,launch=null,renaming=-1,queued=0;
 
 function mark(changes){
@@ -98,10 +110,61 @@ function paintCards(list){
  });
 }
 
-function showBlock(block){
- if(window.mbRoomOwnStep&&!window.mbRoomOwnStep()){api.say('Під час пояснення сторінку гортає вчитель.');return}
- api.showBlock(block);window.mbRoomTouch?.();
- if(innerWidth<=700||window.mbPupil)closeMenu();
+// The block a person is at: the one under the middle of the screen, else the one they opened last on this page.
+function blockAt(blocks){
+ const v=api.screen(),last=lastBlock.get(api.page)??-1,holds=b=>b&&v&&v.x>=b.x&&v.x<=b.x+b.w&&v.y>=b.y&&v.y<=b.y+b.h;
+ if(holds(blocks[last]))return last;
+ const here=blocks.findIndex(holds);return here>=0?here:Math.min(last,blocks.length-1);
+}
+function stepBlock(delta){
+ const blocks=blocksOf(api.list()[api.page]),to=blockAt(blocks)+delta;
+ if(to<0||to>=blocks.length)return;
+ if(showBlock(blocks[to],false))api.say('Блок '+(to+1)+' з '+blocks.length+': '+blocks[to].name);
+}
+// On a phone the bar of pages has no room for two more buttons, so they stand at the edge of the board.
+const narrow=matchMedia('(max-width:700px)');let side=null;
+function placeSteps(){
+ const [back,ahead]=steps.map(s=>s.b);
+ if(narrow.matches){if(!side){side=$('div',{id:'mb-block-steps'});wrap.append(side)}side.append(back,ahead)}
+ else{launch.before(back);launch.after(ahead);side?.remove();side=null}
+}
+narrow.addEventListener('change',()=>{if(launch)placeSteps()});
+function paintSteps(){
+ const page=api.list()[api.page],blocks=page.closed&&window.mbPupil?[]:blocksOf(page),at=blocks.length?blockAt(blocks):-1;
+ for(const {b,delta,word} of steps){
+  const next=blocks[at+delta];
+  b.hidden=!blocks.length;b.style.display=b.hidden?'none':'';b.disabled=!next;
+  const label=word+' блок'+(next?': '+next.name:'');if(b.title!==label){b.title=label;b.setAttribute('aria-label',label)}
+ }
+ menu?.querySelectorAll('.go').forEach((b,k)=>{if(k===at)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')});
+}
+// Frames around answers and hints that pupils do not see, each with its button.
+function paintHidden(){
+ const places=api.hiddenPlaces();
+ if(!places.length){frames?.remove();frames=null;return}
+ if(!frames){frames=$('div',{id:'mb-teacher-only'});wrap.append(frames)}
+ const old=new Map([...frames.children].map(el=>[el.dataset.key,el])),W=wrap.clientWidth,PAD=6;
+ for(const p of places){
+  let el=old.get(p.key);old.delete(p.key);
+  if(!el){
+   el=$('div');el.dataset.key=p.key;
+   const b=$('button',{type:'button',innerHTML:icon(EYE),title:'Учень цього не бачить'});b.append('Показати учневі');
+   b.onclick=()=>{if(api.reveal(new Set([p.key])))window.mbRoomTouch?.()};
+   el.append(b);frames.append(el);
+  }
+  el.style.transform=`translate(${p.x-PAD}px,${p.y-PAD}px)`;el.style.width=p.w+2*PAD+'px';el.style.height=p.h+2*PAD+'px';
+  el.classList.toggle('below',p.y<48);el.classList.toggle('left',p.x+170>W);
+ }
+ for(const el of old.values())el.remove();
+}
+window.mbBoardPagesDrawn=()=>{if(!placing)placing=requestAnimationFrame(()=>{placing=0;paintHidden();if(launch)paintSteps()})};
+
+function showBlock(block,close=true){
+ if(window.mbRoomOwnStep&&!window.mbRoomOwnStep()){api.say('Під час пояснення сторінку гортає вчитель.');return false}
+ lastBlock.set(api.page,blocksOf(api.list()[api.page]).findIndex(b=>b.name===block.name&&b.x===block.x&&b.y===block.y));
+ const shown=api.showBlock(block);window.mbRoomTouch?.();
+ if(close&&(innerWidth<=700||window.mbPupil))closeMenu();
+ return shown;
 }
 function closeMenu(){
  if(!menu)return;
@@ -165,6 +228,10 @@ function paintMenu(){
    all.onclick=()=>{mark(later.map(({k})=>[k,{closed:open.length>0}]))};
    menu.append(all);
   }
+  if(api.pupilWork().size){
+   const clear=$('button',{type:'button',textContent:'Очистити роботу учня'});clear.dataset.all='';clear.dataset.clear='';
+   clear.onclick=async()=>{if(await api.clearPupilWork())window.mbRoomTouch?.()};menu.append(clear);
+  }
   menu.append(document.createElement('hr'));
  }
  const rows=$('div',{className:'list'},...blocks.map((b,k)=>blockRow(b,k,owner,i)));
@@ -188,13 +255,18 @@ function paint(){
  if(pill&&!launch){
   launch=$('button',{type:'button',innerHTML:icon(LIST)});launch.id='mb-page-blocks';launch.dataset.mbPages='';launch.setAttribute('aria-expanded','false');
   launch.onclick=toggleMenu;pill.querySelector('[data-mb18-next]').after(launch);
+  for(const [delta,word,path] of [[-1,'Попередній',UP],[1,'Наступний',DOWN]]){
+   const b=$('button',{type:'button',innerHTML:icon(path)});b.dataset.mbPages='';b.dataset.step=delta;b.onclick=()=>stepBlock(delta);
+   steps.push({b,delta,word});
+  }
+  placeSteps();
  }
  if(launch){
   const owner=api.owner(),label=owner?'Блоки сторінки й доступ учня':'Блоки сторінки';
   launch.hidden=!owner&&(page.closed||!blocksOf(page).length);launch.style.display=launch.hidden?'none':'';
   if(launch.title!==label){launch.title=label;launch.setAttribute('aria-label',label)}
  }
- paintState(page);paintCards(list);paintMenu();
+ paintState(page);paintCards(list);paintMenu();paintHidden();if(launch)paintSteps();
 }
 const refresh=()=>{if(!queued)queued=requestAnimationFrame(paint)};
 window.addEventListener('mb-pages',refresh);
