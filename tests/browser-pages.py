@@ -353,6 +353,12 @@ try:
         shot(teacher, "lyshe-vchytel")
         pupil.wait_for_function("JSON.parse(mb311RoomBoard.read()).pages[2].length===2", timeout=10000)
         assert "teacherOnly" not in json.dumps(held(pupil))
+        # Should one reach a pupil's board all the same, it is not drawn there.
+        dark = pupil.evaluate("""()=>{const c=document.getElementById('c'),before=mb311RoomBoard.read(),count=()=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;
+            for(let i=0;i<d.length;i+=4)if(d[i+3]>200&&d[i]<40&&d[i+1]<40&&d[i+2]<40)n++;return n};
+          const put=more=>{const d=JSON.parse(before);d.pages[2].push({_id:9001,type:'pen',color:'#000000',size:12,pts:[{x:200,y:300},{x:320,y:300},{x:440,y:300}],...more});if(!mb311RoomBoard.apply(JSON.stringify(d)))throw Error('not applied');return count()};
+          const out=[count(),put({teacherOnly:'k'}),put({})];mb311RoomBoard.apply(before);return out}""")
+        assert dark[0] == dark[1] < dark[2], dark
         teacher.keyboard.press("Control+z")
         teacher.wait_for_timeout(300)
         assert reveal.count(), "undo does not show the answer"

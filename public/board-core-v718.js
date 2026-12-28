@@ -291,6 +291,16 @@ function draw(){
  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);mb357PaintBackground(ctx);
  ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(off,0,0);ctx.setTransform(dpr*viewZoom,0,0,dpr*viewZoom,dpr*viewPanX,dpr*viewPanY);if(!NOUI){mb1271Suppress=true;try{mb103SelectionPaint(()=>{drawSel();if(sel&&PK[sel.type]&&!mb65Locked(sel)){drawVertexHandles(sel);mb304DrawScale(sel)}})}finally{mb1271Suppress=false}drawFaceHL();drawOH();drawInst();drawComp();drawLaser();drawRot();drawLink()}
  hint.style.display=(items.length||cur||mbRoomLiveHere().length)?'none':'block';mb18AxisSync();if(!NOUI){window.mbBoardVideo?.sync();mb80PanelSync();if(tp)mb695SyncEditor()}}
+// Lesson recording: pupils watch the video, so what only the teacher sees is left out of it.
+// Returns null while the page has nothing of the kind, and the recording takes the board from the screen.
+var mbPaintBoard=draw,mbForVideo=false;
+window.mbLessonBoard=function(canvas){
+ if(!items.some(o=>o.teacherOnly))return null;
+ if(canvas.width!==cv.width)canvas.width=cv.width;if(canvas.height!==cv.height)canvas.height=cv.height;
+ const screen=ctx,draws=window.mbBoardDraws;
+ try{ctx=canvas.getContext('2d');mbForVideo=true;mbPaintBoard()}finally{ctx=screen;mbForVideo=false;window.mbBoardDraws=draws}
+ return canvas;
+};
 // V9.1.7: explicit multi-object mode; dependent graphs/points/constructions remain single-object tools.
 var v917Group=null;
 // V9.3.0: persistent groups and conservative similarity transforms.
@@ -740,7 +750,7 @@ function mb695SyncEditor(){
 }
 function mb695EditText(it){
  if(!it||it.type!=='text'||it.mb306Metric||it.mb18v14Label||!items.includes(it)||mb65Locked(it)||!mb618PageEditingAllowed())return;
- commitText();clearTimeout(htm);commitHist();mb695InlineEdit={item:it,page:items,original:it.text};
+ commitText();clearTimeout(htm);commitHist();mb695InlineEdit={item:it,page:items,original:it.text};txt.toggleAttribute('data-teacher-only',!!it.teacherOnly);
  sel=null;if(it.color)setColor(it.color);window.loadTx?.(it);
  startText(mb695TextAnchor(it.a,mb695TextSpec(it)));txt.value=String(it.text||'');mb698Draft={text:txt.value,styles:(it.mb698Styles||[]).map(s=>s?{...s}:null)};mb698Range=[0,0];mb695SyncEditor();mb698RenderEditor();draw();
  txt.focus({preventScroll:true});mb698SetRange([0,0]);
@@ -761,7 +771,7 @@ function commitText(){
   }}else{items.push({type:'text',face:fref(),m0:fm0(),color:color,size:size,a:tp,text:value,b:TX.b,i:TX.i,u:TX.u,s:TX.s,fs:TX.fs,ff:TX.ff,mb698Styles:richStyles.some(Boolean)?richStyles:undefined});redo=[]}
  }
  if(edit&&!value.trim()&&items===edit.page&&items.includes(edit.item))sel=edit.item;
- mb695InlineEdit=null;mb698Draft=null;tp=null;if(mb698Editor)mb698Editor.style.display='none';txt.style.removeProperty('opacity');txt.style.removeProperty('pointer-events');txt.style.display='none';txt.value='';txt.style.removeProperty('line-height');txt.wrap='soft';draw()
+ mb695InlineEdit=null;mb698Draft=null;tp=null;txt.removeAttribute('data-teacher-only');if(mb698Editor)mb698Editor.style.display='none';txt.style.removeProperty('opacity');txt.style.removeProperty('pointer-events');txt.style.display='none';txt.value='';txt.style.removeProperty('line-height');txt.wrap='soft';draw()
 }
 txt.addEventListener('input',mb695SyncEditor);
 txt.addEventListener('keydown',function(e){if(e.isComposing)return;if(e.key==='Escape'){e.preventDefault();e.stopPropagation();txt.value='';commitText()}else if(e.key==='Enter'&&((e.ctrlKey||e.metaKey)||(!mb695InlineEdit&&!e.shiftKey))){e.preventDefault();e.stopPropagation();commitText();clearTimeout(htm);commitHist()}else if(e.key==='Enter')e.stopPropagation()});
@@ -11217,7 +11227,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     if(stickyEditingItem===it){stickyEditor.focus({preventScroll:true});return true;}
     if(stickyEditingItem)closeStickyEditor(true);
     commitText();clearTimeout(htm);commitHist();
-    stickyEditingItem=it;stickyEditingPage=items;stickyEditor.value=it.stickyText||'';
+    stickyEditingItem=it;stickyEditingPage=items;stickyEditor.value=it.stickyText||'';stickyEditor.toggleAttribute('data-teacher-only',!!it.teacherOnly);
     wrap.classList.add('mb93-sticky-editing');stickyEditor.style.display='block';
     msg.textContent='';placeStickyEditor();draw();
     if(stickyEditingItem!==it)return false;
@@ -14605,7 +14615,8 @@ function mbTeacherOnlyActions(list,add){
  if(all.some(o=>!o.teacherOnly))add('Бачить лише вчитель',()=>window.mbBoardPages.hide(all));
  if(keys.size)add('Показати учневі',()=>window.mbBoardPages.reveal(keys));
 }
-{const shown=layerHidden;layerHidden=function(it,seen){return !!it?.teacherOnly&&document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom')||shown(it,seen)}}
+// The room does not send them to a pupil; should one arrive all the same, the pupil's board does not draw it.
+{const shown=layerHidden;layerHidden=function(it,seen){return !!it?.teacherOnly&&(!!window.mbPupil||mbForVideo||document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom'))||shown(it,seen)}}
 // Pages of the lesson for public/board-pages.js: what pupils see, what they may change, and named places on a page.
 window.mbBoardPages={
  get page(){return pi},
