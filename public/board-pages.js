@@ -44,11 +44,16 @@ document.head.append($('style',{textContent:`
 .page-card[data-closed] .page-thumb{opacity:.45}
 #mb-page-state{background:var(--mm-fill,#654db5);color:#fff}
 #mb-page-state [data-open]{background:#fff;color:#33246f}
-#mb-stages{position:absolute;z-index:18;top:12px;left:50%;transform:translateX(-50%);display:flex;gap:4px;width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;padding:4px;border:1px solid #c9bdf0;border-radius:14px;background:#fff;box-shadow:0 5px 18px #0003;overflow-x:auto;overscroll-behavior:contain;scrollbar-width:thin;touch-action:pan-x}
-#mb-stages button{flex:none;display:flex;align-items:center;gap:6px;max-width:240px;min-height:40px;padding:6px 14px;border:0;border-radius:10px;background:none;color:#172033;font:600 14px system-ui,sans-serif;cursor:pointer;touch-action:pan-x}
-#mb-stages button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#mb-stages svg{flex:none;width:17px;height:17px}
-#mb-stages [data-closed]{color:#5a43a5}#mb-stages [aria-current]{background:#e9e3fb}#mb-stages [data-next]{background:var(--mm-fill,#654db5);color:#fff;font-weight:700}
-#mb-stages button:focus-visible{outline:3px solid #172033;outline-offset:-3px}
+#mb-stages{position:absolute;z-index:18;top:10px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:2px;width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);box-shadow:0 4px 14px #0003;font:600 13px system-ui,sans-serif}
+#mb-stages .list{position:relative;display:flex;gap:4px;min-width:0;overflow-x:auto;overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-x}#mb-stages .list::-webkit-scrollbar{display:none}
+#mb-stages button{flex:none;display:flex;align-items:center;gap:6px;max-width:240px;min-height:28px;box-sizing:border-box;padding:3px 11px;border:0;border-radius:7px;background:none;color:inherit;font:inherit;cursor:pointer;touch-action:pan-x;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#mb-stages button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#mb-stages svg{flex:none;width:15px;height:15px}
+#mb-stages button:hover,#mb-stages [aria-current]{background:var(--accent-soft)}#mb-stages [data-closed]{color:var(--muted)}#mb-stages [data-next]{background:var(--mm-fill,#654db5);color:#fff}
+#mb-stages .moving{position:relative;z-index:1;background:var(--accent-soft);box-shadow:0 3px 10px #0005;cursor:grabbing}
+#mb-stages input{box-sizing:content-box;min-width:4ch;max-width:200px;height:26px;padding:0 9px;border:1px solid var(--accent);border-radius:7px;background:none;color:inherit;font:inherit}
+#mb-stages input::selection{background:var(--mm-fill,#654db5);color:#fff}
+#mb-stages :is(button,input):focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+@media(pointer:coarse){#mb-stages button{min-height:34px}#mb-stages input{height:32px;font-size:16px}}
 #mb-make-stage{position:absolute;left:0;top:0;z-index:18;min-height:40px;padding:6px 14px;border:0;border-radius:10px;background:var(--mm-fill,#654db5);color:#fff;box-shadow:0 5px 18px #0003;font:700 14px system-ui,sans-serif;white-space:nowrap;cursor:pointer;touch-action:manipulation}
 #mb-page-menu .small[aria-pressed=false]{background:var(--mm-fill,#654db5);color:#fff}
 #mb-page-shut{position:absolute;z-index:16;inset:0;box-sizing:border-box;border:5px solid #7c63d1;border-radius:inherit;pointer-events:none}
@@ -72,7 +77,7 @@ body:has(#mb-page-menu) :is(#mb-room-access,#mb311-sync-badge,#mb-room-places,#m
 const good=b=>b&&typeof b.name==='string'&&[b.x,b.y,b.w,b.h].every(Number.isFinite)&&b.w>=1&&b.h>=1;
 const blocksOf=page=>page.blocks.filter(good).slice(0,MOST);
 const steps=[],lastBlock=new Map();
-let frames=null,placing=0,tabs=null,gather=null;
+let frames=null,placing=0,tabs=null,naming=null,tap=0,gather=null;
 let state=null,cover=null,menu=null,launch=null,renaming=-1,queued=0,drawn='',moving=false;
 
 function mark(changes){
@@ -107,28 +112,82 @@ function paintState(page){
 }
 // Stages of the lesson stand over the board by name. A tap opens a closed one to pupils and leads to an open one;
 // the first closed one says so in words. On a personal board there is nobody to open to, so a tap only leads.
+// A double tap changes the name and dragging changes the order.
 function paintStages(page){
  const stages=blocksOf(page).filter(b=>b.stage),shared=api.shared;
- if(!stages.length||page.closed||!api.owner()){tabs?.remove();tabs=null;return}
- if(!tabs){tabs=$('div',{id:'mb-stages'});tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Етапи уроку');wrap.append(tabs)}
- const next=shared?stages.find(b=>b.closed):null;let moved=false;
- while(tabs.children.length>stages.length)tabs.lastChild.remove();
- stages.forEach((block,i)=>{
-  let b=tabs.children[i];
-  if(!b){b=$('button',{type:'button'});b.onclick=()=>pickStage(b.dataset.stage);tabs.append(b)}
-  const key=[block.stage,block.name,!!block.closed,block===next,shared].join('\n');if(b.mbKey===key)return;
-  b.mbKey=key;b.dataset.stage=block.stage;b.toggleAttribute('data-closed',!!block.closed);
+ if(!stages.length||page.closed||!api.owner()){tabs?.remove();tabs=naming=null;return}
+ if(moving)return;
+ if(naming&&naming.page!==api.page)naming=null;
+ if(!tabs){
+  tabs=$('div',{id:'mb-stages'},$('div',{className:'list'}));tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Етапи уроку');wrap.append(tabs);
+  // A finger that has taken a stage moves it, and the row must not scroll under it.
+  tabs.addEventListener('touchmove',e=>{if(moving&&e.cancelable)e.preventDefault()},{passive:false});tabs.oncontextmenu=e=>e.preventDefault();
+ }
+ const row=tabs.firstChild,next=shared?stages.find(b=>b.closed):null;let moved=false;
+ while(row.children.length>stages.length)row.lastChild.remove();
+ stages.forEach((block,k)=>{
+  const old=row.children[k],field=naming?.stage===block.stage,key=field?'field '+block.stage:[block.stage,block.name,!!block.closed,block===next,shared].join('\n');
+  if(old?.mbKey===key)return;
+  const b=field?nameField(block):old?.localName==='button'?old:stageButton();
+  b.mbKey=key;b.dataset.stage=block.stage;if(b!==old){if(old)old.replaceWith(b);else row.append(b)}
+  if(field){b.focus({preventScroll:true});b.select();showTab(row,b);return}
+  b.toggleAttribute('data-closed',!!block.closed);
   if(block===next&&!b.hasAttribute('data-next'))moved=true;b.toggleAttribute('data-next',block===next);
   b.innerHTML=block.closed?icon(SHUT):'';b.append($('span',{textContent:(block===next?'Відкрити: ':'')+block.name}));
   const what=shared&&block.closed?'Відкрити для учня':block.closed?'Учень ще не бачить. Перейти':'Перейти';
-  b.title=what;b.setAttribute('aria-label',what+': '+block.name);
+  b.title=what+'. Подвійне натискання змінює назву, перетягування змінює порядок';b.setAttribute('aria-label',what+': '+block.name);
  });
- if(moved)showTab(tabs.querySelector('[data-next]'));
+ if(moved)showTab(row,row.querySelector('[data-next]'));
 }
 // Only the row itself scrolls; the board under it stays.
-function showTab(b){
- const before=b.previousElementSibling||b;
- if(before.offsetLeft<tabs.scrollLeft||b.offsetLeft+b.offsetWidth>tabs.scrollLeft+tabs.clientWidth)tabs.scrollLeft=Math.min(before.offsetLeft-4,b.offsetLeft-4);
+function showTab(row,b){
+ const from=(b.previousElementSibling||b).offsetLeft;
+ if(from<row.scrollLeft||b.offsetLeft+b.offsetWidth>row.scrollLeft+row.clientWidth)row.scrollLeft=from;
+}
+const TWICE=350;
+function stageButton(){
+ const b=$('button',{type:'button'}),repaint=()=>{paintStages(api.list()[api.page]);if(launch)paintSteps();return tabs};
+ let dragged=false;
+ const rename=()=>{naming={stage:b.dataset.stage,page:api.page};repaint()};
+ const drop=to=>{
+  const blocks=blocksOf(api.list()[api.page]),stages=blocks.filter(q=>q.stage);
+  return !!stages[to]&&moveBlock(blocks.findIndex(q=>q.stage===b.dataset.stage),blocks.indexOf(stages[to]));
+ };
+ // One tap waits for a possible second one, so changing a name never shows a closed stage to pupils.
+ b.onclick=e=>{
+  const stage=b.dataset.stage,again=tap&&tap.stage===stage;if(tap)clearTimeout(tap.timer);tap=0;
+  // The keyboard has no second tap to wait for.
+  if(!e.detail)pickStage(stage);else if(dragged)return;else if(again)rename();else tap={stage,timer:setTimeout(()=>{tap=0;pickStage(stage)},TWICE)};
+ };
+ b.onkeydown=e=>{
+  if(e.key==='F2'){e.preventDefault();e.stopPropagation();rename();return}
+  const step=e.shiftKey&&{ArrowLeft:-1,ArrowRight:1}[e.key];if(!step)return;
+  e.preventDefault();e.stopPropagation();const to=[...b.parentElement.children].indexOf(b)+step;if(drop(to))repaint()?.firstChild.children[to]?.focus();
+ };
+ // A mouse takes the stage as soon as it moves; a finger holds it first, because a swipe scrolls the row.
+ b.onpointerdown=e=>{
+  dragged=false;if(moving||e.button||b.parentElement.children.length<2)return;
+  let hold=0;
+  const stop=()=>{clearTimeout(hold);removeEventListener('pointermove',move,true);removeEventListener('pointerup',stop,true);removeEventListener('pointercancel',stop,true)};
+  const take=()=>{stop();dragged=true;drag(b,b,[...b.parentElement.children].indexOf(b),e,true,drop,repaint)};
+  const move=q=>{if(Math.hypot(q.clientX-e.clientX,q.clientY-e.clientY)<=6)return;if(e.pointerType==='mouse')take();else stop()};
+  addEventListener('pointermove',move,true);addEventListener('pointerup',stop,true);addEventListener('pointercancel',stop,true);
+  if(e.pointerType!=='mouse')hold=setTimeout(()=>{if(b.isConnected)take();else stop()},400);
+ };
+ return b;
+}
+function nameField(block){
+ const {page}=naming,input=$('input',{type:'text',value:block.name,maxLength:60}),fit=()=>{input.style.width=Math.max(4,input.value.length+1)+'ch'};
+ let keep=true;
+ input.setAttribute('aria-label','Назва етапу');input.oninput=fit;fit();
+ input.onkeydown=e=>{e.stopPropagation();if(e.key!=='Enter'&&e.key!=='Escape')return;e.preventDefault();keep=e.key==='Enter';input.blur()};
+ input.onblur=()=>{
+  const name=input.value.trim(),blocks=blocksOf(api.list()[page]||{blocks:[]});naming=null;
+  if(keep&&name&&blocks.some(b=>b.stage===block.stage&&b.name!==name)&&api.setBlocks(page,blocks.map(b=>b.stage===block.stage?{...b,name}:b)))window.mbRoomTouch?.();
+  // Later, because a repaint may be what takes the field away.
+  requestAnimationFrame(()=>{const now=api.list()[api.page];if(now)paintStages(now);if(launch)paintSteps()});
+ };
+ return input;
 }
 function pickStage(stage){
  const block=blocksOf(api.list()[api.page]).find(b=>b.stage===stage);if(!block)return;
@@ -209,7 +268,7 @@ function paintSteps(){
   b.hidden=!blocks.length;b.style.display=b.hidden?'none':'';b.disabled=!next;
   const label=word+' блок'+(next?': '+next.name:'');if(b.title!==label){b.title=label;b.setAttribute('aria-label',label)}
  }
- if(tabs)for(const b of tabs.children){if(b.dataset.stage===blocks[at]?.stage)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')}
+ if(tabs)for(const b of tabs.firstChild.children){if(b.dataset.stage===blocks[at]?.stage)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')}
  menu?.querySelectorAll('.go').forEach((b,k)=>{if(k===at)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')});
 }
 // Frames around answers and hints that pupils do not see, each with its button.
@@ -265,32 +324,37 @@ function moveBlock(from,to){
  if(!api.setBlocks(i,blocks))return false;
  lastBlock.delete(i);window.mbRoomTouch?.();api.say('«'+block.name+'»: місце '+(to+1)+' з '+blocks.length+'.');return true;
 }
+// Moves the k-th of the list, taken by `handle`, down the list or across it. `drop` puts it in its new place, `repaint` draws the list again.
+function drag(row,handle,k,e,across,drop,repaint){
+ const at=q=>across?q.clientX:q.clientY,scroll=across?'scrollLeft':'scrollTop',shift=v=>v?`translate${across?'X':'Y'}(${v}px)`:'';
+ const list=row.parentElement,rows=[...list.children],start=at(e),scrolled=list[scroll],page=api.page;
+ const spans=rows.map(r=>across?[r.offsetLeft,r.offsetWidth]:[r.offsetTop,r.offsetHeight]),[own,size]=spans[k],[last,lastSize]=spans.at(-1);
+ let to=k,y=start,frame=0;moving=true;row.classList.add('moving');try{handle.setPointerCapture(e.pointerId)}catch{}
+ // The others make room for the row, and the list scrolls under a finger held at its edge.
+ const place=()=>{
+  const by=Math.max(spans[0][0]-own,Math.min(last+lastSize-own-size,y-start+list[scroll]-scrolled)),middle=j=>spans[j][0]+spans[j][1]/2;
+  to=k;while(to<rows.length-1&&own+by+size>middle(to+1))to++;while(to<=k&&to>0&&own+by<middle(to-1))to--;
+  rows.forEach((r,j)=>{r.style.transform=shift(r===row?by:j>k&&j<=to?-size-4:j<k&&j>=to?size+4:0)});
+ };
+ const roll=()=>{const b=list.getBoundingClientRect(),[a,z]=across?[b.left,b.right]:[b.top,b.bottom],d=y===start?0:y<a+20?-6:y>z-20?6:0;if(d){list[scroll]+=d;place()}frame=requestAnimationFrame(roll)};
+ frame=requestAnimationFrame(roll);
+ const end=keep=>{
+  cancelAnimationFrame(frame);moving=false;handle.onpointermove=handle.onpointerup=handle.onpointercancel=handle.onlostpointercapture=null;
+  for(const r of rows)r.style.transform='';row.classList.remove('moving');
+  if(keep&&to!==k&&page===api.page)drop(to);repaint();
+ };
+ handle.onpointermove=q=>{y=at(q);place()};handle.onpointerup=()=>end(true);handle.onpointercancel=handle.onlostpointercapture=()=>end(false);
+}
 function gripOf(block,k){
- const grip=$('button',{type:'button',className:'grip',innerHTML:icon(GRIP),title:'Перетягніть, щоб змінити порядок'});
+ const grip=$('button',{type:'button',className:'grip',innerHTML:icon(GRIP),title:'Перетягніть, щоб змінити порядок'}),repaint=()=>{drawn='';paintMenu()};
  grip.setAttribute('aria-label','Змінити порядок: '+block.name+'. Стрілки вгору та вниз');
  grip.onkeydown=e=>{
   const step={ArrowUp:-1,ArrowDown:1}[e.key];if(!step)return;
   e.preventDefault();e.stopPropagation();if(!moveBlock(k,k+step))return;
-  paintMenu();menu?.querySelectorAll('.grip')[k+step]?.focus();
+  repaint();menu?.querySelectorAll('.grip')[k+step]?.focus();
  };
  grip.onpointerdown=e=>{
-  if(moving||e.button)return;e.preventDefault();grip.focus({preventScroll:true});
-  const row=grip.parentElement,list=row.parentElement,rows=[...list.children],start=e.clientY,scrolled=list.scrollTop,tall=row.offsetHeight+4,page=api.page;
-  let to=k,y=e.clientY,frame=0;moving=true;row.classList.add('moving');try{grip.setPointerCapture(e.pointerId)}catch{}
-  // The others make room for the row, and the list scrolls under a finger held at its edge.
-  const place=()=>{
-   const by=y-start+list.scrollTop-scrolled,least=-k*tall,most=(rows.length-1-k)*tall,at=Math.max(least,Math.min(most,by));
-   to=k+Math.round(at/tall);row.style.transform=`translateY(${at}px)`;
-   rows.forEach((r,j)=>{if(r!==row)r.style.transform=j>k&&j<=to?`translateY(${-tall}px)`:j<k&&j>=to?`translateY(${tall}px)`:''});
-  };
-  const roll=()=>{const b=list.getBoundingClientRect(),d=y<b.top+20?-6:y>b.bottom-20?6:0;if(d){list.scrollTop+=d;place()}frame=requestAnimationFrame(roll)};
-  frame=requestAnimationFrame(roll);
-  const end=keep=>{
-   cancelAnimationFrame(frame);moving=false;grip.onpointermove=grip.onpointerup=grip.onpointercancel=grip.onlostpointercapture=null;
-   for(const r of rows)r.style.transform='';row.classList.remove('moving');
-   if(keep&&page===api.page)moveBlock(k,to);drawn='';paintMenu();
-  };
-  grip.onpointermove=q=>{y=q.clientY;place()};grip.onpointerup=()=>end(true);grip.onpointercancel=grip.onlostpointercapture=()=>end(false);
+  if(moving||e.button)return;e.preventDefault();grip.focus({preventScroll:true});drag(grip.parentElement,grip,k,e,false,to=>moveBlock(k,to),repaint);
  };
  return grip;
 }
@@ -376,6 +440,7 @@ function toggleMenu(){
  menu=$('section',{id:'mb-page-menu'});wrap.append(menu);launch.setAttribute('aria-expanded','true');paintMenu();
 }
 document.addEventListener('pointerdown',e=>{if(menu&&!menu.contains(e.target)&&!launch?.contains(e.target)&&(window.mbPupil||e.target.closest?.('canvas,dialog,.bar')))closeMenu()},true);
+document.addEventListener('pointerdown',e=>{if(naming&&e.target.closest?.('canvas'))document.activeElement?.blur()},true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&menu&&!e.defaultPrevented){closeMenu();launch?.focus({preventScroll:true})}});
 
 function paint(){
