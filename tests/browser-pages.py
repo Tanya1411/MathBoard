@@ -254,6 +254,18 @@ try:
         pupil.wait_for_timeout(500)
         v = pupil.evaluate("mb311RoomBoard.presentationView()")
         assert v["x"] - v["w"] / 2 <= block["x"] and v["x"] + v["w"] / 2 >= block["x"] + block["w"] and v["y"] - v["h"] / 2 <= block["y"] and v["y"] + v["h"] / 2 >= block["y"] + block["h"], (v, block)
+        # Another page and back: each person lands on the first block, wherever they looked before.
+        for page in (teacher, pupil):
+            page.evaluate("mb311RoomBoard.followView(0,{x:5000,y:5000,w:900,h:500})")
+            go(page, 2)
+            away = page.evaluate("mb311RoomBoard.presentationView()")
+            assert abs(away["x"] - 5000) < 2, "a page without blocks keeps the view"
+            go(page, 0)
+            v = page.evaluate("mb311RoomBoard.presentationView()")
+            assert abs(v["x"] - 900) < 40 and abs(v["y"] - 900) < 60, v
+        if not teacher.locator("#mb-page-menu").count():
+            teacher.click("#mb-page-blocks")
+
         # An explanation: the pupil goes to the block together with the teacher.
         pupil.evaluate("mb311RoomBoard.followView(0,{x:0,y:0,w:600,h:400})")
         call(action="mode-set", mode="demo", **owner)
@@ -262,6 +274,25 @@ try:
         pupil.wait_for_function("Math.abs(mb311RoomBoard.presentationView().x-900)<40&&Math.abs(mb311RoomBoard.presentationView().y-900)<60", timeout=9000)
         call(action="mode-set", mode="edit", **owner)
         print("PASS blocks", flush=True)
+
+        # Fourteen blocks on a small laptop: access, the last block and the button to add one are all within reach.
+        teacher.set_viewport_size({"width": 1366, "height": 640})
+        teacher.evaluate("""()=>{const l=JSON.parse(mb78CloudBoard.snapshot()).lessonV4.pages[0].blocks[0];
+          mbBoardPages.setBlocks(0,Array.from({length:14},(_,i)=>({...l,name:'Блок '+(i+1)})))}""")
+        teacher.wait_for_function("document.querySelectorAll('#mb-page-menu .go').length===14")
+        seen_all = """()=>[...document.querySelectorAll('#mb-page-menu label,#mb-page-menu [data-all],#mb-page-menu [data-add]')].map(b=>{const r=b.getBoundingClientRect();
+          return r.height>0&&b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))})"""
+        assert teacher.evaluate(seen_all) == [True] * 4, teacher.evaluate(seen_all)
+        last = teacher.locator("#mb-page-menu .go").last
+        last.scroll_into_view_if_needed()
+        shot(teacher, "bahato-blokiv")
+        down = teacher.evaluate("document.querySelector('#mb-page-menu .list').scrollTop")
+        assert down > 0 and teacher.evaluate(seen_all) == [True] * 4
+        teacher.evaluate("window.dispatchEvent(new Event('mb-pages'))")
+        teacher.wait_for_timeout(200)
+        assert teacher.evaluate("document.querySelector('#mb-page-menu .list').scrollTop") == down, "a redraw keeps the place in the list"
+        last.click()
+        teacher.set_viewport_size({"width": 1366, "height": 768})
 
         # Pages from a file join the end of a shared board; the pupil's writing stays.
         photo = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="

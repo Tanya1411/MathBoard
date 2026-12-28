@@ -15,7 +15,10 @@ document.head.append($('style',{textContent:`
 #mb-page-closed strong{font:700 24px system-ui,sans-serif;overflow-wrap:anywhere}
 #mb-page-closed span{font:500 16px system-ui,sans-serif;color:var(--muted)}
 #mb18-page-pill [data-mb-pages]{display:inline-flex;align-items:center;justify-content:center;padding:0 6px}
-#mb-page-menu{position:absolute;z-index:26;right:12px;bottom:70px;width:min(310px,calc(100% - 24px));max-height:calc(100% - 90px);overflow:auto;box-sizing:border-box;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);box-shadow:0 10px 30px #0004;font:14px system-ui,sans-serif}
+#mb-page-menu{position:absolute;z-index:26;right:12px;bottom:70px;width:min(310px,calc(100% - 24px));max-height:calc(100% - 90px);display:flex;flex-direction:column;overflow:auto;box-sizing:border-box;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);box-shadow:0 10px 30px #0004;font:14px system-ui,sans-serif}
+#mb-page-menu>*{flex:none}
+#mb-page-menu>.list{flex:0 1 auto;min-height:88px;overflow:auto}
+#mb-page-menu>.list:not(:has(.row+.row)){min-height:0;flex:none}
 #mb-page-menu h3{margin:0 0 8px;font:700 14px system-ui,sans-serif;overflow-wrap:anywhere}
 #mb-page-menu .row{display:flex;align-items:center;gap:4px;margin-bottom:4px}
 #mb-page-menu .row>:first-child{flex:1;min-width:0}
@@ -149,20 +152,28 @@ function paintMenu(){
  if(!owner&&(!blocks.length||page.closed)){closeMenu();return}
  // Somebody else's change must not take away the field with a half-written name.
  if(menu.contains(document.activeElement)&&document.activeElement.type==='text'&&menu.dataset.page===String(i))return;
- menu.dataset.page=i;menu.setAttribute('aria-label','Блоки сторінки'+(owner?' й доступ учня':''));
- menu.replaceChildren($('h3',{textContent:(i+1)+'. '+page.title}),...blocks.map((b,k)=>blockRow(b,k,owner,i)));
- if(!owner)return;
+ const same=menu.dataset.page===String(i),scrolled=same?menu.querySelector('.list')?.scrollTop||0:0;
+ menu.dataset.page=i;menu.setAttribute('aria-label',(owner?'Доступ учня й блоки':'Блоки')+' сторінки');
+ menu.replaceChildren($('h3',{textContent:(i+1)+'. '+page.title}));
+ // Access stays on top and the list of blocks scrolls by itself, so neither hides the other.
+ if(owner){
+  menu.append(check('Учень бачить цю сторінку',!page.closed,on=>mark([[i,{closed:!on}]])),
+   check('Учень не змінює завдання, а пише поруч',page.locked,on=>mark([[i,{locked:on}]])));
+  const later=list.map((p,k)=>({p,k})).filter(({k})=>k>i),open=later.filter(({p})=>!p.closed);
+  if(later.length){
+   const all=$('button',{type:'button',textContent:open.length?'Закрити всі наступні сторінки':'Відкрити всі наступні сторінки'});all.dataset.all='';
+   all.onclick=()=>{mark(later.map(({k})=>[k,{closed:open.length>0}]))};
+   menu.append(all);
+  }
+  menu.append(document.createElement('hr'));
+ }
+ const rows=$('div',{className:'list'},...blocks.map((b,k)=>blockRow(b,k,owner,i)));
+ menu.append(rows);if(!owner){rows.scrollTop=scrolled;return}
  if(!blocks.length)menu.append($('p',{textContent:'Блок запам’ятовує частину сторінки, щоб швидко до неї повертатися: «Розминка», «Правило», «Разом».'}));
  const add=$('button',{type:'button',textContent:'+ Блок із того, що на екрані'});add.dataset.add='';add.onclick=addBlock;
- menu.append(add,document.createElement('hr'),
-  check('Учень бачить цю сторінку',!page.closed,on=>mark([[i,{closed:!on}]])),
-  check('Учень не змінює завдання, а пише поруч',page.locked,on=>mark([[i,{locked:on}]])));
- const later=list.map((p,k)=>({p,k})).filter(({k})=>k>i),open=later.filter(({p})=>!p.closed);
- if(later.length){
-  const all=$('button',{type:'button',textContent:open.length?'Закрити всі наступні сторінки':'Відкрити всі наступні сторінки'});all.dataset.all='';
-  all.onclick=()=>{mark(later.map(({k})=>[k,{closed:open.length>0}]))};
-  menu.append(all);
- }
+ menu.append(add);
+ // Only now does the list have its final height.
+ rows.scrollTop=scrolled;
 }
 function toggleMenu(){
  if(menu){closeMenu();return}
