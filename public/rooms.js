@@ -1000,12 +1000,14 @@ async function confirmRoomExit(message){
 let changingObjectLock=false;
 function classroomLockState(id){
  if(!inWorkspace()||stopped||session?.role!=='owner'||!Number.isSafeInteger(id)||id<1)return null;
- return lockedIds.includes(id);
+ return lockedIds.includes(id)||!!bridge()?.studentLocked?.(id);
 }
 async function changeObjectLock(selection,locked,progress){
  if(changingObjectLock)throw Error('Попередня зміна захисту ще зберігається.');
  const current=session,ids=[...new Set(Array.isArray(selection)?selection:[selection])];
  if(!ids.length||ids.some(id=>classroomLockState(id)===null)||typeof locked!=='boolean')throw Error('Захист доступний лише вчителю на спільній дошці.');
+ // A lock that came with the lesson file is a mark on the object itself.
+ if(!locked&&bridge()?.dropStudentLock?.(ids))requestSync();
  if(ids.every(id=>lockedIds.includes(id)===locked))return;
  let confirmed=0,total=0;
  changingObjectLock=true;
@@ -2371,7 +2373,7 @@ function updatePolicy(d){if(!session||!d)return;if(session.role==='owner'){
  if(Number.isInteger(d.presenterPage)&&d.presenterPage>=0&&d.presenterPage<100)presenterPage=d.presenterPage;lockedIds=Array.isArray(d.locks)?d.locks.filter(Number.isSafeInteger):[];
  const previousLocks=window.mb314RoomLocks;
  const nextLocks=new Set(inWorkspace()&&session.role!=='owner'?lockedIds:[]);
- window.mb314RoomLocks=nextLocks;
+ window.mb314RoomLocks=nextLocks;markPupil();
  if(nextLocks.size!==(previousLocks?.size||0)||[...nextLocks].some(id=>!previousLocks.has(id)))bridge()?.locksChanged?.();
  const changed=before!==JSON.stringify([session.role,roomMode,roamAllowed,canEdit,presenterPage,lockedIds,taskProgressState,confirmedModeRoom]);if(changed){
   if(previousIds.length!==lockedIds.length||previousIds.some((id,i)=>id!==lockedIds[i])){
@@ -2380,6 +2382,18 @@ function updatePolicy(d){if(!session||!d)return;if(session.role==='owner'){
   drawLockMarkers();try{sessionStorage.setItem(key,JSON.stringify(session))}catch{}render();renderLocks();
  }
 }
+// The board itself needs to know whether its marks for pupils concern this person.
+let knownFor=null,knownIds=new Set();
+function markPupil(){
+ const pupil=inWorkspace()&&session.role!=='owner';
+ if(!!window.mbPupil===pupil)return;
+ window.mbPupil=pupil;bridge()?.locksChanged?.();window.dispatchEvent(new Event('mb-pages'));
+}
+window.mbPupilKnown=id=>{
+ if(baseline===null)return true;
+ if(knownFor!==baseline){knownFor=baseline;knownIds=new Set(JSON.parse(baseline).pages.flat().map(o=>o._id))}
+ return knownIds.has(id);
+};
 function renderLocks(){if(!dialog||!baseline)return;const sig=revision+'|'+lockedIds.join(',')+'|'+session?.room;if(lockRenderKey===sig)return;lockRenderKey=sig;const select=q('[data-lock-object]');const old=select.value;select.replaceChildren();const data=JSON.parse(baseline);data.pages.forEach((page,i)=>page.forEach(o=>{const opt=document.createElement('option');opt.value=o._id;opt.textContent=(lockedIds.includes(o._id)?'🔒 ':'')+'Стор. '+(i+1)+' · '+(o.label||o.name||o.type)+' #'+o._id;select.append(opt)}));if([...select.options].some(o=>o.value===old))select.value=old;q('[data-lock-count]').textContent='Заблоковано об’єктів: '+lockedIds.length;}
 // A viewer who does not follow the teacher may turn pages, zoom and drag the view, never edit.
 function roaming(){return inWorkspace()&&!canEdit&&confirmedModeRoom===session.room&&(roomMode!=='demo'||!followPresenter)}
@@ -2393,6 +2407,14 @@ window.mbRoomReplay=Object.freeze({
  remove:id=>call('replay-delete',{...auth(),id})
 });
 function heldByTeacher(){return roomMode==='demo'&&!roamAllowed}
+// Going to a block of the page is the pupil's own step: it leaves the teacher only where that is allowed.
+window.mbRoomOwnStep=()=>{
+ if(!inWorkspace()||session.role==='owner')return true;
+ if(heldByTeacher())return false;
+ if(roomMode==='demo'){followPresenter=false;render()}
+ return true;
+};
+window.mbRoomTouch=()=>{if(inWorkspace()){queueBoardView({type:'click'});requestSync()}};
 function turnPage(delta){if(heldByTeacher())return;followPresenter=false;render();bridge()?.viewPage(delta)}
 // Viewer guard is convenience only. The server authorizes every write.
 for(const type of ['pointerdown','mousedown','touchstart','click','dblclick','contextmenu','keydown','beforeinput','paste','drop'])window.addEventListener(type,e=>{if(!joiningLasting&&(!inWorkspace()||canEdit))return;
@@ -2404,7 +2426,7 @@ for(const type of ['pointerdown','mousedown','touchstart','click','dblclick','co
   if(turn&&type!=='click')return;
   if(turn&&!turn.disabled)turnPage(turn.matches('[data-mb18-prev]')?-1:1);
  }
- if(e.target?.closest?.('#mb-lasting-entry,#mb310-rooms,#mb311-sync-badge,#mb-room-participant,#mb-room-waiting,#mb-room-hands,#mb-room-call,#mb-room-poll,#mb-room-panel,#mb-livekit-panel,#mb-livekit-open,#mb138-room-button,.mb670-service,#mb-task-bars,#mb-video-layer,#mb1708-toolbar [data-menu],#mb1708-shade'))return;if(type==='keydown'&&['Tab','Escape'].includes(e.key))return;e.preventDefault();e.stopImmediatePropagation()},{capture:true,passive:false});
+ if(e.target?.closest?.('#mb-lasting-entry,#mb310-rooms,#mb311-sync-badge,#mb-room-participant,#mb-room-waiting,#mb-room-hands,#mb-room-call,#mb-room-poll,#mb-page-menu,#mb-page-blocks,#mb-room-panel,#mb-livekit-panel,#mb-livekit-open,#mb138-room-button,.mb670-service,#mb-task-bars,#mb-video-layer,#mb1708-toolbar [data-menu],#mb1708-shade'))return;if(type==='keydown'&&['Tab','Escape'].includes(e.key))return;e.preventDefault();e.stopImmediatePropagation()},{capture:true,passive:false});
 const bridge=()=>window.mb311RoomBoard;
 function inWorkspace(){const p=new URLSearchParams(location.search);return !!session&&p.get('mbOnlineRoom')===session.room&&p.get('mbWorkspace')===session.room.slice(0,32)}
 function canonical(raw){const d=JSON.parse(raw);d.pi=0;return JSON.stringify(d)}
@@ -2511,9 +2533,19 @@ const size=v=>new TextEncoder().encode(v).length;
 const same=(a,b)=>stable(a)===stable(b);
 function changes(base,side){const a=objectMap(base),b=objectMap(side),out=new Set();for(const id of new Set([...a.keys(),...b.keys()]))if(!same(a.get(id),b.get(id)))out.add(id);return out}
 function related(raw,ids){const map=objectMap(raw),out=new Set(ids),groups=new Set(),todo=[...ids];while(todo.length){const o=map.get(todo.pop())?.o;if(!o)continue;if(o.boardGroup)groups.add(o.boardGroup);const stack=[o];while(stack.length){const v=stack.pop();if(!v||typeof v!=='object')continue;for(const [k,val] of Object.entries(v)){if((k==='$id'||k==='graphId'||k==='mb86PlaneId')&&map.has(val)&&!out.has(val)){out.add(val);todo.push(val)}if(val&&typeof val==='object')stack.push(val)}}}return {ids:out,groups}}
+// Pages added at the end by one side only are a change of that side. Any other difference in pages is a conflict.
+function alignPages(b,l,r){
+ const n=b.pages.length,longer=l.pages.length>n?l:r,other=longer===l?r:l;
+ if(l.pages.length===n&&r.pages.length===n)return true;
+ if(longer.pages.length<n||other.pages.length!==n)return false;
+ const home=new Map();longer.pages.forEach((page,i)=>page.forEach(o=>home.set(o._id,i)));
+ if(b.pages.some((page,i)=>page.some(o=>home.has(o._id)&&home.get(o._id)!==i)))return false;
+ while(b.pages.length<longer.pages.length){b.pages.push([]);other.pages.push([])}
+ return true;
+}
 function mergeBoards(base,local,remote){
  const b=JSON.parse(base),l=JSON.parse(local),r=JSON.parse(remote);
- if(b.pages.length!==l.pages.length||b.pages.length!==r.pages.length)return null;
+ if(!alignPages(b,l,r))return null;
  const meta=d=>Object.fromEntries(Object.entries(d).filter(([k])=>k!=='pages'&&k!=='pi'&&k!=='imgs'));
  // The lesson plan may change on one side, or in the same way on both.
  if(!same(meta(l),meta(r))&&!same(meta(b),meta(l))&&!same(meta(b),meta(r)))return null;
@@ -2594,7 +2626,8 @@ async function tick(){if(syncBusy||stopped||!inWorkspace())return;syncBusy=true;
   const page=bridge().cursorView().page;
   if(session.role==='owner'){
    const view=currentBoardView();
-   if(page!==presenterPage||view&&presenterView!==undefined&&!viewTimer&&!sameBoardView(view,presenterView)){
+   // The teacher may look at a page that is still closed; pupils stay where they are.
+   if(!bridge().pageClosed?.()&&(page!==presenterPage||view&&presenterView!==undefined&&!viewTimer&&!sameBoardView(view,presenterView))){
     try{const p=await call('page-set',{...auth(),base:revision,page,view:view||undefined});if(old===session)updatePolicy(p);}
     catch(e){if(e.code!==409)throw e;pushPending=true;}
    }
@@ -2894,7 +2927,7 @@ function paintPlaces(){
 const INK_UNIT=20,INK_STEP=125,INK_BATCH=150;
 let inkAllowed=false,textAllowed=false,typed=null,textTimer=null,inkSeq=0,inkTimer=null,ink=null,inkDone=0,inkAnnounced=0,inkFrame=0,inkDrawn=0;
 const strokes=new Map();
-function mayInk(){return inkAllowed&&liveReady&&baseline!==null&&!conflicted&&!stopped&&inWorkspace()&&(session.role==='owner'||canEdit)}
+function mayInk(){return !(session?.role==='owner'&&bridge()?.pageClosed?.())&&inkAllowed&&liveReady&&baseline!==null&&!conflicted&&!stopped&&inWorkspace()&&(session.role==='owner'||canEdit)}
 function sendInk(end){
  if(!ink)return true;
  const s=ink.stroke,free=!!s.pts,all=free?s.pts:[s.a,s.b],p=[];
@@ -3001,7 +3034,7 @@ function receiveInk(d){
  const free=!['line','arrow'].includes(d.t),key=d.id+':'+d.n,now=performance.now();let s=strokes.get(key);
  if(!s){
   if(!d.p.length||strokes.size>=200)return;
-  s={id:d.id,n:d.n,shown:0,points:[],item:{type:d.t,color:d.color,size:d.size,dash:d.dash===true,page:d.page,nl:true,...(d.infinite===true?{infinite:true}:{}),...(d.t==='eraser'&&!d.owner?{keepInkIds:lockedIds.slice()}:{})}};
+  s={id:d.id,n:d.n,shown:0,points:[],item:{type:d.t,color:d.color,size:d.size,dash:d.dash===true,page:d.page,nl:true,...(d.infinite===true?{infinite:true}:{}),...(d.t==='eraser'&&!d.owner?{keepInkIds:[...lockedIds,...(bridge()?.lockedInk?.(d.page)||[])]}:{})}};
   strokes.set(key,s);
  }
  const p=[];let x=0,y=0;for(let i=0;i<d.p.length;i+=2){x+=d.p[i];y+=d.p[i+1];p.push({x:x/INK_UNIT,y:y/INK_UNIT})}
@@ -3078,7 +3111,7 @@ function installTeacherMenuButton(){
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&dialog?.open&&dialog.classList.contains('mb-teacher-dropdown')){e.preventDefault();e.stopPropagation();dialog.close();b.focus({preventScroll:true});}},true);
  window.addEventListener('resize',positionTeacherMenu);window.addEventListener('scroll',positionTeacherMenu,true);
 }
-restore();restoreReviewCache();bootSync();installTeacherMenuButton();installRoomVideo();installAccessButton();
+restore();restoreReviewCache();bootSync();markPupil();installTeacherMenuButton();installRoomVideo();installAccessButton();
 function restoreUnifiedDrive(){if(!sharedCopyMode()&&teacherActive()&&!window.mbUnifiedDrive?.ready?.()&&window.mbUnifiedDrive){renewUnifiedDrive().then(()=>{unifiedReauthSession=null;teacherGsiHost=null;renderTeacherAuth()}).catch(()=>{});}}
 setTimeout(restoreUnifiedDrive,300);window.addEventListener('pageshow',restoreUnifiedDrive);window.addEventListener('online',restoreUnifiedDrive);
 document.addEventListener('DOMContentLoaded',()=>{installTeacherMenuButton();installRoomVideo();installAccessButton()},{once:true});window.addEventListener('pageshow',installRoomVideo);window.addEventListener('pageshow',paintTeacherMenuButton);window.addEventListener('focus',paintTeacherMenuButton);window.addEventListener('hashchange',()=>{paintTeacherMenuButton();installRoomVideo()});document.addEventListener('click',e=>{if(e.target.closest?.('#mb-livekit-panel.mb-lk-collapsed [data-collapse]'))roomDock?.close();if(e.target.closest?.('#mb138-room-button,#mb669-menu .mb670-service')){e.preventDefault();e.stopImmediatePropagation();toggleRoomDock()}},true);

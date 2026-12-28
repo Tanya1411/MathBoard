@@ -1,0 +1,99 @@
+// Closed pages never reach a pupil, and what a pupil sends back never harms them. Locked pages stay as the teacher made them.
+import assert from 'node:assert/strict';
+import worker,{Room,signTeacherSession} from './worker.mjs';
+import {veil,unveil,lockedObjects} from './pages.mjs';
+const origin='https://mathboard.example',secret='test-secret-only-0123456789',rooms=new Map(),stores=new Map();
+const RealResponse=globalThis.Response;
+globalThis.Response=class extends RealResponse{constructor(body,opts={}){super(opts.status===101?null:body,opts.status===101?{status:200,headers:opts.headers}:opts);if(opts.status===101)this.webSocket=opts.webSocket}};
+class Socket{readyState=1;sent=[];send(d){this.sent.push(JSON.parse(d))}serializeAttachment(a){this.saved=structuredClone(a)}deserializeAttachment(){return structuredClone(this.saved)}close(){this.readyState=3}}
+globalThis.WebSocketPair=class{constructor(){this[0]={};this[1]=new Socket()}};
+const env={ALLOWED_ORIGIN:origin,ROOM_CREATE_KEY:secret,ROOMS:{idFromName:id=>id,get(id){
+ if(!rooms.has(id)){
+  const map=new Map(),accepted=[];stores.set(id,map);let lock=Promise.resolve();
+  const storage={get:async k=>structuredClone(map.get(k)),put:async(k,v)=>{for(const [key,x] of Object.entries(typeof k==='string'?{[k]:v}:k))map.set(key,structuredClone(x))},delete:async keys=>{for(const k of [keys].flat())map.delete(k)},list:async({prefix=''}={})=>new Map([...map].filter(([k])=>k.startsWith(prefix))),setAlarm:async()=>{},deleteAlarm:async()=>{},deleteAll:async()=>map.clear()};
+  rooms.set(id,new Room({storage,acceptWebSocket:s=>accepted.push(s),getWebSockets:()=>accepted.filter(s=>s.readyState===1),blockConcurrencyWhile(fn){const p=lock.then(fn);lock=p.catch(()=>{});return p}},env));
+ }
+ return {fetch:(url,opts)=>rooms.get(id).fetch(new Request(url,opts))};
+}}};
+const call=async(body,expect=200)=>{const r=await worker.fetch(new Request('https://rooms.example/api/rooms',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)}),env),d=await r.json();assert.equal(r.status,expect,JSON.stringify(d).slice(0,300));return d};
+
+const point=(id,extra={})=>({_id:id,type:'point',x:id,...extra});
+const plan=(...pages)=>({title:'Урок',pages:pages.map((m,i)=>({title:'Урок '+(i+1),notes:'',...m}))});
+const board=(pages,metas,imgs={})=>JSON.stringify({pi:0,pages,lessonV4:plan(...metas),imgs});
+const photo='data:image/png;base64,U0VDUkVU';
+
+// The two transformations on their own.
+{
+ const raw=board([[point(1),{_id:7,type:'label',of:{$id:5}},point(2)],[point(5),{_id:6,type:'img',iid:'i6'}],[point(8)]],[{},{notes:'SECRET',access:'closed'},{}],{i6:photo}),seen=veil(raw),d=JSON.parse(seen);
+ assert.deepEqual(d.pages.map(p=>p.map(o=>o._id)),[[1,2],[],[8]],'an object that leans on a closed page waits with it');
+ assert.deepEqual(d.lessonV4.pages[1],{title:'Урок 2',notes:'',access:'closed'});assert.deepEqual(d.imgs,{});assert(!/SECRET|U0VD/.test(seen));
+ assert.equal(unveil(seen,raw),raw,'an untouched copy comes back whole');
+ d.pages[0].push(point(9));assert.deepEqual(JSON.parse(unveil(JSON.stringify(d),raw)).pages[0].map(o=>o._id),[1,7,2,9]);
+ for(const spoil of [x=>x.pages[1].push(point(20)),x=>{x.pages.splice(1,1);x.lessonV4.pages.splice(1,1)},x=>{x.pages.unshift([]);x.lessonV4.pages.unshift({title:''})},x=>{delete x.lessonV4.pages[1].access},x=>{delete x.lessonV4}]){const bad=JSON.parse(seen);spoil(bad);assert.equal(unveil(JSON.stringify(bad),raw),null)}
+ const extra=JSON.parse(seen);extra.pages.push([point(30)]);extra.lessonV4.pages.push({title:'',access:'closed',studentLocked:true});
+ const back=JSON.parse(unveil(JSON.stringify(extra),raw));assert.equal(back.pages.length,4);assert.deepEqual(back.lessonV4.pages[3],{title:''},'only the teacher closes and locks');
+ const plain=board([[point(1)]],[{}]);assert.equal(veil(plain),plain);assert.equal(unveil(plain,plain),plain);
+ assert.deepEqual(lockedObjects(board([[point(1),point(2,{studentWork:true})],[point(3),point(4,{studentLocked:true})]],[{studentLocked:true},{}])),[1,4]);
+}
+
+const teacherToken=(await signTeacherSession('one',secret)).teacherToken;
+const mine=await call({action:'lasting-open',teacherToken,sid:'pupil-1'}),own={room:mine.room,token:mine.token};
+const joined=await call({action:'lasting-join',code:mine.code,name:'Оля'}),me={room:joined.room,token:joined.token};
+const id=(await call({action:'status',...own})).members.at(-1).id;await call({action:'role-set',...own,id,role:'editor'});
+const read=who=>call({action:'board-read',...who,packed:true});
+const write=(who,base,raw,expect=200)=>call({action:'board-write',...who,base,raw,merge:true,packed:true},expect);
+const pages=d=>JSON.parse(d.raw).pages.map(p=>p.map(o=>o._id));
+const metas=[{studentLocked:true},{access:'closed',notes:'SECRET-NOTES'},{}];
+const second=[point(5,{text:'SECRET-TASK'}),{_id:6,type:'img',iid:'i6'}];
+let raw=board([[point(1),point(2)],second,[]],metas,{i6:photo}),{revision}=await write(own,(await read(own)).revision,raw);
+
+// Reading.
+let seen=await read(me);assert.deepEqual(pages(seen),[[1,2],[],[]]);assert(!/SECRET|mbimg/.test(JSON.stringify(seen)));
+assert.deepEqual(pages(await read(own)),[[1,2],[5,6],[]]);
+assert(!/SECRET|mbimg/.test(JSON.stringify(await call({action:'board-read',...me}))),'also for a page of an older site version');
+
+// A pupil writes beside a locked task; the closed page stays whole, also after a merge of two versions.
+const from=JSON.parse(seen.raw),mineToo=structuredClone(from);
+mineToo.pages[0].push(point(10,{studentWork:true}));
+revision=(await write(me,revision,JSON.stringify(mineToo))).revision;assert.deepEqual(pages(await read(own)),[[1,2,10],[5,6],[]]);
+const teacher=JSON.parse((await read(own)).raw);teacher.pages[1].push(point(11,{text:'SECRET-MORE'}));teacher.pages.push([point(12)]);teacher.lessonV4.pages.push({title:'Новий',notes:''});
+await write(own,revision,JSON.stringify(teacher));
+mineToo.pages[0].push(point(13,{studentWork:true}));
+const merged=await write(me,revision,JSON.stringify(mineToo));assert.equal(merged.merged,true);assert(!/SECRET/.test(merged.raw),'the merged answer is veiled too');
+assert.deepEqual(pages(merged),[[1,2,10,13],[],[],[12]]);assert.deepEqual(pages(await read(own)),[[1,2,10,13],[5,6,11],[],[12]]);revision=merged.revision;
+
+// What a pupil may not do.
+const attempt=async(change,expect=423)=>{const d=JSON.parse((await read(me)).raw);change(d);await write(me,revision,JSON.stringify(d),expect)};
+await attempt(d=>{d.pages[0][0].x=99});await attempt(d=>{d.pages[0].splice(1,1)});await attempt(d=>{d.pages[0][0].studentWork=true});
+await attempt(d=>{d.pages[1].push(point(40))});await attempt(d=>{delete d.lessonV4.pages[1].access});await attempt(d=>{d.pages.splice(1,1);d.lessonV4.pages.splice(1,1)});await attempt(d=>{delete d.lessonV4.pages[0].studentLocked});
+assert.deepEqual(pages(await read(own)),[[1,2,10,13],[5,6,11],[],[12]]);
+{const d=JSON.parse((await read(me)).raw);d.pages[0]=d.pages[0].filter(o=>o._id!==10);d.pages[0].find(o=>o._id===13).x=7;revision=(await write(me,revision,JSON.stringify(d))).revision}
+assert.deepEqual(pages(await read(own))[0],[1,2,13],'their own writing stays theirs');
+
+// More than a hundred objects under one lock; the teacher edits them freely.
+{const d=JSON.parse((await read(own)).raw);for(let i=0;i<300;i++)d.pages[0].push(point(1000+i));revision=(await write(own,revision,JSON.stringify(d))).revision}
+await attempt(d=>{d.pages[0].at(-1).x=1});
+{const d=JSON.parse((await read(own)).raw);d.pages[0].at(-1).x=1;revision=(await write(own,revision,JSON.stringify(d))).revision}
+
+// Comments on a hidden task wait for the page.
+await call({action:'feedback-add',...own,base:revision,id:5,text:'SECRET-COMMENT'});await call({action:'feedback-add',...own,base:revision,id:1,text:'Гарно'});
+const comments=await call({action:'feedback-list',...me});assert.deepEqual(comments.threads.map(t=>t.text),['Гарно']);
+const hiddenThread=(await call({action:'feedback-list',...own})).threads[0].id;await call({action:'feedback-reply',...me,thread:hiddenThread,text:'?'},409);
+
+// Live lines, typing, videos and the cursor of the teacher.
+const connect=async who=>{const {ticket}=await call({action:'socket-ticket',...who}),room=rooms.get(who.room),before=new Set(room.sockets());await room.socket(new Request('https://room.internal/socket',{headers:{Upgrade:'websocket','Sec-WebSocket-Protocol':'mb-room-v1, ticket.'+ticket}}));return room.sockets().find(s=>!before.has(s))};
+const ownWs=await connect(own),myWs=await connect(me),room=rooms.get(own.room);
+const live=async(page,n)=>{myWs.sent.length=0;for(const m of [{type:'ink',n,page,t:'pen',color:'#112233',size:2,from:0,p:[0,0,100,0],cursor:true},{type:'ink-text',n:n+1,page,x:1,y:1,look:{color:'#112233',fs:20},text:'SECRET-TYPED'},{type:'video',item:5,n:1,page,v:'abcdefghijk',at:0,play:true},{type:'cursor',page,revision,x:1,y:1}]){const a=ownWs.deserializeAttachment();ownWs.serializeAttachment({...a,last:0,videoAt:0});await room.webSocketMessage(ownWs,JSON.stringify(m))}return myWs.sent.map(m=>m.type)};
+assert.deepEqual(await live(1,1),['cursor-hide']);assert.deepEqual(await live(50,3),['cursor-hide']);
+const shown=await live(0,5);assert(shown.includes('ink')&&shown.includes('ink-text')&&shown.includes('video')&&shown.includes('cursor'),shown.join());
+
+// The recorded lesson has no closed pages either.
+const lessons=(await call({action:'replay-list',...me})).lessons;assert.equal(lessons.length,1);
+assert(!/SECRET|mbimg/.test(JSON.stringify(await call({action:'replay-read',...me,id:lessons[0].id}))));
+
+// One tap opens the page.
+{const d=JSON.parse((await read(own)).raw);delete d.lessonV4.pages[1].access;revision=(await write(own,revision,JSON.stringify(d))).revision}
+assert(myWs.sent.some(m=>m.type==='revision'&&m.revision===revision));seen=await read(me);assert.deepEqual(pages(seen)[1],[5,6,11]);assert(/SECRET-TASK/.test(seen.raw));
+assert.match((await call({action:'image-read',...me,ref:JSON.parse(seen.raw).imgs.i6})).data,/^data:image/);
+assert((await live(1,7)).includes('ink'));
+console.log('PASS closed and locked pages: reading, merging, refusals, comments, live messages, replay, opening');

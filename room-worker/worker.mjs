@@ -7,6 +7,7 @@ import {LASTING_ACTIONS,PERMANENT,BLANK_BOARD,lastingRequest,lastingRenew,lastin
 import {REMIND_ACTIONS,remindBodyLimit,remindRequest,remindWebhook,remindStorage,remindAlarm,remindWipe} from './remind.mjs';
 import {BoardStore,MAX_BOARD,MAX_IMAGE,expand,squeeze,tooLarge} from './board-store.mjs';
 import {REPLAY_ACTIONS,ReplayStore} from './replay.mjs';
+import {closedPages,veil,unveil,hiddenFrom,lockedObjects} from './pages.mjs';
 import {POLL_ACTIONS,pollView,pollChange} from './poll.mjs';
 // MathBoard room service. Google ID tokens accepted only at teacher-login; Drive tokens never accepted.
 // Published snapshots and task copies still travel whole, in one JSON body.
@@ -141,7 +142,9 @@ async function readShareLocator(locator,id,env){
 const shareName=v=>typeof v==='string'&&v.trim()&&v.trim().length<=80?v.trim():'';
 function shareSnapshot(raw){
  if(typeof raw!=='string'||size(raw)>MAX_SNAPSHOT)throw Error('Invalid board size');
- validateBoard(raw);const d=JSON.parse(raw),imgs=Object.create(null);
+ validateBoard(raw);
+ // A page still closed for pupils stays closed here too: its content never leaves the lesson.
+ const d=JSON.parse(veil(raw)),imgs=Object.create(null);
  for(const o of d.pages.flat())if(o.type==='img'&&typeof o.iid==='string'&&Object.hasOwn(d.imgs||{},o.iid))imgs[o.iid]=d.imgs[o.iid];
  // Never transfer lesson metadata, private lesson notes, or unreferenced images.
  const appearance={};for(const key of ['theme','bg','cell','unit','sx','sy','gridX','gridY'])if(typeof d.boardAppearance?.[key]==='string'||Number.isFinite(d.boardAppearance?.[key]))appearance[key]=d.boardAppearance[key];
@@ -258,15 +261,25 @@ function freeNumber(s){const used=new Set(s.members.map(m=>m.label));let n=1;whi
 function objectMap(raw){const map=new Map();if(raw)JSON.parse(raw).pages.forEach((page,i)=>page.forEach(o=>map.set(o._id,{page:i,o})));return map}
 function stable(v){if(Array.isArray(v))return '['+v.map(stable).join(',')+']';if(v&&typeof v==='object')return '{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}';return JSON.stringify(v)}
 function protectedIds(raw,locks){const objects=objectMap(raw),ids=new Set(locks),pending=[...ids];while(pending.length){const id=pending.pop(),o=objects.get(id)?.o;if(!o)continue;const stack=[o];while(stack.length){const v=stack.pop();if(!v||typeof v!=='object')continue;for(const [k,val] of Object.entries(v)){if(['$id','graphId','mb86PlaneId'].includes(k)&&Number.isSafeInteger(val)&&objects.has(val)&&!ids.has(val)){ids.add(val);pending.push(val)}if(val&&typeof val==='object')stack.push(val)}}}return ids}
-function locksIntact(before,after,locks){if(!locks.length)return true;const a=objectMap(before),b=objectMap(after),ai=JSON.parse(before).imgs||{},bi=JSON.parse(after).imgs||{};for(const id of protectedIds(before,locks)){const x=a.get(id),y=b.get(id);if(!x||!y||x.page!==y.page||stable(x.o)!==stable(y.o))return false;if(x.o.type==='img'&&ai[x.o.iid]!==bi[x.o.iid])return false}return true}
+function locksIntact(before,after,locks){if(!locks.length||before===after)return true;const a=objectMap(before),b=objectMap(after),ai=JSON.parse(before).imgs||{},bi=JSON.parse(after).imgs||{};for(const id of protectedIds(before,locks)){const x=a.get(id),y=b.get(id);if(!x||!y||x.page!==y.page||JSON.stringify(x.o)!==JSON.stringify(y.o)&&stable(x.o)!==stable(y.o))return false;if(x.o.type==='img'&&ai[x.o.iid]!==bi[x.o.iid])return false}return true}
 // Conservative three-way merge. Never trust a client-provided base snapshot.
 const size=v=>new TextEncoder().encode(v).length;
 const same=(a,b)=>stable(a)===stable(b);
 function changes(base,side){const a=objectMap(base),b=objectMap(side),out=new Set();for(const id of new Set([...a.keys(),...b.keys()]))if(!same(a.get(id),b.get(id)))out.add(id);return out}
 function related(raw,ids){const map=objectMap(raw),out=new Set(ids),groups=new Set(),todo=[...ids];while(todo.length){const o=map.get(todo.pop())?.o;if(!o)continue;if(o.boardGroup)groups.add(o.boardGroup);const stack=[o];while(stack.length){const v=stack.pop();if(!v||typeof v!=='object')continue;for(const [k,val] of Object.entries(v)){if((k==='$id'||k==='graphId'||k==='mb86PlaneId')&&map.has(val)&&!out.has(val)){out.add(val);todo.push(val)}if(val&&typeof val==='object')stack.push(val)}}}return {ids:out,groups}}
+// Pages added at the end by one side only are a change of that side. Any other difference in pages is a conflict.
+function alignPages(b,l,r){
+ const n=b.pages.length,longer=l.pages.length>n?l:r,other=longer===l?r:l;
+ if(l.pages.length===n&&r.pages.length===n)return true;
+ if(longer.pages.length<n||other.pages.length!==n)return false;
+ const home=new Map();longer.pages.forEach((page,i)=>page.forEach(o=>home.set(o._id,i)));
+ if(b.pages.some((page,i)=>page.some(o=>home.has(o._id)&&home.get(o._id)!==i)))return false;
+ while(b.pages.length<longer.pages.length){b.pages.push([]);other.pages.push([])}
+ return true;
+}
 export function mergeBoards(base,local,remote){
  const b=JSON.parse(base),l=JSON.parse(local),r=JSON.parse(remote);
- if(b.pages.length!==l.pages.length||b.pages.length!==r.pages.length)return null;
+ if(!alignPages(b,l,r))return null;
  const meta=d=>Object.fromEntries(Object.entries(d).filter(([k])=>k!=='pages'&&k!=='pi'&&k!=='imgs'));
  // The lesson plan may change on one side, or in the same way on both.
  if(!same(meta(l),meta(r))&&!same(meta(b),meta(l))&&!same(meta(b),meta(r)))return null;
@@ -399,7 +412,7 @@ export class Room {
    const prior=structuredClone(s.replay),extra={};
    try{
     const teacher=s.members.some(m=>m.role==='owner'&&(m===member||now-m.seen<LIVE));
-    gone.push(...await this.replays.record(s,{from:board.revision,to:next.board.revision,before:old,after:raw,now,teacher},extra));
+    gone.push(...await this.replays.record(s,{from:board.revision,to:next.board.revision,before:veil(old),after:veil(raw),now,teacher},extra));
     Object.assign(puts,extra);
    }catch{if(prior===undefined)delete s.replay;else s.replay=prior}
   }
@@ -415,6 +428,10 @@ export class Room {
   this.requestBudget.set(id,{tokens:Math.max(0,tokens-(tokens>=1?1:0)),at:now});return tokens>=1;
  }
  sockets(){return this.ctx.getWebSockets?.()||[]}
+ // Every pupil asks for the same version, so it is prepared once.
+ veiled(raw){if(this.veil?.raw!==raw)this.veil={raw,out:veil(raw)};return this.veil.out}
+ // What the teacher does on a closed page, or on one the room does not know yet, is not shown live.
+ async concealed(page){const board=await this.boards.read();return !!board.closed?.length&&(page>=board.pages||board.closed.includes(page))}
  broadcast(data,exclude,ownerAlias=''){
   const raw=JSON.stringify(data),privateCursor=ownerAlias&&JSON.stringify({...data,alias:ownerAlias});
   for(const ws of this.sockets())if(ws!==exclude)try{
@@ -487,6 +504,7 @@ export class Room {
    const piece=d.type==='ink'?inkPiece(d):inkText(d);if(!piece)return;
    const s=await this.storage.get('room'),m=s?.members.find(x=>x.id===a.id);
    if(!m||m.role==='pending'||!mayWrite(s,m))return;
+   if(a.owner&&await this.concealed(piece.page))return;
    // The tip of the line moves the cursor too, so writing costs no extra messages.
    this.broadcast({type:d.type,id:a.id,...piece,...(a.owner?{owner:true}:{}),...(d.cursor===true?{label:a.label}:{})},ws,d.cursor===true?a.alias:'');
    return;
@@ -496,6 +514,7 @@ export class Room {
    if(!a.owner||d.close!==true&&now-(a.videoAt||0)<100||![d.item,d.n].every(v=>Number.isSafeInteger(v)&&v>0)||!Number.isInteger(d.page)||d.page<0||d.page>=100||typeof d.v!=='string'||!/^[\w-]{11}$/.test(d.v))return;
    const about={type:'video',item:d.item,n:d.n,page:d.page,v:d.v};
    if(d.close!==true&&!(Number.isFinite(d.at)&&d.at>=0&&d.at<=1e6))return;
+   if(await this.concealed(d.page))return;
    if(d.close!==true){a.videoAt=now;ws.serializeAttachment(a)}
    this.broadcast(d.close===true?{...about,close:true}:{...about,at:d.at,play:d.play===true},ws);return;
   }
@@ -503,7 +522,7 @@ export class Room {
   const validPage=Number.isInteger(d.page)&&d.page>=0&&d.page<100;
   if(d.hide!==true&&(!validPage||!Number.isSafeInteger(d.revision)||d.revision<0||!Number.isFinite(d.x)||!Number.isFinite(d.y)||Math.abs(d.x)>1e7||Math.abs(d.y)>1e7))return;
   a.last=now;ws.serializeAttachment(a);
-  if(d.hide===true)this.broadcast({type:'cursor-hide',id:a.id},ws);
+  if(d.hide===true||a.owner&&await this.concealed(d.page))this.broadcast({type:'cursor-hide',id:a.id},ws);
   else this.broadcast({type:'cursor',id:a.id,label:a.label,page:d.page,revision:d.revision,x:d.x,y:d.y},ws,a.alias);
  })}
  webSocketClose(ws){const a=ws.deserializeAttachment();if(a&&!this.sockets().some(other=>other!==ws&&other.readyState===1&&other.deserializeAttachment()?.id===a.id)){this.broadcast({type:'cursor-hide',id:a.id},ws);this.broadcast({type:'ink-cancel',id:a.id,n:0},ws);if(a.place)this.sendPlace({id:a.id})}try{ws.close()}catch{}}
@@ -704,9 +723,9 @@ export class Room {
   if(['feedback-list','feedback-add','feedback-reply','feedback-resolve','feedback-delete'].includes(action)){
    const board=await this.boards.read(), threads=await this.storage.get('feedback')||[];
    if(!board.revision)return err('No published lesson',409);
-   const result=()=>json({revision:board.revision,threads});
+   const owner=member.role==='owner',hidden=owner||!board.closed?.length?new Set():hiddenFrom(await this.boards.content(board));
+   const result=()=>json({revision:board.revision,threads:threads.filter(t=>!hidden.has(t.objectId))});
    if(action==='feedback-list')return result();
-   const owner=member.role==='owner';
    if(action==='feedback-reply'){if(!owner&&!(roleOf(member)==='editor'&&policy(s,member).canEdit))return err('Editor only',403);}
    else if(!owner)return err('Owner only',403);
    const text=typeof d.text==='string'?d.text.trim():'';
@@ -718,7 +737,7 @@ export class Room {
     if(threads.length>=24)return err('Feedback limit',409);
     threads.push({id:random(),objectId:d.id,page:target.page,objectType:target.o.type,revision:board.revision,text,by:member.label,at:now,resolved:false,replies:[]});
    }else{
-    if(!valid(d.thread))return err('Invalid feedback');const i=threads.findIndex(t=>t.id===d.thread);if(i<0)return err('Feedback unavailable',409);const thread=threads[i];
+    if(!valid(d.thread))return err('Invalid feedback');const i=threads.findIndex(t=>t.id===d.thread&&!hidden.has(t.objectId));if(i<0)return err('Feedback unavailable',409);const thread=threads[i];
     if(action==='feedback-reply'){if(thread.resolved||thread.replies.length>=8)return err('Feedback closed or full',409);thread.replies.push({text,by:member.label,at:now});}
     else if(action==='feedback-resolve'){if(typeof d.resolved!=='boolean')return err('Invalid status');thread.resolved=d.resolved;}
     else threads.splice(i,1);
@@ -775,7 +794,8 @@ export class Room {
    }
    member.seen=now;await this.storage.put('room',s);this.broadcast({type:'policy'});return json(policy(s,member));
   }
-  const answer=raw=>d.packed===true||raw===null?raw:this.boards.whole(raw);
+  const seen=raw=>member.role==='owner'||raw===null?raw:this.veiled(raw);
+  const answer=raw=>{const own=seen(raw);return d.packed===true||own===null?own:this.boards.whole(own)};
   if(action==='history-list'||action==='history-restore'){
    if(member.role!=='owner')return err('Owner only',403);
    const board=await this.boards.read();if(!board.revision)return err('No published lesson',409);
@@ -820,8 +840,11 @@ export class Room {
    if(missing.length)return json({error:'Images missing',missing},424);
    const current=await this.boards.content(board);
    let raw=sent,merged=false;
-   if(d.base!==board.revision){if(d.base<(board.mergeFloor||0))return err('Revision conflict',409);const prior=(board.history||[]).find(x=>x.revision===d.base);if(!prior)return err('Revision conflict',409);raw=mergeBoards(await this.boards.content(board,prior.revision),sent,current);if(raw===null)return err('Revision conflict',409);merged=true;}
-   if(member.role!=='owner'&&!locksIntact(current,raw,s.locks||[]))return err('Locked object',423);
+   let base=current;
+   if(d.base!==board.revision){if(d.base<(board.mergeFloor||0))return err('Revision conflict',409);const prior=(board.history||[]).find(x=>x.revision===d.base);if(!prior)return err('Revision conflict',409);base=await this.boards.content(board,prior.revision);}
+   if(member.role!=='owner'){raw=unveil(sent,base);if(raw===null)return err('Closed page',423);if(raw!==sent&&tooLarge(raw))return err('Lesson too large',413);try{validateBoard(raw)}catch{return err('Closed page',423)}}
+   if(d.base!==board.revision){raw=mergeBoards(base,raw,current);if(raw===null)return err('Revision conflict',409);merged=true;}
+   if(member.role!=='owner'&&!locksIntact(current,raw,[...(s.locks||[]),...lockedObjects(current)]))return err('Locked object',423);
    if(member.role==='owner'&&(s.locks||[]).length){const map=objectMap(raw);s.locks=s.locks.filter(id=>map.has(id));}
    if(raw===current)return json({revision:board.revision,...(merged?{raw:await answer(raw),merged}: {})});
    const pageCount=JSON.parse(raw).pages.length;

@@ -24,7 +24,8 @@ async function run(name,mimeType,body,options={}){
   window:{
    mb54Board:{openFiles(files){assert.equal(host.open,false);state.files.push(...files)}},
    mb78CloudBoard:{snapshot:()=>state.local||'unchanged',validate(){state.checked++},load(raw){state.loaded=raw;return true}},
-   mbDialogs:{replaceLesson:()=>{state.prompts++;return !options.cancel}}
+   mbDialogs:{openLesson:()=>{state.prompts++;return options.cancel?null:options.append?'append':'replace'}},
+   mb336Packages:{appendLesson(raw){state.appended=raw}}
   },
   File,URLSearchParams,token:'fake',dialog:host,base:'https://drive.invalid',authOK:()=>true,
   max:25*1024*1024,bind(){state.bound++},bounded:async b=>b,
@@ -63,6 +64,9 @@ assert.equal(pack.bound+pack.checked+pack.prompts,0);
 const board=await run('Урок.json','application/json','{"pages":[[]]}');
 assert.equal(board.loaded,'{"pages":[[]]}');
 assert.equal(board.bound,1);assert.equal(board.prompts,1);assert.equal(board.checked,1);
+const added=await run('Урок.json','application/json','{"pages":[[]]}',{append:true});
+assert.equal(added.appended,'{"pages":[[]]}');
+assert.ok(!added.loaded&&!added.bound&&!added.open&&!added.error,'the open board keeps its own Drive file');
 const cancelled=await run('Урок.json','application/json','{"pages":[[]]}',{cancel:true});
 assert.ok(cancelled.open&&!cancelled.error&&!cancelled.bound&&!cancelled.loaded);
 for(const options of [{changed:true},{revoked:true},{denied:true},{size:260000000},{edited:true}]){

@@ -250,7 +250,7 @@ function compile(src){
    c.stroke()}
   it.ref.forEach(function(p){if(items.indexOf(p)>=0)drawItem(c,p)})}
  else if(t==='value-table'){drawBoardValueTable(c,it)}
- else if(t==='formula'){drawFm(c,it.tree,it.a.x,it.a.y,FMF,it.color,false)}
+ else if(t==='formula'){drawFm(c,it.tree,it.a.x,it.a.y,it.fs||FMF,it.color,false)}
  else if(t==='text'){if(mb698Styled(it)){mb698Draw(c,it);return}var fz=tst(it),yy=it.a.y,L=mb695TextSpec(it)?mb695TextLayout(c,it):null,x=L?L.a.x:it.a.x;c.lineWidth=Math.max(1,fz/16);mb306Text(it).split('\n').forEach(function(l,j){var ns=pTok(l),as=nh(ns,fz),bl=L?L.a.y+L.first+j*L.spacing:yy+as+2,w=nw(c,ns,fz);dn(c,ns,x,bl,fz);if(it.u){c.beginPath();c.moveTo(x,bl+3);c.lineTo(x+w,bl+3);c.stroke()}if(it.s){c.beginPath();c.moveTo(x,bl-fz*.28);c.lineTo(x+w,bl-fz*.28);c.stroke()}yy+=as+fz*.35+4});TSP='';TFF=FF;c.textBaseline='alphabetic'}}
 // V9.3.3: reuse the drawing buffer; clear it in device coordinates.
 var mbDrawBuffer=document.createElement('canvas');
@@ -295,7 +295,23 @@ function draw(){
 var v917Group=null;
 // V9.3.0: persistent groups and conservative similarity transforms.
 function mbGroupId(){return 'g-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10)}
-function mbRoomLocked(it){return !!it&&!!window.mb314RoomLocks?.has(it._id)}
+function mbRoomLocked(it){return !!it&&(!!window.mb314RoomLocks?.has(it._id)||mbPupilLocked(it))}
+// Marks of the lesson plan about pupils: a closed page (access) and a page whose content only the teacher changes (studentLocked).
+// room-worker/pages.mjs enforces both. window.mbPupil is set by rooms.js on a shared board of somebody else.
+function mbPageMeta(i=pi){return mbBoardV3?.lessonMeta?.pages?.[i]||null}
+function mbPageClosed(i=pi){return mbPageMeta(i)?.access==='closed'}
+function mbPupilLocked(it){return !!window.mbPupil&&(it.studentLocked===true||!!it._id&&it.studentWork!==true&&mbPageMeta()?.studentLocked===true)}
+// A pupil may add pages only after the marked ones, because their order belongs to the teacher.
+function mbLastMarkedPage(){if(!window.mbPupil)return -1;for(let i=pages.length-1;i>=0;i--)if(mbPageClosed(i)||mbPageMeta(i)?.studentLocked===true)return i;return -1}
+function mbPupilPages(){
+ if(!window.mbPupil||!mbBoardV3)return;
+ pages.forEach((pg,i)=>{
+  // Nothing can be left on a page the pupil does not see.
+  if(mbPageClosed(i)){if(pg.length)pg.length=0;return}
+  // What a pupil adds to a locked page stays their own. mbPupilKnown knows the objects the room already has.
+  if(mbPageMeta(i)?.studentLocked===true&&window.mbPupilKnown)for(const it of pg)if(it.studentWork!==true&&it.studentLocked!==true&&!window.mbPupilKnown(it._id))it.studentWork=true;
+ });
+}
 function mb65Locked(it){return !!(it&&(it.groupLocked||it.layerLocked||it.locked||mbRoomLocked(it)))}
 // v410: plan the entire deletion before mutating any page.
 function mb410DeletePlan(page, allPages, roots, refs, protectedItem){
@@ -578,7 +594,7 @@ function bbox(it){var t=it.type,x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
  if(t==='circle'){var r=Math.hypot(it.b.x-it.a.x,it.b.y-it.a.y);return[it.a.x-r,it.a.y-r,it.a.x+r,it.a.y+r]}
  if(t==='pt'){var qq=pxy(it);return[qq.x-6,qq.y-6,qq.x+6,qq.y+6]}
  if(t==='geo-construction'){var gg=geoConstructionGeometry(it);if(!gg)return null;if(gg.type==='circle')return[gg.c.x-gg.r,gg.c.y-gg.r,gg.c.x+gg.r,gg.c.y+gg.r];if(gg.localA&&gg.localB){var pp=[gg.localA,gg.localB];if(gg.foot&&it.kind==='perpendicular')pp.push(gg.foot);return[Math.min(...pp.map(p=>p.x)),Math.min(...pp.map(p=>p.y)),Math.max(...pp.map(p=>p.x)),Math.max(...pp.map(p=>p.y))]}return[0,0,W,H]}
- if(t==='formula'){var fm=ms(ctx,it.tree,FMF,false);return[it.a.x,it.a.y,it.a.x+fm.w,it.a.y+fm.a+fm.d]}
+ if(t==='formula'){var fm=ms(ctx,it.tree,it.fs||FMF,false);return[it.a.x,it.a.y,it.a.x+fm.w,it.a.y+fm.a+fm.d]}
  if(false){return[it.a.x-r,it.a.y-r,it.a.x+r,it.a.y+r]}
  if(t==='text'){if(mb698Styled(it)){const L=mb698Layout(ctx,it);TSP='';TFF=FF;return[L.a.x,L.a.y,L.a.x+L.width,L.a.y+L.height]}if(mb695TextSpec(it)){const L=mb695TextLayout(ctx,it);TSP='';TFF=FF;return[L.a.x,L.a.y,L.a.x+L.width,L.a.y+L.height]}var w=0,h=0,fz=tst(it);mb306Text(it).split('\n').forEach(function(l){var ns=pTok(l);w=Math.max(w,nw(ctx,ns,fz));h+=nh(ns,fz)+fz*.35+6});TSP='';TFF=FF;return[it.a.x,it.a.y,it.a.x+w,it.a.y+h]}
  if(PK[t]&&it.a&&it.b){var pv=verts(it),px0=Infinity,py0=Infinity,px1=-Infinity,py1=-Infinity;pv.forEach(function(q){px0=Math.min(px0,q.x);py0=Math.min(py0,q.y);px1=Math.max(px1,q.x);py1=Math.max(py1,q.y)});return[px0,py0,px1,py1]}
@@ -900,7 +916,7 @@ function mb18Overlap(a,b){return a[0]<=b[2]&&a[2]>=b[0]&&a[1]<=b[3]&&a[3]>=b[1]}
 // An eraser stroke normally masks all earlier ink it crosses. Save the exceptions
 // on that stroke so each participant sees the same result, including after unlock.
 function mbRoomPrepareEraser(eraser){
- if(!window.mb314RoomLocks?.size)return true;
+ if(!window.mb314RoomLocks?.size&&!window.mbPupil)return true;
  const bounds=mb18InkBounds(eraser),keep=[];
  let editable=false;
  for(const it of items){
@@ -1195,6 +1211,7 @@ function mbUnpackLesson(d){if(Array.isArray(d?.pages))for(const pg of d.pages)if
 // The same precision on this screen and on the server, otherwise every reply would look like a change.
 function mbRoundInk(){for(const pg of pages)for(const it of pg)if(MB_INK.has(it.type)&&!it.face&&Array.isArray(it.pts))for(const p of it.pts){p.x=Math.round(p.x*100)/100;p.y=Math.round(p.y*100)/100}}
 function snap(includeImages=false,meta,shared=false){pages[pi]=items;const pageSet=new Set(pages);if(mbOnlineBoard)mbRoundInk();for(const pg of pages)for(const it of pg)if(!it._id)it._id=mbRoomNextId();
+ mbPupilPages();
  const data={pi:pi,pages:pages};if(meta!==undefined)data.lessonV4=meta;if(includeImages){data.imgs=Object.create(null);for(const id of mbImageIds(pages))if(IMGS[id])data.imgs[id]=IMGS[id]}
  return JSON.stringify(data,function(k,v){if(k!==''&&v&&typeof v==='object'&&!Array.isArray(v)&&v._id&&!pageSet.has(this))return{$id:v._id};if(shared&&k==='pts'&&Array.isArray(v)&&this._id&&MB_INK.has(this.type)&&!this.face)return mbPackPoints(v);return v})}
 function fixRefs(o,map){if(!o||typeof o!=='object')return o;if(Array.isArray(o)){for(var i=0;i<o.length;i++)o[i]=fixRefs(o[i],map);return o}if(o.$id!==undefined&&Object.keys(o).length===1)return map[o.$id];for(var k in o)o[k]=fixRefs(o[k],map);return o}
@@ -1255,11 +1272,11 @@ function mbValidateLesson(raw){
    var ob=d.pages[pageNo][objNo],t=ob.type,valid=true;
    if(boxTypes.has(t))valid=pointOK(ob.a)&&pointOK(ob.b);
    if(['pen','eraser','marker'].includes(t))valid=Array.isArray(ob.pts)&&ob.pts.length>0&&ob.pts.every(pointOK);
-   if(t==='eraser'&&ob.keepInkIds!=null)valid=valid&&Array.isArray(ob.keepInkIds)&&ob.keepInkIds.length<=100&&ob.keepInkIds.every(id=>Number.isSafeInteger(id)&&id>0);
+   if(t==='eraser'&&ob.keepInkIds!=null)valid=valid&&Array.isArray(ob.keepInkIds)&&ob.keepInkIds.length<=10000&&ob.keepInkIds.every(id=>Number.isSafeInteger(id)&&id>0);
    if(t==='angle')valid=['v','p1','p2'].every(k=>pointOK(ob[k]));
    if(t==='arc')valid=pointOK(ob.c)&&Number.isFinite(ob.r)&&ob.r>=0&&Number.isFinite(ob.a0)&&Number.isFinite(ob.a1);
    if(t==='text')valid=pointOK(ob.a)&&typeof ob.text==='string';
-   if(t==='formula')valid=pointOK(ob.a)&&validFormulaTree(ob.tree);
+   if(t==='formula')valid=pointOK(ob.a)&&validFormulaTree(ob.tree)&&(ob.fs===undefined||Number.isFinite(ob.fs)&&ob.fs>=8&&ob.fs<=200);
    if(t==='curve')valid=Array.isArray(ob.ref);
    if(t==='func')valid=typeof ob.expr==='string';
    if(t==='pt')valid=Number.isFinite(ob.X)&&Number.isFinite(ob.Y);
@@ -1537,14 +1554,14 @@ function mbExportDialog(kind){
 }
 function exportPng(){mbExportDialog('png')}
 // Font scaling handles for ordinary text and published algorithms.
-function mb697TextResizable(o){return !!(o?.type==='text'&&o.a&&!o.face&&!o.mb306Metric&&!o.mb18v14Label&&!o.mb693GuideOwner&&!mb65Locked(o)&&!layerHidden(o)&&items.includes(o));}
+function mb697TextResizable(o){return !!((o?.type==='text'||o?.type==='formula')&&o.a&&!o.face&&!o.mb306Metric&&!o.mb18v14Label&&!o.mb693GuideOwner&&!mb65Locked(o)&&!layerHidden(o)&&items.includes(o));}
 function mb697TextCorners(o){const b=bbox(o),m=6/Math.max(.005,viewZoom||1);return b?[{x:b[0]-m,y:b[1]-m},{x:b[2]+m,y:b[1]-m},{x:b[2]+m,y:b[3]+m},{x:b[0]-m,y:b[3]+m}]:[];}
-function mb697DrawTextFrame(o){const c=mb697TextCorners(o);if(c.length!==4)return;const z=Math.max(.005,viewZoom||1),r=5/z;ctx.save();ctx.strokeStyle='#1f5fd6';ctx.lineWidth=1.5/z;ctx.setLineDash([5/z,4/z]);ctx.strokeRect(c[0].x,c[0].y,c[2].x-c[0].x,c[2].y-c[0].y);ctx.setLineDash([]);ctx.fillStyle='#fff';const mid=(c[0].y+c[3].y)/2;for(const p of [...c,{x:c[0].x,y:mid},{x:c[1].x,y:mid}]){ctx.beginPath();ctx.rect(p.x-r,p.y-r,2*r,2*r);ctx.fill();ctx.stroke()}ctx.restore();}
-function mb697Corner(o,p,touch){if(!mb697TextResizable(o))return null;const c=mb697TextCorners(o),tol=(touch?20:11)/Math.max(.005,viewZoom||1);const mid=(c[0]?.y+c[3]?.y)/2,side=[{x:c[0]?.x,y:mid},{x:c[1]?.x,y:mid}];let i=c.findIndex(h=>Math.hypot(p.x-h.x,p.y-h.y)<=tol);let sideIndex=i<0?side.findIndex(h=>Math.abs(p.x-h.x)<=tol&&p.y>=c[0].y&&p.y<=c[3].y):-1;if(i<0&&sideIndex<0)return null;const h=i>=0?c[i]:side[sideIndex],a=i>=0?c[(i+2)%4]:side[1-sideIndex];return {it:o,textResize:true,i,h,a,side:sideIndex,oldWidth:o.mb698Width,oldRowScale:o.mb704RowScale,oldText:o.text,fx:a.x,fy:a.y,offset:{x:h.x-p.x,y:h.y-p.y},box:bbox(o),origin:{...o.a},fs:o.fs||FS,saved:o.fs,styles:o.mb698Styles?.map(s=>s?{...s}:null),page:items,changed:false};}
-function mb697ResizeText(d,p){const o=d.it;if(d.page!==items||!mb697TextResizable(o)||!mb618PageEditingAllowed())return;if(d.side>=0){const dx=p.x+d.offset.x-d.h.x,old=d.box[2]-d.box[0],w=Math.max(24,old+(d.side===1?dx:-dx));if(d.oldWidth===undefined&&mb694IsPublishedAlgorithm(o)&&!d.styles?.some(Boolean))o.text=String(d.oldText||'').replace(/\n {4}(?=\S)/g,' ');o.mb698Width=w;o.a=mb695TextAnchor({x:d.side===1?d.box[0]:d.box[0]+old-w,y:d.box[1]},mb695TextSpec(o));d.changed=true;return;}const x=d.h.x-d.a.x,y=d.h.y-d.a.y,k=((p.x+d.offset.x-d.a.x)*x+(p.y+d.offset.y-d.a.y)*y)/(x*x+y*y);if(!Number.isFinite(k))return;const fs=Math.max(12,Math.min(96,Math.round(d.fs*k)));if(!d.changed&&fs===d.fs)return;o.fs=fs;if(mb695TextSpec(o))delete o.mb704RowScale;if(Number.isFinite(d.oldWidth))o.mb698Width=Math.max(24,d.oldWidth*fs/d.fs);if(d.styles)o.mb698Styles=d.styles.map(s=>s&&s.fs?{...s,fs:Math.max(12,Math.min(96,Math.round(s.fs*fs/d.fs)))}:s);o.a={x:d.box[0],y:d.box[1]};const b=bbox(o);if(!b)return;const right=d.i===0||d.i===3,bottom=d.i===0||d.i===1;o.a=mb695TextAnchor({x:o.a.x+(right?d.box[2]-b[2]:d.box[0]-b[0]),y:o.a.y+(bottom?d.box[3]-b[3]:d.box[1]-b[1])},mb695TextSpec(o));d.changed=true;window.loadTx?.(o);}
+function mb697DrawTextFrame(o){const c=mb697TextCorners(o);if(c.length!==4)return;const z=Math.max(.005,viewZoom||1),r=5/z;ctx.save();ctx.strokeStyle='#1f5fd6';ctx.lineWidth=1.5/z;ctx.setLineDash([5/z,4/z]);ctx.strokeRect(c[0].x,c[0].y,c[2].x-c[0].x,c[2].y-c[0].y);ctx.setLineDash([]);ctx.fillStyle='#fff';const mid=(c[0].y+c[3].y)/2;for(const p of o.type==='formula'?c:[...c,{x:c[0].x,y:mid},{x:c[1].x,y:mid}]){ctx.beginPath();ctx.rect(p.x-r,p.y-r,2*r,2*r);ctx.fill();ctx.stroke()}ctx.restore();}
+function mb697Corner(o,p,touch){if(!mb697TextResizable(o))return null;const c=mb697TextCorners(o),tol=(touch?20:11)/Math.max(.005,viewZoom||1);const mid=(c[0]?.y+c[3]?.y)/2,side=[{x:c[0]?.x,y:mid},{x:c[1]?.x,y:mid}];let i=c.findIndex(h=>Math.hypot(p.x-h.x,p.y-h.y)<=tol);let sideIndex=i<0&&o.type!=='formula'?side.findIndex(h=>Math.abs(p.x-h.x)<=tol&&p.y>=c[0].y&&p.y<=c[3].y):-1;if(i<0&&sideIndex<0)return null;const h=i>=0?c[i]:side[sideIndex],a=i>=0?c[(i+2)%4]:side[1-sideIndex];return {it:o,textResize:true,i,h,a,side:sideIndex,oldWidth:o.mb698Width,oldRowScale:o.mb704RowScale,oldText:o.text,fx:a.x,fy:a.y,offset:{x:h.x-p.x,y:h.y-p.y},box:bbox(o),origin:{...o.a},fs:o.fs||(o.type==='formula'?FMF:FS),saved:o.fs,styles:o.mb698Styles?.map(s=>s?{...s}:null),page:items,changed:false};}
+function mb697ResizeText(d,p){const o=d.it;if(d.page!==items||!mb697TextResizable(o)||!mb618PageEditingAllowed())return;if(d.side>=0){const dx=p.x+d.offset.x-d.h.x,old=d.box[2]-d.box[0],w=Math.max(24,old+(d.side===1?dx:-dx));if(d.oldWidth===undefined&&mb694IsPublishedAlgorithm(o)&&!d.styles?.some(Boolean))o.text=String(d.oldText||'').replace(/\n {4}(?=\S)/g,' ');o.mb698Width=w;o.a=mb695TextAnchor({x:d.side===1?d.box[0]:d.box[0]+old-w,y:d.box[1]},mb695TextSpec(o));d.changed=true;return;}const x=d.h.x-d.a.x,y=d.h.y-d.a.y,k=((p.x+d.offset.x-d.a.x)*x+(p.y+d.offset.y-d.a.y)*y)/(x*x+y*y);if(!Number.isFinite(k))return;const S=o.type==='formula'?null:mb695TextSpec(o),fs=Math.max(12,Math.min(96,Math.round(d.fs*k)));if(!d.changed&&fs===d.fs)return;o.fs=fs;if(S)delete o.mb704RowScale;if(Number.isFinite(d.oldWidth))o.mb698Width=Math.max(24,d.oldWidth*fs/d.fs);if(d.styles)o.mb698Styles=d.styles.map(s=>s&&s.fs?{...s,fs:Math.max(12,Math.min(96,Math.round(s.fs*fs/d.fs)))}:s);o.a={x:d.box[0],y:d.box[1]};const b=bbox(o);if(!b)return;const right=d.i===0||d.i===3,bottom=d.i===0||d.i===1;o.a=mb695TextAnchor({x:o.a.x+(right?d.box[2]-b[2]:d.box[0]-b[0]),y:o.a.y+(bottom?d.box[3]-b[3]:d.box[1]-b[1])},S);d.changed=true;window.loadTx?.(o);}
 function mb697Finish(d,cancel){if(cancel){d.it.a=d.origin;d.it.text=d.oldText;if(d.oldRowScale===undefined)delete d.it.mb704RowScale;else d.it.mb704RowScale=d.oldRowScale;if(d.oldWidth===undefined)delete d.it.mb698Width;else d.it.mb698Width=d.oldWidth;if(d.saved===undefined)delete d.it.fs;else d.it.fs=d.saved;if(d.styles)d.it.mb698Styles=d.styles;}else if(d.changed&&d.page===items){redo=[];clearTimeout(htm);commitHist();}if(d.page===items){draw();window.mathboardRefreshInspector?.();window.mathboardRefreshPageStrip?.();}}
 function rszOK(it){return mb697TextResizable(it)||!!(it.a&&it.b&&(it.type==='img'||it.type==='value-table'||S3[it.type]||it.type==='ellipse'||it.type==='plane'))}
-function cornerAt(it,p,touch=false){if(it.type==='text')return mb697Corner(it,p,touch);var x0=Math.min(it.a.x,it.b.x),x1=Math.max(it.a.x,it.b.x),y0=Math.min(it.a.y,it.b.y),y1=Math.max(it.a.y,it.b.y),cs=[[x0,y0,x1,y1],[x1,y0,x0,y1],[x1,y1,x0,y0],[x0,y1,x1,y0]];
+function cornerAt(it,p,touch=false){if(it.type==='text'||it.type==='formula')return mb697Corner(it,p,touch);var x0=Math.min(it.a.x,it.b.x),x1=Math.max(it.a.x,it.b.x),y0=Math.min(it.a.y,it.b.y),y1=Math.max(it.a.y,it.b.y),cs=[[x0,y0,x1,y1],[x1,y0,x0,y1],[x1,y1,x0,y0],[x0,y1,x1,y0]];
  for(var i=0;i<4;i++){if(Math.hypot(p.x-cs[i][0],p.y-cs[i][1])<=10)return{it:it,fx:cs[i][2],fy:cs[i][3],asp:(y1-y0)/((x1-x0)||1)}}return null}
 function rszMove(q,shift){var d=rdrag;if(d?.textResize){mb697ResizeText(d,q);return}var it=d.it,nx=q.x,ny=q.y;if(it.type==='value-table'){nx=d.fx+(nx>=d.fx?1:-1)*Math.max(36,Math.abs(nx-d.fx));ny=d.fy+(ny>=d.fy?1:-1)*Math.max(24,Math.abs(ny-d.fy))}if(it.type==='img'||shift){var w=Math.abs(nx-d.fx)||1;ny=d.fy+(ny>=d.fy?1:-1)*w*d.asp}
  it.a={x:d.fx,y:d.fy};it.b={x:nx,y:ny};it.sc=1;if(window.loadFig)loadFig(it)}
@@ -1922,7 +1939,7 @@ function bsp(){var c=FM.cur,sq=c.slot,empty=function(o){return o.s.every(functio
  if(c.idx>0){var n=sq[c.idx-1];if(!n.s||empty(n)){sq.splice(c.idx-1,1);c.idx--}else goL();return}
  var o=own.get(sq);if(o&&empty(o)){var p=inn.get(o),j=p.indexOf(o);p.splice(j,1);FM.cur={slot:p,idx:j}}else goL()}
 function tab(d){var all=slots(FM.tree,[]),i=all.indexOf(FM.cur.slot);FM.cur={slot:all[(i+d+all.length)%all.length],idx:0}}
-function fmRedraw(){relink(FM.tree,null);var cn=document.getElementById('fmc'),c=cn.getContext('2d'),box=document.getElementById('fmd'),F=FMF*viewZoom,m=ms(c,FM.tree,F,true),
+function fmRedraw(){relink(FM.tree,null);var cn=document.getElementById('fmc'),c=cn.getContext('2d'),box=document.getElementById('fmd'),F=(FM.item?.fs||FMF)*viewZoom,m=ms(c,FM.tree,F,true),
  cw=Math.max(24,Math.ceil(m.w)+16),ch=Math.max(30,Math.ceil(m.a+m.d)+16),d=window.devicePixelRatio||1;
  cn.width=Math.ceil(cw*d);cn.height=Math.ceil(ch*d);cn.style.width=cw+'px';cn.style.height=ch+'px';c.setTransform(d,0,0,d,0,0);
  drawFm(c,FM.tree,8,8,F,FM.item?.color||color,true);box.style.filter=cv.style.filter;window.mb18FormulaPosition?.()}
@@ -2253,7 +2270,12 @@ cv.addEventListener('dblclick',function(e){if(tool==='formula')return;var h=hit(
    commitText();
    if(initial!==snap())throw Error('Дошка змінилася під час читання файлу. Відкрийте його повторно.');
    if(JSON.parse(raw)?.format==='mathboard-lesson-import-v1'){reader.open(file);return}
-   if(mbLoadLesson(raw,true))msg.textContent='Урок відкрито';
+   if(window.mbPupil)throw Error('Урок на спільній дошці відкриває вчитель.');
+   mbValidateLesson(raw);
+   const way=await window.mbDialogs.openLesson();
+   if(!way||ticket!==mb617LessonRead)return;
+   if(way==='append')msg.textContent='Додано сторінок: '+window.mb336Packages.appendLesson(raw)+'.';
+   else if(mbLoadLesson(raw,true))msg.textContent='Урок відкрито';
   }catch(e){if(ticket===mb617LessonRead)mbFileError(e instanceof SyntaxError?'Файл JSON пошкоджений або має інший формат.':'Не вдалося відкрити файл. '+e.message)}
  }
 (function(){
@@ -2695,6 +2717,7 @@ function initBoardV3(){
       if(!it.mb306Metric)html+=oiField('Текст','<textarea rows="3" data-prop="text">'+String(it.text||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</textarea>');
       html+=oiField('Розмір шрифту','<input type="range" min="12" max="64" value="'+(it.fs||24)+'" data-prop="fs">');
     }
+    if(it.type==='formula')html+=oiField('Розмір формули','<input type="range" min="12" max="96" value="'+(it.fs||28)+'" data-prop="fs">');
     if(it.type==='pt'){
       html+=oiField('Координата X','<input type="number" step="any" data-prop="X" value="'+it.X+'">');
       html+=oiField('Координата Y','<input type="number" step="any" data-prop="Y" value="'+it.Y+'" '+(it.mb944?'readonly':'')+'>');
@@ -3098,7 +3121,7 @@ function initBoardV3(){
     });
   }
   // Live lesson state for the tools declared outside this function.
-  mbBoardV3={get presenting(){return presenting},get lessonMeta(){return lessonMeta},ensureLessonPages};
+  mbBoardV3={get presenting(){return presenting},get lessonMeta(){return lessonMeta},set lessonMeta(v){lessonMeta=v},ensureLessonPages,persistLessonMeta};
   window.mathboardRefreshInspector=refreshInspector;
   window.mathboardRefreshPageStrip=renderPageStrip;
   inspector.querySelector('[data-action="delete"]').addEventListener('click',mb410DeleteSelected);
@@ -4215,11 +4238,11 @@ function mb651ScanZeros(fn,a,b,n=384){
  const title=i=>lessonMeta.pages[i]?.title||`Сторінка ${i+1}`;
  function visible(){return pages.map((p,i)=>({p,i})).filter(({i})=>title(i).toLocaleLowerCase('uk').includes(search.value.trim().toLocaleLowerCase('uk')))}
  function status(){q('[data-status]').textContent=`Вибрано ${selected.size} із ${pages.length}`;q('[data-up]').disabled=q('[data-down]').disabled=!selected.size;}
- function reorder(next){if(next.length!==pages.length||new Set(next).size!==pages.length||next.some(p=>!pages.includes(p)))return;commitText();clearTimeout(htm);commitHist();ensureLessonPages();const active=items,meta=new Map(pages.map((p,i)=>[p,lessonMeta.pages[i]]));pages.splice(0,pages.length,...next);lessonMeta.pages=next.map(p=>meta.get(p));pi=pages.indexOf(active);if(pi<0)pi=0;items=pages[pi];document.getElementById('pg').textContent=(pi+1)+' / '+pages.length;commitHist();persistLessonMeta();draw();renderPageStrip();if(d.open)render();}
+ function reorder(next){if(next.length!==pages.length||new Set(next).size!==pages.length||next.some(p=>!pages.includes(p)))return;const marked=mbLastMarkedPage();if(marked>=0&&next.some((p,i)=>i<=marked&&p!==pages[i])){q('[data-status]').textContent=msg.textContent='Порядок цих сторінок змінює вчитель.';return}commitText();clearTimeout(htm);commitHist();ensureLessonPages();const active=items,meta=new Map(pages.map((p,i)=>[p,lessonMeta.pages[i]]));pages.splice(0,pages.length,...next);lessonMeta.pages=next.map(p=>meta.get(p));pi=pages.indexOf(active);if(pi<0)pi=0;items=pages[pi];document.getElementById('pg').textContent=(pi+1)+' / '+pages.length;commitHist();persistLessonMeta();draw();renderPageStrip();if(d.open)render();}
  function render(){observer?.disconnect();grid.replaceChildren();q('[data-preview]').hidden=true;observer=typeof IntersectionObserver==='function'?new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){observer.unobserve(e.target);try{renderThumb(e.target.mbPage,e.target)}catch(err){e.target.title='Мініатюра недоступна'}}},{root:grid}):null;
  for(const {p,i} of visible()){const card=document.createElement('article');card.draggable=true;const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=selected.has(p);check.onchange=()=>{check.checked?selected.add(p):selected.delete(p);status()};label.append(check,document.createTextNode(title(i)));const cv=document.createElement('canvas');cv.width=220;cv.height=82;cv.mbPage=p;const info=document.createElement('small');info.textContent=`${i+1} · ${p.length} об’єктів`;const open=document.createElement('button');open.textContent='Відкрити';open.onclick=()=>{d.close();showPage(pages.indexOf(p));refreshInspector()};const preview=document.createElement('button');preview.textContent='Перегляд';preview.onclick=()=>{q('[data-preview]').hidden=false;q('[data-name]').textContent=title(pages.indexOf(p));renderThumb(p,q('[data-preview] canvas'))};card.append(label,cv,info,open,preview);grid.append(card);if(observer)observer.observe(cv);else renderThumb(p,cv);card.ondragstart=e=>{dragged=p;e.dataTransfer.setData('text/plain',String(i));};card.ondragend=()=>{dragged=null};card.ondragover=e=>{if(dragged)e.preventDefault()};card.ondrop=e=>{e.preventDefault();if(!dragged||dragged===p)return;const next=pages.slice(),to=next.indexOf(p);next.splice(next.indexOf(dragged),1);next.splice(to,0,dragged);dragged=null;reorder(next)};}status();}
  function move(dir){const next=pages.slice();for(let j=0;j<next.length;j++){const i=dir<0?j:next.length-1-j,k=i+dir;if(k>=0&&k<next.length&&selected.has(next[i])&&!selected.has(next[k]))[next[i],next[k]]=[next[k],next[i]];}reorder(next)}
-function transferCheck(l){const ids=new Set(l.pages.flat().map(o=>o._id));for(const m of l.lessonV4.pages)if(Object.keys(m).some(k=>!['title','notes','mb376Stage'].includes(k)&&m[k]!=null))throw Error('Для спеціальних навчальних сторінок використовуйте пакети завдань.');for(const o of l.pages.flat()){if(!Number.isSafeInteger(o._id))throw Error('Відсутній ID об’єкта');for(const id of [o.graphId,o.mb86PlaneId,o.mb168Marks?.otherId])if(id!=null&&id!==''&&!ids.has(Number(id)))throw Error('Потрібна пов’язана сторінка.');}return l;}
+function transferCheck(l){const ids=new Set(l.pages.flat().map(o=>o._id));for(const m of l.lessonV4.pages)if(Object.keys(m).some(k=>!['title','notes','mb376Stage','access','studentLocked','blocks'].includes(k)&&m[k]!=null))throw Error('Для спеціальних навчальних сторінок використовуйте пакети завдань.');for(const o of l.pages.flat()){if(!Number.isSafeInteger(o._id))throw Error('Відсутній ID об’єкта');for(const id of [o.graphId,o.mb86PlaneId,o.mb168Marks?.otherId])if(id!=null&&id!==''&&!ids.has(Number(id)))throw Error('Потрібна пов’язана сторінка.');}return l;}
 function selectedPacket(){const l=mbValidateLesson(window.mb78CloudBoard.snapshot()),indices=pages.flatMap((p,i)=>selected.has(p)?[i]:[]);if(!indices.length)throw Error('Виберіть сторінки');l.pages=indices.map(i=>l.pages[i]);l.lessonV4.pages=indices.map(i=>l.lessonV4.pages[i]);l.pi=0;l.imgs=Object.fromEntries([...mbImageIds(l.pages)].map(id=>[id,l.imgs[id]]));const raw=JSON.stringify(l);transferCheck(mbValidateLesson(raw));return raw;}function exportPages(){try{const raw=selectedPacket();const u=URL.createObjectURL(new Blob([raw],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='MathBoard-pages.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}catch(e){q('[data-status]').textContent=e.message}}
 let incoming=null;const file=q('[data-file]'),apply=q('[data-import]');file.onchange=async()=>{incoming=null;apply.disabled=true;const f=file.files[0];if(!f)return;try{if(f.size>10*1024*1024)throw Error('Файл перевищує 10 МіБ');const raw=await f.text();if(file.files[0]!==f)return;const l=transferCheck(mbValidateLesson(raw));incoming=raw;q('[data-transfer]').textContent=l.lessonV4.pages.map((m,i)=>`${i+1}. ${m.title} (${l.pages[i].length} об.)`).join(' · ');apply.disabled=false}catch(e){q('[data-transfer]').textContent=e.message}};
 apply.onclick=async()=>{try{if(!incoming)return;const l=transferCheck(mbValidateLesson(incoming)),base=mbValidateLesson(window.mb78CloudBoard.snapshot());if(base.pages.length+l.pages.length>150)throw Error('Ліміт 150 сторінок');let n=Math.max(0,...base.pages.flat().map(o=>o._id||0));const ids=new Map(),groups=new Map(),labs=new Map();for(const o of l.pages.flat()){if(n>=Number.MAX_SAFE_INTEGER)throw Error('Ліміт ID');ids.set(o._id,++n)}function walk(v){if(!v||typeof v!=='object')return;if(Object.keys(v).length===1&&Object.hasOwn(v,'$id')){v.$id=ids.get(v.$id);return}Object.values(v).forEach(walk)}base.imgs=base.imgs||{};const im=new Map();let j=0;for(const id of mbImageIds(l.pages)){let k;do{k='i'+(++j)}while(Object.hasOwn(base.imgs,k));base.imgs[k]=l.imgs[id];im.set(id,k)}for(const o of l.pages.flat()){walk(o);mbRemapKeptInk(o,ids);o._id=ids.get(o._id);for(const k of ['graphId','mb86PlaneId'])if(o[k]!=null&&o[k]!=='')o[k]=ids.get(Number(o[k]));if(o.mb168Marks?.otherId)o.mb168Marks.otherId=String(ids.get(Number(o.mb168Marks.otherId)));if(o.type==='img')o.iid=im.get(o.iid);if(o.boardGroup){if(!groups.has(o.boardGroup))groups.set(o.boardGroup,'g-'+(globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random()));o.boardGroup=groups.get(o.boardGroup)}mb345RemapLabCopy(o,labs)}const at=q('[data-position]').value==='after'?base.pi+1:base.pages.length;base.pages.splice(at,0,...l.pages);base.lessonV4.pages.splice(at,0,...l.lessonV4.pages);base.pi=at;const raw=JSON.stringify(base);mbValidateLesson(raw);d.close();window.mb78CloudBoard.load(raw);}catch(e){q('[data-transfer]').textContent=e.message}};q('[data-export-pages]').onclick=exportPages;
@@ -4360,6 +4383,7 @@ q('[data-up]').onclick=()=>move(-1);q('[data-down]').onclick=()=>move(1);q('[dat
       var opener=card.querySelector('.mb1702-page-open'),del=card.querySelector('.mb1702-page-delete');opener.setAttribute('aria-label','Відкрити сторінку '+(i+1)+': '+(m?m.title:('Сторінка '+(i+1))));del.setAttribute('aria-label','Видалити: '+(m?m.title:('Сторінка '+(i+1))));del.title=pages.length<=1?'Останню сторінку не можна видалити':'Видалити сторінку';
       card.setAttribute('aria-label','Відкрити сторінку '+(i+1)+': '+(m?m.title:('Сторінка '+(i+1))));
     });
+    window.dispatchEvent(new Event('mb-pages'));
   };
   var _showPageV4=showPage;
   showPage=function(n){_showPageV4(n);ensureLessonPages();if(presenting)syncPresenter();};
@@ -4781,13 +4805,16 @@ mb323Q('search').oninput=mb323List;mb323Q('close').onclick=()=>mb323Dialog.close
       if(pages.length<=1){msg.textContent='Останню сторінку не можна видалити. Її можна очистити.';return false}
       try{mb618PageRemovalCheck(items,pages,mbGroupRefs,mb618Protected)}catch(e){msg.textContent=e.message;return false}
     }
+    const marked=mbLastMarkedPage();
+    if(kind==='delete'&&pi<=marked||kind==='duplicate'&&mbPageClosed()&&window.mbPupil){msg.textContent='Порядок цих сторінок змінює вчитель.';return false}
     commitText();clearTimeout(htm);commitHist();ensureLessonPages();
-    const old=pi;
+    const old=pi,at=pi<marked?pages.length:pi+1;
     if(kind==='add'||kind==='duplicate'){
       const pg=kind==='duplicate'?clonePage(items):[];
-      const meta=kind==='duplicate'?JSON.parse(JSON.stringify(lessonMeta.pages[old])):{title:'Сторінка '+(old+2),notes:''};
+      const meta=kind==='duplicate'?JSON.parse(JSON.stringify(lessonMeta.pages[old])):{title:'Сторінка '+(at+1),notes:''};
+      if(window.mbPupil)delete meta.studentLocked;
       if(kind==='duplicate'){meta.title+=' — копія';delete meta.mb332Level;delete meta.mb335Mission;}
-      pages.splice(old+1,0,pg);lessonMeta.pages.splice(old+1,0,meta);showPage(old+1);
+      pages.splice(at,0,pg);lessonMeta.pages.splice(at,0,meta);showPage(at);
     }else if(kind==='delete'){
       pages.splice(old,1);lessonMeta.pages.splice(old,1);
       if(!pages.length){pages.push([]);lessonMeta.pages.push({title:'Сторінка 1',notes:''})}
@@ -5014,7 +5041,50 @@ function append336(raw){if(!permitted())throw Error('Імпорт доступн
 function packageOpen336(){if(!permitted()){msg.textContent='Пакети доступні лише автору на особистій дошці.';return}const d=dialog('Пакети інтерактивних завдань');if(!d)return;ensureLessonPages();el(d,'p','Експорт містить рисунки, умови, авторські відповіді та нотатки. Передавайте лише довіреним авторам; не включайте персональні дані.');const name=field(d,'Назва пакета',get()?.title||lessonMeta.title,'input',100);const options=field(d,'Сторінки пакета','','select');options.setAttribute('aria-label','Сторінки пакета');option(options,'current','Поточне завдання та пов’язані набори');option(options,'all','Усі завдання уроку (до 40 сторінок)');const status=el(d,'p');status.setAttribute('role','status');btn(d,'Експортувати пакет JSON',()=>{try{const indices=options.value==='all'?lessonMeta.pages.flatMap((m,i)=>m[key]?[i]:[]):[pi],raw=export336(indices,name.value);dl('MathBoard-завдання-'+name.value.replace(/[^\p{L}\p{N}_-]+/gu,'-').slice(0,60)+'.json',raw);status.textContent='Пакет підготовлено: '+checked336(raw).lesson.pages.length+' стор.'}catch(e){status.textContent=e.message}});
  el(d,'h3','Імпорт до поточного уроку');el(d,'p','Імпортуйте лише файли від довірених авторів. Сторінки додаються в кінець. Прив’язка автозбереження Drive від’єднається, якщо вона активна. Перед імпортом збережіть резервну копію уроку.');const f=field(d,'Файл пакета','','input');f.type='file';f.accept='.json,application/json';const preview=el(d,'p');let raw=null;const apply=btn(d,'Додати сторінки до уроку',async()=>{try{if(!raw)return;if(append336(raw)){d.close();msg.textContent='Пакет додано до уроку.'}else status.textContent='Імпорт скасовано.'}catch(e){status.textContent=e.message}});apply.disabled=true;
  f.onchange=async()=>{raw=null;apply.disabled=true;preview.textContent='';status.textContent='';const file=f.files?.[0];if(!file)return;try{if(file.size>packageLimit336)throw Error('Пакет перевищує 5 МіБ.');const candidate=await file.text();if(f.files?.[0]!==file)return;const p=checked336(candidate);preview.textContent=p.name+' · '+p.lesson.pages.length+' стор. · '+p.lesson.lessonV4.pages.map(m=>m[key].title).join(' / ');raw=candidate;apply.disabled=false}catch(e){status.textContent='Не вдалося прочитати пакет: '+e.message}};d.showModal();}
-window.mb336Packages={export:export336,inspect:checked336,merge:merge336,append:append336,open:packageOpen336};
+// Any saved lesson joins the end of the open board. The board stays the same one: its Drive file, its shared board and undo go on.
+function appendLesson(raw){
+ if(window.mbPupil)throw Error('Сторінки на спільну дошку додає вчитель.');
+ if(!mb18v20CanEdit()||presenting)throw Error('Додавання сторінок доступне в режимі редагування.');
+ const extra=mbValidateLesson(raw),most=mbOnlineBoard?100:150;
+ commitText();commitHist();
+ const base=JSON.parse(full()),before=base.pages.length;
+ if(before+extra.pages.length>most)throw Error('Разом буде '+(before+extra.pages.length)+' сторінок, а дошка вміщує до '+most+'.');
+ const ids=new Map(),groups=new Map(),labs=new Map(),sets=new Map(),images=new Map();
+ for(const o of extra.pages.flat()){const id=mbRoomNextId();if(o._id!=null)ids.set(o._id,id);else o._id=-id}
+ const remap=v=>{if(!v||typeof v!=='object')return;if(Object.keys(v).length===1&&Object.hasOwn(v,'$id')){v.$id=ids.get(v.$id);return}for(const x of Object.values(v))remap(x)};
+ const fresh=(map,v)=>{if(!map.has(v))map.set(v,newToken());return map.get(v)};
+ base.imgs=base.imgs||{};
+ for(const id of mbImageIds(extra.pages)){
+  if(typeof extra.imgs?.[id]!=='string')continue;
+  let to;do{to='i'+mbRoomNextId()}while(Object.hasOwn(IMGS,to)||Object.hasOwn(base.imgs,to));
+  base.imgs[to]=extra.imgs[id];images.set(id,to);
+ }
+ for(const o of extra.pages.flat()){
+  remap(o);mbRemapKeptInk(o,ids);o._id=o._id<0?-o._id:ids.get(o._id);
+  for(const k of ['graphId','mb86PlaneId'])if(o[k]!=null&&o[k]!=='')o[k]=ids.get(Number(o[k]))??null;
+  if(o.mb168Marks?.otherId)o.mb168Marks.otherId=String(ids.get(Number(o.mb168Marks.otherId))??'');
+  if(o.type==='img')o.iid=images.get(o.iid)||'i'+mbRoomNextId();
+  if(o.boardGroup)o.boardGroup='g-'+fresh(groups,o.boardGroup);
+  mb345RemapLabCopy(o,labs);
+ }
+ const pagesMeta=extra.pages.map((_,i)=>{
+  const m={notes:'',...(extra.lessonV4?.pages?.[i]||{})};
+  // A name that is only a number would repeat the number of another page.
+  if(!m.title||/^Сторінка \d+$/.test(m.title))m.title='Сторінка '+(before+i+1);
+  for(const k of ['mb332Level',missionKey335])if(m[k]?.group)m[k].group=fresh(sets,m[k].group);
+  return m;
+ });
+ base.lessonV4=base.lessonV4||{title:'Мій урок математики',grade:'5–9 клас',goal:'',pages:[]};
+ base.lessonV4.pages=[...Array.from({length:before},(_,i)=>base.lessonV4.pages?.[i]||{title:'Сторінка '+(i+1),notes:''}),...pagesMeta];
+ base.pages.push(...extra.pages);base.pi=before;
+ const merged=JSON.stringify(base);
+ if(!mbOnlineBoard&&size336(merged)>15*1024*1024)throw Error('Разом урок перевищує 15 МіБ.');
+ const kept=full();
+ try{restore(merged);commitHist()}catch(e){restore(kept);throw e}
+ window.mathboardRefreshPageStrip?.();window.mathboardRefreshInspector?.();window.dispatchEvent(new Event('mb-pages'));
+ return extra.pages.length;
+}
+window.mb336Packages={export:export336,inspect:checked336,merge:merge336,append:append336,appendLesson,open:packageOpen336};
 function manager346(){
  if(presenting)return;const d=dialog('Дослідження на полотні');if(!d)return;const owner=items;
  const filters=el(d,'div');filters.className='mb328-actions';const search=el(filters,'input');search.type='search';search.placeholder='Пошук досліджень';search.setAttribute('aria-label','Пошук досліджень');const scope=el(filters,'select');scope.setAttribute('aria-label','Сторінки');for(const [v,t] of [['current','Поточна сторінка'],['all','Усі сторінки']]){const o=el(scope,'option',t);o.value=v}const sort=el(filters,'select');sort.setAttribute('aria-label','Сортування');for(const [v,t] of [['page','За сторінкою'],['name','За назвою']]){const o=el(sort,'option',t);o.value=v}search.oninput=scope.onchange=sort.onchange=()=>render();const host=el(d,'div'),status=el(d,'p');status.setAttribute('role','status');
@@ -11671,6 +11741,8 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
 
     if (t === 'formula') {
       ctxBar.appendChild(mkCtxBtn('✎ Редагувати', 'Змінити формулу', false, function(){ openFm(null, it); }));
+      ctxBar.appendChild(mkCtxBtn('A−', 'Зменшити формулу', false, function(){ it.fs = Math.max(12, (it.fs || 28) - 4); finishCtxEdit(false); }));
+      ctxBar.appendChild(mkCtxBtn('A+', 'Збільшити формулу', false, function(){ it.fs = Math.min(96, (it.fs || 28) + 4); finishCtxEdit(false); }));
     }
 
     if (t === 'func') {
@@ -14426,6 +14498,7 @@ function mbRoomHistoryAppend(list,pos,before,after,plan){
  if(parsed.some(d=>d.pages.length!==before.pages.length||d.pages.some(pg=>pg.some(o=>ids.has(o._id)))))return null;
  return parsed.map(d=>{for(const [p,o] of extra)d.pages[p].push(o);return JSON.stringify(d)});
 }
+function mbMarksOf(d){return JSON.stringify((d.lessonV4?.pages||[]).map(m=>[m?.access,m?.studentLocked]))+d.pages.flat().filter(o=>o.studentLocked).map(o=>o._id)}
 // v311: isolated room snapshot bridge. Never use the personal lesson storage for remote writes.
 window.mb311RoomBoard={
  locksChanged(){
@@ -14474,6 +14547,11 @@ window.mb311RoomBoard={
  cursorProject(p){const r=cv.getBoundingClientRect();if(!W||!H||p.page!==pi)return null;const q=worldToScreen(p);return {x:q.x*r.width/W,y:q.y*r.height/H}},
  idle(){return !window.mb645Drag?.active?.()&&!geoConstructionState&&!LK&&!odrag&&!cur&&!drag&&!panDrag&&!idrag&&!rdrag&&!edrag&&!cdrag&&!pdrag&&!kdrag&&!fdrag&&!adrag&&!tp&&!mbRecoveryBlocked&&!mb67Conflict&&!document.querySelector('dialog[open]:not(#mb310-rooms):not(#mb-replay), [contenteditable="true"]:focus')&&!document.activeElement?.matches(':is(input,textarea,select):not(#mb-replay *)')&&!document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom')},
  read(){return full()},
+ pageClosed(i=pi){return mbPageClosed(i)},
+ // Writing on this page that a pupil's eraser leaves alone.
+ lockedInk(page){const m=mbPageMeta(page),pg=pages[page]||[];return pg.filter(it=>MB_INK.has(it.type)&&it._id&&(it.studentLocked===true||m?.studentLocked===true&&it.studentWork!==true)).map(it=>it._id)},
+ studentLocked(id){return pages.some(pg=>pg.some(it=>it._id===id&&it.studentLocked===true))},
+ dropStudentLock(ids){const set=new Set(ids),list=pages.flat().filter(it=>set.has(it._id)&&it.studentLocked===true);if(!list.length)return false;commitText();for(const it of list)delete it.studentLocked;commitHist();return true},
  // What the server and the other participants hold: compact lines and references to photos.
  shared(){return full(true)},
  hasInlineImages(){for(const id of mbImageIds(pages))if(typeof IMGS[id]==='string'&&IMGS[id].startsWith('data:'))return true;return false},
@@ -14483,9 +14561,12 @@ window.mb311RoomBoard={
   if(this.idle())mbPersist();
  },
  kept(){return !mbOnlineBoard||!!localStorage.getItem(MB_SAVE_KEY)},
- apply(raw){if(!mb138WorkspaceSuffix||!this.idle())return false;const d=mbValidateLesson(raw),old=full(),before=JSON.parse(old);if(!mbCheckpoint())throw Error('Не вдалося створити резервну копію кімнати.');d.pi=Math.min(pi,d.pages.length-1);const plan=mbRoomPatchPlan(before,d),nextHistory=mbRoomHistoryAppend(hist,hpos,before,d,plan);try{
+ apply(raw){if(!mb138WorkspaceSuffix||!this.idle())return false;const d=mbValidateLesson(raw),old=full(),before=JSON.parse(old);if(!mbCheckpoint())throw Error('Не вдалося створити резервну копію кімнати.');d.pi=Math.min(pi,d.pages.length-1);const plan=mbRoomPatchPlan(before,d),nextHistory=d.lessonV4&&JSON.stringify(before.lessonV4)!==JSON.stringify(d.lessonV4)?null:mbRoomHistoryAppend(hist,hpos,before,d,plan);try{
  clearTimeout(htm);htm=null;
+ const marksBefore=mbMarksOf(before),marksNow=mbMarksOf(d);
  if(plan){
+  // Titles, closed pages and blocks may change alone, without any object.
+  if(d.lessonV4&&mbBoardV3){mbBoardV3.lessonMeta=d.lessonV4;mbBoardV3.ensureLessonPages()}
   const map=Object.create(null);for(const pg of pages)for(const it of pg)map[it._id]=it;
   for(const [p,i] of plan.adds){const it=d.pages[p][i];map[it._id]={};}
   for(const [p,i] of [...plan.changes,...plan.adds]){
@@ -14499,8 +14580,45 @@ window.mb311RoomBoard={
  }else{if(v917Group?.active())v917Group.clear();restore(JSON.stringify(d));}
  const current=snap();if(nextHistory&&JSON.stringify(JSON.parse(nextHistory[hpos]).pages)===JSON.stringify(JSON.parse(current).pages)){hist=nextHistory;hist[hpos]=current;}else{hist=[current];hpos=0;}
  HLAST=hist[hpos];mbHistImageCache.clear();mbHistImageCache.set(HLAST,mbImageIds(pages));mbPruneImages();
+ if(marksBefore!==marksNow)this.locksChanged();window.dispatchEvent(new Event('mb-pages'));
  if(!mbPersist(HLAST))throw Error('Локальне збереження кімнати не підтверджено.');window.mathboardRefreshInspector?.();window.mathboardRefreshPageStrip?.();return true
  }catch(e){restore(old);hist=[snap()];hpos=0;HLAST=hist[0];throw e}}
+};
+// Pages of the lesson for public/board-pages.js: what pupils see, what they may change, and named places on a page.
+window.mbBoardPages={
+ get page(){return pi},
+ list(){mbBoardV3?.ensureLessonPages();return pages.map((pg,i)=>{const m=mbPageMeta(i)||{};return {title:m.title||'Сторінка '+(i+1),closed:m.access==='closed',locked:m.studentLocked===true,blocks:Array.isArray(m.blocks)?m.blocks:[],objects:pg.length}})},
+ // The lesson belongs to whoever may edit it and is not a pupil of a shared board.
+ owner(){return !window.mbPupil&&mb18v20CanEdit()},
+ // `changes` is a list of [page, {closed, locked}].
+ mark(changes){
+  if(!this.owner()||!window.mb311RoomBoard.idle())return false;
+  commitText();clearTimeout(htm);commitHist();mbBoardV3.ensureLessonPages();
+  for(const [i,v] of changes){
+   const m=mbPageMeta(i);if(!m)continue;
+   if(v.closed===true)m.access='closed';else if(v.closed===false)delete m.access;
+   if(v.locked===true)m.studentLocked=true;else if(v.locked===false)delete m.studentLocked;
+  }
+  // Undo must never open or close a page for pupils, so earlier steps end here.
+  hist=[snap()];hpos=0;HLAST=hist[0];redo=[];mbHistImageCache.clear();mbHistImageCache.set(HLAST,mbImageIds(pages));mbDirty=true;
+  mbBoardV3.persistLessonMeta();window.mathboardRefreshPageStrip?.();window.mathboardRefreshInspector?.();
+  window.dispatchEvent(new Event('mb-pages'));return true;
+ },
+ // A block is a named rectangle of the page in board units.
+ setBlocks(i,blocks){
+  const m=mbPageMeta(i);if(!m||!this.owner())return false;
+  commitText();clearTimeout(htm);commitHist();if(blocks.length)m.blocks=blocks;else delete m.blocks;
+  commitHist();mbBoardV3.persistLessonMeta();window.dispatchEvent(new Event('mb-pages'));return true;
+ },
+ screen(){return window.mb311RoomBoard.presentationView()},
+ showBlock(v){
+  if(!W||!H||mb619PointerBusy())return false;
+  // The buttons at the bottom and a little air stay outside of the block.
+  const top=12,bottom=64,z=Math.max(.2,Math.min(5,(W-24)/v.w,(H-top-bottom)/v.h));
+  return mb619ApplyView({z,x:W/2-(v.x+v.w/2)*z,y:top+(H-top-bottom)/2-(v.y+v.h/2)*z});
+ },
+ card(i){return document.querySelectorAll('.page-cards>.page-card')[i]||null},
+ say(text){msg.textContent=text}
 };
 // Videos lie above the canvas; public/board-video.js looks after their players.
 window.mbBoardVideo?.mount({
