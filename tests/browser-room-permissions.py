@@ -25,10 +25,12 @@ def check_layers(browser,base):
             if width<600:b.tap()
             else:b.click()
         def open_layers():
-            if width<600:click(page.locator('#mb1708-toolbar [data-menu]'))
-            if not page.locator('#v921-layer-top').is_visible() and page.locator('#mb996-more').is_visible():
-                click(page.locator('#mb996-more'))
-            click(page.locator('#v921-layer-top'))
+            if width<600:
+                click(page.locator('#mb1708-toolbar [data-menu]'))
+                click(page.locator('#v921-layer-top'))
+            else:
+                click(page.locator('#mb674-view-btn'))
+                click(page.locator('#mb674-view-pop').get_by_role('button',name='Шари',exact=True))
             panel.wait_for()
             assert not panel.locator('.mb151-tools').count()
         def control(name):
@@ -1624,7 +1626,7 @@ try:
                     host.locator('#mb669-ribbon').get_by_role('button',name=label,exact=True).tap(timeout=5000)
                     host.locator('#mb673-size input').wait_for(state='visible' if label=='Олівець' else 'hidden',timeout=4000)
                     assert host.locator('#mb669-ribbon').evaluate('''r=>{
-                       const tools=Array.from(r.querySelectorAll('.mb669-tool'));
+                       const tools=Array.from(r.querySelectorAll('.mb669-tool')).filter(b=>b.checkVisibility());
                        const top=tools[0].getBoundingClientRect().top;
                        return r.scrollWidth<=r.clientWidth+1&&tools.every(b=>{
                           const box=b.getBoundingClientRect();
@@ -1830,10 +1832,8 @@ try:
             expect_locks(pair)
             # The same layers list is reachable from the owner roster. It must respect roles.
             def open_layers_in_room(tab):
-                entry=tab.locator('#v921-layer-top')
-                if not entry.is_visible() and tab.locator('#mb996-more').is_visible():
-                    tab.locator('#mb996-more').click(timeout=5000)
-                entry.click(timeout=5000)
+                tab.locator('#mb674-view-btn').click(timeout=5000)
+                tab.locator('#mb674-view-pop').get_by_role('button',name='Шари',exact=True).click(timeout=5000)
             open_layers_in_room(student)
             pupil_layers=student.locator('#mb142-lab')
             assert not pupil_layers.locator('option[value=room]').count()

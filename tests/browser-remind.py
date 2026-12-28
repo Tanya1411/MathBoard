@@ -234,6 +234,7 @@ try:
         phone = context(390, 844).new_page()
         ready(phone)
         phone.evaluate(DRIVE)
+        phone.click("#mb1708-toolbar [data-menu]")
         phone.click("#mb-students-open")
         small = phone.locator("#mb-students")
         small.get_by_role("button", name="Нагадування", exact=True).click()

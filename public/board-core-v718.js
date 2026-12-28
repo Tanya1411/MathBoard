@@ -12187,6 +12187,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     hasFormulaContent: function(){
       return Array.isArray(FM.tree) && FM.tree.length > 0;
     },
+    hasSelection: function(){ return !!(sel || v917Group?.active() && v917Group.selection().length); },
     getState: function(){
       return { tool: tool, handMode: handMode, color: color, size: size };
     },

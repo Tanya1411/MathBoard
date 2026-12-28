@@ -211,6 +211,7 @@ try:
         # Another device of the same teacher gets the list, and its change returns.
         ctx2, phone, errors2 = board(browser, viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True, device_scale_factor=2)
         sign_in(phone, "teacherA")
+        phone.click("#mb1708-toolbar [data-menu]")
         phone.click("#mb-students-open")
         phone.wait_for_function("document.querySelectorAll('#mb-students .st-person').length===3")
         saved(phone)
