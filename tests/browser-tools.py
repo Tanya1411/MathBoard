@@ -74,13 +74,13 @@ try:
         assert page.locator("#mb674-view-pop select:visible").count() == 2
         assert not page.locator("#mb141-settings").is_visible()
         page.click("#mb674-view-btn")
+        # Colours, copying and deleting appear when there is something to use them on.
+        duplicate = page.locator('.mb669-tool[aria-label="Дублювати"]')
+        assert not page.locator("#mb-quick-colors").is_visible() and not duplicate.is_visible()
+        page.click('.mb669-tool[aria-label="Олівець"]')
         page.click("#mb-quick-colors button:nth-child(2)")
         assert page.locator("#colors .sw.on").get_attribute("data-c") == "#d92d20"
         assert page.locator("#mb-quick-colors [aria-pressed=true]").count() == 1
-        duplicate = page.locator('.mb669-tool[aria-label="Дублювати"]')
-        duplicate.click()
-        assert objects(page) == 0
-        page.click('.mb669-tool[aria-label="Олівець"]')
         page.mouse.move(300, 300)
         page.mouse.down()
         page.mouse.move(390, 350, steps=5)
@@ -93,9 +93,9 @@ try:
         assert page.locator("#mb18-board-pop .mb18-danger").evaluate("b=>getComputedStyle(b).display") == "none"
         page.click('.mb669-tool[aria-label="Очистити дошку"]')
         page.wait_for_function("JSON.parse(window.mb311RoomBoard.read()).pages.flat().length===0")
-        page.click("#mb-quick-colors button:nth-child(1)")
         # The toolbar with the palette and pen size stays in one row on a laptop.
         page.click('.mb669-tool[aria-label="Олівець"]')
+        page.click("#mb-quick-colors button:nth-child(1)")
         for width in (1360, 1366, 1440):
             page.set_viewport_size({"width": width, "height": 900})
             page.wait_for_timeout(300)
@@ -219,7 +219,7 @@ try:
               const y=o.pts.map(p=>p.y);const x=o.pts.map(p=>p.x);return [Math.max(...y),Math.max(...y)-Math.min(...y),(Math.max(...x)+Math.min(...x))/2]})""")
             return [b[0] for b in boxes], [b[1] for b in boxes], [b[2] for b in boxes]
 
-        for x, y, height, slope, pause in ((60, 250, 40, 0, 0), (60, 420, 80, 0, 0), (800, 260, 45, 0, 0), (800, 420, 60, 0, 1300), (60, 640, 45, -.08, 0)):
+        for x, y, height, slope, pause in ((60, 217, 40, 0, 0), (60, 387, 80, 0, 0), (800, 227, 45, 0, 0), (800, 387, 60, 0, 1300), (60, 607, 45, -.08, 0)):
             write(x, y, height, slope, pause)
             bottoms, heights, centres = last_line()
             assert max(bottoms) - min(bottoms) < 2, ((x, y, height, slope), bottoms)
@@ -253,7 +253,7 @@ try:
         def digit(x, y, h):
             return [(x, y - h), (x, y), (x + h * .5, y), (x + h * .5, y - h), (x, y - h)]
 
-        x, y = 800, 560
+        x, y = 800, 527
         five = [(x + 40, y - 36), (x + 38, y - 20), (x + 54, y - 14), (x + 50, y), (x + 36, y - 2)]
         ink(digit(x, y, 38), five, [(x + 56, y - 38), (x + 70, y - 40)], digit(x + 78, y, 38))
         page.wait_for_timeout(1500)
@@ -261,7 +261,7 @@ try:
         assert bar["x"] - body["X"] < 5 and bar["Y"] < body["y"] + 5, (body, bar)
         assert bar["X"] < last["x"], (bar, last)
 
-        x, y = 60, 780
+        x, y = 60, 747
         minus, upper, lower = [(x + 34, y - 8), (x + 52, y - 8)], [(x + 100, y - 14), (x + 118, y - 14)], [(x + 100, y - 6), (x + 118, y - 6)]
         plus = [(x + 164, y - 10), (x + 182, y - 10)], [(x + 173, y - 20), (x + 173, y - 1)]
         ink(digit(x, y, 36), minus, digit(x + 66, y, 36), upper, lower, digit(x + 132, y, 36), *plus, digit(x + 196, y, 36))
@@ -273,7 +273,7 @@ try:
             assert abs(centre - middle) < 2, (sign, one)
 
         # Division: the two dots of a colon stay one above the other between the digits.
-        x, y = 860, 780
+        x, y = 860, 747
         ink(digit(x, y, 36), [(x + 34, y - 25), (x + 35, y - 24)], [(x + 37, y - 4), (x + 38, y - 3)], digit(x + 54, y, 36))
         page.wait_for_timeout(1500)
         left, top, bottom, right = boxes(4)
@@ -362,7 +362,7 @@ try:
         # On a phone Clear stays in the board menu instead of the toolbar.
         ctx, page, errors = open_board(browser, viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
         page.click('[aria-label="Усі інструменти"]:visible')
-        assert page.locator('.mb669-tool[aria-label="Дублювати"]').is_visible()
+        assert page.locator('.mb669-tool[aria-label="Вектор"]').is_visible()
         assert not page.locator('.mb669-tool[aria-label="Очистити дошку"]').is_visible()
         page.click("#mb18-board-btn")
         assert page.locator("#mb18-board-pop .mb18-danger").is_visible()
@@ -445,6 +445,7 @@ try:
         # Landscape phone: the pen palette stays one row high and leaves room to draw.
         ctx, page, errors = open_board(browser, viewport={"width": 844, "height": 390}, has_touch=True, is_mobile=True)
         page.evaluate("window.mb19.selectTool('pen')")
+        page.click("#mb19-quick-dock > button")
         page.wait_for_timeout(400)
         dock = page.locator("#mb19-quick-dock").bounding_box()
         assert dock["height"] < 60, dock

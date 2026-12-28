@@ -59,7 +59,7 @@ def main():
             page.wait_for_timeout(80)
             return set(page.evaluate("window.words"))
 
-        def draw_figure(tool, start=(420, 260), end=(620, 420)):
+        def draw_figure(tool, start=(420, 227), end=(620, 387)):
             page.evaluate("t=>mb19.selectTool(t)", tool)
             page.mouse.move(*start)
             page.mouse.down()
@@ -70,7 +70,7 @@ def main():
 
         def open_panel():
             page.evaluate("mb19.selectTool('select')")
-            for spot in [(520, 340), (420, 420), (620, 340), (420, 340), (520, 420), (520, 260)]:
+            for spot in [(520, 307), (420, 387), (620, 307), (420, 307), (520, 387), (520, 227)]:
                 page.mouse.dblclick(*spot)
                 page.wait_for_timeout(120)
                 if page.locator("#object-inspector.open").count():
@@ -115,7 +115,7 @@ def main():
         open_panel()
         page.locator(".mb961-context button", has_text=SEGMENT_ONLY).click()
         page.wait_for_timeout(100)
-        for spot in ((420, 260), (620, 420)):
+        for spot in ((420, 227), (620, 387)):
             page.mouse.click(*spot)
             page.wait_for_timeout(100)
         assert [o["type"] for o in items()] == ["line", "geo-construction"], items()

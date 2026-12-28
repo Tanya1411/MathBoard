@@ -249,6 +249,7 @@ try:
 
         # The button in the dock asks for a link; without a cover from YouTube the video is still added.
         covers = False
+        page.get_by_role("button", name="+ Додати", exact=True).click()
         page.locator("#mb19-quick-dock [aria-label='Відео YouTube']").click()
         shot(page, "knopka")
         page.locator("#mb-action-dialog input").fill("https://example.com")

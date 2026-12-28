@@ -297,6 +297,7 @@ try:
         phone = context(390, 844).new_page()
         ready(phone)
         phone.evaluate(DRIVE)
+        phone.click("#mb1708-toolbar [data-menu]")
         phone.click("#mb-students-open")
         small = phone.locator("#mb-students")
         small.get_by_role("button", name="Нагадування", exact=True).click()
@@ -305,9 +306,12 @@ try:
         ask("19:00", 5)
         small.get_by_role("button", name="Розклад").click()
         small.get_by_role("button", name="Закрити").click()
+        phone.click("#mb1708-toolbar [data-menu]")
         phone.click("#mb-students-open")
         asked = small.get_by_label("Прохання перенести: Андрій")
         asked.wait_for()
+        # The phone keeps this button in the menu, but a waiting request brings it onto the board.
+        phone.wait_for_function("(b=>b.checkVisibility()&&b.textContent==='Учні · 1'&&!b.closest('.top'))(document.querySelector('#mb-students-open'))")
         assert all(b["height"] >= 40 for b in [asked.get_by_role("button").nth(i).bounding_box() for i in range(2)])
         shot(phone, "perenesty-telefon")
         # System fonts differ between devices, so a narrow phone with wide letters has to fit too.

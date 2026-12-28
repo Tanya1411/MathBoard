@@ -74,36 +74,36 @@ try:
         wait_ready(page)
 
         # One vector: its coordinates and length are visible at once, one squared cell is one unit.
-        vector(page, (400, 600), (560, 500))
+        vector(page, (400, 567), (560, 467))
         assert bar(page)[:2] == ["a (5; 3)", "|a| = √34 ≈ 5,83"], bar(page)
         # Two vectors drawn one after another can be added without selecting anything.
-        vector(page, (400, 600), (460, 400))
+        vector(page, (400, 567), (460, 367))
         assert bar(page)[:4] == ["a + b", "a − b", "a · b = 28", "∠ 40,6°"], bar(page)
         act(page, "sum")
         assert size(named(page, "a + b")) == (210, -270)
         assert sum(bool(o.get("vecHelper")) for o in items(page)) == 2
         # A repeated action finds the ready result.
         count = len(items(page))
-        page.mouse.click(1000, 250)
+        page.mouse.click(1000, 217)
         assert bar(page) == []
-        page.mouse.click(480, 536)
-        page.mouse.click(430, 490)
+        page.mouse.click(480, 503)
+        page.mouse.click(430, 457)
         act(page, "sum")
         assert len(items(page)) == count
 
         # A vector is picked by its line, its end can be dragged, and results follow it.
-        page.mouse.click(1000, 250)
-        page.mouse.click(480, 536)
+        page.mouse.click(1000, 217)
+        page.mouse.click(480, 503)
         assert bar(page)[0] == "a (5; 3)", bar(page)
-        drag(page, (547, 495), (607, 495))
+        drag(page, (547, 462), (607, 462))
         assert size(named(page, "a")) == (210, -90) and size(named(page, "a + b")) == (270, -270)
         page.keyboard.press("Control+z")
         page.wait_for_timeout(200)
         assert size(named(page, "a")) == (150, -90) and size(named(page, "a + b")) == (210, -270)
 
         # The dashed helpers are deleted and restored together with the result.
-        page.mouse.click(1000, 250)
-        page.mouse.click(540, 401)
+        page.mouse.click(1000, 217)
+        page.mouse.click(540, 368)
         assert bar(page)[0] == "a + b (7; 9)", bar(page)
         page.keyboard.press("Delete")
         page.wait_for_timeout(200)
@@ -113,25 +113,25 @@ try:
         assert len(items(page)) == count
 
         # Difference, scalar product and angle for vectors with different starting points.
-        vector(page, (800, 600), (950, 600))
-        vector(page, (1000, 400), (910, 250))
+        vector(page, (800, 567), (950, 567))
+        vector(page, (1000, 367), (910, 217))
         act(page, "angle")
         angle = next(o for o in items(page) if o["type"] == "angle")
         assert (angle["p2"]["x"] - angle["v"]["x"], angle["p2"]["y"] - angle["v"]["y"]) == (-90, -150)
-        page.mouse.click(1300, 700)
-        page.mouse.click(880, 586)
-        page.mouse.click(955, 325)
+        page.mouse.click(1300, 667)
+        page.mouse.click(880, 553)
+        page.mouse.click(955, 292)
         act(page, "dot")
         assert items(page)[-1]["text"] == "c · d = 5 · (−3) + 0 · 5 = −15"
-        page.mouse.click(1300, 700)
-        page.mouse.click(880, 586)
-        page.mouse.click(955, 325)
+        page.mouse.click(1300, 667)
+        page.mouse.click(880, 553)
+        page.mouse.click(955, 292)
         act(page, "diff")
         assert size(named(page, "c − d")) == (240, 150)
 
         # Multiplication by a number and labels on the board.
-        page.mouse.click(1300, 700)
-        page.mouse.click(955, 325)
+        page.mouse.click(1300, 667)
+        page.mouse.click(955, 292)
         page.fill("#mb-vector-bar input", "abc")
         page.keyboard.press("Enter")
         assert page.locator("#mb-vector-bar input[aria-invalid]").count() == 1

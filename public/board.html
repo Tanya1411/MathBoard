@@ -3089,7 +3089,10 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
     viewQuick.innerHTML = '<div class="mb18-pop-grid"></div>';
     [
       ['Панель інструментів', () => $('mb18-ribbon-toggle')?.click()],
-      ['На весь екран', () => $('fs')?.click()]
+      ['На весь екран', () => $('fs')?.click()],
+      ['Шари', () => $('v921-layer-top')?.click()],
+      ['Доступність', () => $('mb159-settings')?.click()],
+      ['Довідка', () => q('.help-btn')?.click()]
     ].forEach(([label, action]) => {
       const b = document.createElement('button');
       b.type = 'button'; b.textContent = label;
@@ -7419,7 +7422,7 @@ html body .mb18-popover .mb677-pop-head{display:none!important}
   }
   document.body.classList.toggle('mb681-teaching-dock',enabled);
   dock.setAttribute('aria-label',enabled?'Додаткові інструменти уроку':'Швидкий пенал на полотні');
-  const collapse=dock.querySelector(':scope > button');if(collapse){collapse.title=enabled?'Згорнути або розгорнути інструменти уроку':'Згорнути або розгорнути швидкий пенал';if(dock.classList.contains('collapsed')){const label=enabled?'Інструменти уроку ▴':'✎ Пенал ▴';if(collapse.textContent!==label)collapse.textContent=label}}
+  const collapse=dock.querySelector(':scope > button');if(collapse){collapse.title=enabled?(dock.classList.contains('collapsed')?'Стікер, шторка, відео, штампи':'Згорнути'):'Згорнути або розгорнути швидкий пенал';if(dock.classList.contains('collapsed')){const label=enabled?'+ Додати':'✎ Пенал ▴';if(collapse.textContent!==label)collapse.textContent=label}}
  }
  function queue(){if(!queued){queued=true;requestAnimationFrame(()=>{queued=false;sync()})}}
  function boot(){new MutationObserver(queue).observe(document.body,{attributes:true,attributeFilter:['class','data-mb141-layout'],childList:true,subtree:false});const dock=$('mb19-quick-dock');if(dock){new MutationObserver(queue).observe(dock,{attributes:true,attributeFilter:['class']})}window.addEventListener('resize',queue);mq.addEventListener('change',queue);document.addEventListener('click',queue);queue();}
@@ -7464,8 +7467,6 @@ html body.mb669-active #mb673-size #mb18-color-dot{display:block!important;width
  html body.mb669-active:not(.mb1708-mobile) #mb669-ribbon .mb669-tool{min-width:40px!important}
  body.mb669-active:not(.mb1708-mobile) #mb-quick-colors button{width:23px}
 }
-/* The toolbar already has these two actions on a computer. */
-body:not(.mb1708-mobile).mb669-active #mb674-view-pop .mb-view-quick{display:none!important}
 /* Clear is a toolbar button on a computer and a board menu item on a phone. */
 body:not(.mb1708-mobile).mb669-active #mb18-board-pop .mb18-danger,
 body.mb1708-mobile #mb669-ribbon .mb669-tool[aria-label="Очистити дошку"]{display:none!important}
@@ -7714,7 +7715,7 @@ html body.mb1708-mobile.mb669-active #mb1708-drawer #mb324-panel-jump,
 html body.mb1708-mobile.mb669-active #mb1708-drawer #mb128-modes{display:none!important}
 /* Quick tools remain accessible in the phone toolbar even when the drawer is open.
    The additional ribbon offers only tools that are not already on that toolbar. */
-html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-ribbon .mb669-tool:is([aria-label="Вибір"],[aria-label="Скасувати"],[aria-label="Олівець"],[aria-label="Охайне письмо"],[aria-label="Гумка"],[aria-label="Відрізок"],[aria-label="Пряма"],[aria-label="Вектор"]){display:none!important}
+html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-ribbon .mb669-tool:is([aria-label="Вибір"],[aria-label="Скасувати"],[aria-label="Олівець"],[aria-label="Охайне письмо"],[aria-label="Гумка"],[aria-label="Відрізок"]){display:none!important}
 html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-ribbon .mb669-group{border:0;padding:0 3px;align-items:center}
 html body.mb1708-mobile.mb669-active #mb1708-drawer .mb1708-heading>button{margin-left:auto}
 html body.mb1708-mobile.mb669-active #mb1708-drawer #mb139-quick>button:first-child{display:none!important}
@@ -7803,7 +7804,7 @@ html body.mb1708-mobile.mb669-active.mb-mobile-shapes-open:not(.mb1708-open) #mb
 <script id="mb-mobile-pc-toolbar-order-script">
 (()=>{
  'use strict';
- const labels=['Вибір','Рука','Скасувати','Повторити','Олівець','Охайне письмо','Маркер','Гумка','Видалити','Текст','Формула','Точка','Відрізок','Пряма','Вектор','Фігури'];
+ const labels=['Вибір','Рука','Скасувати','Повторити','Олівець','Гумка','Охайне письмо','Маркер','Текст','Формула','Відрізок','Фігури'];
  const body=document.body;
  let header,ribbon,m,home,queued=false;
  const proxies=new Map();
@@ -8029,4 +8030,105 @@ html body #mb674-view-pop #mb141-settings{display:flex!important;flex-wrap:wrap!
 html body #mb674-view-pop #mb141-settings>button:not([hidden]){width:100%!important;min-height:32px}
 @media(pointer:coarse){html body #mb674-view-pop button,html body #mb674-view-pop select{min-height:44px!important}}
 </style>
+<style id="mb-calm-board-style">
+/* Only what can be used now is on the screen. Rare commands are in «Вигляд»; nothing here moves the tools of the ribbon. */
+#mb-ribbon-style{display:flex;align-items:center;gap:2px;min-width:0;padding:0 7px}
+body.mb669-active:not(.mb-can-colour) #mb-quick-colors{display:none!important}
+html body:not(.mb-has-selection) #mb669-ribbon .mb669-tool:is([aria-label="Видалити"],[aria-label="Дублювати"]){display:none!important}
+html body.mb669-active .bar>.top>#mb996-more#mb996-more{display:none!important}
+html body.mb669-active:not(.mb1708-mobile) .bar.bar>.top.top>.right{display:flex!important;position:static!important;order:3!important;flex:0 0 auto!important;width:auto!important;max-width:none!important;max-height:none!important;overflow:visible!important;background:none!important;padding:0!important;border:0!important;box-shadow:none!important;transform:none!important}
+html body.mb669-active .bar>.top.top.top>.right>:is(#v921-layer-top,.help-btn,.v3-icon-action,.mb664-close-row){display:none!important}
+html body.mb669-active:not(.mb18-ribbon-collapsed) .bar>.top>.right>#mb18-ribbon-toggle{display:none!important}
+html body #wrap #view-controls #mb159-settings,html body #wrap#wrap #mb18-page-pill [data-mb18-bg]{display:none!important}
+/* One page has nowhere to turn to. */
+html body #wrap#wrap #mb18-page-pill[data-single] :is([data-mb18-prev],[data-mb18-next],[data-mb18-strip]:not([aria-expanded=true])){display:none!important}
+/* The dock keeps the pointer; the rest opens beside it and stays open when the teacher wants it so. */
+html body.mb681-teaching-dock #mb19-quick-dock.collapsed .mb19-dock-items{display:inline-flex!important}
+html body.mb681-teaching-dock #mb19-quick-dock.collapsed .mb19-dock-items>:not([data-dtool="laser"]){display:none!important}
+/* The boards share the first row with the menus. */
+#mb709-board-tabs .mb709-close:disabled{display:none!important}
+.bar>.top>#mb709-board-tabs{order:2;flex:1 1 250px;padding:0 0 0 12px;background:none}
+html body.mb669-active:not(.mb1708-mobile) .bar>.top:has(>#mb709-board-tabs)>.mb18-left-cluster{flex:0 1 auto!important}
+.bar>.top>#mb709-board-tabs .mb709-strip{min-width:66px}
+body.mb-signed-out #mb721-save-indicator[data-state=idle]{display:none!important}
+/* Wider system fonts must not push the boards into a second row of a tablet. */
+@media(max-width:1100px){html body.mb669-active:not(.mb1708-mobile) .bar>.top #mb669-menu#mb669-menu>button{padding-inline:5px!important}}
+body.mb-signed-out #mb721-save-indicator[data-state=idle]~#mb-students-open{margin-left:auto}
+/* A pupil on the teacher's board does not run the lesson. */
+body.mb-pupil :is(#mb18-lesson-btn,#mb669-ribbon .mb669-tool[aria-label="Очистити дошку"],#mb19-quick-dock [aria-label="Шторка"],#mb19-quick-dock [aria-label="Відео YouTube"]){display:none!important}
+body.mb1708-mobile #mb669-ribbon#mb669-ribbon .mb669-tool[aria-label="Видалити"]{display:none!important}
+#mb-phone-delete{position:absolute;z-index:46;top:10px;right:54px;display:grid;place-items:center;width:36px;height:36px;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);cursor:pointer;touch-action:manipulation}
+body:not(.mb1708-mobile.mb-has-selection) #mb-phone-delete,body:is(.lesson-presenting,.mb939-classroom,.mb128-student-mode) #mb-phone-delete{display:none}
+html body.mb1708-mobile.mb669-active:not(.lesson-presenting):not(.mb939-classroom):not(.mb128-student-mode) #mb1708-toolbar{grid-template-columns:repeat(7,minmax(0,1fr))}
+@media(min-width:620px){html body.mb1708-mobile.mb669-active:not(.lesson-presenting):not(.mb939-classroom):not(.mb128-student-mode) #mb1708-toolbar{grid-template-columns:repeat(14,minmax(0,1fr))}}
+/* Two fingers change the scale on a phone. */
+html body.mb1708-mobile #wrap#wrap #view-controls>button:not([data-view-zoom]):not([data-view-fit]){display:none!important}
+html body.mb1708-mobile:not(.mb-rm-tight) #wrap#wrap #view-controls{width:104px!important}
+html body.mb1708-mobile:not(.mb-rm-tight) #wrap#wrap #mb18-page-pill{width:auto!important;max-width:calc(100% - 118px)!important}
+html body.mb1708-mobile:not(.mb-rm-tight) #wrap#wrap #mb18-page-pill>button{flex:0 0 auto!important;width:36px!important;min-width:0!important}
+@media(max-width:379px){html body.mb1708-mobile:not(.mb-rm-tight) #wrap#wrap #mb18-page-pill>button{width:27px!important}}
+html body.mb1708-mobile:not(.mb-rm-tight) #wrap#wrap #mb18-page-count{flex:0 0 auto!important;padding:0 8px!important;font-size:12px!important}
+body.mb1708-mobile .bar>.top>#mb709-board-tabs{flex:1 0 100%;order:9;padding:2px 0}
+</style>
+<script id="mb-calm-board">
+(()=>{'use strict';
+const $=id=>document.getElementById(id),body=document.body,KEY='mb-dock-open';
+let queued=false,watched=null,trash=null,single='',dockReady=false;
+function arrangeRibbon(){
+ const ribbon=$('mb669-ribbon'),size=$('mb673-size'),colours=$('mb-quick-colors');
+ if(!ribbon||!size||!colours||$('mb-ribbon-style'))return;
+ const box=document.createElement('div');box.id='mb-ribbon-style';ribbon.append(box);box.append(size,colours);
+ for(const label of ['Дублювати','Видалити']){const b=ribbon.querySelector('.mb669-tool[aria-label="'+label+'"]');if(b)box.append(b)}
+}
+// On a phone the boards are in «Меню», unless there is something to see there: several boards, a recording, a failed save or a pupil's request.
+function placeBoards(){
+ const nav=$('mb709-board-tabs'),wrap=$('wrap'),top=document.querySelector('.bar>.top');if(!nav||!wrap||!top)return;
+ if(watched!==nav){watched=nav;watch(nav,{childList:true,subtree:true,attributes:true,attributeFilter:['data-on','data-state','hidden']})}
+ const shown=body.classList.contains('mb1708-mobile')&&(nav.querySelectorAll('.mb709-tab').length>1||!!nav.querySelector('#mb-recorder[data-on],#mb721-save-indicator[data-state=error]:not([hidden]),#mb-students-open[data-asked]'));
+ // An open name field would lose its text when moved.
+ if(nav.querySelector('.mb709-name-edit'))return;
+ if(shown){if(nav.nextElementSibling!==wrap)wrap.before(nav)}else if(nav.parentNode!==top)top.append(nav);
+}
+function dock(){
+ const d=$('mb19-quick-dock');if(!d||dockReady)return;
+ const toggle=d.querySelector(':scope>button');if(!toggle)return;dockReady=true;
+ let open=false;try{open=localStorage.getItem(KEY)==='1'}catch{}
+ if(!open&&!d.classList.contains('collapsed'))toggle.click();
+ toggle.addEventListener('click',()=>{try{localStorage.setItem(KEY,d.classList.contains('collapsed')?'0':'1')}catch{}});
+}
+function sync(){
+ queued=false;arrangeRibbon();placeBoards();dock();
+ const api=window.mb19;if(!api?.getState)return;
+ const st=api.getState(),selected=api.hasSelection();
+ // A drawing tool brings its size and colours instead: both together would not fit in one row.
+ body.classList.toggle('mb-has-selection',selected&&(st.handMode||st.tool==='select'));
+ body.classList.toggle('mb-can-colour',selected||!st.handMode&&!['select','eraser','laser'].includes(st.tool));
+ body.classList.toggle('mb-pupil',!!window.mbPupil);
+ const login=$('mb-teacher-menu-login');body.classList.toggle('mb-signed-out',!!login&&!login.hidden&&login.dataset.signedIn!=='true');
+ const pill=$('mb18-page-pill'),count=$('mb18-page-count');
+ if(pill&&count){const one=/\/\s*1$/.test(count.textContent.trim());if(String(one)!==single){single=String(one);pill.toggleAttribute('data-single',one)}}
+ if(!trash&&$('wrap')){
+  trash=document.createElement('button');trash.type='button';trash.id='mb-phone-delete';trash.title='Видалити';trash.setAttribute('aria-label','Видалити вибране');
+  trash.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V3h8v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>';
+  trash.onclick=()=>{$('mb669-ribbon')?.querySelector('.mb669-tool[aria-label="Видалити"]')?.click();queue()};
+  $('wrap').append(trash);
+ }
+}
+function queue(){if(!queued){queued=true;requestAnimationFrame(sync)}}
+function watch(node,options){if(node)new MutationObserver(queue).observe(node,options)}
+function boot(){
+ for(const type of ['pointerup','click','keyup'])document.addEventListener(type,()=>setTimeout(queue,0),true);
+ for(const type of ['mb-style-sync','mb-pages','mb-room-board-change','resize'])window.addEventListener(type,queue);
+ watch(body,{attributes:true,attributeFilter:['class']});
+ watch($('mb18-page-count'),{childList:true,characterData:true,subtree:true});
+ watch($('mb-teacher-menu-login'),{attributes:true,attributeFilter:['hidden','data-signed-in']});
+ watch($('mb669-ribbon'),{childList:true,subtree:true,attributes:true,attributeFilter:['aria-pressed']});
+ // A tool chosen in «Меню» is used on the board, so the menu closes by itself.
+ $('mb1708-drawer')?.addEventListener('click',e=>{if(e.target.closest('.mb669-tool:not(.mb671-category),#mb-students-open,#mb-recorder,.mb709-plus'))body.classList.remove('mb1708-open')});
+ sync();
+ if(!$('mb709-board-tabs'))watch(document.querySelector('main')||$('wrap').parentNode,{childList:true});
+}
+let tries=0;(function wait(){if($('mb669-ribbon')&&$('mb-quick-colors')&&$('mb19-quick-dock')&&$('mb18-page-count')||++tries>60)boot();else setTimeout(wait,100)})();
+})();
+</script>
 </body></html>
