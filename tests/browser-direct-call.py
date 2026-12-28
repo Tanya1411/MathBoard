@@ -107,6 +107,7 @@ def member(browser, room, token, role, touch=False, script=""):
 
 
 PANEL = "#mb-livekit-panel"
+BIG = "#mb-livekit-screen"
 VIDEO = "document.querySelectorAll('#mb-livekit-panel [data-tiles] video').length"
 PLAYS = """()=>{const v=document.querySelector('#mb-livekit-panel .mb-lk-tile:not([data-local]) video');return !!v&&v.readyState>=2&&v.videoWidth>0&&v.currentTime>0}"""
 # One listening graph per track stays connected: a new one would first play old sound from the browser's buffer.
@@ -140,7 +141,7 @@ LIVEKIT = """{const on={};window.livekit={joined:0,left:0,on,screen:null};
  window.LivekitClient={Room,RoomEvent:{}};}"""
 SCREEN = """()=>{Object.defineProperty(navigator.mediaDevices,'getDisplayMedia',{value:async()=>{
   const c=document.createElement('canvas');c.width=1280;c.height=720;const x=c.getContext('2d');let n=0;
-  setInterval(()=>{x.fillStyle=n++%2?'#3955cc':'#309575';x.fillRect(0,0,1280,720)},100);return window.shared=c.captureStream(10)}})}"""
+  setInterval(()=>{x.fillStyle=n++%2?'#3955cc':'#309575';x.fillRect(0,0,1280,720);x.fillStyle='#fff';x.font='90px sans-serif';x.fillText('x² − 5x + 6 = 0',340,380)},100);return window.shared=c.captureStream(10)}})}"""
 IN_CALL = "document.querySelector('#mb-livekit-panel [data-status]').textContent==='Ви у відеозустрічі.'"
 
 
@@ -377,8 +378,42 @@ try:
         switch(t, "mic")
         assert pupil.evaluate(HEARS)
         teacher.evaluate(SCREEN)
-        expect(p.locator("[data-share]")).to_be_hidden()
+        # The pupil shows a screen with one tap, and it opens large over the teacher's board.
+        pupil.evaluate(SCREEN)
+        expect(teacher.locator(BIG)).to_have_count(0)
+        switch(p, "share")
+        teacher.wait_for_function("document.querySelector('#mb-livekit-screen video')?.videoWidth===1280", timeout=10000)
+        expect(teacher.locator(BIG + " [data-screen-name]")).to_have_text(re.compile("Екран: .*Учасник 1"))
+        assert teacher.evaluate(VIDEO) == 2
+        board, large = teacher.locator("#wrap").bounding_box(), teacher.locator(BIG).bounding_box()
+        assert all(abs(board[k] - large[k]) <= 2 for k in board), (board, large)
+        shot(teacher, "ekran-uchnia")
+        shot(pupil, "uchen-pokazuie")
+        teacher.locator(BIG + " [data-small]").click()
+        expect(teacher.locator(BIG)).to_have_count(0)
+        expect(t.locator("[data-screen] video")).to_be_visible()
+        shot(teacher, "ekran-uchnia-malyi")
+        t.locator("[data-enlarge]").click()
+        expect(teacher.locator(BIG)).to_be_visible()
+        # The browser's own "Stop sharing" button.
+        pupil.evaluate("()=>{const t=window.shared.getTracks()[0];t.stop();t.dispatchEvent(new Event('ended'))}")
+        expect(p.locator("[data-share]")).to_have_attribute("aria-pressed", "false")
+        for place in (teacher.locator(BIG), t.locator("[data-screen] video")):
+            expect(place).to_have_count(0, timeout=5000)
+        # The teacher's screen comes first: the pupil's one stops and cannot begin until the teacher ends.
+        teacher.wait_for_timeout(300)
+        switch(p, "share")
+        teacher.wait_for_function("document.querySelector('#mb-livekit-panel [data-screen] video')?.videoWidth>0", timeout=10000)
         switch(t, "share")
+        expect(p.locator("[data-share]")).to_have_attribute("aria-pressed", "false", timeout=10000)
+        assert pupil.evaluate("shared.getTracks()[0].readyState") == "ended"
+        expect(teacher.locator(BIG)).to_have_count(0)
+        p.locator("[data-share]").click()
+        expect(p.locator("[data-status]")).to_contain_text("Зараз екран показує вчитель")
+        expect(p.locator("[data-share]")).to_have_attribute("aria-pressed", "false")
+        expect(pupil.locator(BIG)).to_have_count(0)
+        expect(p.locator("[data-screen-name]")).to_have_text("Екран: Учитель")
+        print("PASS the pupil shows a screen, large for the teacher, and gives way to the teacher's one", flush=True)
         pupil.wait_for_function("document.querySelector('#mb-livekit-panel [data-screen] video')?.videoWidth>0", timeout=10000)
         assert pupil.evaluate(VIDEO) == 2
         print("PASS camera and microphone off and on, screen next to the camera", flush=True)
