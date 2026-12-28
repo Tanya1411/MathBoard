@@ -140,6 +140,7 @@ try{
  await admit(true);
  const host=await checkJWT((await token(a)).token);
  const user=await checkJWT((await token(b)).token);
+ assert.equal((await call({...b,action:'video-state'})).canShareScreen,true);
  const videoMember=async()=> (await call({...a,action:'video-state'})).members.find(m=>m.id===id);
  assert.equal((await videoMember()).videoIdentity,user.sub);
  assert.equal((await call({...b,action:'video-state'})).members,undefined);
@@ -155,7 +156,7 @@ try{
  assert.equal((await videoMember()).allowed,true);
  console.log('PASS only host can associate a video tile with a board permission, separately from admission');
  assert.deepEqual(host.video.canPublishSources,['camera','microphone','screen_share']);
- assert.deepEqual(user.video.canPublishSources,['camera','microphone']);
+ assert.deepEqual(user.video.canPublishSources,['camera','microphone','screen_share']);
  for(const c of [host,user]){
   assert.equal(c.video.room,generation);assert.equal(c.video.roomJoin,true);
   assert.equal(c.video.canPublishData,false);assert.equal(c.video.roomAdmin,undefined);

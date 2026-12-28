@@ -164,13 +164,27 @@ try:
             return canvas.captureStream(10);
           }});
         }""")
-        expect(panels[1].locator('[data-share]')).to_be_hidden()
+        expect(panels[1].locator('[data-share]')).to_be_visible()
         panels[0].locator('[data-share]').click()
         expect(panels[0].locator('[data-share]')).to_have_attribute('aria-pressed','true',timeout=15000)
         guest.wait_for_function("""()=>document.querySelector('#mb-livekit-panel [data-screen] video')?.videoWidth>0""",timeout=25000)
         expect(panels[1].locator('[data-tiles] video')).to_have_count(2,timeout=15000)
         panels[0].locator('[data-share]').click()
         expect(panels[1].locator('[data-screen] video')).to_have_count(0,timeout=15000)
+        # The pupil's token lets the server take the pupil's screen as well.
+        guest.evaluate('''()=>{
+          Object.defineProperty(navigator.mediaDevices,'getDisplayMedia',{value:async()=>{
+            const canvas=document.createElement('canvas');canvas.width=640;canvas.height=360;
+            const ctx=canvas.getContext('2d');let n=0;
+            window.paint=setInterval(()=>{ctx.fillStyle=++n%2?'#3955cc':'#309575';ctx.fillRect(0,0,640,360)},100);
+            return canvas.captureStream(10);
+          }});
+        }''')
+        panels[1].locator('[data-share]').click()
+        owner.wait_for_function("()=>document.querySelector('#mb-livekit-screen video')?.videoWidth>0",timeout=25000)
+        panels[1].locator('[data-share]').click()
+        expect(owner.locator('#mb-livekit-screen')).to_have_count(0,timeout=15000)
+        guest.evaluate('clearInterval(window.paint)')
         owner.evaluate('clearInterval(window.paint)')
         expect(panels[0].locator('[data-camera]')).to_have_attribute('aria-pressed','true')
         print('PASS synthetic screen decoded alongside camera on isolated LiveKit',flush=True)
