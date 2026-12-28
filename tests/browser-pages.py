@@ -412,6 +412,8 @@ try:
         # Every stage stands over the board by name, and the first closed one says what a tap does.
         tabs, ahead = teacher.locator("#mb-stages .list button"), teacher.locator("#mb-stages [data-next]")
         row = lambda: tabs.all_inner_texts()
+        # The highlighted name is the stage the lesson is at, never the one to be opened next.
+        current = lambda: teacher.locator("#mb-stages [aria-current]").all_inner_texts()
         assert row() == ["Відкрити: Розминка", "Правило", "Разом"] and not pupil.locator("#mb-stages").count(), row()
         pens = lambda page: [round(o["pts"][0]["y"]) for o in held(page)["pages"][2] if o["type"] == "pen" and o["pts"][0]["y"] > 1000]
         wait_for(lambda: pens(pupil) == [], pupil)
@@ -432,6 +434,7 @@ try:
         ahead.click()
         wait_for(lambda: len(pens(pupil)) == 1, pupil)
         assert row() == ["Розминка", "Відкрити: Правило", "Разом"], row()
+        wait_for(lambda: current() == ["Розминка"], teacher)
         assert names(pupil) == ["Розминка"]
         # The save badge does not cover what the board says about it.
         said, badge = [teacher.locator(s).bounding_box() for s in ("#msg", "#mb311-sync-badge")]
@@ -449,6 +452,7 @@ try:
         # Out of order, by its name over the board.
         tabs.nth(2).click()
         wait_for(lambda: names(pupil) == ["Розминка", "Разом"], pupil)
+        wait_for(lambda: current() == ["Разом"], teacher)
         ahead.click()
         wait_for(lambda: len(pens(pupil)) == 6, pupil)
         ahead.wait_for(state="detached")
@@ -460,7 +464,7 @@ try:
         tabs.nth(0).click()
         for page in (teacher, pupil):
             wait_for(lambda: abs(page.evaluate("mb311RoomBoard.presentationView().y") - 1300) < 160, page)
-        assert tabs.nth(0).get_attribute("aria-current") and len(pens(pupil)) == 6
+        assert current() == ["Розминка"] and len(pens(pupil)) == 6
         # A stage far away comes to both screens when it opens.
         teacher.evaluate("mb311RoomBoard.followView(2,{x:9000,y:9000,w:800,h:600})")
         teacher.click("#mb-page-blocks")
@@ -473,6 +477,7 @@ try:
         # For the next lesson everything is closed again; the pupil's own writing stays.
         teacher.click("#mb-page-menu [data-stages]")
         wait_for(lambda: names(pupil) == [] and len(pens(pupil)) == 1, pupil)
+        assert current() == []
         assert row() == ["Відкрити: Розминка", "Правило", "Разом"], row()
         # The order of the stages changes by dragging or with the arrow keys, and the room keeps it.
         order = lambda: [b["name"] for b in stored(owner)["lessonV4"]["pages"][2]["blocks"]]

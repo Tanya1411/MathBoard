@@ -6473,7 +6473,7 @@ body.mb1708-mobile #mb1708-drawer .mb1708-heading{position:sticky!important;top:
 </style><style id="mb299-hold-style">.mb299-hold-pan{cursor:grabbing!important}#mb1708-toolbar [aria-label="Видалити"] svg{display:block;margin:auto;pointer-events:none}</style>
 <style id="mb301-touch-points">@media(pointer:coarse){#mb278 [data-mb301-point]{r:.115}#mb278 [data-mb301-selected]{r:.23;stroke-width:2px}}</style><style id="mb310-room-style">
 #mb310-rooms{width:min(520px,calc(100vw - 24px));max-height:85dvh;overflow:auto;background:var(--panel,#fff);color:var(--ink,#151525);border:1px solid var(--line,#dce5f0);border-radius:16px;padding:18px;box-sizing:border-box;line-height:1.45}#mb310-rooms::backdrop{background:#070a1c88}#mb310-rooms [hidden]{display:none!important}#mb310-rooms h2{font-size:18px;margin:0 0 10px}#mb310-rooms p{font-size:13px;margin:9px 0}#mb310-rooms label{display:block;font-size:13px}#mb310-rooms input{width:100%;box-sizing:border-box;margin:5px 0 8px;padding:10px;border:1px solid var(--line,#dce5f0);border-radius:8px;background:var(--panel,#fff);color:inherit}#mb310-rooms button{font:inherit;font-size:13px;min-height:42px;max-width:100%;white-space:normal;margin:3px;padding:8px 10px;border:1px solid var(--line,#dce5f0);border-radius:8px;background:var(--panel,#fff);color:inherit}#mb310-rooms :is([data-create],[data-enter],[data-copy]){background:#FFE27A;color:#151525;border-color:#e2c653;font-weight:700}#mb310-rooms ul{padding-left:20px;max-height:180px;overflow:auto}#mb310-rooms footer{display:flex;flex-wrap:wrap;justify-content:space-between;border-top:1px solid var(--line,#dce5f0);padding-top:8px}#mb310-rooms [data-status]{min-height:2em;color:inherit}
-#mb311-sync-badge{position:fixed;right:12px;bottom:65px;z-index:1000;max-width:calc(100vw - 24px);padding:8px 12px;min-height:40px;border-radius:9px;border:1px solid #d4b849;background:#FFE27A;color:#151525;font:600 12px system-ui;box-shadow:0 2px 8px #070a1c30}
+#mb311-sync-badge{position:fixed;right:12px;bottom:calc(65px + var(--mb-lift,0px));z-index:1000;max-width:calc(100vw - 24px);padding:8px 12px;min-height:40px;border-radius:9px;border:1px solid #d4b849;background:#FFE27A;color:#151525;font:600 12px system-ui;box-shadow:0 2px 8px #070a1c30}
 #mb312-cursors{position:fixed;pointer-events:none;overflow:hidden;z-index:60;contain:layout paint;user-select:none}
 #mb312-cursors .mb312-cursor{position:absolute;pointer-events:none;display:flex;align-items:flex-start;gap:3px;white-space:nowrap;font:600 11px system-ui;color:#151525}
 #mb312-cursors .mb312-cursor svg{width:17px;height:21px;flex:none;filter:drop-shadow(0 1px 1px #070a1c55)}
@@ -8033,7 +8033,6 @@ html body #mb674-view-pop #mb141-settings>button:not([hidden]){width:100%!import
 <style id="mb-calm-board-style">
 /* Only what can be used now is on the screen. Rare commands are in «Вигляд»; nothing here moves the tools of the ribbon. */
 #mb-ribbon-style{display:flex;align-items:center;gap:2px;min-width:0;padding:0 7px}
-body.mb669-active:not(.mb-can-colour) #mb-quick-colors{display:none!important}
 html body:not(.mb-has-selection) #mb669-ribbon .mb669-tool:is([aria-label="Видалити"],[aria-label="Дублювати"]){display:none!important}
 html body.mb669-active .bar>.top>#mb996-more#mb996-more{display:none!important}
 html body.mb669-active:not(.mb1708-mobile) .bar.bar>.top.top>.right{display:flex!important;position:static!important;order:3!important;flex:0 0 auto!important;width:auto!important;max-width:none!important;max-height:none!important;overflow:visible!important;background:none!important;padding:0!important;border:0!important;box-shadow:none!important;transform:none!important}
@@ -8077,7 +8076,7 @@ let queued=false,watched=null,trash=null,single='',dockReady=false;
 function arrangeRibbon(){
  const ribbon=$('mb669-ribbon'),size=$('mb673-size'),colours=$('mb-quick-colors');
  if(!ribbon||!size||!colours||$('mb-ribbon-style'))return;
- const box=document.createElement('div');box.id='mb-ribbon-style';ribbon.append(box);box.append(size,colours);
+ const box=document.createElement('div');box.id='mb-ribbon-style';ribbon.append(box);box.append(colours,size);
  for(const label of ['Дублювати','Видалити']){const b=ribbon.querySelector('.mb669-tool[aria-label="'+label+'"]');if(b)box.append(b)}
 }
 // On a phone the boards are in «Меню», unless there is something to see there: several boards, a recording, a failed save or a pupil's request.
@@ -8102,7 +8101,6 @@ function sync(){
  const st=api.getState(),selected=api.hasSelection();
  // A drawing tool brings its size and colours instead: both together would not fit in one row.
  body.classList.toggle('mb-has-selection',selected&&(st.handMode||st.tool==='select'));
- body.classList.toggle('mb-can-colour',selected||!st.handMode&&!['select','eraser','laser'].includes(st.tool));
  body.classList.toggle('mb-pupil',!!window.mbPupil);
  const login=$('mb-teacher-menu-login');body.classList.toggle('mb-signed-out',!!login&&!login.hidden&&login.dataset.signedIn!=='true');
  const pill=$('mb18-page-pill'),count=$('mb18-page-count');

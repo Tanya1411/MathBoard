@@ -1696,8 +1696,9 @@ function toggleRoomDock(){
   body.classList.toggle('mb-rm-tight',bounds.width<360);
   body.classList.toggle('mb-rm-small',bounds.width<174);
   const quickBar=document.querySelector('#wrap #mb19-quick-dock')?.getBoundingClientRect();
-  const raised=quickBar?.width&&quickBar.right>innerWidth-224&&quickBar.top>innerHeight-165&&quickBar.top<innerHeight-75;
-  body.style.setProperty('--rm-bottom',(bounds.width<360?110:raised?Math.ceil(innerHeight-quickBar.top+6):74)+'px');
+  const strip=document.getElementById('page-strip')?.offsetHeight||0,floor=innerHeight-strip;
+  const raised=quickBar?.width&&quickBar.right>innerWidth-224&&quickBar.top>floor-165&&quickBar.top<floor-75;
+  body.style.setProperty('--rm-bottom',(bounds.width<360?strip+110:raised?Math.ceil(innerHeight-quickBar.top+6):strip+74)+'px');
   if(badge)body.style.setProperty('--rm-sync',Math.ceil(badge.getBoundingClientRect().height)+'px');
  }
  function close(){
@@ -1922,7 +1923,7 @@ function installAccessButton(){
   style.textContent=`
   html body .bar>.top>#mb-room-access{display:inline-flex!important;align-items:center;justify-content:center;gap:5px;order:8!important;position:relative;margin-left:auto!important;flex:0 0 auto!important;min-width:34px!important;width:auto!important;max-width:110px!important;height:34px!important;min-height:34px!important;padding:0 9px!important;border-radius:9px;overflow:visible!important;background:#ffdf70!important;color:#262014!important;border:1px solid #dbb746!important;font-size:13px;font-weight:700;cursor:pointer}
   html body .bar>.top>#mb-room-access+#mb-livekit-open{margin-left:0!important}
-  html body>#mb-room-access{position:fixed;right:12px;bottom:65px;z-index:1001;display:grid;place-items:center;width:44px;height:44px;padding:0;overflow:visible;background:#ffdf70;color:#262014;border:1px solid #dbb746;border-radius:9px;box-shadow:0 2px 8px #070a1c30}
+  html body>#mb-room-access{position:fixed;right:12px;bottom:calc(65px + var(--mb-lift,0px));z-index:1001;display:grid;place-items:center;width:44px;height:44px;padding:0;overflow:visible;background:#ffdf70;color:#262014;border:1px solid #dbb746;border-radius:9px;box-shadow:0 2px 8px #070a1c30}
   html body>#mb-room-access span{display:none}
   /* The save badge stands where short messages are, so on a shared board they go to the other side. */
   body:not(.mb1708-mobile):has(>#mb311-sync-badge) #wrap>#msg{right:auto;left:12px;bottom:64px!important}
@@ -1931,7 +1932,7 @@ function installAccessButton(){
   #mb-room-access b:not([hidden]){position:absolute;right:-4px;top:-5px;min-width:18px;padding:0 3px;box-sizing:border-box;line-height:18px;font-size:11px;color:white;background:#b51a40;border-radius:12px;box-shadow:0 0 0 2px var(--panel,#101528);z-index:1}
   @media(max-width:1150px){html body .bar>.top>#mb-room-access{width:34px!important;padding:0!important}#mb-room-access span{display:none!important}}
   html body #mb310-rooms[data-quick-access][data-room-screen="active"][open]{position:fixed!important;inset:var(--access-y,55px) auto auto var(--access-x,10px)!important;margin:0!important;transform:none!important;width:min(410px,calc(100vw - 20px))!important;max-width:calc(100vw - 20px)!important;max-height:calc(100dvh - var(--access-y,55px) - 12px)!important;overflow:auto!important;overscroll-behavior:contain;padding:14px!important}
-  html body:has(>#mb-room-access) #mb310-rooms[data-quick-access][data-room-screen="active"][open]{inset:auto 10px 117px auto!important;max-height:calc(100dvh - 127px)!important}
+  html body:has(>#mb-room-access) #mb310-rooms[data-quick-access][data-room-screen="active"][open]{inset:auto 10px calc(117px + var(--mb-lift,0px)) auto!important;max-height:calc(100dvh - 127px - var(--mb-lift,0px))!important}
   #mb310-rooms[data-quick-access] [data-active]:not([hidden]){display:flex!important;flex-direction:column;gap:6px}
   #mb310-rooms[data-quick-access] [data-active]>:not([data-owner],[data-members],[data-people],[data-waiting-title],[data-refresh],[data-board-enter],[data-mode],[data-room-title-label]),#mb310-rooms[data-quick-access] [data-owner]>:not([data-room-invite]),#mb310-rooms[data-quick-access] [data-room-back]{display:none!important}
   html body>#mb-room-waiting{display:block;position:fixed;left:50%;transform:translateX(-50%);z-index:1120;max-width:calc(100vw - 24px);width:max-content;padding:9px 15px;min-height:42px;font:700 14px system-ui;color:#211b0e!important;border:1px solid #d6ae27!important;border-radius:12px;background:#ffe27a!important;box-shadow:0 3px 12px #080d2040;cursor:pointer}
@@ -2466,6 +2467,7 @@ window.mbRoomRoam=roaming;
 window.mbRoomReplay=Object.freeze({
  available:()=>hasReplay===session?.room&&session.role!=='pending'&&inWorkspace()&&!stopped,
  owner:()=>session?.role==='owner',
+ viewOnly:()=>!canEdit,
  lessons:async()=>(await call('replay-list',auth())).lessons,
  read:(id,part)=>call('replay-read',{...auth(),id,part}),
  remove:id=>call('replay-delete',{...auth(),id})
@@ -2558,6 +2560,10 @@ for(const type of ['pointerdown','mousedown','touchstart','click','dblclick','co
   if(turn&&type!=='click')return;
   if(turn&&!turn.disabled)turnPage(turn.matches('[data-mb18-prev]')?-1:1);
  }
+ // The board menu of a pupil who only watches holds the replay and nothing else.
+ if(document.getElementById('mb-replay-open')&&e.target?.closest?.('#mb18-board-btn,#mb18-board-pop'))return;
+ // The board takes the pointer for moving the view, so only the click tells that somebody tapped beside the menu.
+ if(type==='click'&&document.getElementById('mb18-board-pop')?.hidden===false)document.getElementById('mb18-board-btn')?.click();
  if(e.target?.closest?.('#mb-lasting-entry,#mb310-rooms,#mb311-sync-badge,#mb-room-participant,#mb-room-waiting,#mb-room-hands,#mb-room-call,#mb-room-poll,#mb-page-menu,#mb-page-blocks,[data-step],#mb-room-panel,#mb-livekit-panel,#mb-livekit-open,#mb138-room-button,.mb670-service,#mb-task-bars,#mb-video-layer,#mb1708-toolbar [data-menu],#mb1708-shade'))return;if(type==='keydown'&&['Tab','Escape'].includes(e.key))return;e.preventDefault();e.stopImmediatePropagation()},{capture:true,passive:false});
 const bridge=()=>window.mb311RoomBoard;
 function inWorkspace(){const p=new URLSearchParams(location.search);return !!session&&p.get('mbOnlineRoom')===session.room&&p.get('mbWorkspace')===session.room.slice(0,32)}
@@ -2870,16 +2876,16 @@ function installParticipantStyle(){
   html body.mb-rm-docked #wrap :is(#mb18-page-pill,#view-controls){overflow-x:auto;overflow-y:hidden;scrollbar-width:none;justify-content:flex-start}
   html body.mb-rm-docked #wrap #view-controls [data-view-fit]::after{content:"⛶";font:600 18px system-ui}
  }
- #mb-room-participant{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px;position:fixed;right:12px;bottom:113px;max-width:calc(100vw - 24px);z-index:1001}
+ #mb-room-participant{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px;position:fixed;right:12px;bottom:calc(113px + var(--mb-lift,0px));max-width:calc(100vw - 24px);z-index:1001}
  #mb-room-participant button{margin:0;padding:7px 10px;min-height:40px;min-width:0;font:650 13px system-ui;background:var(--panel,#fff);color:var(--ink,#151525);border:1px solid var(--line,#8f98a4);border-radius:9px;box-shadow:0 2px 8px #070a1c26;cursor:pointer}
  #mb-room-participant [data-my-name]{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw}
  #mb-room-participant [data-ask-write]{flex-shrink:0;background:#ffe27a;color:#211b0e;border-color:#dec150}
  #mb-room-participant :is([data-hand],[data-roam]){flex-shrink:0}
  #mb-room-participant [data-hand][aria-pressed=true]{background:#ffe27a;color:#211b0e;border-color:#dec150}
- #mb-room-hands{position:fixed;left:12px;bottom:113px;z-index:1001;display:flex;flex-direction:column;align-items:flex-start;gap:5px;max-height:40vh;overflow:auto}
+ #mb-room-hands{position:fixed;left:12px;bottom:calc(113px + var(--mb-lift,0px));z-index:1001;display:flex;flex-direction:column;align-items:flex-start;gap:5px;max-height:40vh;overflow:auto}
  #mb-room-hands button{margin:0;padding:7px 12px;min-height:40px;max-width:46vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 14px system-ui;background:#ffe27a;color:#211b0e;border:1px solid #dec150;border-radius:9px;box-shadow:0 2px 8px #070a1c26;cursor:pointer}
  #mb-room-participant [hidden]{display:none!important}
- #mb-room-places{position:fixed;right:12px;bottom:113px;z-index:1001;display:flex;flex-direction:column;align-items:flex-end;gap:5px;max-width:calc(100vw - 24px)}
+ #mb-room-places{position:fixed;right:12px;bottom:calc(113px + var(--mb-lift,0px));z-index:1001;display:flex;flex-direction:column;align-items:flex-end;gap:5px;max-width:calc(100vw - 24px)}
  #mb-room-places button{display:flex;align-items:center;gap:6px;margin:0;padding:7px 12px;min-height:40px;max-width:min(280px,60vw);box-sizing:border-box;font:700 14px system-ui;white-space:nowrap;background:linear-gradient(var(--mm-fill,#654db5),var(--mm-fill,#654db5)),var(--panel,#fff);color:#fff;border:1px solid #ffffff40;border-radius:9px;box-shadow:0 2px 8px #070a1c26;cursor:pointer}
  #mb-room-places [data-place=back]{background:var(--panel,#fff);color:var(--ink,#151525);border-color:var(--line,#8f98a4)}
  #mb-room-places button:focus-visible{outline:2px solid var(--mm-focus,#a5b4fc);outline-offset:2px}
@@ -2933,7 +2939,21 @@ function installParticipantStyle(){
  document.head.append(css);
 }
 function startRoomBoard(){paintSync('Підключення до спільної дошки…');scheduleSync(100);startLive();installRoomVideo();void bringPages().then(()=>{void openVideoNext();welcomeTeacher()})}
-function bootSync(){if(!new URLSearchParams(location.search).has('mbOnlineRoom'))return;window.mb309Cloud?.detach('Спільна дошка не записується у Drive.');badge=document.createElement('button');badge.id='mb311-sync-badge';badge.type='button';badge.onclick=open;document.body.append(badge);installParticipantStyle();if(inWorkspace())startRoomBoard();else if(lastingCode()&&endpoint())joinLasting();else{stopped=true;paintSync('Немає активної сесії. Збережіть локальний JSON або поверніться до особистої дошки.');}}
+// The save badge and the buttons above it stay clear of the page buttons, also when the strip of pages is open below them.
+function liftFloats(){
+ const box=selector=>document.querySelector(selector)?.getBoundingClientRect();
+ const pill=box('#mb18-page-pill'),wrap=box('#wrap');if(!wrap)return;
+ const taken=pill?.height?innerHeight-pill.top+7-65:innerHeight-wrap.bottom-12;
+ document.body.style.setProperty('--mb-lift',Math.max(0,Math.ceil(taken))+'px');placePoll();
+}
+function watchFloats(){
+ window.addEventListener('resize',liftFloats);liftFloats();
+ if(typeof ResizeObserver==='undefined')return;
+ const observer=new ResizeObserver(liftFloats),seen=new Set();
+ const observe=()=>{for(const id of ['wrap','page-strip','mb18-page-pill']){const node=document.getElementById(id);if(node&&!seen.has(id)){seen.add(id);observer.observe(node)}}return seen.size===3};
+ let tries=0;if(!observe()){const timer=setInterval(()=>{if(observe()||++tries>100)clearInterval(timer)},100)}
+}
+function bootSync(){if(!new URLSearchParams(location.search).has('mbOnlineRoom'))return;window.mb309Cloud?.detach('Спільна дошка не записується у Drive.');badge=document.createElement('button');badge.id='mb311-sync-badge';badge.type='button';badge.onclick=open;document.body.append(badge);installParticipantStyle();watchFloats();if(inWorkspace())startRoomBoard();else if(lastingCode()&&endpoint())joinLasting();else{stopped=true;paintSync('Немає активної сесії. Збережіть локальний JSON або поверніться до особистої дошки.');}}
 // v312: WebSocket carries revision hints and transient cursor positions. HTTP CAS is authoritative.
 let socket=null,liveTimer=null,heartbeat=null,connectTimeout=null,connecting=false,liveEpoch=0,liveReady=false,pushPending=false,shareCursor=true,cursorShown=false,lastCursor=0,overlay=null,frame=0,lastPong=0;
 const cursors=new Map(),colors=['#FFE27A','#8CC8FF','#8EE6C5','#C5B8FF','#FFBF8A','#A8DEFF','#C5E792','#E2D2A0'];

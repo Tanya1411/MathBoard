@@ -257,7 +257,7 @@ async function start(){
 }
 function stop(){if(active&&active.recorder.state!=='inactive')active.recorder.stop();}
 
-// ---- Button beside the board tabs
+// ---- Button beside the board tabs; a shared board has no tabs, there it stands in the same place of the top row, before the search
 function allowed(){
  const p=new URLSearchParams(location.search);
  if(p.has('mbSharedCopy')||document.body.matches('.mb128-student-mode'))return false;
@@ -278,7 +278,7 @@ function paint(){
  if(button.title!==title){button.title=title;button.setAttribute('aria-label',title);}
 }
 function install(){
- const nav=document.getElementById('mb709-board-tabs');if(!nav)return;
+ const nav=document.getElementById('mb709-board-tabs')||(new URLSearchParams(location.search).has('mbOnlineRoom')?document.querySelector('.bar>.top'):null);if(!nav)return;
  if(!button){
   button=document.createElement('button');button.type='button';button.id='mb-recorder';
   button.append(document.createElement('i'),document.createElement('span'));
@@ -289,12 +289,14 @@ function install(){
 }
 const css=document.createElement('style');
 css.textContent=`
-#mb709-board-tabs>#mb-recorder{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;order:10;min-height:28px;padding:3px 11px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:600 12px system-ui;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer}
-#mb709-board-tabs>#mb-recorder[hidden]{display:none}
-#mb709-board-tabs>#mb-recorder:hover{background:var(--accent-soft)}
-#mb709-board-tabs>#mb-recorder:disabled{opacity:.6;cursor:default}
+:is(#mb709-board-tabs,.top)>#mb-recorder{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;order:10;min-height:28px;padding:3px 11px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:600 12px system-ui;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer}
+.bar>.top>#mb-recorder#mb-recorder{order:2;margin:0 6px 0 auto}
+html body .bar>.top:has(>#mb-recorder:not([hidden]))>#mb-room-access{margin-left:0!important}
+:is(#mb709-board-tabs,.top)>#mb-recorder[hidden]{display:none!important}
+:is(#mb709-board-tabs,.top)>#mb-recorder:hover{background:var(--accent-soft)}
+:is(#mb709-board-tabs,.top)>#mb-recorder:disabled{opacity:.6;cursor:default}
 #mb-recorder i{width:9px;height:9px;border-radius:50%;background:#d6334a}
-#mb709-board-tabs>#mb-recorder[data-on]{background:#b82840;border-color:#b82840;color:#fff}
+:is(#mb709-board-tabs,.top)>#mb-recorder[data-on]{background:#b82840;border-color:#b82840;color:#fff}
 #mb-recorder[data-on] i{border-radius:2px;background:#fff}
 #mb-recorder-note{position:fixed;z-index:2147483000;left:50%;bottom:84px;transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:min(620px,calc(100vw - 24px));display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);font:14px/1.4 system-ui,sans-serif;box-shadow:0 8px 30px #0004}
 #mb-recorder-note span{flex:1 1 240px;overflow-wrap:anywhere}

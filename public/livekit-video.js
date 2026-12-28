@@ -1119,7 +1119,7 @@ html body.mb-lk-docked #mb311-sync-badge,html body.mb-lk-docked #mb-room-partici
  max-width:var(--lk-space)!important;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere
 }
 html body.mb-lk-docked:has(>#mb-room-access) #mb311-sync-badge{max-width:calc(var(--lk-space) - 52px)!important}
-html body.mb-lk-docked #mb-room-participant{bottom:calc(73px + var(--mb-lk-sync,40px))}
+html body.mb-lk-docked #mb-room-participant{bottom:calc(73px + var(--mb-lk-sync,40px) + var(--mb-lift,0px))}
 html body.mb-lk-docked>#mb-room-waiting{left:calc((100vw + var(--lk-offset))/2);max-width:var(--lk-space);white-space:normal;box-sizing:border-box}
 @media(max-width:560px){
  html body.mb-lk-docked #mb311-sync-badge,html body.mb-lk-docked #mb-room-participant button,html body.mb-lk-docked>#mb-room-waiting{font-size:12px;line-height:1.25;padding:6px}
