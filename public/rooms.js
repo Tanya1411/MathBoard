@@ -2383,7 +2383,14 @@ function updatePolicy(d){if(!session||!d)return;if(session.role==='owner'){
  }
 }
 // The board itself needs to know whether its marks for pupils concern this person.
-let knownFor=null,knownIds=new Set();
+let knownFor=null,knownIds=new Set(),arriving=null;
+const idsOf=raw=>new Set(JSON.parse(raw).pages.flat().map(o=>o._id));
+// While the room's version is being put on the board, its objects are known too, or a pupil's browser would take
+// what the teacher has just added for the pupil's own work.
+function putFromRoom(board,room,done){
+ arriving=idsOf(room);
+ try{if(!bridge().apply(board))return false;done();return true}finally{arriving=null}
+}
 function markPupil(){
  const pupil=inWorkspace()&&session.role!=='owner';
  if(!!window.mbPupil===pupil)return;
@@ -2391,8 +2398,8 @@ function markPupil(){
 }
 window.mbPupilKnown=id=>{
  if(baseline===null)return true;
- if(knownFor!==baseline){knownFor=baseline;knownIds=new Set(JSON.parse(baseline).pages.flat().map(o=>o._id))}
- return knownIds.has(id);
+ if(knownFor!==baseline){knownFor=baseline;knownIds=idsOf(baseline)}
+ return knownIds.has(id)||!!arriving?.has(id);
 };
 function renderLocks(){if(!dialog||!baseline)return;const sig=revision+'|'+lockedIds.join(',')+'|'+session?.room;if(lockRenderKey===sig)return;lockRenderKey=sig;const select=q('[data-lock-object]');const old=select.value;select.replaceChildren();const data=JSON.parse(baseline);data.pages.forEach((page,i)=>page.forEach(o=>{const opt=document.createElement('option');opt.value=o._id;opt.textContent=(lockedIds.includes(o._id)?'🔒 ':'')+'Стор. '+(i+1)+' · '+(o.label||o.name||o.type)+' #'+o._id;select.append(opt)}));if([...select.options].some(o=>o.value===old))select.value=old;q('[data-lock-count]').textContent='Заблоковано об’єктів: '+lockedIds.length;}
 // A viewer who does not follow the teacher may turn pages, zoom and drag the view, never edit.
@@ -2509,7 +2516,7 @@ async function mayRestoreSnapshot(room,local,remoteRevision){
  }catch{return false}
 }
 function roomIdle(){return roomPointers.size===0&&performance.now()>=roomQuietUntil&&bridge()?.idle()===true;}
-function accept(raw,rev){if(!roomIdle())return false;const checkedRaw=checked(raw);if(!bridge().apply(checkedRaw))return false;baseline=canonical(boardNow());revision=rev;settleInk();lastSent=null;conflicted=false;paintSync('Серверна версія '+rev+' · синхронізовано');return true}
+function accept(raw,rev){if(!roomIdle())return false;const checkedRaw=checked(raw);if(!putFromRoom(checkedRaw,checkedRaw,()=>{baseline=canonical(boardNow())}))return false;revision=rev;settleInk();lastSent=null;conflicted=false;paintSync('Серверна версія '+rev+' · синхронізовано');return true}
 async function reloadServer(){if(!inWorkspace()||syncBusy)throw Error('Синхронізація зайнята або дошка недоступна.');if(!await window.mbDialogs.confirm('Замінити вашу копію дошки версією із сервера? Ваші незбережені зміни зникнуть. Якщо вони потрібні, спочатку збережіть локальну копію JSON.'))return;const old=session,local=canonical(boardNow());syncBusy=true;try{const d=noteStore(await call('board-read',{...auth(),packed:true}));if(old!==session||!inWorkspace())return;updatePolicy(d);if(!bridge().idle()||canonical(boardNow())!==local)throw Error('Під час завантаження виникли нові локальні зміни. Їх не замінено.');if(!d.raw||!accept(d.raw,d.revision))throw Error('Завершіть редагування та повторіть.');pendingMerged=null;stopped=false;paintSync('Прийнято серверну версію '+revision);}finally{syncBusy=false;scheduleSync()}}
 let historyRevision=null,lockOverlay=null,lockFrame=0;
 async function loadHistory(){if(!inWorkspace()||session.role!=='owner')throw Error('Історія доступна лише вчителю.');const d=await call('history-list',auth());historyRevision=d.revision;const select=q('[data-history-version]');select.replaceChildren();for(const entry of d.entries){const o=document.createElement('option');o.value=entry.revision;o.disabled=entry.revision===d.revision;o.textContent='v'+entry.revision+' · '+entry.by+(entry.at?' · '+new Date(entry.at).toLocaleTimeString('uk-UA'):'')+(entry.kind==='restore'?' · відновлення':entry.kind==='merge'?' · злиття':'')+(o.disabled?' · поточна':'');select.append(o)}const first=[...select.options].find(o=>!o.disabled);if(first)select.value=first.value;note(first?'Оберіть попередню версію.':'Попередніх версій ще немає.');}
@@ -2572,8 +2579,8 @@ function finishMerged(raw,remote,rev){
  if(current===raw||current===server)return accept(server,rev);
  const merged=roomRebase(raw,current,server);
  if(!merged)return false;
- if(!bridge().apply(checked(merged)))return false;
- baseline=server;revision=rev;settleInk();lastSent=null;conflicted=false;pushPending=true;
+ if(!putFromRoom(checked(merged),server,()=>{baseline=server}))return false;
+ revision=rev;settleInk();lastSent=null;conflicted=false;pushPending=true;
  paintSync('Очікують збереження локальні зміни.');return true;
 }
 async function writeLocal(local,old){const raw=checked(local);

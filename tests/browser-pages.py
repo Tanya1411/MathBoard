@@ -304,6 +304,12 @@ try:
         teacher.wait_for_function("document.querySelector('#mb-page-menu .go').textContent==='Початок'")
         assert teacher.evaluate("document.querySelector('#mb-page-menu .list').scrollTop") == down, "a redraw keeps the place in the list"
         last.click()
+        # On a phone held sideways nothing lies over the menu, and its last button can be scrolled to.
+        teacher.set_viewport_size({"width": 750, "height": 342})
+        teacher.wait_for_timeout(400)
+        assert teacher.evaluate("""()=>{const m=document.querySelector('#mb-page-menu'),r=m.getBoundingClientRect();
+          const at=[.05,.2,.35,.5,.65,.8,.95];return at.every(x=>at.every(y=>m.contains(document.elementFromPoint(r.left+r.width*x,r.top+r.height*y))))}"""), "something covers the menu"
+        teacher.locator("#mb-page-menu [data-add]").click(trial=True)
         teacher.set_viewport_size({"width": 1366, "height": 768})
 
         # The next and the previous block without the menu, for both; the ends of the list have no way further.
@@ -313,7 +319,7 @@ try:
         pupil.wait_for_function("JSON.parse(mb311RoomBoard.read()).lessonV4.pages[0].blocks?.length===3", timeout=10000)
         for page in (teacher, pupil):
             go(page, 2)
-            assert not page.locator("#mb18-page-pill [data-step]").first.is_visible(), "no blocks, no buttons"
+            page.locator("#mb18-page-pill [data-step]").first.wait_for(state="hidden")  # no blocks, no buttons
             go(page, 0)
             back, ahead = page.locator("#mb18-page-pill [data-step='-1']"), page.locator("#mb18-page-pill [data-step='1']")
             ahead.and_(page.locator("[title*='Правило'],[aria-label*='Правило']")).wait_for()
@@ -358,6 +364,11 @@ try:
         assert not reveal.count()
         print("PASS answers only the teacher sees", flush=True)
 
+        # What the teacher has added in front of the pupil stays the teacher's when the pupil writes next.
+        draw(pupil, "pen", 520)
+        wait_for(lambda: len(stored(owner)["pages"][2]) == 5, pupil)
+        assert [bool(o.get("studentWork")) for o in stored(owner)["pages"][2] if o["type"] == "pen"].count(False) == 1, stored(owner)["pages"][2]
+        teacher.wait_for_function("JSON.parse(mb78CloudBoard.snapshot()).pages[2].length===5")
         # The pupil's writing goes, the task and the teacher's writing stay, and undo brings the writing back.
         teacher.click("#mb-page-blocks")
         teacher.locator("#mb-page-menu [data-clear]").click()
@@ -368,7 +379,7 @@ try:
         pupil.wait_for_function("JSON.parse(mb311RoomBoard.read()).pages[2].length===2", timeout=10000)
         teacher.click("#mb-page-blocks")
         teacher.keyboard.press("Control+z")
-        wait_for(lambda: len(stored(owner)["pages"][2]) == 4, teacher)
+        wait_for(lambda: len(stored(owner)["pages"][2]) == 5, teacher)
         print("PASS clearing only the pupil's work", flush=True)
         go(teacher, 0)
 
