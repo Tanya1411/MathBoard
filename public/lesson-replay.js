@@ -227,7 +227,7 @@ dialog#mb-replay{position:fixed!important;inset:0!important;box-sizing:border-bo
 #mb-replay input{flex:1 1 80px;min-width:0;height:40px;margin:0;accent-color:#e0b93a}
 #mb-replay output{flex:none;font-variant-numeric:tabular-nums;white-space:nowrap}
 #mb-replay-open{margin:0;padding:7px 12px;min-height:40px;font:650 13px system-ui;background:var(--panel,#fff);color:var(--ink,#151525);border:1px solid var(--line,#8f98a4);border-radius:9px;box-shadow:0 2px 8px #070a1c26;cursor:pointer}
-body>#mb-replay-open{position:fixed;right:12px;bottom:113px;z-index:1001}
+body>#mb-replay-open{position:fixed;right:12px;bottom:calc(113px + var(--mb-lift,0px));z-index:1001}
 body:is(.lesson-presenting,.mb128-student-mode,.mb939-classroom) #mb-replay-open{display:none}
 @media(max-width:600px){#mb-replay :is(header,footer){padding:6px 8px;gap:6px}#mb-replay header strong{display:none}#mb-replay footer{flex-wrap:wrap}#mb-replay footer input{order:-1;flex:1 0 100%;height:32px}#mb-replay footer output{flex:1}}
 `}));

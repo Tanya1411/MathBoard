@@ -82,6 +82,12 @@ INK = """()=>{const c=document.querySelector('#mb-replay canvas'),d=c.getContext
  for(let i=0;i<d.length;i+=4){if(d[i+2]>d[i]+90)blue++;if(d[i]>d[i+2]+90&&d[i]>d[i+1]+90)red++;if(d[i+1]>d[i]+90&&d[i+1]>d[i+2]+60)green++}return {blue,red,green}}"""
 
 
+COVERED = """()=>{const seen=s=>[...document.querySelectorAll(s)].filter(e=>e.checkVisibility()&&e.getBoundingClientRect().width>3);
+ const floats=seen('#mb311-sync-badge,#mb-room-participant button,#mb-replay-open,#mb-room-places,body>#mb-room-access'),bars=seen('#mb18-page-pill,#page-strip,#view-controls,#mb19-quick-dock');
+ const hit=(a,b)=>{const x=a.getBoundingClientRect(),y=b.getBoundingClientRect();return Math.min(x.right,y.right)-Math.max(x.left,y.left)>1&&Math.min(x.bottom,y.bottom)-Math.max(x.top,y.top)>1};
+ return floats.flatMap((a,i)=>[...bars,...floats.slice(i+1)].filter(b=>hit(a,b)).map(b=>[a.id||a.textContent,b.id||b.textContent]))}"""
+
+
 def seek(page, part):
     page.evaluate("p=>{const s=document.querySelector('#mb-replay input');s.value=s.max*p;s.dispatchEvent(new Event('input',{bubbles:true}))}", part)
     page.wait_for_timeout(700)
@@ -198,6 +204,25 @@ try:
         # The teacher: a failed connection offers another try; the red line far away is brought into view.
         teacher.locator("#mb-replay-open").wait_for()
         shot(teacher, "desk-button")
+        # The strip of pages below the board and the video panel beside it leave every floating button free.
+        for who in (teacher, pupil):
+            for step in ("[data-mb18-strip]", "#mb-livekit-open", "[data-mb18-strip]"):
+                assert who.evaluate(COVERED) == [], who.evaluate(COVERED)
+                who.evaluate("s=>[...document.querySelectorAll(s)].find(b=>b.checkVisibility())?.click()", step)
+                who.wait_for_timeout(500)
+            assert who.evaluate(COVERED) == [], who.evaluate(COVERED)
+            who.evaluate("document.querySelector('#mb-livekit-panel [data-close]')?.click()")
+        # The lesson on a shared board can be recorded: the teacher's button stands before the search, as on their own board.
+        record = teacher.locator("#mb-recorder")
+        assert record.inner_text() == "Запис"
+        left, search, access = [teacher.locator(x).bounding_box() for x in ("#mb-recorder", "#mb18-search-btn", "#mb-room-access")]
+        assert 0 <= search["x"] - left["x"] - left["width"] < 20 and search["x"] < access["x"] and abs(left["y"] - search["y"]) < 3, (left, search, access)
+        record.click()
+        teacher.wait_for_function("document.querySelector('#mb-recorder').textContent.includes('Стоп 00:02')")
+        with teacher.expect_download() as saved:
+            record.click()
+        assert os.path.getsize(saved.value.path()) > 10000
+        assert not pupil.locator("#mb-recorder").is_visible()
         broken.append("replay-read")
         teacher.locator("#mb-replay-open").click()
         teacher.locator("#mb-replay").get_by_role("button", name="Повторити").click()

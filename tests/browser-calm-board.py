@@ -53,10 +53,11 @@ try:
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         # Few buttons at the start, none of them beyond the edge, and most of the screen is the board.
+        # A wide screen also keeps the row of colours, as the teacher wants it always at hand.
         for width, height, touch, mobile, most, share in ((1440, 900, False, False, 45, .85), (1280, 720, False, False, 45, .82), (1024, 768, True, False, 45, .8),
                                                           (390, 664, True, True, 22, .8), (320, 568, True, True, 22, .78), (844, 390, True, True, 24, .8)):
             page = open_board(browser, width, height, touch, mobile)
-            shown, board = page.evaluate(SHOWN), page.locator("#c").bounding_box()
+            shown, board = page.evaluate(SHOWN) - page.locator("#mb-quick-colors button:visible").count(), page.locator("#c").bounding_box()
             assert shown <= most, (width, shown)
             assert board["height"] >= height * share, (width, board)
             assert page.evaluate(RIGHT), width
@@ -65,16 +66,17 @@ try:
         page = open_board(browser, 1440, 900)
         tool = lambda name: page.locator(f'.mb669-tool[aria-label="{name}"]')
         place = tool("Моделі").bounding_box()
-        # Colours come with a drawing tool; the tools themselves never move.
+        # On a wide screen the colours are always there; choosing a tool moves neither them nor the tools.
+        palette = page.locator("#mb-quick-colors").bounding_box()
         tool("Відрізок").click()
-        assert page.locator("#mb-quick-colors").is_visible() and tool("Моделі").bounding_box() == place
+        assert page.locator("#mb-quick-colors").bounding_box() == palette and tool("Моделі").bounding_box() == place
         tool("Олівець").click()
-        assert page.locator("#mb-quick-colors").is_visible() and tool("Моделі").bounding_box() == place
+        assert page.locator("#mb-quick-colors").bounding_box() == palette and tool("Моделі").bounding_box() == place
         drag(page, (300, 300), (500, 300))
         tool("Вибір").click()
         page.mouse.click(1000, 600)
         page.wait_for_timeout(200)
-        assert not tool("Видалити").is_visible() and not page.locator("#mb-quick-colors").is_visible()
+        assert not tool("Видалити").is_visible() and page.locator("#mb-quick-colors").bounding_box() == palette
         page.mouse.click(400, 300)
         tool("Дублювати").click()
         assert objects(page) == 2 and tool("Моделі").bounding_box() == place

@@ -74,9 +74,9 @@ try:
         assert page.locator("#mb674-view-pop select:visible").count() == 2
         assert not page.locator("#mb141-settings").is_visible()
         page.click("#mb674-view-btn")
-        # Colours, copying and deleting appear when there is something to use them on.
+        # Colours are always at hand on a wide screen; copying and deleting appear when there is something to use them on.
         duplicate = page.locator('.mb669-tool[aria-label="Дублювати"]')
-        assert not page.locator("#mb-quick-colors").is_visible() and not duplicate.is_visible()
+        assert page.locator("#mb-quick-colors").is_visible() and not duplicate.is_visible()
         page.click('.mb669-tool[aria-label="Олівець"]')
         page.click("#mb-quick-colors button:nth-child(2)")
         assert page.locator("#colors .sw.on").get_attribute("data-c") == "#d92d20"
