@@ -8,11 +8,11 @@ const end=source.indexOf(' function toggleAllStatus(',start);
 assert.ok(start>=0&&end>start);
 assert.match(source, /data-drive-status-signin hidden/);
 assert.match(source, /querySelector\('\[data-drive-status-signin\]'\)\.onclick=openStatusAccount/);
-function fixture({auth=false,online=true,allowed=true,shared=false,active=false,unified=true}={}){
+function fixture({auth=false,online=true,allowed=true,shared=false,active=false,unified=true,room=null}={}){
  const calls=[],elements={};
  for(const key of ['title','detail','signin','retry','recover'])elements['[data-drive-status-'+key+']']={};
  const context=vm.createContext({
-  allAllowed:()=>allowed,authOK:()=>auth,URLSearchParams,
+  allAllowed:()=>allowed,roomCopy:()=>room,authOK:()=>auth,URLSearchParams,
   location:{search:shared?'?mbSharedCopy=1':''},navigator:{onLine:online},
   window:unified?{mbUnifiedAccount:{active:()=>active,open:()=>calls.push('account')}}:{},
   allStatusPanel:{querySelector:k=>elements[k]},allStatusLastState:null,
@@ -27,6 +27,8 @@ function fixture({auth=false,online=true,allowed=true,shared=false,active=false,
 let f=fixture();assert.equal(f.button.hidden,false);assert.equal(f.button.disabled,false);assert.match(f.button.textContent,/Увійти/);assert.equal(f.retry.hidden,true);f.context.openStatusAccount();assert.deepEqual(f.calls,['close','account']);
 f=fixture({active:true});assert.match(f.button.textContent,/Відновити/);f.context.openStatusAccount();assert.deepEqual(f.calls,['close','account']);
 f=fixture({unified:false});f.context.openStatusAccount();assert.deepEqual(f.calls,['close','save']);
+// On a shared board the teacher gets the same way to sign in.
+f=fixture({allowed:false,room:{}});assert.equal(f.button.hidden,false);f.context.openStatusAccount();assert.deepEqual(f.calls,['close','account']);
 for(const opts of [{auth:true},{allowed:false},{shared:true},{online:false}]){
  f=fixture(opts);assert.ok(f.button.hidden||f.button.disabled);f.context.openStatusAccount();assert.deepEqual(f.calls,[]);
  if(opts.auth)assert.equal(f.retry.hidden,false);

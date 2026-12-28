@@ -2578,7 +2578,7 @@ async function matchesStart(stamp){
 }
 function checked(raw,limit=roomStore&&inWorkspace()?roomStore.board:maxBoard){window.mb78CloudBoard.validate(raw);const out=canonical(raw);if(new Blob([out]).size>limit)throw Error(limit===maxBoard?'Урок перевищує 512 КіБ. Збережіть JSON локально.':'Дошка заповнена. Видаліть непотрібні сторінки, щоб зберегти нові записи.');return out}
 function paintSync(message){syncMessage=message||'';if(dialog&&session&&q('[data-feedback]').open)renderFeedback();drawFeedbackMarkers();if(dialog?.querySelector('[data-board-status]'))q('[data-board-status]').textContent=syncMessage;if(badge){const modeLabel=!session||confirmedModeRoom!==session.room?'Дошка':roomMode==='demo'?(session.role==='owner'?(session.permanent?session.label+' · ':'')+'Пише вчитель':canEdit?'Пише вчитель · Можна писати':'Пише вчитель · Перегляд'):canEdit?(session.permanent&&session.role==='owner'&&session.label||'Пишемо разом'):'Перегляд';
- badge.textContent=modeLabel+' · '+(conflicted?'Конфлікт':stopped?'Зупинено':baseline===null?(message.startsWith('Очікуємо')?'Очікуємо на дошку вчителя':'Підключення'):message.startsWith('Синхронізовано')||message.startsWith('Серверна версія')||message.startsWith('Прийнято')?'Збережено':message.startsWith('Передавання')?'Передавання…':message.startsWith('Очікують')?'Є зміни':message.startsWith('Немає мережі')?'Офлайн':'Перевірте стан');badge.toggleAttribute('data-calm',badge.textContent.endsWith('· Збережено'));badge.title=syncMessage;badge.setAttribute('aria-label',badge.textContent+'. '+syncMessage)}}
+ badge.textContent=modeLabel+' · '+(conflicted?'Конфлікт':stopped?'Зупинено':baseline===null?(message.startsWith('Очікуємо')?'Очікуємо на дошку вчителя':'Підключення'):message.startsWith('Синхронізовано')||message.startsWith('Серверна версія')||message.startsWith('Прийнято')?'Збережено':message.startsWith('Передавання')?'Передавання…':message.startsWith('Очікують')?'Є зміни':message.startsWith('Немає мережі')?'Офлайн':'Перевірте стан');badge.toggleAttribute('data-calm',badge.textContent.endsWith('· Збережено'));badge.title=syncMessage;badge.setAttribute('aria-label',badge.textContent+'. '+syncMessage)}window.mbSharedDrive?.changed?.()}
 function scheduleSync(ms=delay){if(stopped||!inWorkspace()){clearTimeout(syncTimer);syncDue=0;return;}const now=Date.now(),due=now+Math.max(0,ms,(tick.retryAt||0)-now);if(syncDue>0&&syncDue<=due)return;clearTimeout(syncTimer);syncDue=due;syncTimer=setTimeout(()=>{syncDue=0;syncTimer=null;tick()},Math.max(0,due-Date.now()));}
 async function downloadLocal(){let raw=bridge().read();if(photos())raw=await photos().whole(raw).catch(()=>photos().fill(raw));const a=document.createElement('a'),u=URL.createObjectURL(new Blob([raw],{type:'application/json'}));a.href=u;a.download=(window.mbLasting.name().replace(/[\\/:*?"<>|]+/g,' ').trim()+' MathBoard-room-local.json').trim();a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 // The server's answer decides whether the board is still there; a closed one is forgotten by status().
@@ -2940,22 +2940,42 @@ function installParticipantStyle(){
  document.head.append(css);
 }
 // The teacher's own Drive gets a copy of the shared board under the name of the pupil or group, about once a minute.
-let copied=null,copyAt=0,copying=null,copyText='';
-function paintCopy(){const el=dialog?.querySelector('[data-drive-copy]');if(el){el.textContent=copyText;el.hidden=!copyText}}
-function copyToDrive(now=false){
+let copied=null,copyAt=0,copying=null,copyText='',copyError='',copiedAt=0,copyFile='';
+const copyAllowed=()=>inWorkspace()&&session?.role==='owner'&&(session.kind||'standard')==='standard'&&!!session.label;
+function paintCopy(){const el=dialog?.querySelector('[data-drive-copy]');if(el){el.textContent=copyText;el.hidden=!copyText}window.mbSharedDrive?.changed?.()}
+// asked: the teacher pressed the button, so an unchanged or empty board is saved as well.
+function copyToDrive(now=false,asked=false){
  if(copying)return copying;
  const current=session,raw=baseline,drive=window.mbSharedDrive;
- if(!inWorkspace()||current?.role!=='owner'||(current.kind||'standard')!=='standard'||!current.label||raw===null||raw===copied||conflicted||!now&&Date.now()-copyAt<60000)return Promise.resolve();
- if(!JSON.parse(raw).pages.some(p=>p.length))return Promise.resolve();
+ if(!copyAllowed()||raw===null||conflicted||!asked&&(raw===copied||!now&&Date.now()-copyAt<60000))return Promise.resolve();
+ if(!asked&&!JSON.parse(raw).pages.some(p=>p.length))return Promise.resolve();
  if(!drive?.ready()){copyText='Копія на Google Диску: немає доступу до Диска.';paintCopy();return Promise.resolve();}
  copyAt=Date.now();
  copying=(async()=>{
   const whole=photos()?await photos().whole(raw):raw;
-  await drive.save({key:(await snapshotFingerprint(current.room)).slice(0,32),name:current.label,raw:whole,once:!current.permanent});
-  copied=raw;copyText='Копія на Google Диску, папка MathBoard: '+new Date().toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit'});
- })().catch(e=>{copyText='Копію на Google Диску не оновлено. '+(e.message||'')}).finally(()=>{copying=null;paintCopy()});
+  copyFile=await drive.save({key:(await snapshotFingerprint(current.room)).slice(0,32),name:current.label,raw:whole,once:!current.permanent});
+  copied=raw;copyError='';copiedAt=Date.now();copyText='Копія на Google Диску, папка MathBoard: '+new Date().toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit'});
+ })().catch(e=>{copyError=e.message||'Немає зв’язку з Google Диском.';copyText='Копію на Google Диску не оновлено. '+copyError}).finally(()=>{copying=null;paintCopy()});
+ paintCopy();
  return copying;
 }
+window.mbRoomCopy=Object.freeze({
+ available:copyAllowed,
+ state:()=>({saving:!!copying,error:copyError,at:copiedAt,pending:baseline!==null&&baseline!==copied&&JSON.parse(baseline).pages.some(p=>p.length)}),
+ // Saves what is on the screen: the last lines first go to the server, as the copy is made from the confirmed board.
+ async save(){
+  await copying;
+  const until=Date.now()+15000;
+  while(baseline===null||canonical(boardNow())!==baseline){
+   if(conflicted||stopped)throw Error('Спочатку відновіть зв’язок зі спільною дошкою.');
+   if(Date.now()>until)throw Error('Спільна дошка ще не передала останні зміни на сервер. Перевірте інтернет.');
+   requestSync();await new Promise(r=>setTimeout(r,250));
+  }
+  await copying;await copyToDrive(true,true);
+  if(copyError)throw Error(copyError);
+  return copyFile;
+ }
+});
 // Before the board is left or erased its last lines get a few seconds to reach the Drive.
 const lastCopy=async()=>{await copying;await copyToDrive(true)};
 const copyBeforeLeaving=()=>Promise.race([lastCopy(),new Promise(r=>setTimeout(r,6000))]);

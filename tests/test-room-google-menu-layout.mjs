@@ -18,12 +18,15 @@ assert.ok(source.includes("window.addEventListener('resize',scheduleGoogleButton
 assert.ok(source.includes('syncGoogleButtons();return true;'));
 const start=source.indexOf('function syncGoogleButtons(){'),end=source.indexOf('function registerGoogleService(',start);
 assert.ok(start>=0&&end>start);
-let checks=0,writes=0,blocked=true;
+let checks=0,writes=0,blocked=true,room=false;
 const button={get hidden(){return this.value||false;},set hidden(v){writes++;this.value=v;}};
 const right={closest:()=>({classList:{contains:()=>false}})};
-const d=vm.createContext({document:{querySelector:()=>right,getElementById:()=>null,body:{classList:{contains:()=>false}}},googleButtons:new Map([['first',button],['second',{hidden:true}]]),googleBlocked:()=>{checks++;return blocked;}});
+const d=vm.createContext({document:{querySelector:()=>right,getElementById:()=>null,body:{classList:{contains:()=>false}}},googleButtons:new Map([['first',button],['second',{hidden:true}]]),googleBlocked:()=>{checks++;return blocked;},roomSave:id=>id==='mb661-google-save'&&room});
 vm.runInContext(source.slice(start,end),d);
 d.syncGoogleButtons();assert.equal(checks,1);assert.equal(writes,1);
 d.syncGoogleButtons();assert.equal(checks,2);assert.equal(writes,1);
 blocked=false;d.syncGoogleButtons();assert.equal(checks,3);assert.equal(writes,2);
+// The teacher of a shared board keeps only the save button.
+blocked=room=true;const save={hidden:true};d.googleButtons.set('mb661-google-save',save);
+d.syncGoogleButtons();assert.equal(save.hidden,false);assert.equal(button.hidden,true);
 console.log('Google toolbar layout checks are coalesced and visibility is evaluated once');

@@ -27,7 +27,7 @@ server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=str(ROOT
 threading.Thread(target=server.serve_forever, daemon=True).start()
 base = f"http://127.0.0.1:{server.server_port}"
 api = subprocess.Popen(["node", str(ROOT / "tests/room-browser-api.mjs")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
-files, sent = {}, []
+files, sent, broken = {}, [], []
 
 
 def add(name, parent="root", tag="", mime="application/json", raw="", **extra):
@@ -56,6 +56,8 @@ def google(r):
     args = {k: v[0] for k, v in parse_qs(url.query).items()}
     done = lambda data, status=200: r.fulfill(status=status, headers=cors, json=data)
     fid = unquote(url.path.split("/files/")[1]) if "/files/" in url.path else ""
+    if broken:
+        return done({"error": {"errors": [{"reason": "storageQuotaExceeded"}]}}, 403)
     if url.path.endswith("/about"):
         return done({"user": {"permissionId": "teacher"}})
     if fid == "generateIds":
@@ -141,6 +143,14 @@ def inside(name):
     return [f for f in files.values() if f["name"] == name and f["parents"] == [folder]]
 
 
+def press_save(page):
+    page.locator("#mb18-board-btn").click()
+    # What cannot be used here is not shown.
+    page.locator("#mb661-google-save").click()
+    page.wait_for_function("/збережено/i.test(document.getElementById('mb-drive-note')?.textContent)")
+    return page.locator("#mb-drive-note")
+
+
 def leave(page):
     page.locator("#mb311-sync-badge").click()
     page.locator("#mb310-rooms [data-personal]").click()
@@ -173,6 +183,17 @@ try:
         line(page, 300)
         page.evaluate("mb97SaveBeforeReload();mb710Drive.ensure('default')")
         until(page, lambda: len(json.loads(inside("Дошка 1.json")[0]["raw"])["pages"][0]) == 2)
+        # The button in the menu says what has happened, also when nothing has changed since the last save.
+        note = press_save(page)
+        folder = next(f["id"] for f in files.values() if f["mimeType"] == FOLDER and f["name"] == "MathBoard")
+        assert "✓ Збережено на Google Диску: «Дошка 1.json»" in note.inner_text(), note.inner_text()
+        assert note.locator("a").get_attribute("href") == "https://drive.google.com/drive/folders/" + folder
+        broken.append(1)
+        assert "Не збережено на Google Диск." in press_save(page).inner_text()
+        broken.clear()
+        note.get_by_text("Спробувати ще раз").click()
+        page.wait_for_function("document.getElementById('mb-drive-note')?.textContent.startsWith('✓')")
+        note.get_by_text("Закрити").click()
         print("PASS personal boards and older files are in the MathBoard folder", flush=True)
 
         page.evaluate("mbStudents.openBoard({name:'Марко'},{})")
@@ -182,20 +203,36 @@ try:
         line(page, 200)
         until(page, lambda: inside("Марко.json"), 40)
         page.wait_for_timeout(500)
+        # The same button and the same state at the top as on a personal board; opening a lesson from the Drive is not offered here.
         line(page, 300)
+        page.locator("#mb18-board-btn").click()
+        assert page.locator("#mb661-google-save").is_visible() and not page.locator("#mb78-google-btn").is_visible()
+        page.locator("#mb18-board-btn").click()
+        broken.append(1)
+        assert "Не збережено на Google Диск." in press_save(page).inner_text()
+        page.wait_for_function("document.getElementById('mb721-save-indicator').dataset.state==='error'")
+        broken.clear()
+        note = press_save(page)
+        page.wait_for_function("document.getElementById('mb-drive-note')?.textContent.startsWith('✓')")
+        assert "«Марко.json»" in note.inner_text() and note.locator("a").get_attribute("href").endswith("/" + folder)
+        assert len(json.loads(inside("Марко.json")[0]["raw"])["pages"][0]) == 2, "the button saves the last line at once"
+        page.wait_for_function("document.getElementById('mb721-save-indicator').textContent.startsWith('✓ Збережено')")
+        assert page.locator("#mb721-save-indicator").is_visible()
+        note.get_by_text("Закрити").click()
+        line(page, 360)
         page.wait_for_timeout(4000)
         leave(page)
         copy = inside("Марко.json")
         assert len(copy) == 1 and copy[0]["appProperties"]["mmcoMathBoard"] == "shared-board-v1"
-        assert len(json.loads(copy[0]["raw"])["pages"][0]) == 2, "the last line did not reach the Drive"
+        assert len(json.loads(copy[0]["raw"])["pages"][0]) == 3, "the last line did not reach the Drive"
         # Another device knows nothing of the file and still finds it.
         page.evaluate("for(const k of Object.keys(localStorage))if(k.startsWith('mathboard-drive-shared-v1:')||k.startsWith('mathboard-drive-folder-v1:'))localStorage.removeItem(k)")
         page.evaluate("mbStudents.openBoard(mbStudents.boardChoices()[0],{})")
         page.wait_for_url("**mbOnlineRoom=**")
         ready(page)
-        page.wait_for_function("JSON.parse(mb311RoomBoard.read()).pages[0].length===2")
+        page.wait_for_function("JSON.parse(mb311RoomBoard.read()).pages[0].length===3")
         line(page, 400)
-        until(page, lambda: len(json.loads(inside("Марко.json")[0]["raw"])["pages"][0]) == 3, 40)
+        until(page, lambda: len(json.loads(inside("Марко.json")[0]["raw"])["pages"][0]) == 4, 40)
         assert len(inside("Марко.json")) == 1
         assert sum(f["mimeType"] == FOLDER and f["name"] == "MathBoard" for f in files.values()) == 1
         assert not [s for s in sent if "Марко" in s], "the name reached the server"
