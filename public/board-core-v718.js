@@ -13771,6 +13771,8 @@ window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount,titleFor:o=>o.type==
  const isRaised=(b,base,tall,hand=tall)=>b.cy<base-tall*.6&&(b.h<tall*.85&&b.Y<base-tall*.35||b.h<Math.max(tall,hand*.85)&&b.Y<base-tall*.5)||isSmallPower(b,base,tall);
  // Many people write the power low, with its bottom only a third of the way up the digit.
  const isSmallPower=(b,base,tall)=>b.h<tall*.66&&b.h>tall*.25&&b.cy<base-tall*.5&&b.Y<base-tall*.25;
+ // A plus or an equals sign by its shape, wherever it stands.
+ const isPlusOrEquals=(ss,p,tall)=>{if(p.ids.length!==2)return false;const flat=q=>q.w>=tall*.15&&q.w<=tall*1.1&&q.h<=q.w*.45,parts=p.ids.map(i=>bounds([ss[i]])),[u,v]=flat(parts[0])?parts:[parts[1],parts[0]];return flat(u)&&(flat(v)&&Math.abs(u.cx-v.cx)<Math.max(u.w,v.w)*.5||v.w<=v.h*.5&&Math.abs(v.cx-u.cx)<u.w*.3&&Math.abs(v.cy-u.cy)<v.h*.3)};
  // Plus, minus, equals and other small signs that float above the line stand at half the height of digits.
  function isOperator(ss,p,base,tall){
   const b=p.b,parts=p.ids.map(i=>bounds([ss[i]])),flat=q=>q.w>=tall*.15&&q.w<=tall*1.1&&q.h<=q.w*.45;
@@ -13779,11 +13781,7 @@ window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount,titleFor:o=>o.type==
   // The bar of ÷ with a dot above and a dot below.
   if(parts.length===3){const k=parts.findIndex(flat),dots=parts.filter((_,i)=>i!==k);if(k>=0&&isColon(dots[0],dots[1],tall)&&(dots[0].cy-parts[k].cy)*(dots[1].cy-parts[k].cy)<0)return true}
   if(parts.length===1&&flat(b))return b.cy>=base-tall*.7;
-  if(parts.length===2&&b.cy>base-tall*.85){
-   const [u,v]=flat(parts[0])?parts:[parts[1],parts[0]];
-   if(flat(u)&&flat(v)&&Math.abs(u.cx-v.cx)<Math.max(u.w,v.w)*.5)return true;
-   if(flat(u)&&v.w<=v.h*.5&&Math.abs(v.cx-u.cx)<u.w*.3&&Math.abs(v.cy-u.cy)<v.h*.3)return true;
-  }
+  if(b.cy>base-tall*.85&&isPlusOrEquals(ss,p,tall))return true;
   return b.h<tall*.65&&base-b.Y>=tall*.18&&b.cy>base-tall*.6;
  }
  // Columns for signs written left to right. Dots stay at the corner of the previous cell and powers
@@ -13881,7 +13879,7 @@ window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount,titleFor:o=>o.type==
    lifted=p=>!drifted&&(isSmallPower(p.b,base,tall)||p.b.h<tall*.9&&p.b.Y<base-tall*.55),
    near=p=>!bracket(p)&&!lifted(p)&&p.b.h>=wrote*.45&&!hangs(p)&&Math.min(Math.abs(base-p.b.Y),Math.abs(prior.sourceBase-p.b.Y))<=Math.max(g*.48,wrote*.36),bodies=fresh.filter(near),line=quant(bodies.map(p=>p.b.Y),.5)||(drifted?prior.sourceBase:base);
   let run=[];const place=()=>{if(!run.length)return;
-   const before=kept.filter(q=>q.b.cx<run[0].b.cx).sort((a,b)=>b.b.X-a.b.X)[0]||null,spots=cellColumns(run,{bracket,tall:wrote,hand:Math.max(hand,wrote),full:tall,scale,cell,left,base:line,taken,before,reach:before?writtenEdge(before.ids):-Infinity,start:p=>Math.round((p.b.cx-left)/cell-.5),sign:(p,l)=>isOperator(ss,p,l,wrote)||drifted&&isOperator(ss,p,base,wrote)});
+   const before=kept.filter(q=>q.b.cx<run[0].b.cx).sort((a,b)=>b.b.X-a.b.X)[0]||null,spots=cellColumns(run,{bracket,tall:wrote,hand:Math.max(hand,wrote),full:tall,scale,cell,left,base:line,taken,before,reach:before?writtenEdge(before.ids):-Infinity,start:p=>Math.round((p.b.cx-left)/cell-.5),sign:(p,l)=>isOperator(ss,p,l,wrote)||drifted&&isOperator(ss,p,base,wrote)||p.b.w>=tall*.35&&p.b.cy>base-tall&&isPlusOrEquals(ss,p,wrote)});
    for(const p of run){const spot=spots.get(p),at=left+spot.at,body=bodies.includes(p),even=body?evenHeight(p.b.h*scale,tall):1;
     if(spot.bracket)for(const i of p.ids)ss[i]=placeBracket(ss[i],p.b,at,base,tall,scale,cell);
     else for(const i of p.ids)ss[i]=ss[i].map(v=>spot.mid?{x:at+(v.x-p.b.cx)*scale,y:base-tall/2+(v.y-p.b.cy)*scale}:spot.k?{x:at+(v.x-p.b.cx)*scale*spot.k,y:base-spot.lift+(v.y-p.b.Y)*scale*spot.k}:({x:at+(v.x-p.b.cx)*scale*even,y:base+(body?(v.y-p.b.Y)*even:v.y-line)*scale}));
