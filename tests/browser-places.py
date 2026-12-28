@@ -274,6 +274,108 @@ try:
         chip(small, "Назад · стор. 1")
         reachable(small)
         print("PASS teacher's phone", flush=True)
+        for page in (phone, laptop, small, teacher):
+            page.context.close()
+
+        # Teacher and pupil see the same place with nothing to switch on, while both may write.
+        room = call(action="create", teacherToken="fixture")
+        owner = {"room": room["room"], "token": room["token"]}
+        call(action="board-write", base=0, raw=json.dumps({"pi": 0, "pages": [[], [], []]}), **owner)
+        guest = call(action="join", room=room["room"], token=room["invite"])
+        call(action="role-set", id=next(m["id"] for m in call(action="status", **owner)["members"] if m["role"] != "owner"), role="editor", **owner)
+        teacher = member(browser, room, room["token"], "owner", viewport={"width": 1366, "height": 768})
+        look(teacher, 1, 900, 500)
+        teacher.wait_for_timeout(800)
+        pupil = member(browser, room, guest["token"], "editor", viewport={"width": 1100, "height": 720})
+        same = "v=>{const c=mb311RoomBoard.cursorView(),w=mb311RoomBoard.presentationView();return c.page===v.page&&Math.abs(w.x-v.x)<2&&Math.abs(w.y-v.y)<2&&w.w>=v.w-3&&w.h>=v.h-3}"
+        together = lambda a=None, b=None: (b or pupil).wait_for_function(same, arg=view(a or teacher), timeout=9000)
+        near_by = lambda a, b: b.wait_for_function("v=>{const c=mb311RoomBoard.cursorView(),w=mb311RoomBoard.presentationView();return c.page===v.page&&Math.abs(w.x-v.x)<40&&Math.abs(w.y-v.y)<40}", arg=view(a), timeout=9000)
+        back = pupil.locator("#mb-room-participant [data-roam]")
+        together()
+        assert not back.is_visible(), "nothing to press while both see the same"
+        teacher.mouse.move(600, 400)
+        teacher.mouse.wheel(0, 260)
+        teacher.wait_for_timeout(600)
+        together()
+        teacher.locator("#mb18-page-pill [data-mb18-next]").click()
+        together()
+        # Writing by either of them moves nothing.
+        for page in (pupil, teacher):
+            page.evaluate("mb19.selectTool('pen')")
+            page.wait_for_timeout(600)
+            place = view(page)
+            page.mouse.move(500, 300)
+            page.mouse.down()
+            page.mouse.move(640, 330, steps=8)
+            page.mouse.up()
+            page.wait_for_timeout(1500)
+            assert view(page) == place
+            together()
+        assert all(len(json.loads(p.evaluate("mb311RoomBoard.read()"))["pages"][2]) == 2 for p in (pupil, teacher))
+        # A pupil who zooms in to write stays there; the teacher's next step brings the pupil back.
+        look(pupil, 2, 300, 300, 300, 200)
+        back.wait_for()
+        near = view(pupil)
+        pupil.wait_for_timeout(4500)
+        assert view(pupil) == near
+        shot(pupil, "uchen-nablyzyv")
+        look(teacher, 0)
+        together()
+        back.wait_for(state="hidden")
+        # A pupil at work on another page is not pulled away and returns with one button.
+        look(pupil, 1)
+        back.wait_for()
+        pupil.wait_for_timeout(4200)
+        look(teacher, 0, 500, 700)
+        teacher.wait_for_timeout(1500)
+        assert view(pupil)["page"] == 1
+        back.click()
+        together()
+        # Another size of the window is not a step of the pupil.
+        pupil.set_viewport_size({"width": 800, "height": 700})
+        pupil.wait_for_timeout(1500)
+        together()
+        assert not back.is_visible()
+        # The teacher's second device goes along, and either of them leads.
+        tablet = member(browser, room, room["token"], "owner", viewport={"width": 1024, "height": 768}, has_touch=True)
+        near_by(teacher, tablet)
+        look(tablet, 2)
+        tablet.evaluate("mbRoomTouch()")
+        near_by(tablet, teacher)
+        near_by(tablet, pupil)
+        look(teacher, 1)
+        teacher.evaluate("mbRoomTouch()")
+        near_by(teacher, tablet)
+        near_by(teacher, pupil)
+        teacher.wait_for_timeout(3000)
+        assert [view(p)["page"] for p in (teacher, tablet, pupil)] == [1, 1, 1], "the devices do not argue"
+        # Taking turns on screens of different shapes does not zoom the board out little by little.
+        zoom = view(teacher)["w"]
+        for page, other in ((tablet, teacher), (teacher, tablet)) * 2:
+            page.evaluate("{const v=mb311RoomBoard.presentationView();mb311RoomBoard.followView(1,{...v,y:v.y+90});mbRoomTouch()}")
+            page.wait_for_timeout(1500)
+            other.wait_for_function("y=>Math.abs(mb311RoomBoard.presentationView().y-y)<40", arg=view(page)["y"], timeout=6000)
+        assert abs(view(teacher)["w"] - zoom) < 1, (zoom, view(teacher))
+        # A phone shows the written part large enough to read, and more of the board once something is added elsewhere.
+        for page in (tablet, pupil):
+            page.context.close()
+        teacher.set_viewport_size({"width": 1366, "height": 768})
+        teacher.evaluate("mb311RoomBoard.goPage(2);mb311RoomBoard.followView(2,{x:676,y:331,w:1352,h:663});mbRoomTouch()")
+        teacher.wait_for_timeout(1500)
+        phone = member(browser, room, guest["token"], "editor", viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+        phone.wait_for_function("mb311RoomBoard.cursorView().page===2&&mb311RoomBoard.presentationView().w<900", timeout=9000)
+        assert not phone.locator("#mb-room-participant [data-roam]").is_visible()
+        shot(phone, "telefon-uchnia")
+        seen = """() => {const v=mb311RoomBoard.presentationView();return JSON.parse(mb311RoomBoard.read()).pages[2].every(o=>o.pts.every(p=>Math.abs(p.x-v.x)<=v.w/2&&Math.abs(p.y-v.y)<=v.h/2))}"""
+        phone.wait_for_function(seen, timeout=5000)
+        teacher.evaluate("mb19.selectTool('pen')")
+        teacher.mouse.move(1200, 500)
+        teacher.mouse.down()
+        teacher.mouse.move(1290, 520, steps=8)
+        teacher.mouse.up()
+        phone.wait_for_function("JSON.parse(mb311RoomBoard.read()).pages[2].length===3", timeout=9000)
+        phone.wait_for_function(seen, timeout=9000)
+        print("PASS teacher and pupil see the same place", flush=True)
         browser.close()
     assert not errors, errors
 finally:

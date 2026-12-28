@@ -114,10 +114,27 @@ def count(page):
     return page.evaluate("JSON.parse(mb311RoomBoard.read()).pages[0].length")
 
 
+def spot(page, x, y):
+    """A pupil's board follows the teacher's view, so the same point lies elsewhere on a screen of another height."""
+    # Another tool may add a row to the toolbar; the board takes its new size a moment later.
+    page.wait_for_function("(()=>{const r=document.querySelector('#c').getBoundingClientRect(),[w,h]=mb311RoomBoard.screenSize().split('x');return Math.abs(r.width-w)<4&&Math.abs(r.height-h)<4})()")
+    return page.evaluate("""([x,y])=>{const v=mb311RoomBoard.presentationView(),r=document.querySelector('#c').getBoundingClientRect(),z=r.width/v.w;
+      return [(x-v.x)*z+r.width/2,(y-v.y)*z+r.height/2,z]}""", [x, y])
+
+
 def ink(page, x, y, w, h):
-    """Dark or coloured pixels in a rectangle of the board."""
+    """Dark or coloured pixels in a rectangle of the board, wherever it is on this screen."""
+    x, y, zoom = spot(page, x, y)
+    w, h = w * zoom, h * zoom
     return page.evaluate("""([x,y,w,h])=>{const c=document.querySelector('#c'),r=c.getBoundingClientRect(),k=c.width/r.width,
       d=c.getContext('2d').getImageData(x*k,y*k,w*k,h*k).data;let n=0;for(let i=0;i<d.length;i+=4)if(d[i+3]>100&&Math.min(d[i],d[i+1],d[i+2])<110)n++;return n}""", [x, y, w, h])
+
+
+def alike(reader, writer, box, extra):
+    """The same picture. A slightly smaller scale of the reader's board makes thin lines paler, never darker."""
+    seen, drawn = ink(reader, *box), ink(writer, *box)
+    scale = spot(reader, 0, 0)[2] / spot(writer, 0, 0)[2]
+    return drawn * min(1, scale) ** 6 - extra < seen < drawn * max(1, scale) ** 6 + extra
 
 
 def until(page, box, test, label):
@@ -131,6 +148,7 @@ def until(page, box, test, label):
 
 
 def at(page, x, y):
+    x, y, _ = spot(page, x, y)
     box = page.locator("#c").bounding_box()
     return box["x"] + x, box["y"] + y
 
@@ -171,7 +189,7 @@ try:
             writer.mouse.up()
             reader.wait_for_function("n=>JSON.parse(mb311RoomBoard.read()).pages[0].length===n", arg=n + 1, timeout=8000)
             reader.wait_for_timeout(300)
-            assert abs(ink(reader, *box) - ink(writer, *box)) < 60, "after saving both boards look the same"
+            assert alike(reader, writer, box, 60), "after saving both boards look the same"
         print("PASS a line is seen while it is written, both ways, and saved once", flush=True)
 
         # The reader is writing too, so the saved board has to wait: the finished line stays visible.
@@ -229,7 +247,7 @@ try:
             reader.wait_for_function("n=>JSON.parse(mb311RoomBoard.read()).pages[0].slice(n).map(o=>o.type).join()==='rtri'", arg=saved, timeout=8000)
             reader.wait_for_timeout(1500)
             assert count(reader) == saved + 1
-            assert abs(ink(reader, *box) - ink(writer, *box)) < 60, "no handwriting is left under the figure"
+            assert alike(reader, writer, box, 60), "no handwriting is left under the figure"
         print("PASS a figure drawn by hand reaches the others as one live figure", flush=True)
 
         # Text is seen letter by letter, both ways; the finished text replaces it without a double.
@@ -256,7 +274,7 @@ try:
             writer.mouse.move(*at(writer, 900, 600))
             tool(writer, "pen")
             reader.wait_for_timeout(400)
-            assert abs(ink(reader, *box) - ink(writer, *box)) < 80, "the saved text looks the same on both boards"
+            assert alike(reader, writer, box, 80), "the saved text looks the same on both boards"
 
         # Escape removes it. Editing an existing text shows the new wording instead of the old one.
         typing(teacher, 640, 160, "Зайве")

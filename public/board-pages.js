@@ -37,9 +37,7 @@ document.head.append($('style',{textContent:`
 .page-card .mb-page-lock:hover:not(:disabled){background:var(--accent-soft);color:var(--ink)}
 .page-card[data-closed] .mb-page-lock{background:var(--mm-fill,#654db5);color:#fff}
 .page-card[data-closed] .page-thumb{opacity:.45}
-#mb-page-state[data-kind=closed]{background:var(--mm-fill,#654db5);color:#fff}
-#mb-page-state[data-kind=look]{background:#ffe27a;color:#211b0e;border-color:#dec150}
-#mb-page-state :is([data-look],[data-back]){background:transparent;color:inherit;border:1px solid currentColor}
+#mb-page-state{background:var(--mm-fill,#654db5);color:#fff}
 #mb-page-state [data-open]{background:#fff;color:#33246f}
 #mb-page-shut{position:absolute;z-index:16;inset:0;box-sizing:border-box;border:5px solid #7c63d1;border-radius:inherit;pointer-events:none}
 body:is(.lesson-presenting,.mb939-classroom,.mb128-student-mode) :is(#mb-page-state,#mb-page-shut,#mb-page-menu,#mb-block-steps,.mb-page-lock){display:none!important}
@@ -71,41 +69,20 @@ function mark(changes){
 }
 const setClosed=(i,closed)=>{if(mark([[i,{closed}]]))api.say(closed?'Сторінку закрито: учень бачить лише її назву.':'Сторінку відкрито для учня.')};
 
-// The teacher may look at the board as a pupil sees it. Any other action brings the usual board back.
-let looking=false;
-const pupilEyes=()=>!!window.mbPupil||looking;
-function look(on){
- if(on===looking)return;
- if(on){closeMenu();if(!api.look(true)){api.say('Завершіть поточну дію та спробуйте ще раз.');return}looking=true}
- else{looking=false;api.look(false)}
- paint();
-}
-const LOOK_KEEPS='#mb-page-state,#mb18-page-pill,#mb-block-steps,#mb-page-menu,#view-controls,.page-cards';
-for(const type of ['pointerdown','dblclick','contextmenu','keydown','paste','drop'])window.addEventListener(type,e=>{
- if(!looking)return;
- const el=e.target?.closest?.bind(e.target);
- if(type==='pointerdown'){if(el&&!el('#c')&&!el('#mb-page-closed')&&(!el(LOOK_KEEPS)||el('[data-mb18-bg],[data-mb18-add],.mb1702-page-delete')))look(false);return}
- if(type==='keydown'&&(e.key==='Tab'||el?.(LOOK_KEEPS)&&['Enter',' '].includes(e.key)))return;
- e.preventDefault();e.stopImmediatePropagation();if(type==='keydown'&&e.key==='Escape')look(false);
-},true);
-// The strip of a page tells the teacher whether pupils see it; under the cover a pupil reads why the page is empty.
+// The teacher and pupils see the same board, so only the exception is named: a page that pupils do not see yet.
+// Under the cover a pupil reads why the page is empty.
 function paintState(page){
- const owner=api.owner(),closedForMe=pupilEyes()&&page.closed;
- // Without pupils and without anything hidden there is nothing to tell.
- if(owner&&(api.shared||api.list().some(p=>p.closed||p.hidden))){
-  const kind=looking?'look':page.closed?'closed':page.hidden?'partly':'open';
-  if(!state){state=$('div',{id:'mb-page-state'});state.setAttribute('role','status');wrap.append(state)}
-  if(state.dataset.kind!==kind){
-   state.dataset.kind=kind;
-   const button=(text,name,title,run)=>{const b=$('button',{type:'button',textContent:text,title});b.dataset[name]='';b.onclick=run;return b};
-   state.innerHTML=icon(kind==='closed'?SHUT:EYE);
-   state.append($('span',{textContent:{look:'Так бачить учень',closed:'Учень не бачить',partly:'Учень бачить, крім прихованого',open:'Учень бачить'}[kind]}));
-   if(kind==='closed')state.append(button('Відкрити','open','Відкрити сторінку для учня',()=>setClosed(api.page,false)));
-   state.append(looking?button('Повернутися','back','Повернутися до своєї дошки',()=>look(false)):button('Очима учня','look','Подивитися на дошку так, як її бачить учень',()=>look(true)));
+ const owner=api.owner(),closedForMe=!!window.mbPupil&&page.closed;
+ if(owner&&page.closed){
+  if(!state){
+   state=$('div',{id:'mb-page-state'});state.setAttribute('role','status');state.innerHTML=icon(SHUT);
+   const open=$('button',{type:'button',textContent:'Відкрити',title:'Відкрити сторінку для учня'});
+   open.dataset.open='';open.onclick=()=>setClosed(api.page,false);
+   state.append($('span',{textContent:'Учень не бачить цієї сторінки'}),open);wrap.append(state);
   }
  }else{state?.remove();state=null}
  const shut=document.getElementById('mb-page-shut');
- if(owner&&page.closed&&!looking){if(!shut)wrap.append($('div',{id:'mb-page-shut'}))}else shut?.remove();
+ if(owner&&page.closed){if(!shut)wrap.append($('div',{id:'mb-page-shut'}))}else shut?.remove();
  if(closedForMe){
   if(!cover){
    cover=$('div',{id:'mb-page-closed'});cover.setAttribute('role','status');cover.innerHTML=icon(LOCK);
@@ -117,27 +94,27 @@ function paintState(page){
  }else{cover?.remove();cover=null}
 }
 function paintCards(list){
- const owner=api.owner()&&!looking;
+ const owner=api.owner();
  list.forEach((page,i)=>{
   const card=api.card(i);if(!card)return;
   let b=card.querySelector('.mb-page-lock');
-  if(!owner&&!page.closed){b?.remove();delete card.dataset.closed;return}
+  if(!page.closed){b?.remove();delete card.dataset.closed;return}
   if(!b){
    b=$('button',{type:'button',className:'mb-page-lock'});
    b.onclick=e=>{
     e.stopPropagation();
-    const at=api.list().findIndex((_,k)=>api.card(k)===card);if(at>=0)setClosed(at,!api.list()[at].closed);
+    const at=api.list().findIndex((_,k)=>api.card(k)===card);if(at>=0)setClosed(at,false);
    };
    b.ondblclick=e=>e.stopPropagation();
    card.insertBefore(b,card.querySelector('.mb1702-page-delete'));
   }
-  const label=owner?(page.closed?'Учень не бачить. Відкрити':'Учень бачить. Закрити'):'Урок відкриє вчитель';
-  if(b.title!==label||b.dataset.closed!==String(page.closed)){
-   b.dataset.closed=String(page.closed);b.title=label;b.setAttribute('aria-label',label+': '+page.title);b.innerHTML=icon(owner?page.closed?SHUT:EYE:LOCK);
+  const label=owner?'Учень не бачить. Відкрити':'Урок відкриє вчитель';
+  if(b.title!==label){
+   b.title=label;b.setAttribute('aria-label',label+': '+page.title);b.innerHTML=icon(owner?SHUT:LOCK);
   }
   b.disabled=!owner;
-  if(page.closed)card.dataset.closed='';else delete card.dataset.closed;
-  if(page.closed)card.querySelector('.page-card-count').textContent='Закрито';
+  card.dataset.closed='';
+  card.querySelector('.page-card-count').textContent='Закрито';
  });
 }
 
@@ -161,7 +138,7 @@ function placeSteps(){
 }
 narrow.addEventListener('change',()=>{if(launch)placeSteps()});
 function paintSteps(){
- const page=api.list()[api.page],blocks=page.closed&&pupilEyes()?[]:blocksOf(page),at=blocks.length?blockAt(blocks):-1;
+ const page=api.list()[api.page],blocks=page.closed&&window.mbPupil?[]:blocksOf(page),at=blocks.length?blockAt(blocks):-1;
  for(const {b,delta,word} of steps){
   const next=blocks[at+delta];
   b.hidden=!blocks.length;b.style.display=b.hidden?'none':'';b.disabled=!next;
@@ -194,7 +171,7 @@ function showBlock(block,close=true){
  if(window.mbRoomOwnStep&&!window.mbRoomOwnStep()){api.say('Під час пояснення сторінку гортає вчитель.');return false}
  lastBlock.set(api.page,blocksOf(api.list()[api.page]).findIndex(b=>b.name===block.name&&b.x===block.x&&b.y===block.y));
  const shown=api.showBlock(block);window.mbRoomTouch?.();
- if(close&&(innerWidth<=700||pupilEyes()))closeMenu();
+ if(close&&(innerWidth<=700||window.mbPupil))closeMenu();
  return shown;
 }
 function closeMenu(){
@@ -242,7 +219,7 @@ function check(text,on,change){
 }
 function paintMenu(){
  if(!menu)return;
- const list=api.list(),i=api.page,page=list[i],owner=api.owner()&&!looking,blocks=blocksOf(page);
+ const list=api.list(),i=api.page,page=list[i],owner=api.owner(),blocks=blocksOf(page);
  if(!owner&&(!blocks.length||page.closed)){closeMenu();return}
  // Somebody else's change must not take away the field with a half-written name.
  if(menu.contains(document.activeElement)&&document.activeElement.type==='text'&&menu.dataset.page===String(i))return;
@@ -287,7 +264,6 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&menu&&!e.defaultPre
 function paint(){
  queued=0;
  // A dialog or a presentation has its own rules for what is shown.
- if(looking&&!api.owner()){look(false);return}
  const pill=document.getElementById('mb18-page-pill'),list=api.list(),page=list[api.page];if(!page)return;
  if(pill&&!launch){
   launch=$('button',{type:'button',innerHTML:icon(LIST)});launch.id='mb-page-blocks';launch.dataset.mbPages='';launch.setAttribute('aria-expanded','false');
@@ -299,7 +275,7 @@ function paint(){
   placeSteps();
  }
  if(launch){
-  const owner=api.owner()&&!looking,label=owner?'Блоки сторінки й доступ учня':'Блоки сторінки';
+  const owner=api.owner(),label=owner?'Блоки сторінки й доступ учня':'Блоки сторінки';
   launch.hidden=!owner&&(page.closed||!blocksOf(page).length);launch.style.display=launch.hidden?'none':'';
   if(launch.title!==label){launch.title=label;launch.setAttribute('aria-label',label)}
  }

@@ -62,12 +62,16 @@ const settledCount=wb.messages.length;
 await call({...page,...owner});
 assert.equal(wb.messages.length,settledCount);
 await call({action:'mode-set',...owner,mode:'edit'});
-assert.equal((await call({action:'board-read',...guest})).presenterView,undefined);
+// Whoever writes, everybody on a shared board goes on seeing the teacher's place.
+const shared=await call({action:'board-read',...guest});assert.equal(shared.presenterView,null);assert.equal(shared.together,true);
 const editCount=wb.messages.length;
 Date.now=()=>old()+1000;
 try{await room.webSocketMessage(wa,JSON.stringify(move));}finally{Date.now=old}
-assert.equal(wb.messages.length,editCount);
-await call({...page,...owner},409);
+assert.deepEqual(wb.messages.slice(editCount),[move]);
+await call({...page,...guest},403);
+assert.equal((await call({...page,...owner,by:'tablet1'})).presenterBy,'tablet1');
+assert.equal((await call({...page,...owner,view:{...view,x:view.x+5},by:'<b>'})).presenterBy,'');
+assert.deepEqual((await call({action:'board-read',...guest})).presenterView,{...view,x:view.x+5});
 console.log('PASS teacher navigation, live throttling, validated final viewport, no extra revisions, role and mode guards');
 // A line is relayed while it is written, only for people who may write, and never stored.
 const stroke={type:'ink',n:1,page:0,t:'pen',color:'#1d2433',size:3,from:0,p:[200,400,20,-20]};
