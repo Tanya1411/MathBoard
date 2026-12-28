@@ -13723,6 +13723,21 @@ window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount,titleFor:o=>o.type==
  }
  // Two dots one above the other are a colon, the division sign.
  function isColon(a,b,tall){const dot=q=>q.w<tall*.3&&q.h<tall*.3,x=Math.abs(a.cx-b.cx),y=Math.abs(a.cy-b.cy);return dot(a)&&dot(b)&&y>tall*.12&&y<tall&&x<tall*.35&&x<y*.8}
+ // A round or square bracket is one tall narrow stroke that bulges to one side along its whole length:
+ // -1 for an opening bracket, 1 for a closing one, 0 for any other sign.
+ function bracketSide(st,tall){
+  if(!st||st.length<3)return 0;
+  const b=bounds([st]),a=st[0],z=st.at(-1),dx=z.x-a.x,dy=z.y-a.y,d=Math.hypot(dx,dy);
+  if(b.h<tall*.8||b.w>b.h*.5||Math.abs(dy)<b.h*.8||Math.abs(dx)>Math.abs(dy)*.45)return 0;
+  const line=st.map(v=>({t:((v.x-a.x)*dx+(v.y-a.y)*dy)/d/d,e:((v.x-a.x)*dy-(v.y-a.y)*dx)/d/d*Math.sign(dy)})),low=Math.min(...line.map(v=>v.e)),top=Math.max(...line.map(v=>v.e)),side=top>-low?1:-1,peak=Math.max(top,-low),back=Math.min(top,-low);
+  if(peak<.08||back>Math.max(.03,peak*.2))return 0;
+  // A 3 comes back in the middle, a 7 and a 1 bulge only near the end.
+  return line.every(v=>v.t<.3||v.t>.7||v.e*side>=peak*.55)?side:0;
+ }
+ const bracketOf=(ss,p,tall)=>p.ids.length===1?bracketSide(ss[p.ids[0]],tall):0;
+ // Brackets stand between the cells: centred on the digits, a little taller than them and narrow.
+ const bracketWidth=(b,scale,cell)=>Math.min(b.w*scale,cell*.25);
+ function placeBracket(st,b,at,base,full,scale,cell){const w=bracketWidth(b,scale,cell)/Math.max(.01,b.w),h=clamp(b.h*scale,full*1.08,full*1.25)/b.h;return st.map(v=>({x:at+(v.x-b.cx)*w,y:base-full/2+(v.y-b.cy)*h}))}
  // Separate signs: only strokes that overlap or touch belong together, so close digits stay apart.
  function signs(ss,ids,tall){
   const all=ids.map(i=>({ids:[i],b:bounds([ss[i]])})),caps=new Map();
@@ -13732,6 +13747,10 @@ window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount,titleFor:o=>o.type==
   for(const p of all.filter(p=>!caps.has(p)).sort((a,b)=>a.b.x-b.b.x)){
    const join=out.filter(q=>{const over=Math.min(p.b.X,q.b.X)-Math.max(p.b.x,q.b.x),near=t=>inkGap(ss,p.ids,q.ids)<=tall*t;
     if(over<-tall*.04)return false;
+    // A bracket stays apart from the sign it touches. Two arcs back to back are an x, an arc closed by a bar is a D.
+    const u=bracketOf(ss,p,tall),v=bracketOf(ss,q,tall);
+    if(u&&v)return u===-1&&v===1&&Math.max(p.b.h,q.b.h)<tall*1.05&&near(.05);
+    if(u||v){const [arc,other]=u?[p,q]:[q,p],st=ss[arc.ids[0]],ends=[st[0],st.at(-1)].every(e=>other.ids.some(i=>ss[i].some(w=>Math.hypot(w.x-e.x,w.y-e.y)<tall*.14)));return ends||other.b.w>=arc.b.w*.6&&over>=arc.b.w*.8&&near(.03)}
     if(over>=0&&over>=Math.min(p.b.w,q.b.w)*.3)return Math.min(p.b.h,q.b.h)<tall*.6||near(.15);
     return near(.05)});
    out=out.filter(q=>!join.includes(q));out.push(unite([...join,p]));
@@ -13768,12 +13787,25 @@ window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount,titleFor:o=>o.type==
  // right beside their base. `before` is the earlier sign on the left, `start` the column under the pen.
  // Handwriting is spaced unevenly, so signs take neighbouring cells and only a gap left on purpose stays empty.
  // `reach` is the right edge of the earlier ink as the hand wrote it, before it moved to the cells.
- function cellColumns(parts,{tall,hand=tall,full,scale,cell,left=0,base,flat=()=>0,taken=new Set(),before=null,reach=-Infinity,start=null,sign=()=>false}){
+ function cellColumns(parts,{tall,hand=tall,full,scale,cell,left=0,base,flat=()=>0,taken=new Set(),before=null,reach=-Infinity,start=null,sign=()=>false,bracket=()=>0}){
   const unit=Math.max(tall,cell),wide=gap=>gap>unit*1.6;
-  const spots=new Map();let prev=before,col=before?Math.ceil((before.b.X-left)/cell-.15):0,edge=before?before.b.X-left:-Infinity,first=true,power=null,tight=!!before&&isRaised(before.b,base,full),point=reach;
+  const spots=new Map();let prev=before,col=before?bracket(before)?Math.round((before.b.cx-left)/cell):Math.ceil((before.b.X-left)/cell-.15):0,edge=before?before.b.X-left:-Infinity,first=true,power=null,tight=!!before&&(!!bracket(before)||isRaised(before.b,base,full)),margin=before&&bracket(before)?-.05:.15,point=reach;
   for(const [n,p] of parts.entries()){
+   if(spots.has(p))continue;
    const b=p.b,w=b.w*scale,line=base+flat(p),gap=prev?b.x-Math.max(prev.b.X,point):0;
    const mid=sign(p,line);
+   if(bracket(p)){
+    // One bracket stands on the border of two cells and takes none; several in a row take a cell together.
+    if(wide(gap))col+=Math.max(1,Math.round(gap/unit-.6));
+    const row=[p];for(let i=n+1;i<parts.length&&bracket(parts[i])&&!wide(parts[i].b.x-parts[i-1].b.X);i++)row.push(parts[i]);
+    const widths=row.map(q=>bracketWidth(q.b,scale,cell)),total=widths.reduce((u,v)=>u+v,0)+(row.length-1)*cell*.08,after=edge+cell*.05;
+    // Closing brackets keep to the sign before them and opening ones to the sign after them.
+    const opens=row.findIndex(q=>bracket(q)<0),mixed=opens>0,rest=mixed?widths.slice(opens).reduce((u,v)=>u+v+cell*.08,-cell*.08):total;
+    let x=row.length===1?col*cell-total/2:opens?col*cell-cell*.12:(col+(prev?1:0))*cell+cell*.12-total;
+    if(Number.isFinite(after))x=Math.max(x,after);
+    row.forEach((q,i)=>{if(mixed&&i===opens)x=Math.max(x,(col+1)*cell+cell*.12-rest);spots.set(q,{at:x+widths[i]/2,bracket:true});x+=widths[i]+cell*.08});
+    edge=x-cell*.08;prev=row.at(-1);first=false;tight=true;margin=-.05;power=null;continue;
+   }
    if(prev&&!(mid&&p.ids.length>1)&&b.h<tall*.3&&b.w<tall*.3&&b.cy>line-tall*.2){spots.set(p,{at:col*cell-Math.min(w/2+1,cell*.08)});point=b.X;continue}
    if(prev&&!mid&&gap<tall&&isRaised(b,line,tall,hand)){
     if(!power){const k=Math.min(1,full*.6/Math.max(1,b.h*scale));let Y=b.Y-flat(p);for(let i=n+1;i<parts.length&&isRaised(parts[i].b,base+flat(parts[i]),tall,hand)&&parts[i].b.x-parts[i-1].b.X<tall;i++)Y=Math.max(Y,parts[i].b.Y-flat(parts[i]));power={k,Y,lift:Math.min((base-Y)*scale,full*.55),gap:cell*.15}}
@@ -13783,32 +13815,36 @@ window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount,titleFor:o=>o.type==
    }
    if(first){if(start&&(!before||wide(gap)))col=Math.max(0,start(p))}
    else if(wide(gap))col+=Math.max(1,Math.round(gap/unit-.6));
-   const k=Math.max(1,Math.ceil(w/cell-.2)),room=()=>(!power&&!tight||(col+k/2)*cell-w/2>=edge+cell*.15)&&!Array.from({length:k},(_,i)=>col+i).some(c=>taken.has(c));
+   const k=Math.max(1,Math.ceil(w/cell-.2)),room=()=>(!power&&!tight||(col+k/2)*cell-w/2>=edge+cell*(power?.15:margin))&&!Array.from({length:k},(_,i)=>col+i).some(c=>taken.has(c));
    while(!room())col++;
-   const at=(col+k/2)*cell;spots.set(p,{at,mid});col+=k;edge=at+w/2;prev=p;first=tight=false;power=null;
+   const at=(col+k/2)*cell;spots.set(p,{at,mid});col+=k;edge=at+w/2;prev=p;first=tight=false;margin=.15;power=null;
   }
   return spots;
  }
  // Bring a full-height sign close to the common height of its line.
  const evenHeight=(h,common)=>h>=common*.78&&h<=common*1.28?clamp(common/h,.86,1.16):1;
  function layout(raw,opts){let {g,ox,oy}=opts.grid,ss=raw.map(st=>smoothStroke(st,opts.level,g));if(!ss.length)return {ss,lines:[]};let groups=opts.mode==='block'?[ss.map((_,i)=>i)]:islands(ss,g).flatMap(ids=>splitColumns(ss,groupRows(ids.map(i=>ss[i]),g).map(row=>row.map(i=>ids[i])),g)),lines=[],result=ss.map(copy),H=g*(Number(opts.height)||1);
- for(let ids of groups){let strokes=ids.map(i=>ss[i]),b=bounds(strokes),parts=fragments(ss,ids,g),heights=parts.map(p=>p.b.h).filter(h=>h>=g*.33),typical=quant(heights,.5)||g*.65,U=Math.max(g,high(heights));
+ for(let ids of groups){let strokes=ids.map(i=>ss[i]),b=bounds(strokes),
+ // Brackets are taller than digits and hang below them, so the other signs give the size and the line.
+ typed=opts.grid.cells&&opts.normalize&&opts.vertical&&opts.horizontal&&opts.mode!=='block',arcs=typed?ids.filter(i=>bracketSide(ss[i],g*.6)):[],plain=ids.filter(i=>!arcs.includes(i)),digits=high(plain.map(i=>bounds([ss[i]]).h).filter(h=>h>=g*.33));if(plain.length)arcs=arcs.filter(i=>bounds([ss[i]]).h>=digits*.8);plain=ids.filter(i=>!arcs.includes(i));
+ let onlyArcs=arcs.length>0&&!plain.length,text=arcs.length&&plain.length?plain:ids;if(text!==ids)b={...b,x:bounds([ss[ids.slice().sort((p,q)=>bounds([ss[p]]).x-bounds([ss[q]]).x).find(i=>plain.includes(i))]]).x};
+ let parts=fragments(ss,text,g),heights=parts.map(p=>p.b.h).filter(h=>h>=g*.33),typical=quant(heights,.5)||g*.65,U=Math.max(g,high(heights));
  // Baseline cluster from full-height marks, not subscripts, punctuation or long descenders.
- let eligible=parts.filter(p=>p.b.h>=Math.max(g*.34,typical*.60)&&p.b.h<=Math.max(g*1.4,typical*1.55)),rough=high(heights)||g*.65,base=opts.mode==='block'?b.Y:baseline(eligible.length?eligible.flatMap(p=>p.ids.map(i=>ss[i])):strokes,g);
+ let eligible=parts.filter(p=>p.b.h>=Math.max(g*.34,typical*.60)&&p.b.h<=Math.max(g*1.4,typical*1.55)),rough=high(heights)||g*.65,base=opts.mode==='block'?b.Y:baseline(eligible.length?eligible.flatMap(p=>p.ids.map(i=>ss[i])):strokes,g);if(onlyArcs){rough=b.h*.75;base=b.Y-b.h*.125}
  let complex=opts.mode==='block'||b.h>U*2.1||parts.some(p=>p.ids.some(i=>{let a=bounds([ss[i]]);if(a.w<g*.45||a.h>Math.max(g*.10,a.w*.09))return false;let within=q=>q.cx>=a.x-g*.12&&q.cx<=a.X+g*.12&&q.h>g*.13;let others=p.ids.filter(j=>j!==i).map(j=>bounds([ss[j]]));return others.some(q=>within(q)&&q.Y<a.cy-g*.06)&&others.some(q=>within(q)&&q.y>a.cy+g*.06)}));
  // All tolerances follow the size of the writing, so large text is aligned like small text.
- let level=opts.normalize&&opts.vertical&&!complex,inCells=level&&opts.horizontal&&opts.grid.cells;if(inCells)parts=signs(ss,ids,rough);let body=parts.filter(p=>p.b.h>=Math.max(g*.42,U*.45)&&p.b.h<=U*1.45),slope=level?lineSlope(body,U):0,flat=p=>slope*(p.b.cx-b.cx);
+ let level=opts.normalize&&opts.vertical&&!complex,inCells=level&&opts.horizontal&&opts.grid.cells;const bracket=p=>inCells&&arcs.includes(p.ids[0])?bracketOf(ss,p,rough):0;if(inCells)parts=signs(ss,ids,rough);else if(text!==ids)parts=fragments(ss,ids,g);let body=parts.filter(p=>!bracket(p)&&p.b.h>=Math.max(g*.42,U*.45)&&p.b.h<=U*1.45),slope=level?lineSlope(body,U):0,flat=p=>slope*(p.b.cx-b.cx);
  if(slope){let v=body.map(p=>p.b.Y-flat(p)),best=[];for(let y of v){let near=v.filter(z=>Math.abs(z-y)<=U*.28);if(near.length>best.length)best=near}base=quant(best,.5)}
  // Lines of one column keep the spacing they were written with, in whole cells.
- let prev=[...(opts.above||[]),...lines].filter(l=>l.box.x<b.X&&b.x<l.box.X&&l.sourceBase<base).sort((x,y)=>y.sourceBase-x.sourceBase)[0],target=!opts.vertical?base:prev?prev.base+Math.max(1,Math.round((base-prev.sourceBase)/g))*g:snap(base,oy,g);if(opts.vertical&&Number.isFinite(opts.pin)&&!lines.length)target=opts.pin;let left=opts.horizontal?snap(b.x,ox,g):b.x;
- let main=body.filter(p=>Math.abs(p.b.Y-flat(p)-base)<=U*.34),tall=high(main.map(p=>p.b.h));
+ let prev=[...(opts.above||[]),...lines].filter(l=>l.box.x<b.X&&b.x<l.box.X&&l.sourceBase<base).sort((x,y)=>y.sourceBase-x.sourceBase)[0],target=!opts.vertical?base:prev?prev.base+Math.max(1,Math.round((base-prev.sourceBase)/g))*g:snap(base,oy,g);if(opts.vertical&&Number.isFinite(opts.pin)&&!lines.length)target=opts.pin;let left=opts.horizontal?snap(onlyArcs?b.cx:b.x,ox,g):b.x;
+ let main=body.filter(p=>Math.abs(p.b.Y-flat(p)-base)<=U*.34),tall=onlyArcs&&inCells?rough:high(main.map(p=>p.b.h));
  let common=tall>g*1.25?Math.round(tall/(g/2))*g/2:H,factor=opts.normalize&&!complex&&tall>0?clamp(common/tall,.90,1.12):1;
  let fit=inCells&&tall>0?cellFit(tall,g):null;if(fit)factor=fit.scale;
  let deltas=new Map();
  // A detached small raised/lowered mark belongs to its nearest neighboring body, never to the baseline.
  if(level&&main.length>=2){for(let p of main)deltas.set(p,(base+flat(p)-p.b.Y)*factor);for(let p of parts){if(deltas.has(p))continue;let a=main.map(m=>({m,gap:Math.max(0,p.b.x-m.b.X,m.b.x-p.b.X)})).filter(v=>v.gap<=U*.40).sort((a,b)=>a.gap-b.gap||Math.abs(a.m.b.cx-p.b.cx)-Math.abs(b.m.b.cx-p.b.cx))[0];if(a&&p.b.h<typical*.75&&(p.b.Y<base-U*.23||p.b.cy>base-U*.12))deltas.set(p,deltas.get(a.m)||0)}}
- let spots=fit?cellColumns(parts,{tall,full:tall*factor,scale:factor,cell:fit.cell,base,flat,sign:(p,line)=>isOperator(ss,p,line,tall)}):null;
- let maps=[];for(let p of parts){let cx=spots?left+spots.get(p).at:left+(p.b.cx-b.x)*factor,dy=(deltas.get(p)||0)-flat(p)*factor,even=level&&main.length>=2&&main.includes(p)?evenHeight(p.b.h,tall):1;let spot=spots?.get(p),power=spot?.k,mid=spots?spot.mid:level&&tall>0&&isOperator(ss,p,base+flat(p),tall);for(let i of p.ids)result[i]=ss[i].map(v=>mid?{x:cx+(v.x-p.b.cx)*factor,y:target+(v.y-p.b.cy-tall/2)*factor}:power?{x:cx+(v.x-p.b.cx)*factor*power,y:target-spot.lift+(v.y-p.b.Y)*factor*power}:{x:cx+(v.x-p.b.cx)*even*factor,y:target+(p.b.Y+(v.y-p.b.Y)*even-base)*factor+dy});maps.push({ids:p.ids.slice(),dy,box:bounds(p.ids.map(i=>result[i]))})}
+ let spots=fit?cellColumns(parts,{tall,full:tall*factor,scale:factor,cell:fit.cell,base,flat,bracket,sign:(p,line)=>isOperator(ss,p,line,tall)}):null;
+ let maps=[];for(let p of parts){let cx=spots?left+spots.get(p).at:left+(p.b.cx-b.x)*factor,dy=(deltas.get(p)||0)-flat(p)*factor,even=level&&main.length>=2&&main.includes(p)?evenHeight(p.b.h,tall):1;let spot=spots?.get(p);if(spot?.bracket){for(const i of p.ids)result[i]=placeBracket(ss[i],p.b,cx,target,tall*factor,factor,fit.cell);maps.push({ids:p.ids.slice(),dy:0,box:bounds(p.ids.map(i=>result[i]))});continue}let power=spot?.k,mid=spots?spot.mid:level&&tall>0&&isOperator(ss,p,base+flat(p),tall);for(let i of p.ids)result[i]=ss[i].map(v=>mid?{x:cx+(v.x-p.b.cx)*factor,y:target+(v.y-p.b.cy-tall/2)*factor}:power?{x:cx+(v.x-p.b.cx)*factor*power,y:target-spot.lift+(v.y-p.b.Y)*factor*power}:{x:cx+(v.x-p.b.cx)*even*factor,y:target+(p.b.Y+(v.y-p.b.Y)*even-base)*factor+dy});maps.push({ids:p.ids.slice(),dy,box:bounds(p.ids.map(i=>result[i]))})}
  lines.push({base:target,left,sourceBase:base,sourceLeft:b.x,factor,tall:tall*factor,cell:fit?.cell||0,scale:factor,ids:ids.slice(),box:bounds(ids.map(i=>result[i])),maps});
  }return {ss:result,lines}}
  const autoCfg={level:2,mode:'rows',vertical:true,horizontal:true,pin:null,height:1,normalize:true,guide:true,auto:true};
@@ -13821,25 +13857,28 @@ window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount,titleFor:o=>o.type==
  // Where the pen really ended: evenly spaced cells can be narrower than the handwriting.
  const writtenEdge=ids=>Math.max(...ids.map(i=>bounds([records[i].raw]).X));
  function addToCells(ss,ids,prior,g){
-  const old=prior.known,{cell,left,base,tall}=prior,kept=signs(ss,ids.filter(i=>old.has(i)),tall),maps=[];
+  const old=prior.known,{cell,left,base,tall}=prior,kept=signs(ss,ids.filter(i=>old.has(i)),tall),maps=[],bracket=p=>bracketOf(ss,p,tall);
   // A stroke drawn over the middle of an earlier sign completes it; a sign that merely touches it is new.
   const inside=(b,o)=>isColon(b,o,tall)||b.cx>=o.x+o.w*.2&&b.cx<=o.X-o.w*.2||o.cx>=b.x+b.w*.2&&o.cx<=b.X-b.w*.2,added=ids.filter(i=>!old.has(i)),boxes=added.map(i=>({i,b:bounds([ss[i]])})),hand=tall/Math.min(1,prior.scale||1),caps=boxes.filter(v=>kept.includes(capOf(v.b,[...kept,...boxes.filter(q=>q!==v)],tall,boxes))).map(v=>v.i),later=signs(ss,added.filter(i=>!caps.includes(i)),tall);
   // The top bar of an earlier 5 or 7 was drawn against the aligned sign, so it stays as drawn.
   for(const i of caps)maps.push({ids:[i],dy:0,box:bounds([ss[i]])});
-  for(const p of later)if(p.b.w>cell*1.25&&p.b.h<p.b.w*.15||kept.some(q=>inside(p.b,q.b)))maps.push({ids:p.ids.slice(),dy:0,box:p.b});
-  const bar=p=>p.b.w>cell*1.25&&p.b.h<p.b.w*.15,fresh=later.filter(p=>!bar(p)&&!kept.some(q=>inside(p.b,q.b)));
-  const taken=new Set();for(const p of kept)for(let c=Math.floor((p.b.x-left)/cell+.15),z=Math.floor((p.b.X-left)/cell-.15);c<=z;c++)taken.add(c);
+  // A bracket written into a finished expression stays where the hand put it.
+  const drawn=p=>p.b.w>cell*1.25&&p.b.h<p.b.w*.15||(bracket(p)?kept.some(q=>!bracket(q)&&q.b.cx>p.b.cx):kept.some(q=>!bracket(q)&&inside(p.b,q.b)));
+  for(const p of later)if(drawn(p))maps.push({ids:p.ids.slice(),dy:0,box:p.b});
+  const fresh=later.filter(p=>!drawn(p));
+  const taken=new Set();for(const p of kept)if(!bracket(p))for(let c=Math.floor((p.b.x-left)/cell+.15),z=Math.floor((p.b.X-left)/cell-.15);c<=z;c++)taken.add(c);
   // The hand keeps its own size and line, so compare with both the written and the aligned line.
-  const size=high(fresh.filter(p=>!isRaised(p.b,base,tall,hand)).map(p=>p.b.h).filter(h=>h>=tall*.45)),scale=[1,prior.scale].sort((a,b)=>Math.abs(Math.log(size*a/tall||1))-Math.abs(Math.log(size*b/tall||1)))[0]||1,wrote=Math.max(size,tall);
+  const size=high(fresh.filter(p=>!bracket(p)&&!isRaised(p.b,base,tall,hand)).map(p=>p.b.h).filter(h=>h>=tall*.45)),scale=[1,prior.scale].sort((a,b)=>Math.abs(Math.log(size*a/tall||1))-Math.abs(Math.log(size*b/tall||1)))[0]||1,wrote=Math.max(size,tall);
   // A letter such as y hangs below the line: its top is too low for a full sign.
-  const hangs=p=>p.b.Y-base>wrote*.2&&base-p.b.y<wrote*.68;
-  const near=p=>p.b.h>=wrote*.45&&!hangs(p)&&Math.min(Math.abs(base-p.b.Y),Math.abs(prior.sourceBase-p.b.Y))<=Math.max(g*.48,wrote*.36),bodies=fresh.filter(near),ahead=fresh.length?fresh[0].b.x-Math.max(...kept.filter(q=>q.b.cx<fresh[0].b.cx).map(q=>q.b.X)):0,
+  const hangs=p=>!kept.every(bracket)&&p.b.Y-base>wrote*.2&&base-p.b.y<wrote*.68;
+  const near=p=>!bracket(p)&&p.b.h>=wrote*.45&&!hangs(p)&&Math.min(Math.abs(base-p.b.Y),Math.abs(prior.sourceBase-p.b.Y))<=Math.max(g*.48,wrote*.36),bodies=fresh.filter(near),ahead=fresh.length?fresh[0].b.x-Math.max(...kept.filter(q=>q.b.cx<fresh[0].b.cx).map(q=>q.b.X)):0,
    // The hand went on along its own line, past the signs that have moved into the cells.
    drifted=Number.isFinite(ahead)&&ahead>tall&&Math.abs(fresh[0].b.x-writtenEdge([...old]))<hand*1.6,line=quant(bodies.map(p=>p.b.Y),.5)||(drifted?prior.sourceBase:base);
   let run=[];const place=()=>{if(!run.length)return;
-   const before=kept.filter(q=>q.b.cx<run[0].b.cx).sort((a,b)=>b.b.X-a.b.X)[0]||null,spots=cellColumns(run,{tall:wrote,hand:Math.max(hand,wrote),full:tall,scale,cell,left,base:line,taken,before,reach:before?writtenEdge(before.ids):-Infinity,start:p=>Math.round((p.b.cx-left)/cell-.5),sign:(p,l)=>isOperator(ss,p,l,wrote)||drifted&&isOperator(ss,p,base,wrote)});
+   const before=kept.filter(q=>q.b.cx<run[0].b.cx).sort((a,b)=>b.b.X-a.b.X)[0]||null,spots=cellColumns(run,{bracket,tall:wrote,hand:Math.max(hand,wrote),full:tall,scale,cell,left,base:line,taken,before,reach:before?writtenEdge(before.ids):-Infinity,start:p=>Math.round((p.b.cx-left)/cell-.5),sign:(p,l)=>isOperator(ss,p,l,wrote)||drifted&&isOperator(ss,p,base,wrote)});
    for(const p of run){const spot=spots.get(p),at=left+spot.at,body=bodies.includes(p),even=body?evenHeight(p.b.h*scale,tall):1;
-    for(const i of p.ids)ss[i]=ss[i].map(v=>spot.mid?{x:at+(v.x-p.b.cx)*scale,y:base-tall/2+(v.y-p.b.cy)*scale}:spot.k?{x:at+(v.x-p.b.cx)*scale*spot.k,y:base-spot.lift+(v.y-p.b.Y)*scale*spot.k}:({x:at+(v.x-p.b.cx)*scale*even,y:base+(body?(v.y-p.b.Y)*even:v.y-line)*scale}));
+    if(spot.bracket)for(const i of p.ids)ss[i]=placeBracket(ss[i],p.b,at,base,tall,scale,cell);
+    else for(const i of p.ids)ss[i]=ss[i].map(v=>spot.mid?{x:at+(v.x-p.b.cx)*scale,y:base-tall/2+(v.y-p.b.cy)*scale}:spot.k?{x:at+(v.x-p.b.cx)*scale*spot.k,y:base-spot.lift+(v.y-p.b.Y)*scale*spot.k}:({x:at+(v.x-p.b.cx)*scale*even,y:base+(body?(v.y-p.b.Y)*even:v.y-line)*scale}));
     maps.push({ids:p.ids.slice(),dy:0,box:bounds(p.ids.map(i=>ss[i]))});}
    run=[];};
   for(const p of fresh){if(run.length&&kept.some(q=>q.b.cx>run.at(-1).b.cx&&q.b.cx<p.b.cx))place();run.push(p)}
@@ -13864,13 +13903,15 @@ window.mb18v24={eligible,plan:mb18v26Plan,render,open,mount,titleFor:o=>o.type==
  }
  // The earlier line that new strokes continue, or null when they start a line of their own.
  function continued(ss,row,old,g,starts=[]){
-  const b=bounds(row.ids.map(i=>ss[i])),fits=[];
+  const arcs=row.ids.filter(i=>bracketSide(ss[i],g*.6)),only=arcs.length===row.ids.length,b=bounds((only?arcs:row.ids.filter(i=>!arcs.includes(i))).map(i=>ss[i])),fits=[];
   // A row that starts right under or above another one belongs to that column, not to a line beside it.
   const column=starts.some(l=>Math.abs(l.x-b.x)<g*.8&&Math.abs(l.base-row.sourceBase)>g*.7&&Math.abs(l.base-row.sourceBase)<Math.max(g*3,b.h*2));
   for(const o of old){
    const tall=Math.max(o.tall||g*.65,g*.5),hand=tall/Math.min(1,o.scale||1),beside=o.ids.some(i=>{const q=bounds([ss[i]]);return q.Y>o.base-tall*.3&&b.x-q.X>-tall*.3&&b.x-q.X<tall})||o.cell&&Math.abs(b.x-writtenEdge(o.ids))<hand*1.6&&b.cy>o.sourceBase-hand&&b.cy<o.sourceBase+tall*.35,x=Math.max(0,b.x-Math.max(o.box.X,o.cell?writtenEdge(o.ids):-Infinity),o.box.x-b.X),wrote=Math.max(tall,o.scale?Math.min(o.tall/o.scale,b.h):b.h);
    if(x>(column?g*1.2:Math.max(g*2.5,wrote*2)))continue;
    if(!o.cell){if(b.cy>=o.box.y-g*.35&&b.cy<=o.box.Y+g*.35)fits.push({o,d:Math.abs(b.cy-(o.box.y+o.box.Y)/2)});continue}
+   // Brackets reach above and below the line they belong to.
+   if(only){if(Math.min(b.Y,o.base)-Math.max(b.y,o.base-tall)>=tall*.5)fits.push({o,d:Math.abs(b.cy-(o.base-tall/2))*.5});continue}
    // Full signs are matched by their line; marks such as minus, dots and powers by their height above it.
    const raised=isRaised(b,o.base,tall,hand);if(raised&&!beside)continue;
    const body=b.h>=tall*.45&&b.cy>o.base-tall*.95&&!raised,d=body?Math.min(Math.abs(row.sourceBase-o.base),Math.abs(row.sourceBase-o.sourceBase)):b.cy>=o.base-(beside?hand*1.1:wrote)*1.35&&b.cy<=o.base+tall*.35?Math.abs(b.cy-(o.base-tall*.45))*.5:Infinity;
