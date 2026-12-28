@@ -3136,7 +3136,8 @@ function initBoardV3(){
   // Live lesson state for the tools declared outside this function.
   mbBoardV3={get presenting(){return presenting},get lessonMeta(){return lessonMeta},set lessonMeta(v){lessonMeta=v},ensureLessonPages,persistLessonMeta};
   window.mathboardRefreshInspector=refreshInspector;
-  window.mathboardRefreshPageStrip=renderPageStrip;
+  // Called by name: later parts of the board add the pages' titles to it.
+  window.mathboardRefreshPageStrip=function(){return renderPageStrip.apply(this,arguments)};
   inspector.querySelector('[data-action="delete"]').addEventListener('click',mb410DeleteSelected);
   inspector.querySelector('[data-action="duplicate"]').addEventListener('click',function(){
     if(!sel||!items.includes(sel))return;
@@ -14616,13 +14617,20 @@ function mbTeacherOnlyActions(list,add){
  if(keys.size)add('Показати учневі',()=>window.mbBoardPages.reveal(keys));
 }
 // The room does not send them to a pupil; should one arrive all the same, the pupil's board does not draw it.
-{const shown=layerHidden;layerHidden=function(it,seen){return !!it?.teacherOnly&&(!!window.mbPupil||mbForVideo||document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom'))||shown(it,seen)}}
+{const shown=layerHidden;layerHidden=function(it,seen){return !!it?.teacherOnly&&(!!window.mbPupil||mbForVideo||document.body.matches('.mb-as-pupil,.mb128-student-mode,.lesson-presenting,.mb939-classroom'))||shown(it,seen)}}
 // Pages of the lesson for public/board-pages.js: what pupils see, what they may change, and named places on a page.
 window.mbBoardPages={
  get page(){return pi},
- list(){mbBoardV3?.ensureLessonPages();return pages.map((pg,i)=>{const m=mbPageMeta(i)||{};return {title:m.title||'Сторінка '+(i+1),closed:m.access==='closed',locked:m.studentLocked===true,blocks:Array.isArray(m.blocks)?m.blocks:[],objects:pg.length}})},
+ list(){mbBoardV3?.ensureLessonPages();return pages.map((pg,i)=>{const m=mbPageMeta(i)||{};return {title:m.title||'Сторінка '+(i+1),closed:m.access==='closed',locked:m.studentLocked===true,blocks:Array.isArray(m.blocks)?m.blocks:[],objects:pg.length,hidden:pg.some(o=>o.teacherOnly)}})},
+ shared:mbOnlineBoard,
  // The lesson belongs to whoever may edit it and is not a pupil of a shared board.
  owner(){return !window.mbPupil&&mb18v20CanEdit()},
+ // The teacher looks at the board as a pupil sees it. The hand tool turns and zooms the page and changes nothing.
+ look(on){
+  if(on){if(!this.owner()||!window.mb311RoomBoard.idle())return false;commitText();sel=null;FACE=null;v917Group?.clear();this.hand=handMode}
+  document.body.classList.toggle('mb-as-pupil',on);setHandMode(on||!!this.hand);
+  this.changed();return true;
+ },
  // `changes` is a list of [page, {closed, locked}].
  mark(changes){
   if(!this.owner()||!window.mb311RoomBoard.idle())return false;

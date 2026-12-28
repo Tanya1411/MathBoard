@@ -190,7 +190,9 @@ try:
             assert page.locator("#lesson-notes-input").is_visible() == visible
             page.evaluate("document.querySelector('#lesson-setup-save').parentElement.querySelector('[data-close]').click()")
         go(teacher, 1)
-        teacher.locator("#mb-page-state").wait_for()
+        strip = teacher.locator("#mb-page-state")
+        strip.and_(teacher.locator("[data-kind=closed]")).wait_for()
+        assert "Учень не бачить" in strip.inner_text() and teacher.locator("#mb-page-shut").count() == 1 and not pupil.locator("#mb-page-state").count()
         shot(teacher, "vchytel-zakryta")
         # The pupil writes on an open page; the closed one stays whole on the server.
         go(pupil, 2)
@@ -200,7 +202,7 @@ try:
         assert stored(owner)["pages"][1][0]["text"] == SECRET
         assert [m["notes"] for m in stored(owner)["lessonV4"]["pages"]] == ["Нотатка вчителя: відповідь 7", "Нотатка вчителя", ""]
         go(pupil, 1)
-        teacher.locator("#mb-page-state button").click()
+        teacher.locator("#mb-page-state [data-open]").click()
         cover.wait_for(state="detached", timeout=10000)
         pupil.wait_for_function("t=>JSON.parse(mb311RoomBoard.read()).pages[1].some(o=>o.text===t)", arg=SECRET, timeout=10000)
         assert "access" not in stored(owner)["lessonV4"]["pages"][1]
@@ -362,6 +364,34 @@ try:
         teacher.keyboard.press("Control+z")
         teacher.wait_for_timeout(300)
         assert reveal.count(), "undo does not show the answer"
+        # One tap shows the teacher the pupil's view: no answer, a cover on a closed page, and nothing can be changed.
+        strip = teacher.locator("#mb-page-state")
+        assert "крім прихованого" in strip.inner_text()
+        ink = "()=>{const c=document.getElementById('c'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=0;i<d.length;i+=4)if(d[i+3]>200&&d[i]<60)n++;return n}"
+        mine, whole = teacher.evaluate(ink), stored(owner)
+        teacher.click("#mb-page-state [data-look]")
+        assert "Так бачить учень" in strip.inner_text() and not reveal.count() and teacher.evaluate(ink) < mine
+        titles = teacher.evaluate("[...document.querySelectorAll('.page-card-name')].map(n=>n.textContent)")
+        assert "Урок 2" in titles, titles
+        teacher.mouse.move(500, 400)
+        teacher.mouse.down()
+        teacher.mouse.move(700, 450, steps=5)
+        teacher.mouse.up()
+        teacher.mouse.dblclick(520, 420)
+        for key in ("Delete", "Control+z", "Control+a", "x"):
+            teacher.keyboard.press(key)
+        teacher.locator("#mb18-page-pill [data-mb18-prev]").click()
+        teacher.locator("#mb-page-closed").wait_for()
+        shot(teacher, "ochyma-uchnia")
+        teacher.keyboard.press("Escape")
+        teacher.locator("#mb-page-closed").wait_for(state="detached")
+        go(teacher, 2)
+        teacher.click("#mb-page-state [data-look]")
+        teacher.locator("#mb-page-state [data-back]").click()
+        reveal.wait_for()
+        assert stored(owner)["pages"] == whole["pages"] and held(teacher)["pages"] == whole["pages"], "looking changes nothing"
+        teacher.evaluate("mb311RoomBoard.followView(2,{x:400,y:300,w:800,h:600})")
+        assert not pupil.locator("#mb-page-state").count()
         # The pupil's eraser over the place does not harm the hidden answer.
         draw(pupil, "eraser", 420)
         wait_for(lambda: any(o["type"] == "eraser" and o.get("keepInkIds") for o in stored(owner)["pages"][2]), pupil)
