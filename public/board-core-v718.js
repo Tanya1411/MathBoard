@@ -277,7 +277,7 @@ var mbTextRef=null,mbTextDone=null;
 function mbLiveText(){
  if(!tp||!mbTextRef)return null;
  const it=mb695InlineEdit?.item,text=txt.value;
- if(it?.face||it?.teacherOnly||!it&&fref())return null;
+ if(it?.face||it?.teacherOnly||!it&&(fref()||mbUnseen(tp)))return null;
  return {ref:mbTextRef,page:pi,x:tp.x,y:tp.y,text,color,fs:TX.fs,ff:TX.ff,b:TX.b,i:TX.i,u:TX.u,s:TX.s,styles:mb698Rebase(mb698Draft,text).styles,width:it?.mb698Width,edits:it?._id};
 }
 function draw(){
@@ -1223,7 +1223,7 @@ function mbUnpackPoints(text){
 function mbUnpackLesson(d){if(Array.isArray(d?.pages))for(const pg of d.pages)if(Array.isArray(pg))for(const o of pg)if(o&&typeof o.pts==='string'&&MB_INK.has(o.type))o.pts=mbUnpackPoints(o.pts);return d}
 // The same precision on this screen and on the server, otherwise every reply would look like a change.
 function mbRoundInk(){for(const pg of pages)for(const it of pg)if(MB_INK.has(it.type)&&!it.face&&Array.isArray(it.pts))for(const p of it.pts){p.x=Math.round(p.x*100)/100;p.y=Math.round(p.y*100)/100}}
-function snap(includeImages=false,meta,shared=false){pages[pi]=items;const pageSet=new Set(pages);if(mbOnlineBoard)mbRoundInk();for(const pg of pages)for(const it of pg)if(!it._id){if(!window.mbPupil)delete it.studentWork;it._id=mbRoomNextId()}
+function snap(includeImages=false,meta,shared=false){pages[pi]=items;const pageSet=new Set(pages);if(mbOnlineBoard)mbRoundInk();mbJoinHidden();for(const pg of pages)for(const it of pg)if(!it._id){if(!window.mbPupil)delete it.studentWork;it._id=mbRoomNextId()}
  mbPupilPages();
  const data={pi:pi,pages:pages};if(meta!==undefined)data.lessonV4=meta;if(includeImages){data.imgs=Object.create(null);for(const id of mbImageIds(pages))if(IMGS[id])data.imgs[id]=IMGS[id]}
  return JSON.stringify(data,function(k,v){if(k!==''&&v&&typeof v==='object'&&!Array.isArray(v)&&v._id&&!pageSet.has(this))return{$id:v._id};if(shared&&k==='pts'&&Array.isArray(v)&&this._id&&MB_INK.has(this.type)&&!this.face)return mbPackPoints(v);return v})}
@@ -14565,8 +14565,9 @@ window.mb311RoomBoard={
  // The line under this person's pen. The array of points is the live one, so its identity marks the stroke.
  liveStroke(){
   const neat=window.mb36Neat?.live?.();
-  if(neat)return {...neat,page:pi,zoom:viewZoom};
+  if(neat)return mbUnseen(neat.pts?.[0]||neat.a)?null:{...neat,page:pi,zoom:viewZoom};
   if(!cur||cur.face||!['pen','marker','eraser','line','arrow'].includes(cur.type))return null;
+  if(mbUnseen(cur.pts?.[0]||cur.a))return null;
   return {type:cur.type,color:cur.color,size:cur.size,dash:!!cur.dash,infinite:cur.infinite===true,pts:cur.pts||null,ref:cur.pts||cur,a:cur.a,b:cur.b,page:pi,zoom:viewZoom};
  },
  liveText(){return mbLiveText()},
@@ -14628,18 +14629,58 @@ function mbLeansOn(o,set,byId){
 // Answers and hints beside a task: `teacherOnly` holds a mark shared by the objects that were hidden together.
 // room-worker/pages.mjs keeps them away from pupils.
 const mbHiddenKey=o=>o.teacherOnly===true?'#'+o._id:o.teacherOnly;
+// Hidden objects of the open page and the rectangle each set of them takes.
+function mbHiddenBoxes(){
+ const sets=new Map();
+ for(const o of items){
+  if(!o.teacherOnly||layerHidden(o))continue;let b;try{b=bbox(o)}catch{}
+  if(b&&b.every(Number.isFinite))mbAddBox(sets,mbHiddenKey(o),b);
+ }
+ return sets;
+}
+function mbAddBox(sets,key,b){const s=sets.get(key);sets.set(key,s?[Math.min(s[0],b[0]),Math.min(s[1],b[1]),Math.max(s[2],b[2]),Math.max(s[3],b[3])]:b)}
+function mbHiddenAt(x,y,boxes=mbHiddenBoxes()){
+ const near=6/viewZoom;for(const [key,b] of boxes)if(x>=b[0]-near&&x<=b[2]+near&&y>=b[1]-near&&y<=b[3]+near)return key;
+ return '';
+}
+// What the teacher adds inside a frame pupils do not see belongs to it. Otherwise a correction there would give it away.
+function mbJoinHidden(){
+ if(window.mbPupil||NOUI||!items.some(o=>!o._id)||!items.some(o=>o.teacherOnly))return;
+ const boxes=mbHiddenBoxes();
+ for(const o of items){
+  if(o._id||o.teacherOnly)continue;let b;try{b=bbox(o)}catch{}
+  const key=b&&b.every(Number.isFinite)&&mbHiddenAt((b[0]+b[2])/2,(b[1]+b[3])/2,boxes);if(!key)continue;
+  o.teacherOnly=key;if(items.some(q=>q.lessonStage===key))o.lessonStage=key;
+ }
+}
+// Is the teacher writing where pupils must not see it?
+function mbUnseen(p){return !!p&&!window.mbPupil&&items.some(o=>o.teacherOnly)&&!!mbHiddenAt(p.x,p.y)}
 function mbTeacherOnlyActions(list,add){
  if(!window.mbBoardPages?.owner())return;
  const all=[...new Set(list.flatMap(o=>mbGroupMembers(o)))],keys=new Set(all.filter(o=>o.teacherOnly).map(mbHiddenKey));
+ if(window.mbNewStage)add('Етап уроку',()=>window.mbNewStage(all));
  if(all.some(o=>!o.teacherOnly))add('Бачить лише вчитель',()=>window.mbBoardPages.hide(all));
  if(keys.size)add('Показати учневі',()=>window.mbBoardPages.reveal(keys));
 }
+const mbPlainBlock=({closed,...b})=>b;
 // The room does not send them to a pupil; should one arrive all the same, the pupil's board does not draw it.
 {const shown=layerHidden;layerHidden=function(it,seen){return !!it?.teacherOnly&&(!!window.mbPupil||mbForVideo||document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom'))||shown(it,seen)}}
 // Pages of the lesson for public/board-pages.js: what pupils see, what they may change, and named places on a page.
 window.mbBoardPages={
  get page(){return pi},
- list(){mbBoardV3?.ensureLessonPages();return pages.map((pg,i)=>{const m=mbPageMeta(i)||{};return {title:m.title||'Сторінка '+(i+1),closed:m.access==='closed',locked:m.studentLocked===true,blocks:Array.isArray(m.blocks)?m.blocks:[],objects:pg.length,hidden:pg.some(o=>o.teacherOnly)}})},
+ list(){mbBoardV3?.ensureLessonPages();return pages.map((pg,i)=>{const m=mbPageMeta(i)||{};return {title:m.title||'Сторінка '+(i+1),closed:m.access==='closed',locked:m.studentLocked===true,blocks:this.blocks(i,m),objects:pg.length,hidden:pg.some(o=>o.teacherOnly)}})},
+ // A block is a named rectangle of the page in board units. A stage of the lesson is a block with objects of its own
+ // (`stage` is their mark, `lessonStage`), so it is always where they are; it is closed while pupils do not see them.
+ blocks(i,m){
+  if(!Array.isArray(m.blocks))return [];
+  return m.blocks.flatMap(b=>{
+   if(!b?.stage)return [b];
+   const own=pages[i].filter(o=>o.lessonStage===b.stage);if(!own.length)return [];
+   const sets=new Map();if(i===pi)for(const o of own){let q;try{q=bbox(o)}catch{}if(q&&q.every(Number.isFinite))mbAddBox(sets,'',q)}
+   const q=sets.get(''),place=q?{x:Math.round(q[0]-20),y:Math.round(q[1]-20),w:Math.round(q[2]-q[0]+40),h:Math.round(q[3]-q[1]+40)}:{};
+   return [{...b,...place,closed:own.some(o=>o.teacherOnly)}];
+  });
+ },
  shared:mbOnlineBoard,
  // The lesson belongs to whoever may edit it and is not a pupil of a shared board.
  owner(){return !window.mbPupil&&mb18v20CanEdit()},
@@ -14658,15 +14699,27 @@ window.mbBoardPages={
   window.dispatchEvent(new Event('mb-pages'));return true;
  },
  // Hides objects of this page from pupils, with everything that leans on them.
- hide(list){
+ hide(list,stage){
   if(!this.owner())return false;
   commitText();commitHist();
   const set=new Set(list.filter(o=>items.includes(o))),byId=new Map(items.map(o=>[o._id,o]));if(!set.size)return false;
   for(let grew=true;grew;){grew=false;for(const o of items)if(!set.has(o)&&mbLeansOn(o,set,byId).size){set.add(o);grew=true}}
-  const key=mbGroupId();for(const o of set)o.teacherOnly=key;
+  const key=stage?.stage||mbGroupId();for(const o of set)o.teacherOnly=key;
+  if(stage){
+   for(const o of set)o.lessonStage=key;
+   if(!stage.stage){const m=mbPageMeta();m.blocks=[...this.blocks(pi,m).map(mbPlainBlock),{name:stage.name,x:0,y:0,w:1,h:1,stage:key}];m.blocks=this.blocks(pi,m).map(mbPlainBlock)}
+  }
   // On a shared board undo would show the answer to pupils.
   if(mbOnlineBoard){mbForgetSteps();mbBoardV3.persistLessonMeta()}else{redo=[];commitHist()}
-  this.changed();msg.textContent='Учень цього не бачить. Коли буде потрібно, натисніть «Показати учневі».';return true;
+  sel=null;v917Group?.clear();
+  this.changed();msg.textContent=stage?'Етап «'+stage.name+'» закрито. Учень побачить його, коли ви відкриєте.':'Учень цього не бачить. Коли буде потрібно, натисніть «Показати учневі».';return true;
+ },
+ closeStage(block){return this.hide(items.filter(o=>o.lessonStage===block.stage),block)},
+ // Opens a stage to pupils and brings it to the screen, theirs too, unless all of it is already there.
+ openStage(block){
+  if(!this.reveal(new Set([block.stage])))return false;
+  const v=this.screen();if(v&&(block.x<v.x-v.w/2||block.y<v.y-v.h/2||block.x+block.w>v.x+v.w/2||block.y+block.h>v.y+v.h/2))this.showBlock(block);
+  return true;
  },
  reveal(keys){
   if(!this.owner())return false;
@@ -14675,15 +14728,19 @@ window.mbBoardPages={
   redo=[];commitHist();this.changed();msg.textContent='Учень це бачить.';return list.length>0;
  },
  changed(){draw();window.mathboardRefreshInspector?.();window.mathboardRefreshPageStrip?.();window.dispatchEvent(new Event('mb-pages'))},
+ // Several selected objects that pupils see, and where they are on the screen.
+ picked(){
+  if(!this.shared||!this.owner()||!W||!H||!v917Group?.active()||mb619PointerBusy()||document.body.matches('.lesson-presenting,.mb939-classroom,.mb128-student-mode'))return null;
+  const list=v917Group.selection();if(list.length<2||list.every(o=>o.teacherOnly))return null;
+  const sets=new Map();for(const o of list){let b;try{b=bbox(o)}catch{}if(b&&b.every(Number.isFinite))mbAddBox(sets,'',b)}
+  const b=sets.get('');if(!b)return null;
+  const kx=cv.clientWidth/W,ky=cv.clientHeight/H,p=worldToScreen({x:b[0],y:b[1]}),q=worldToScreen({x:b[2],y:b[3]});
+  return {list,left:cv.offsetLeft+p.x*kx,right:cv.offsetLeft+q.x*kx,top:cv.offsetTop+p.y*ky,bottom:cv.offsetTop+q.y*ky};
+ },
  // Where the hidden objects are on the screen, one frame for those hidden together.
  hiddenPlaces(){
   if(!this.owner()||!W||!H)return [];
-  const sets=new Map(),kx=cv.clientWidth/W,ky=cv.clientHeight/H;
-  for(const o of items){
-   if(!o.teacherOnly||layerHidden(o))continue;let b;try{b=bbox(o)}catch{}
-   if(!b||!b.every(Number.isFinite))continue;
-   const key=mbHiddenKey(o),s=sets.get(key);sets.set(key,s?[Math.min(s[0],b[0]),Math.min(s[1],b[1]),Math.max(s[2],b[2]),Math.max(s[3],b[3])]:b);
-  }
+  const sets=mbHiddenBoxes(),kx=cv.clientWidth/W,ky=cv.clientHeight/H;
   return [...sets].map(([key,b])=>{
    const p=worldToScreen({x:b[0],y:b[1]}),q=worldToScreen({x:b[2],y:b[3]});
    return {key,x:cv.offsetLeft+p.x*kx,y:cv.offsetTop+p.y*ky,w:(q.x-p.x)*kx,h:(q.y-p.y)*ky};
@@ -14704,22 +14761,21 @@ window.mbBoardPages={
   mb86Start();pages[pi]=items=items.filter(o=>!work.has(o));sel=null;FACE=null;AP=null;v917Group?.clear();mb86Finish();
   this.changed();msg.textContent='Роботу учня прибрано. Повернути: Ctrl+Z або кнопка «Скасувати».';return true;
  },
- // A block is a named rectangle of the page in board units.
  setBlocks(i,blocks){
   const m=mbPageMeta(i);if(!m||!this.owner())return false;
-  commitText();clearTimeout(htm);commitHist();if(blocks.length)m.blocks=blocks;else delete m.blocks;
+  commitText();clearTimeout(htm);commitHist();if(blocks.length)m.blocks=blocks.map(mbPlainBlock);else delete m.blocks;
   commitHist();mbBoardV3.persistLessonMeta();window.dispatchEvent(new Event('mb-pages'));return true;
  },
  screen(){return window.mb311RoomBoard.presentationView()},
  showBlock(v){
   if(!W||!H||mb619PointerBusy())return false;
   // The buttons at the bottom and a little air stay outside of the block.
-  const top=12,bottom=64,z=Math.max(.2,Math.min(5,(W-24)/v.w,(H-top-bottom)/v.h));
+  const top=12,bottom=64,z=Math.max(.2,Math.min(v.stage?1.4:5,(W-24)/v.w,(H-top-bottom)/v.h));
   return mb619ApplyView({z,x:W/2-(v.x+v.w/2)*z,y:top+(H-top-bottom)/2-(v.y+v.h/2)*z});
  },
  // A page with blocks opens at its first one: the view left from another page may show an empty place here.
  showFirst(){
-  const b=(mbPageMeta()?.blocks||[]).find?.(b=>b&&typeof b.name==='string'&&[b.x,b.y,b.w,b.h].every(Number.isFinite)&&b.w>=1&&b.h>=1);
+  const m=mbPageMeta(),b=m&&this.blocks(pi,m).find(b=>b&&typeof b.name==='string'&&[b.x,b.y,b.w,b.h].every(Number.isFinite)&&b.w>=1&&b.h>=1);
   return !!b&&this.showBlock(b);
  },
  card(i){return document.querySelectorAll('.page-cards>.page-card')[i]||null},

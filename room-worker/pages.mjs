@@ -56,12 +56,16 @@ function whereNow(b,d){
 }
 const usedPhotos=d=>new Set(d.pages.flat().filter(o=>o.type==='img').map(o=>o.iid));
 
+// Stages of the lesson that are not open yet: named blocks of a page whose objects are hidden.
+const waiting=(m,page)=>Array.isArray(m?.blocks)&&m.blocks.some(b=>b?.stage&&page.some(o=>o.teacherOnly===b.stage));
+
 // What a pupil receives.
 export function veil(raw){
  if(!marked(raw))return raw;
  const d=JSON.parse(raw),noted=withNotes(d);if(!closedPages(d).length&&!noted.length&&!hasTeacherOnly(d))return raw;
  for(const m of noted)m.notes='';
  const hidden=hiddenIds(d);
+ d.pages.forEach((page,i)=>{const m=metaOf(d,i);if(waiting(m,page)){m.blocks=m.blocks.filter(b=>!waiting({blocks:[b]},page));if(!m.blocks.length)delete m.blocks}});
  d.pages=d.pages.map((page,i)=>isClosed(d,i)?[]:page.filter(o=>!hidden.has(o._id)));
  for(const page of d.pages)for(const o of page)if(Array.isArray(o.keepInkIds)&&o.keepInkIds.some(id=>hidden.has(id))){
   o.keepInkIds=o.keepInkIds.filter(id=>!hidden.has(id));if(!o.keepInkIds.length)delete o.keepInkIds;
@@ -113,6 +117,8 @@ export function unveil(sent,base){
   });
   for(const m of plan.slice(d.pages.length))if(m?.notes){m.notes='';changed=true}
  }
+ // A pupil has not been told about the stages ahead, so the list of blocks comes from the room's copy too.
+ b.pages.forEach((page,i)=>{const m=metaOf(d,to[i]),from=metaOf(b,i);if(m&&waiting(from,page)&&!same(m.blocks,from.blocks)){d.lessonV4.pages[to[i]]={...from,...m,blocks:from.blocks};changed=true}});
  if(!changed&&!hidden.size)return sent;
  const here=new Set(d.pages.flat().map(o=>o._id));
  b.pages.forEach((page,i)=>{

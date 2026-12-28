@@ -127,7 +127,8 @@ def unpack(o):
 
 
 def go(page, n):
-    page.evaluate("n=>mb311RoomBoard.goPage(n)", n)
+    # A person turns pages by hand: whoever has just touched the board is not taken back to the teacher.
+    page.evaluate("n=>{window.dispatchEvent(new KeyboardEvent('keydown',{key:'Shift'}));mb311RoomBoard.goPage(n)}", n)
     page.wait_for_function("n=>mb311RoomBoard.cursorView().page===n", arg=n)
 
 
@@ -393,6 +394,80 @@ try:
         teacher.keyboard.press("Control+z")
         wait_for(lambda: len(stored(owner)["pages"][2]) == 5, teacher)
         print("PASS clearing only the pupil's work", flush=True)
+
+        # Stages of the lesson: objects on one page are put together on the board and opened one after another.
+        teacher.evaluate("mbBoardPages.setBlocks(2,[])")
+        for page in (teacher, pupil):
+            page.evaluate("mb311RoomBoard.followView(2,{x:400,y:1500,w:800,h:600})")
+        before = len(stored(owner)["pages"][2])
+        for y in (1300, 1500, 1700):
+            draw(teacher, "pen", y)
+        wait_for(lambda: len(stored(owner)["pages"][2]) == before + 3, teacher)
+        action = lambda name: teacher.get_by_role("menuitem", name=name).or_(teacher.get_by_role("button", name=name)).first
+        for y in (1300, 1500, 1700):
+            teacher.evaluate("mb19.selectTool('select')")
+            teacher.mouse.click(*teacher.evaluate(spot, [220, y]), button="right")
+            action("Етап уроку").click()
+            teacher.wait_for_timeout(300)
+        ahead = teacher.locator("#mb-next-stage")
+        assert ahead.inner_text().split("\n") == ["Відкрити: Розминка", "1 з 3"], ahead.inner_text()
+        pens = lambda page: [round(o["pts"][0]["y"]) for o in held(page)["pages"][2] if o["type"] == "pen" and o["pts"][0]["y"] > 1000]
+        wait_for(lambda: pens(pupil) == [], pupil)
+        names = lambda page: [b["name"] for b in held(page)["lessonV4"]["pages"][2].get("blocks", [])]
+        assert names(teacher) == ["Розминка", "Правило", "Разом"] and names(pupil) == [], (names(teacher), names(pupil))
+        shot(teacher, "etapy-zakryti")
+        # What the teacher adds inside a closed stage stays with it and is not seen while it is written.
+        draw(teacher, "pen", 1500, 150, 300)
+        wait_for(lambda: len(stored(owner)["pages"][2]) == before + 4, teacher)
+        assert stored(owner)["pages"][2][-1].get("lessonStage"), stored(owner)["pages"][2][-1]
+        pupil.wait_for_timeout(800)
+        assert pens(pupil) == []
+        # One tap opens the next stage; the pupil sees it and works, and the stages ahead stay as they were.
+        ahead.click()
+        wait_for(lambda: len(pens(pupil)) == 1, pupil)
+        assert ahead.inner_text().split("\n") == ["Відкрити: Правило", "2 з 3"]
+        assert names(pupil) == ["Розминка"]
+        draw(pupil, "pen", 1380)
+        wait_for(lambda: len(stored(owner)["pages"][2]) == before + 5, pupil)
+        assert [b["name"] for b in stored(owner)["lessonV4"]["pages"][2]["blocks"]] == ["Розминка", "Правило", "Разом"]
+        shot(teacher, "etapy-pershyi")
+        shot(pupil, "etapy-uchen")
+        # Out of order, by the frame of the stage itself.
+        teacher.locator("#mb-teacher-only button", has_text="Разом").click()
+        wait_for(lambda: names(pupil) == ["Розминка", "Разом"], pupil)
+        ahead.click()
+        wait_for(lambda: len(pens(pupil)) == 5, pupil)
+        ahead.wait_for(state="detached")
+        # A stage far away comes to both screens when it opens.
+        teacher.evaluate("mb311RoomBoard.followView(2,{x:9000,y:9000,w:800,h:600})")
+        teacher.click("#mb-page-blocks")
+        teacher.get_by_role("button", name="Учень бачить. Закрити: Правило").click()
+        ahead.wait_for()
+        wait_for(lambda: names(pupil) == ["Розминка", "Разом"], pupil)
+        shot(teacher, "etapy-meniu")
+        ahead.click()
+        wait_for(lambda: abs(teacher.evaluate("mb311RoomBoard.presentationView().y") - 1500) < 120, teacher)
+        # For the next lesson everything is closed again; the pupil's own writing stays.
+        teacher.click("#mb-page-menu [data-stages]")
+        wait_for(lambda: names(pupil) == [] and len(pens(pupil)) == 1, pupil)
+        assert ahead.inner_text().split("\n") == ["Відкрити: Розминка", "1 з 3"]
+        teacher.keyboard.press("Escape")
+        teacher.evaluate("mb311RoomBoard.followView(2,{x:400,y:300,w:800,h:600})")
+        # Several objects are put together with one tap on the button beside them.
+        for y in (2600, 2700):
+            teacher.evaluate("mb311RoomBoard.followView(2,{x:400,y:2650,w:800,h:600})")
+            draw(teacher, "pen", y)
+        teacher.evaluate("mb19.selectTool('select')")
+        teacher.wait_for_timeout(500)
+        start, end = teacher.evaluate(spot, [60, 2560]), teacher.evaluate(spot, [380, 2740])
+        teacher.mouse.move(*start)
+        teacher.mouse.down()
+        teacher.mouse.move(*end, steps=8)
+        teacher.mouse.up()
+        teacher.click("#mb-make-stage")
+        wait_for(lambda: len({o.get("lessonStage") for o in stored(owner)["pages"][2][-2:]} - {None}) == 1, teacher)
+        assert ahead.inner_text().split("\n")[1] == "1 з 4" and not teacher.locator("#mb-make-stage").count()
+        print("PASS stages of a lesson on one page", flush=True)
         go(teacher, 0)
 
         # Pages from a file join the end of a shared board; the pupil's writing stays.
