@@ -258,11 +258,29 @@ try:
         tablet.get_by_text("Доступ до цієї дошки завершено.").wait_for(timeout=15000)
         tablet.close()
 
-        # Another entry has its own, empty board.
-        board.close()
-        board = personal()
+        # The list of pupils is on a shared board too. The board that is open is not opened again and cannot be deleted from here.
+        board.locator("#mb310-rooms [data-dismiss]").click()
+        board.locator("#mb-students-open").click()
+        people = board.locator("#mb-students")
+        people.get_by_role("button", name="Учні та оплати").click()
+        shot(board, "people-on-shared-board")
+        people.locator(".st-person", has_text="Група 8-А").click()
+        people.get_by_role("button", name="Видалити: Група 8-А").click()
+        board.locator("#mb-action-dialog").get_by_role("button", name="Підтвердити").click()
+        board.get_by_text("Ця дошка зараз відкрита.").wait_for()
+        board.locator("#mb-action-dialog button").last.click()
+        here = board.url
+        people.get_by_role("button", name="Почати урок: Група 8-А").click()
+        people.wait_for(state="hidden")
+        assert board.url == here
+        # Another entry has its own, empty board, one step away from this one.
+        board.locator("#mb-students-open").click()
         board.locator("#mb-students").get_by_role("button", name="Учні та оплати").click()
-        start(board, "Андрій")
+        board.get_by_role("button", name="Почати урок: Андрій").click()
+        board.wait_for_url(lambda url: "mbOnlineRoom=" in url and url != here)
+        board.wait_for_function(READY, timeout=20000)
+        board.wait_for_function(SAVED, timeout=20000)
+        assert "Андрій" in board.locator("#mb311-sync-badge").text_content()
         assert board.evaluate("JSON.parse(mb311RoomBoard.read()).pages[0].length") == 0
         board.close()
 

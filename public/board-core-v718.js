@@ -79,7 +79,7 @@ palette.forEach(function(c,i){var b=document.createElement('button');b.className
  b.onclick=function(){setColor(c)};cdiv.appendChild(b)});
 function setColor(c){color=c;[].forEach.call(cdiv.children,function(b){b.classList.toggle('on',b.dataset.c===c)})}
 document.getElementById('size').oninput=function(e){size=+e.target.value};
-document.getElementById('bg').onchange=function(e){bg=e.target.value;draw();if(window.mb78CloudBoard&&!mb138WorkspaceSuffix)mbPersist()};
+document.getElementById('bg').onchange=function(e){bg=e.target.value;draw();if(mbOnlineBoard)mbShareBackground();else if(window.mb78CloudBoard&&!mb138WorkspaceSuffix)mbPersist()};
 var snapOn=document.getElementById('snap');
 [].forEach.call(document.querySelectorAll('[data-tool]'),function(b){b.onclick=function(){setTool(b.dataset.tool)}});
 function screenToWorld(p){return{x:(p.x-viewPanX)/viewZoom,y:(p.y-viewPanY)/viewZoom}}
@@ -1239,6 +1239,15 @@ function clonePage(pg){snap();var c=JSON.parse(JSON.stringify(pg,function(k,v){i
  pages.flat().forEach(function(i){map[i._id]=i});c.forEach(function(i){map[i._id]=i});c.forEach(function(it){for(var k in it)it[k]=fixRefs(it[k],map)});const labGroups=new Map(),ids=new Map();c.forEach(function(i){const old=i._id;i._id=mbRoomNextId();ids.set(old,i._id);mb345RemapLabCopy(i,labGroups);if(i.boardGroup){if(!groups.has(i.boardGroup))groups.set(i.boardGroup,mbGroupId());i.boardGroup=groups.get(i.boardGroup)}});c.forEach(o=>mbRemapKeptInk(o,ids));return c}
 function mbImageIds(pg){const ids=new Set();for(const page of pg)for(const it of page)if(it.type==='img')ids.add(it.iid);return ids}
 function mb719Appearance(){return {theme:mb719Theme(document.getElementById('theme')?.value)||(()=>{try{return mb719Theme(localStorage.getItem('mathboard-theme'))||'light'}catch{return 'light'}})(),bg,cell:CELL,unit:UNIT,sx:SX,sy:SY,gridX:Number.isFinite(gridOriginX)?gridOriginX:0,gridY:Number.isFinite(gridOriginY)?gridOriginY:0}}
+// A shared board keeps its background in the lesson plan, so everybody sees the same one, also after a reload.
+function mbShareBackground(){
+ if(!mbBoardV3||mbBoardV3.lessonMeta.background===bg)return;
+ commitText();clearTimeout(htm);commitHist();mbBoardV3.ensureLessonPages();mbBoardV3.lessonMeta.background=bg;commitHist();mbBoardV3.persistLessonMeta();window.mbRoomTouch?.();
+}
+function mbShowBackground(plan){
+ const b=mb719Background(plan?.background)||mbOnlineBoard&&'grid';
+ if(b&&b!==bg){bg=b;const select=document.getElementById('bg');if(select)select.value=b;draw()}
+}
 function mb719Theme(v){return ['light','dark','green'].includes(v)?v:null}
 function mb719Background(v){return ['grid','blank','lines','coord','numline'].includes(v)?v:null}
 function mb719WithAppearance(raw){return mb138WorkspaceSuffix?raw:raw.slice(0,-1)+',"boardAppearance":'+JSON.stringify(mb719Appearance())+'}'}
@@ -4220,10 +4229,10 @@ function mb651ScanZeros(fn,a,b,n=384){
   var _restoreV4=restore;
   restore=function(raw){
     var d=JSON.parse(raw);lessonMeta=d.lessonV4||{title:'Мій урок математики',grade:'5–9 клас',goal:'',pages:[]};
-    delete d.lessonV4;_restoreV4(JSON.stringify(d));ensureLessonPages();
+    delete d.lessonV4;_restoreV4(JSON.stringify(d));ensureLessonPages();if(!d.boardAppearance)mbShowBackground(lessonMeta);
     setTimeout(function(){renderPageStrip();refreshInspector();},0);
   };
-  ensureLessonPages();
+  ensureLessonPages();if(mbOnlineBoard)mbShowBackground(lessonMeta);
   // V9.3.1: lesson metadata belongs to each history snapshot.
   var _snapV931=snap;
   snap=function(includeImages=false,_meta,shared=false){ensureLessonPages();return _snapV931(includeImages,lessonMeta,shared)};
@@ -14373,6 +14382,32 @@ function install(){let host=document.querySelector('.panel[data-k="0"] .its');if
 window.mbRelease112={algebra198,arithmetic193,applied188,mb233Valid,mb228Sequence,mb228Model,mb228Editor,geometry203,mb223Model,geometry223,mb218Model,geometry218,mb213Model,triangle213,mb208Model,circle208,solid173,net173,mb173Section,mb173Metrics,generate127,calculate,menu,graphProbe,mixedText,polynomial,polyString,piecesLab};install();setTimeout(install,1200);
 })();
 
+ // The row of tabs looks the same on a personal board and on a shared one, where public/board-pages.js fills it with pages.
+ function mb709Style(){const style=document.createElement('style');style.textContent=`
+    #mb709-board-tabs{display:flex;align-items:center;flex:0 0 auto;min-width:0;gap:5px;padding:3px 9px 0;margin:0;background:var(--bg,#f2f6fb);box-sizing:border-box}
+    #mb709-board-tabs .mb709-strip{display:flex;flex:0 1 auto;min-width:0;gap:4px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;white-space:nowrap}
+    #mb709-board-tabs .mb709-tab{display:flex;flex:none;min-width:0;max-width:210px;align-items:center;border:1px solid var(--line,#cad9e9);border-radius:8px 8px 3px 3px;background:var(--panel,#fff);color:var(--ink,#151525)}
+    #mb709-board-tabs .mb709-tab[data-active=true]{background:color-mix(in srgb,var(--accent) 24%,transparent);border-color:var(--accent,#a5b4fc);color:var(--ink,#153f66)}
+    #mb709-board-tabs button{font:inherit;font-size:12px;min-height:30px;box-sizing:border-box;margin:0;color:inherit}
+    #mb709-board-tabs .mb709-tab button{border:0;background:transparent;box-shadow:none;padding:4px 8px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #mb709-board-tabs .mb709-tab button[role=tab]{touch-action:manipulation}
+    #mb709-board-tabs .mb709-name-edit{font:inherit;font-size:12px;color:inherit;background:var(--panel,#fff);border:1px solid var(--accent,#a5b4fc);border-radius:5px;box-sizing:border-box;width:150px;min-width:0;max-width:100%;min-height:28px;padding:3px 6px;outline:2px solid var(--mm-focus,#a5b4fc);outline-offset:-2px}
+    @media(pointer:coarse){#mb709-board-tabs .mb709-name-edit{font-size:16px;width:110px;min-height:34px}}
+    #mb709-board-tabs .mb709-tab .mb709-close{flex:none;width:26px;padding:0;font-size:17px;color:var(--muted,#62748a)}
+    #mb709-board-tabs .mb709-close:hover:not(:disabled){color:#ef7777;background:#ef444422}
+    #mb709-board-tabs .mb709-close:disabled{opacity:.25;cursor:default}
+    #mb709-board-tabs .mb709-plus{flex:none;width:33px;border:1px solid var(--accent,#a5b4fc);border-radius:7px;background:transparent;color:var(--ink,#153f66);font-size:20px;line-height:1;padding:0}#mb709-board-tabs .mb709-plus:hover{background:color-mix(in srgb,var(--accent) 24%,transparent)}
+
+    .mb710-close-dialog{width:min(420px,calc(100vw - 28px));max-height:calc(100dvh - 28px);box-sizing:border-box;padding:22px;border:1px solid var(--line,#cad9e9);border-radius:16px;background:var(--panel,#fff);color:var(--ink,#151525);box-shadow:0 18px 55px #152e4b40;overflow:auto}
+    .mb710-close-dialog::backdrop{background:#182c4650;backdrop-filter:blur(2px)}
+    .mb710-close-head{display:flex;align-items:center;gap:12px;margin-bottom:14px}.mb710-close-head h2{margin:0;font-size:19px;line-height:1.25;color:inherit}.mb710-close-head p{margin:5px 0 0;font-size:13px;color:var(--muted,#62748a);overflow-wrap:anywhere}
+    .mb710-close-icon{display:grid;place-items:center;width:48px;height:48px;flex:none;border:1px solid var(--accent,#a5b4fc);border-radius:12px;background:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--ink,#153f66)}
+    .mb710-close-dialog>p{margin:12px 0;font-size:14px;line-height:1.5;overflow-wrap:anywhere}.mb710-close-dialog [data-result]{padding:9px;border:1px solid var(--line,#cad9e9);border-radius:8px;color:var(--ink,#151525)}
+    .mb710-close-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:18px}.mb710-close-actions button{min-height:40px;padding:8px 10px;font:inherit;font-size:13px;line-height:1.3;border:1px solid var(--line,#cad9e9);border-radius:9px;background:transparent;color:inherit;cursor:pointer}.mb710-close-actions [data-primary]{grid-column:1/-1;border-color:var(--accent,#a5b4fc);background:color-mix(in srgb,var(--accent) 24%,transparent);font-weight:600}.mb710-close-actions button:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 22%,transparent);border-color:var(--accent,#a5b4fc)}.mb710-close-actions button:disabled{opacity:.55;cursor:wait}
+    @media(max-width:480px){.mb710-close-dialog{padding:16px}.mb710-close-actions button{min-height:44px}}
+    body.lesson-presenting #mb709-board-tabs,body.mb128-student-mode #mb709-board-tabs,body.mb939-classroom #mb709-board-tabs,body[data-mb141-layout=focus] #mb709-board-tabs{display:none!important}
+    @media(max-width:700px){#mb709-board-tabs{padding:2px 4px 0;gap:3px}#mb709-board-tabs .mb709-tab{max-width:148px}#mb709-board-tabs button{min-height:34px}}
+   `;document.head.append(style)}
  // v709: personal board documents, not pages of one document.
  (function mb709BoardTabs(){
   const params=new URLSearchParams(location.search);
@@ -14551,31 +14586,7 @@ window.mbRelease112={algebra198,arithmetic193,applied188,mb233Valid,mb228Sequenc
    strip=document.createElement('div');strip.className='mb709-strip';strip.setAttribute('role','tablist');
    const plus=document.createElement('button');plus.type='button';plus.className='mb709-plus';plus.textContent='+';plus.title='Нова дошка';plus.setAttribute('aria-label','Нова дошка');plus.onclick=add;
    nav.append(strip,plus);wrap.before(nav);
-   const style=document.createElement('style');style.textContent=`
-    #mb709-board-tabs{display:flex;align-items:center;flex:0 0 auto;min-width:0;gap:5px;padding:3px 9px 0;margin:0;background:var(--bg,#f2f6fb);box-sizing:border-box}
-    #mb709-board-tabs .mb709-strip{display:flex;flex:0 1 auto;min-width:0;gap:4px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;white-space:nowrap}
-    #mb709-board-tabs .mb709-tab{display:flex;flex:none;min-width:0;max-width:210px;align-items:center;border:1px solid var(--line,#cad9e9);border-radius:8px 8px 3px 3px;background:var(--panel,#fff);color:var(--ink,#151525)}
-    #mb709-board-tabs .mb709-tab[data-active=true]{background:color-mix(in srgb,var(--accent) 24%,transparent);border-color:var(--accent,#a5b4fc);color:var(--ink,#153f66)}
-    #mb709-board-tabs button{font:inherit;font-size:12px;min-height:30px;box-sizing:border-box;margin:0;color:inherit}
-    #mb709-board-tabs .mb709-tab button{border:0;background:transparent;box-shadow:none;padding:4px 8px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    #mb709-board-tabs .mb709-tab button[role=tab]{touch-action:manipulation}
-    #mb709-board-tabs .mb709-name-edit{font:inherit;font-size:12px;color:inherit;background:var(--panel,#fff);border:1px solid var(--accent,#a5b4fc);border-radius:5px;box-sizing:border-box;width:150px;min-width:0;max-width:100%;min-height:28px;padding:3px 6px;outline:2px solid var(--mm-focus,#a5b4fc);outline-offset:-2px}
-    @media(pointer:coarse){#mb709-board-tabs .mb709-name-edit{font-size:16px;width:110px;min-height:34px}}
-    #mb709-board-tabs .mb709-tab .mb709-close{flex:none;width:26px;padding:0;font-size:17px;color:var(--muted,#62748a)}
-    #mb709-board-tabs .mb709-close:hover:not(:disabled){color:#ef7777;background:#ef444422}
-    #mb709-board-tabs .mb709-close:disabled{opacity:.25;cursor:default}
-    #mb709-board-tabs .mb709-plus{flex:none;width:33px;border:1px solid var(--accent,#a5b4fc);border-radius:7px;background:transparent;color:var(--ink,#153f66);font-size:20px;line-height:1;padding:0}#mb709-board-tabs .mb709-plus:hover{background:color-mix(in srgb,var(--accent) 24%,transparent)}
-
-    .mb710-close-dialog{width:min(420px,calc(100vw - 28px));max-height:calc(100dvh - 28px);box-sizing:border-box;padding:22px;border:1px solid var(--line,#cad9e9);border-radius:16px;background:var(--panel,#fff);color:var(--ink,#151525);box-shadow:0 18px 55px #152e4b40;overflow:auto}
-    .mb710-close-dialog::backdrop{background:#182c4650;backdrop-filter:blur(2px)}
-    .mb710-close-head{display:flex;align-items:center;gap:12px;margin-bottom:14px}.mb710-close-head h2{margin:0;font-size:19px;line-height:1.25;color:inherit}.mb710-close-head p{margin:5px 0 0;font-size:13px;color:var(--muted,#62748a);overflow-wrap:anywhere}
-    .mb710-close-icon{display:grid;place-items:center;width:48px;height:48px;flex:none;border:1px solid var(--accent,#a5b4fc);border-radius:12px;background:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--ink,#153f66)}
-    .mb710-close-dialog>p{margin:12px 0;font-size:14px;line-height:1.5;overflow-wrap:anywhere}.mb710-close-dialog [data-result]{padding:9px;border:1px solid var(--line,#cad9e9);border-radius:8px;color:var(--ink,#151525)}
-    .mb710-close-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:18px}.mb710-close-actions button{min-height:40px;padding:8px 10px;font:inherit;font-size:13px;line-height:1.3;border:1px solid var(--line,#cad9e9);border-radius:9px;background:transparent;color:inherit;cursor:pointer}.mb710-close-actions [data-primary]{grid-column:1/-1;border-color:var(--accent,#a5b4fc);background:color-mix(in srgb,var(--accent) 24%,transparent);font-weight:600}.mb710-close-actions button:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 22%,transparent);border-color:var(--accent,#a5b4fc)}.mb710-close-actions button:disabled{opacity:.55;cursor:wait}
-    @media(max-width:480px){.mb710-close-dialog{padding:16px}.mb710-close-actions button{min-height:44px}}
-    body.lesson-presenting #mb709-board-tabs,body.mb128-student-mode #mb709-board-tabs,body.mb939-classroom #mb709-board-tabs,body[data-mb141-layout=focus] #mb709-board-tabs{display:none!important}
-    @media(max-width:700px){#mb709-board-tabs{padding:2px 4px 0;gap:3px}#mb709-board-tabs .mb709-tab{max-width:148px}#mb709-board-tabs button{min-height:34px}}
-   `;document.head.append(style);saveRegistry();render();resize();
+   mb709Style();saveRegistry();render();resize();
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
  })();
@@ -14695,7 +14706,7 @@ window.mb311RoomBoard={
  const marksBefore=mbMarksOf(before),marksNow=mbMarksOf(d);
  if(plan){
   // Titles, closed pages and blocks may change alone, without any object.
-  if(d.lessonV4&&mbBoardV3){mbBoardV3.lessonMeta=d.lessonV4;mbBoardV3.ensureLessonPages()}
+  if(d.lessonV4&&mbBoardV3){mbBoardV3.lessonMeta=d.lessonV4;mbBoardV3.ensureLessonPages();mbShowBackground(d.lessonV4)}
   const map=Object.create(null);for(const pg of pages)for(const it of pg)map[it._id]=it;
   for(const [p,i] of plan.adds){const it=d.pages[p][i];map[it._id]={};}
   for(const [p,i] of [...plan.changes,...plan.adds]){
@@ -14858,6 +14869,16 @@ window.mbBoardPages={
   commitText();commitHist();const work=this.pupilWork();if(!work.size)return false;
   mb86Start();pages[pi]=items=items.filter(o=>!work.has(o));sel=null;FACE=null;AP=null;v917Group?.clear();mb86Finish();
   this.changed();msg.textContent='Роботу учня прибрано. Повернути: Ctrl+Z або кнопка «Скасувати».';return true;
+ },
+ tabStyle(){mb709Style()},
+ // The same steps as with a card in the strip of pages.
+ openPage(i){if(!Number.isInteger(i)||i<0||i>=pages.length)return false;if(i!==pi)showPage(i);window.mathboardRefreshInspector?.();return true},
+ addPage(){return mb992PageChange('add')},
+ deletePage(){return mb992PageChange('delete')},
+ rename(i,title){
+  if(!mb618PageEditingAllowed())return false;
+  commitText();clearTimeout(htm);commitHist();mbBoardV3.ensureLessonPages();const m=mbPageMeta(i);if(!m)return false;
+  m.title=title;commitHist();mbBoardV3.persistLessonMeta();window.mathboardRefreshPageStrip?.();window.dispatchEvent(new Event('mb-pages'));return true;
  },
  setBlocks(i,blocks){
   const m=mbPageMeta(i);if(!m||!this.owner())return false;
