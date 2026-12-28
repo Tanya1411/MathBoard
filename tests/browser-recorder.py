@@ -136,6 +136,28 @@ with sync_playwright() as p:
         shutil.copy(file, SHOTS / file.name)
     print("PASS one click records a playable file with sound, also when the window is resized", json.dumps(info))
 
+    # An answer only the teacher sees stays on the teacher's screen and out of the video; the task beside it is recorded.
+    line = lambda n, y, color, **more: {"_id": n, "type": "pen", "color": color, "size": 24, "pts": [{"x": 200 + i * 20, "y": y} for i in range(16)], **more}
+    lesson = {"pi": 0, "pages": [[line(1, 200, "#e0a0a0"), line(2, 320, "#000000", teacherOnly="k")]]}
+    assert page.evaluate("raw=>mb78CloudBoard.load(raw)", json.dumps(lesson)) is not False
+    page.mouse.move(5, 5)
+    page.wait_for_timeout(500)
+    on_screen = """()=>{const c=document.getElementById('c'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let m=765;
+      for(let i=0;i<d.length;i+=4)if(d[i+3]>250)m=Math.min(m,d[i]+d[i+1]+d[i+2]);return m}"""
+    assert page.evaluate(on_screen) < 60, "the teacher sees the answer"
+    button.click()
+    expect(button).to_contain_text("Стоп")
+    page.wait_for_timeout(3000)
+    assert page.evaluate(on_screen) < 60, "also during the recording"
+    with page.expect_download() as got:
+        button.click()
+    file = work / ("answer" + Path(got.value.suggested_filename).suffix)
+    got.value.save_as(file)
+    info = inspect(page, file)
+    assert 350 < info["darkest"] < 620, ("the task is in the video and the answer is not", info)
+    page.evaluate("mb78CloudBoard.load(JSON.stringify({pi:0,pages:[[]]}))")
+    print("PASS an answer only the teacher sees is not in the video")
+
     # The call: its sound is mixed in, and its mute switch is respected.
     page.evaluate("""() => {
       const ctx=new AudioContext(),osc=ctx.createOscillator(),out=ctx.createMediaStreamDestination();

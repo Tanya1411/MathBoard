@@ -95,7 +95,7 @@ async function recover(){
 // ---- Picture: always 1920×1080, so a player adds no bands and a resized window does not corrupt the file.
 const ARROW=new Path2D('M0 0V20L5 15.5L8.5 23.5L12 22L8.5 14.5H15.5Z');
 function lessonPicture(){
- const canvas=document.createElement('canvas'),c=canvas.getContext('2d',{alpha:false}),paper=document.createElement('canvas'),scene=document.createElement('canvas'),b=scene.getContext('2d',{alpha:false});
+ const canvas=document.createElement('canvas'),c=canvas.getContext('2d',{alpha:false}),paper=document.createElement('canvas'),clean=document.createElement('canvas'),scene=document.createElement('canvas'),b=scene.getContext('2d',{alpha:false});
  const board=document.getElementById('c');
  canvas.width=scene.width=WIDTH;canvas.height=scene.height=HEIGHT;
  let stopped=false,worker=null,url='',mouse=null,seen='',painted=0,shown='';
@@ -103,7 +103,7 @@ function lessonPicture(){
  // Text is typed in a field above the board and gets onto it only when finished.
  function typed(box,k){
   for(const id of ['txt','mb19-sticky-editor']){
-   const el=document.getElementById(id);if(!el?.value||!el.offsetWidth)continue;
+   const el=document.getElementById(id);if(!el?.value||!el.offsetWidth||el.hasAttribute('data-teacher-only'))continue;
    const r=el.getBoundingClientRect(),st=getComputedStyle(el),size=parseFloat(st.fontSize)||18,line=parseFloat(st.lineHeight)||size*1.25;
    c.save();c.beginPath();c.rect((r.left-box.left)*k,(r.top-box.top)*k,r.width*k,r.height*k);c.clip();
    c.scale(k,k);c.font=`${st.fontStyle} ${st.fontWeight} ${st.fontSize} ${st.fontFamily}`;c.fillStyle=st.color;c.textBaseline='middle';
@@ -135,7 +135,7 @@ function lessonPicture(){
   seen=key;painted=now;
   // Dark boards are the light one behind a colour filter of the page.
   b.filter=board.style.filter||'none';
-  b.drawImage(paper,0,0,WIDTH,HEIGHT);b.drawImage(board,0,0,board.width*s,board.height*s);
+  b.drawImage(paper,0,0,WIDTH,HEIGHT);b.drawImage(window.mbLessonBoard?.(clean)||board,0,0,board.width*s,board.height*s);
   if(writing){const r=ink.getBoundingClientRect();b.filter=getComputedStyle(ink).filter;b.drawImage(ink,(r.left-box.left)*k,(r.top-box.top)*k,r.width*k,r.height*k);}
   b.filter='none';
   if(document.getElementById('theme')?.value==='green'){b.globalCompositeOperation='screen';b.fillStyle='#1d5c3c';b.fillRect(0,0,WIDTH,HEIGHT);b.globalCompositeOperation='source-over';}
