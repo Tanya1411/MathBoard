@@ -56,7 +56,7 @@ const good=b=>b&&typeof b.name==='string'&&[b.x,b.y,b.w,b.h].every(Number.isFini
 const blocksOf=page=>page.blocks.filter(good).slice(0,MOST);
 const steps=[],lastBlock=new Map();
 let frames=null,placing=0;
-let state=null,cover=null,menu=null,launch=null,renaming=-1,queued=0;
+let state=null,cover=null,menu=null,launch=null,renaming=-1,queued=0,drawn='';
 
 function mark(changes){
  if(!api.mark(changes)){api.say('Завершіть поточну дію та спробуйте ще раз.');return false}
@@ -215,6 +215,10 @@ function paintMenu(){
  if(!owner&&(!blocks.length||page.closed)){closeMenu();return}
  // Somebody else's change must not take away the field with a half-written name.
  if(menu.contains(document.activeElement)&&document.activeElement.type==='text'&&menu.dataset.page===String(i))return;
+ // The board repaints often. Buttons replaced for no reason would lose a press that is under way.
+ const now=JSON.stringify([i,page.title,owner,page.closed,page.locked,blocks,renaming,list.map(p=>p.closed),owner&&api.pupilWork().size>0]);
+ if(menu.childElementCount&&now===drawn)return;
+ drawn=now;
  const same=menu.dataset.page===String(i),scrolled=same?menu.querySelector('.list')?.scrollTop||0:0;
  menu.dataset.page=i;menu.setAttribute('aria-label',(owner?'Доступ учня й блоки':'Блоки')+' сторінки');
  menu.replaceChildren($('h3',{textContent:(i+1)+'. '+page.title}));

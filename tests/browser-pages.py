@@ -295,8 +295,13 @@ try:
         shot(teacher, "bahato-blokiv")
         down = teacher.evaluate("document.querySelector('#mb-page-menu .list').scrollTop")
         assert down > 0 and teacher.evaluate(seen_all) == [True] * 5
-        teacher.evaluate("window.dispatchEvent(new Event('mb-pages'))")
+        # A repaint with nothing new leaves the buttons alone, so a press under way is not lost.
+        teacher.evaluate("()=>{window.keptRow=[...document.querySelectorAll('#mb-page-menu .go')].at(-1);window.dispatchEvent(new Event('mb-pages'))}")
         teacher.wait_for_timeout(200)
+        assert teacher.evaluate("keptRow.isConnected"), "a repaint without changes keeps the buttons"
+        # A real change redraws the list and keeps the place in it.
+        teacher.evaluate("""()=>{const b=JSON.parse(mb78CloudBoard.snapshot()).lessonV4.pages[0].blocks;b[0].name='Початок';mbBoardPages.setBlocks(0,b)}""")
+        teacher.wait_for_function("document.querySelector('#mb-page-menu .go').textContent==='Початок'")
         assert teacher.evaluate("document.querySelector('#mb-page-menu .list').scrollTop") == down, "a redraw keeps the place in the list"
         last.click()
         teacher.set_viewport_size({"width": 1366, "height": 768})
