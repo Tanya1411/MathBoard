@@ -223,11 +223,11 @@ try:
                 who.wait_for_timeout(500)
             assert who.evaluate(COVERED) == [], who.evaluate(COVERED)
             who.evaluate("document.querySelector('#mb-livekit-panel [data-close]')?.click()")
-        # The lesson on a shared board can be recorded: the teacher's button stands before the search, as on their own board.
+        # The lesson on a shared board can be recorded: the teacher's button stands after «Учні» in the row of tabs, as on their own board.
         record = teacher.locator("#mb-recorder")
         assert record.inner_text() == "Запис"
-        left, search, access = [teacher.locator(x).bounding_box() for x in ("#mb-recorder", "#mb18-search-btn", "#mb-room-access")]
-        assert 0 <= search["x"] - left["x"] - left["width"] < 20 and search["x"] < access["x"] and abs(left["y"] - search["y"]) < 3, (left, search, access)
+        people, left, search = [teacher.locator(x).bounding_box() for x in ("#mb709-board-tabs #mb-students-open", "#mb709-board-tabs #mb-recorder", "#mb18-search-btn")]
+        assert 0 <= left["x"] - people["x"] - people["width"] < 20 and left["x"] + left["width"] <= search["x"] and abs(left["y"] - people["y"]) < 3, (people, left, search)
         record.click()
         teacher.wait_for_function("document.querySelector('#mb-recorder').textContent.includes('Стоп 00:02')")
         with teacher.expect_download() as saved:

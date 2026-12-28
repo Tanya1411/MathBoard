@@ -42,6 +42,9 @@ document.head.append($('style',{textContent:`
 .page-card .mb-page-lock:hover:not(:disabled){background:var(--accent-soft);color:var(--ink)}
 .page-card[data-closed] .mb-page-lock{background:var(--mm-fill,#654db5);color:#fff}
 .page-card[data-closed] .page-thumb{opacity:.45}
+/* Names of pages need the room more than the words of the save state: its sign is enough, a tap tells the rest. */
+@media(max-width:1359px){html body #mb709-board-tabs[data-pages]>#mb721-save-indicator:not([data-state=error]){max-width:17px!important;text-overflow:clip;padding-right:0}}
+@media(max-width:1100px){html body #mb709-board-tabs[data-pages]>#mb721-save-indicator{max-width:17px!important;text-overflow:clip;padding-right:0}}
 #mb709-board-tabs [data-closed]>button[role=tab]{opacity:.6;font-style:italic}#mb709-board-tabs :is(.mb709-close,.mb709-plus)[hidden]{display:none!important}
 #mb-page-state{background:var(--mm-fill,#654db5);color:#fff}
 #mb-page-state [data-open]{background:#fff;color:#33246f}
