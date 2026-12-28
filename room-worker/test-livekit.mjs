@@ -40,7 +40,7 @@ try{
  assert.equal((await call({action:'video-admit',...a,id:memberId,allowed:true})).members[0].allowed,true);
  const t=await call({action:'video-token',...b}),c=claims(t.token);
  assert.equal(t.url,env.LIVEKIT_URL);assert.equal(t.generation,start.generation);assert.equal(c.video.room,start.generation);
- assert.equal(c.video.roomJoin,true);assert.equal(c.video.canPublishData,false);assert.deepEqual(c.video.canPublishSources,['camera','microphone']);assert.equal(c.video.roomAdmin,undefined);assert.equal(c.video.roomRecord,undefined);
+ assert.equal(c.video.roomJoin,true);assert.equal(c.video.canPublishData,false);assert.deepEqual(c.video.canPublishSources,['camera','microphone','screen_share']);assert.equal(c.video.roomAdmin,undefined);assert.equal(c.video.roomRecord,undefined);
  assert.notEqual(c.sub,memberId);assert.ok(!JSON.stringify(t).includes(env.LIVEKIT_API_SECRET));
  const [header,payload,sig]=t.token.split('.');
  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.LIVEKIT_API_SECRET),{name:'HMAC',hash:'SHA-256'},false,['verify']);

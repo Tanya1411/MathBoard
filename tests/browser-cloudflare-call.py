@@ -204,7 +204,7 @@ try:
         teacher.evaluate("""()=>{Object.defineProperty(navigator.mediaDevices,'getDisplayMedia',{value:async()=>{
           const c=document.createElement('canvas');c.width=1280;c.height=720;const x=c.getContext('2d');let n=0;
           setInterval(()=>{x.fillStyle=n++%2?'#3955cc':'#309575';x.fillRect(0,0,1280,720)},100);return window.shared=c.captureStream(10)}})}""")
-        expect(p.locator("[data-share]")).to_be_hidden()
+        expect(p.locator("[data-share]")).to_be_visible()
         t.locator("[data-share]").click()
         pupil.wait_for_function("document.querySelector('#mb-livekit-panel [data-screen] video')?.videoWidth>0", timeout=20000)
         assert pupil.evaluate(VIDEO) == 2

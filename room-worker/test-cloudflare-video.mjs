@@ -66,8 +66,8 @@ const A={...a,generation,attempt:(await call({action:'video-connect',...a,genera
 const B={...b,generation,attempt:(await call({action:'video-connect',...b,generation})).attempt};
 await call({action:'video-publish',...A,attempt:'other',fresh:true,description:offer,tracks:[{kind:'video',mid:'0'}]},409);
 
-// Only the teacher shares a screen; a picture is visible after the browser has confirmed it.
-await call({action:'video-publish',...B,fresh:true,description:offer,tracks:[{kind:'screen',mid:'0'}]},400);
+// Only known kinds of tracks are accepted; a picture is visible after the browser has confirmed it.
+await call({action:'video-publish',...B,fresh:true,description:offer,tracks:[{kind:'other',mid:'0'}]},400);
 await call({action:'video-publish',...A,description:offer,tracks:[{kind:'video',mid:'0'}]},409);
 const cam=await call({action:'video-publish',...A,fresh:true,description:offer,tracks:[{kind:'video',mid:'0'}]});
 assert.deepEqual((await call({action:'video-state',...b})).people[0].tracks,[]);

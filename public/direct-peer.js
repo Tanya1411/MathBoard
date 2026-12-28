@@ -37,7 +37,7 @@ function create({request,generation,onTrack=()=>{},onEnd=()=>{},onMic=()=>{},onL
   if(link!==l||!l.said||!up())return;
   onMic(l.person.id,l.said.mic===true);
   for(const kind of LINES){
-   const on=kind==='audio'||l.said[kind]===true&&(kind!=='screen'||l.person.owner);
+   const on=kind==='audio'||l.said[kind]===true;
    if(on&&!l.shown.has(kind)){l.shown.add(kind);onTrack(l.lines[kind].receiver.track,{id:kind,kind,person:l.person.id})}
    else if(!on&&l.shown.delete(kind))onEnd(kind);
   }
