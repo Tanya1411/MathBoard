@@ -28,7 +28,7 @@ server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=str(ROOT
 threading.Thread(target=server.serve_forever, daemon=True).start()
 base = f"http://127.0.0.1:{server.server_port}"
 api = subprocess.Popen(["node", str(ROOT / "tests/room-browser-api.mjs")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
-actions = []
+actions, sent = [], []
 
 
 def exchange(data):
@@ -46,6 +46,7 @@ def route(r):
         if r.request.method == "OPTIONS":
             return r.fulfill(status=204, headers=headers, body="")
         actions.append(request_json(r.request)["action"])
+        sent.append(json.dumps(request_json(r.request), ensure_ascii=False))
         result = exchange(request_json(r.request))
         return r.fulfill(status=result["status"], headers=headers, body=json.dumps(result["body"]))
     return r.continue_() if url.startswith(base) else r.abort()
@@ -83,17 +84,28 @@ def menu(page):
     page.locator("#mb-room-panel [data-manage]").click()
 
 
-def create(page, name, button):
-    """From the collaboration menu to the shared board: a name and one click."""
+def create(page, name, button, kept=False, link=True):
+    """From the collaboration menu to the shared board: whose it is and one click. Without a name it is a board for one time."""
     menu(page)
     dialog = page.locator("#mb310-rooms")
     dialog.locator("[data-room-nav=create]").click()
-    dialog.locator("[data-task-lesson]").fill(name)
-    shot(page, "stvorennia-" + button.split()[-2])
-    dialog.get_by_role("button", name=button).click()
+    choice = dialog.locator("[data-create-for]")
+    if not name:
+        choice.select_option("once")
+    elif kept:
+        choice.select_option(label=name)
+    else:
+        choice.select_option("new")
+        dialog.locator("[data-create-new]").fill(name)
+    shot(page, "stvorennia-" + ("razova" if not name else "nayavna" if kept else "nova"))
+    dialog.get_by_role("button", name=button, exact=True).click()
     page.wait_for_url("**mbOnlineRoom=**")
     ready(page)
     page.wait_for_function(SAVED, timeout=20000)
+    if name:
+        expect(page.locator("#mb311-sync-badge")).to_contain_text(name)
+    if not link:
+        return
     # The link for pupils is in front of the teacher at once.
     expect(dialog).to_have_attribute("data-quick-access", "", timeout=15000)
     expect(dialog.locator("[data-link]")).to_have_value(re.compile("https?://.+"), timeout=15000)
@@ -182,11 +194,61 @@ try:
         assert not page.locator("#mb310-rooms").is_visible()
         back(page)
 
-        create(page, "9-Б", "Створити з поточною дошкою")
+        create(page, "", "Створити з поточною дошкою")
         assert page.evaluate(OBJECTS) == personal
         page.locator("#mb310-rooms [data-dismiss]").click()
         page.wait_for_timeout(1500)
         back(page)
+
+        # The board of a pupil or group is kept under their name; the personal pages can join it.
+        create(page, "8-А", "Відкрити й додати поточну дошку", kept=True, link=False)
+        page.wait_for_function(OBJECTS + "[1]===2")
+        assert page.evaluate(OBJECTS) == [1, 2]
+        page.wait_for_function(SAVED)
+        page.wait_for_timeout(3500)
+        with page.expect_download() as download:
+            page.locator("#mb311-sync-badge").click()
+            page.evaluate("document.querySelector('#mb310-rooms [data-board-export]').click()")
+        assert download.value.suggested_filename.startswith("8-А "), download.value.suggested_filename
+        page.locator("#mb310-rooms [data-dismiss]").click()
+        back(page)
+        create(page, "8-А", "Відкрити дошку", kept=True, link=False)
+        page.wait_for_function(OBJECTS + "[1]===2")
+        assert page.evaluate(OBJECTS) == [1, 2], "the pages were added twice"
+        back(page)
+        assert page.evaluate(OBJECTS) == personal
+
+        # A new name takes the current board as its first page and gets into the list of pupils.
+        create(page, "Марко", "Створити з поточною дошкою")
+        page.wait_for_function(OBJECTS + "[0]===2")
+        assert page.evaluate(OBJECTS) == personal
+        page.locator("#mb310-rooms [data-dismiss]").click()
+        page.wait_for_function(SAVED)
+        page.wait_for_timeout(3500)
+        back(page)
+        assert [s["name"] for s in page.evaluate("mbStudents.boardChoices()")] == ["8-А", "Марко"]
+        assert not [s for s in sent if "8-А" in s or "Марко" in s], "names from the private list reached the server"
+        print("PASS shared boards are kept under the name of a pupil or group", flush=True)
+
+        # A lesson that is on now by the schedule: the video button opens the board of that pupil at once.
+        page.evaluate("""()=>{
+         const k='mathboard-students-v1:local',d=JSON.parse(localStorage.getItem(k)),now=new Date(),p=n=>String(n).padStart(2,'0');
+         d.lessons.push({id:'now',t:Date.now(),sid:d.students.find(s=>s.name==='Марко').id,date:now.getFullYear()+'-'+p(now.getMonth()+1)+'-'+p(now.getDate()),time:p(now.getHours())+':'+p(now.getMinutes()),min:60,price:0,topic:'',weekly:false,until:''});
+         localStorage.setItem(k,JSON.stringify(d));sessionStorage.removeItem('mb310-room-session')}""")
+        page.reload(wait_until="domcontentloaded")
+        ready(page)
+        page.locator("#mb-livekit-open").click()
+        assert page.locator("[data-create-for] option:checked").inner_text() == "Марко"
+        shot(page, "video-za-rozkladom")
+        page.locator("#mb310-rooms").get_by_role("button", name="Відкрити дошку", exact=True).click()
+        page.wait_for_url("**mbOnlineRoom=**")
+        ready(page)
+        expect(page.locator("#mb311-sync-badge")).to_contain_text("Марко")
+        page.wait_for_function(OBJECTS + "[0]===2")
+        page.locator("#mb-livekit-panel").wait_for()
+        page.goto(base + "/board.html", wait_until="domcontentloaded")
+        ready(page)
+        print("PASS a video lesson opens the board of the pupil from the schedule", flush=True)
 
         # The list of lessons opens the first board directly.
         menu(page)
@@ -198,7 +260,7 @@ try:
         page.wait_for_url("**mbOnlineRoom=**")
         ready(page)
         page.wait_for_function("[1,2].includes(" + OBJECTS + "[0])")
-        assert actions.count("create") == 2
+        assert actions.count("create") == 1 and actions.count("lasting-open") == 5
         assert not errors, errors
         browser.close()
     print("PASS a shared board opens in one click, with the current or a blank board; the personal one stays as it was")

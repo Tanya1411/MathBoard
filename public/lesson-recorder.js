@@ -56,7 +56,7 @@ function hush(){clearTimeout(noteTimer);note?.remove();note=null;}
 // ---- Saving
 function fileName(meta){
  const d=new Date(meta.started);
- return `Урок ${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}-${pad(d.getMinutes())}.${meta.type.includes('mp4')?'mp4':'webm'}`;
+ return `Урок ${meta.name?meta.name.replace(/[\\/:*?"<>|]+/g,' ').trim()+' ':''}${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}-${pad(d.getMinutes())}.${meta.type.includes('mp4')?'mp4':'webm'}`;
 }
 async function save(meta,extra=new Map()){
  const parts=new Map(extra);
@@ -223,7 +223,7 @@ async function start(){
   if(!type)throw Error('Цей браузер не вміє записувати відео.');
   // MP4 parts come out only at key frames; without a fixed interval a still board would keep the whole lesson in memory.
   const recorder=new MediaRecorder(new MediaStream([track,sound.track]),{mimeType:type,videoBitsPerSecond:2000000,audioBitsPerSecond:96000,videoKeyFrameIntervalDuration:PART_MS});
-  const meta={id:Date.now()+'-'+Math.random().toString(36).slice(2,8),started:Date.now(),type,saved:false};
+  const meta={id:Date.now()+'-'+Math.random().toString(36).slice(2,8),started:Date.now(),type,saved:false,name:window.mbLasting?.name()||''};
   for(const old of await listMeta().catch(()=>[]))if(old.saved)await remove(old.id).catch(()=>{});
   await putMeta(meta).catch(()=>{});
   let unlock=()=>{};

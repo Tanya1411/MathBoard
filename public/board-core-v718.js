@@ -1466,7 +1466,8 @@ let mbPhotoPending=false;
 // v629: download errors propagate to export status; always release temporary resources.
 function dl(name,data){
  var mime=name.toLowerCase().endsWith('.png')?'image/png':name.toLowerCase().endsWith('.pdf')?'application/pdf':name.toLowerCase().endsWith('.json')?'application/json;charset=utf-8':'application/octet-stream';
- var url=null,a=null,started=false;
+ var url=null,a=null,started=false,owner=window.mbLasting?.name();
+ if(owner)name=owner.replace(/[\\/:*?"<>|]+/g,' ').trim()+' '+name;
  try{
   var blob=(data instanceof Blob)?data:new Blob([data],{type:mime});
   if(!blob.size)throw new Error('Порожній файл.');
@@ -5057,12 +5058,18 @@ function packageOpen336(){if(!permitted()){msg.textContent='Пакети дос�
  el(d,'h3','Імпорт до поточного уроку');el(d,'p','Імпортуйте лише файли від довірених авторів. Сторінки додаються в кінець. Прив’язка автозбереження Drive від’єднається, якщо вона активна. Перед імпортом збережіть резервну копію уроку.');const f=field(d,'Файл пакета','','input');f.type='file';f.accept='.json,application/json';const preview=el(d,'p');let raw=null;const apply=btn(d,'Додати сторінки до уроку',async()=>{try{if(!raw)return;if(append336(raw)){d.close();msg.textContent='Пакет додано до уроку.'}else status.textContent='Імпорт скасовано.'}catch(e){status.textContent=e.message}});apply.disabled=true;
  f.onchange=async()=>{raw=null;apply.disabled=true;preview.textContent='';status.textContent='';const file=f.files?.[0];if(!file)return;try{if(file.size>packageLimit336)throw Error('Пакет перевищує 5 МіБ.');const candidate=await file.text();if(f.files?.[0]!==file)return;const p=checked336(candidate);preview.textContent=p.name+' · '+p.lesson.pages.length+' стор. · '+p.lesson.lessonV4.pages.map(m=>m[key].title).join(' / ');raw=candidate;apply.disabled=false}catch(e){status.textContent='Не вдалося прочитати пакет: '+e.message}};d.showModal();}
 // Any saved lesson joins the end of the open board. The board stays the same one: its Drive file, its shared board and undo go on.
-function appendLesson(raw){
+// intoEmpty: a board with nothing on it takes the lesson as it is, without an empty first page.
+function appendLesson(raw,intoEmpty=false){
  if(window.mbPupil)throw Error('Сторінки на спільну дошку додає вчитель.');
  if(!mb18v20CanEdit()||presenting)throw Error('Додавання сторінок доступне в режимі редагування.');
  const extra=mbValidateLesson(raw),most=mbOnlineBoard?100:150;
  commitText();commitHist();
- const base=JSON.parse(full()),before=base.pages.length;
+ let base=JSON.parse(full());
+ if(intoEmpty&&base.pages.length===1&&!base.pages[0].length){
+  const {pages:_,imgs:__,...look}=JSON.parse(raw);
+  base={...look,pages:[],imgs:{},...(look.lessonV4?{lessonV4:{...look.lessonV4,pages:[]}}:{})};
+ }
+ const before=base.pages.length;
  if(before+extra.pages.length>most)throw Error('Разом буде '+(before+extra.pages.length)+' сторінок, а дошка вміщує до '+most+'.');
  const ids=new Map(),groups=new Map(),labs=new Map(),sets=new Map(),images=new Map();
  for(const o of extra.pages.flat()){const id=mbRoomNextId();if(o._id!=null)ids.set(o._id,id);else o._id=-id}
@@ -14481,6 +14488,7 @@ window.mbRelease112={algebra198,arithmetic193,applied188,mb233Valid,mb228Sequenc
 
   window.mb710Boards={
    active:()=>active,
+   key:storageKey,
    list:()=>rows.map(r=>{const raw=localStorage.getItem(storageKey(r.id))||empty();return {id:r.id,name:r.name,raw,meaningful:meaningfulBoard(raw)};}),
    flush:id=>{try{return id===active?!!window.mb97SaveBeforeReload?.():!!localStorage.getItem(storageKey(id));}catch{return false;}}
   };

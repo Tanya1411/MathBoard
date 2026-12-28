@@ -391,7 +391,7 @@ function linkRow(s){
  return h('div',{class:'st-link-row'},copy,field,telegram);
 }
 async function deleteStudent(s){
- if(!await window.mbDialogs.confirm('Видалити «'+s.name+'» разом із розкладом, історією оплат'+(s.board?' і постійною дошкою':'')+'?'+(s.members?' Заняття групи та їх оплати зникнуть і в її учнів.':'')))return;
+ if(!await window.mbDialogs.confirm('Видалити «'+s.name+'» разом із розкладом, історією оплат'+(s.board?' і постійною дошкою':'')+'?'+(s.board?' Копія дошки на вашому Google Диску залишиться.':'')+(s.members?' Заняття групи та їх оплати зникнуть і в її учнів.':'')))return;
  if(s.board&&boards()){
   if(!signedIn()){await window.mbDialogs.alert('Увійдіть через Google, щоб разом видалити й постійну дошку.');return;}
   try{await boards().remove(s.id);}catch(e){await boardError(e);return;}
@@ -729,6 +729,21 @@ async telegramPupils(){
  if(!signedIn()||!driveReady())return [];
  if(remindAccount!==account||!remind?.leads.length)await readReminders();
  return remind?.active?people().filter(s=>linkedCount(s.id)).map(s=>({id:s.id,name:s.name})):[];
+},
+// The window for shared boards offers the same list, so every shared board is kept under a name from it.
+boardChoices:()=>allowed()&&boards()?people().map(s=>({id:s.id,name:s.name,board:s.board===true})):[],
+lessonNow(){
+ const now=Date.now(),l=occurrences(data,today(),today()).find(x=>{const at=new Date(x.date+'T'+x.time).getTime();return now>=at-15*60000&&now<at+x.min*60000;});
+ return l&&people().some(s=>s.id===l.sid)?l.sid:'';
+},
+async openBoard({id,name},options){
+ if(!boards())throw Error('Спільні дошки зараз недоступні.');
+ // A name that is already on the list means the same pupil or group.
+ const same=v=>v.toLocaleLowerCase('uk'),wanted=line(name,80);
+ let s=id?data.students.get(id):people().find(x=>same(x.name)===same(wanted));
+ if(!s){const fresh=uid();if(!change(d=>put(d,'students',{id:fresh,name:wanted,price:0,note:''})))return;s=data.students.get(fresh);}
+ if(s.del)throw Error('Цього запису вже немає у списку.');
+ const first=!s.board;markBoard(s);await boards().start(s.id,s.name,{...options,welcome:first});
 },
 sendHomework:(sid,row)=>remindCall('homework',{sid,id:row.id,title:row.title})};
 // Back from Telegram: show that the chat is connected.

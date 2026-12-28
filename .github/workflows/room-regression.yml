@@ -131,6 +131,7 @@ jobs:
           tests/browser-remind.py
           tests/browser-recorder-call.py
           tests/browser-students.py
+          tests/browser-drive-folder.py
           tests/browser-stylus.py
           tests/browser-calm-board.py
           tests/browser-vectors.py

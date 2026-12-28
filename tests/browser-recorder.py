@@ -57,7 +57,14 @@ PLAY = """async url => {
   const levels=[];for(let i=Math.max(0,sound.length-96000);i+12000<=sound.length;i+=12000)levels.push(Math.sqrt(sound.subarray(i,i+12000).reduce((a,x)=>a+x*x,0)/12000));
   const level=levels.sort((a,b)=>a-b)[levels.length>>1]||0;
   v.currentTime=4;await new Promise(ok=>v.onseeked=ok);
-  const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;const g=c.getContext('2d');g.drawImage(v,0,0);
+  const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;const g=c.getContext('2d');
+  // A busy machine can report the seek before the picture is there, and then nothing is drawn: the canvas stays transparent.
+  // A black picture in the file is opaque, so it is not waited for and still fails the checks.
+  window.pictureWaits=0;
+  for(const end=performance.now()+10000;;window.pictureWaits++){
+    g.drawImage(v,0,0);if(g.getImageData(2,2,1,1).data[3]||performance.now()>end)break;
+    await new Promise(ok=>setTimeout(ok,50));
+  }
   const light=(x,y)=>{const d=g.getImageData(x,y,1,1).data;return d[0]+d[1]+d[2]};
   const corners=[light(2,2),light(c.width-3,2),light(2,c.height-3),light(c.width-3,c.height-3)];
   let darkest=765;const all=g.getImageData(0,0,c.width,c.height).data;for(let i=0;i<all.length;i+=4)darkest=Math.min(darkest,all[i]+all[i+1]+all[i+2]);
