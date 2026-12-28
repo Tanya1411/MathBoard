@@ -2,11 +2,12 @@
 // Both are marks in the lesson plan of the board: lessonV4.pages[i].access==='closed' and .studentLocked===true.
 // The room keeps the whole board. A pupil receives a closed page empty, with its title alone, and whatever
 // a pupil sends back gets the content of closed pages from the room's own copy.
+// The teacher's notes to a page (lessonV4.pages[i].notes) are never sent to pupils either.
 const LINKS=['$id','graphId','mb86PlaneId'];
 const metaOf=(d,i)=>{const m=d?.lessonV4?.pages?.[i];return m&&typeof m==='object'?m:null};
 const isClosed=(d,i)=>metaOf(d,i)?.access==='closed';
 const isLocked=(d,i)=>metaOf(d,i)?.studentLocked===true;
-const marked=raw=>typeof raw==='string'&&/"access":|"studentLocked":/.test(raw);
+const marked=raw=>typeof raw==='string'&&/"access":|"studentLocked":|"notes":"[^"]/.test(raw);
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 export const closedPages=d=>d.pages.flatMap((_,i)=>isClosed(d,i)?[i]:[]);
 
@@ -33,12 +34,30 @@ function hiddenIds(d){
  }
  return ids;
 }
+// Every entry of the plan, also one left over from a page that is gone.
+const withNotes=d=>Array.isArray(d.lessonV4?.pages)?d.lessonV4.pages.filter(m=>m&&typeof m==='object'&&m.notes):[];
+// Where each page of `b` is now in `d`, a later version of the same board: a pupil may add, move or remove open pages.
+function whereNow(b,d){
+ const at=new Map(),taken=new Set(),to=b.pages.map(()=>-1);
+ d.pages.forEach((page,j)=>{for(const o of page)if(!at.has(o._id))at.set(o._id,j)});
+ const take=(i,j)=>{if(j>=0&&j<d.pages.length&&!taken.has(j)){to[i]=j;taken.add(j);return true}return false};
+ b.pages.forEach((page,i)=>{if(isClosed(b,i)||isLocked(b,i))take(i,i)});
+ b.pages.forEach((page,i)=>{if(to[i]<0)for(const o of page)if(at.has(o._id)&&take(i,at.get(o._id)))break});
+ // An empty page is known by its neighbours; when there are fewer pages, it may be the removed one.
+ if(b.pages.length===d.pages.length)b.pages.forEach((_,i)=>{if(to[i]<0)take(i,i)});
+ for(const empty of [true,false]){
+  b.pages.forEach((page,i)=>{if(to[i]<0&&!page.length===empty)if(i===0)take(0,0);else if(to[i-1]>=0)take(i,to[i-1]+1)});
+  for(let i=b.pages.length-2;i>=0;i--)if(to[i]<0&&!b.pages[i].length===empty&&to[i+1]>0)take(i,to[i+1]-1);
+ }
+ return to;
+}
 const usedPhotos=d=>new Set(d.pages.flat().filter(o=>o.type==='img').map(o=>o.iid));
 
 // What a pupil receives.
 export function veil(raw){
  if(!marked(raw))return raw;
- const d=JSON.parse(raw);if(!closedPages(d).length)return raw;
+ const d=JSON.parse(raw),noted=withNotes(d);if(!closedPages(d).length&&!noted.length)return raw;
+ for(const m of noted)m.notes='';
  const hidden=hiddenIds(d);
  d.pages=d.pages.map((page,i)=>isClosed(d,i)?[]:page.filter(o=>!hidden.has(o._id)));
  d.lessonV4.pages=d.lessonV4.pages.map((m,i)=>isClosed(d,i)?{title:typeof m.title==='string'?m.title:'',notes:'',access:'closed'}:m);
@@ -67,6 +86,16 @@ export function unveil(sent,base){
   const m=metaOf(d,i);if(!m||isClosed(b,i)||isLocked(b,i))return;
   for(const k of ['access','studentLocked'])if(Object.hasOwn(m,k)){delete m[k];changed=true}
  });
+ // Notes come only from the room's copy, whatever the pupil's page says about them.
+ const plan=Array.isArray(d.lessonV4?.pages)?d.lessonV4.pages:[];
+ if(withNotes(b).length||withNotes(d).length){
+  const to=whereNow(b,d),mine=new Map(to.map((j,i)=>[j,i]));
+  d.pages.forEach((_,j)=>{
+   const m=metaOf(d,j),from=metaOf(b,mine.get(j)),notes=from?.notes||'';if(!m||(m.notes||'')===notes)return;
+   m.notes=notes;changed=true;
+  });
+  for(const m of plan.slice(d.pages.length))if(m?.notes){m.notes='';changed=true}
+ }
  if(!changed)return sent;
  const hidden=hiddenIds(b),here=new Set(d.pages.flat().map(o=>o._id));
  b.pages.forEach((page,i)=>{

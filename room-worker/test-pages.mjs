@@ -36,6 +36,19 @@ const photo='data:image/png;base64,U0VDUkVU';
  assert.deepEqual(lockedObjects(board([[point(1),point(2,{studentWork:true})],[point(3),point(4,{studentLocked:true})]],[{studentLocked:true},{}])),[1,4]);
 }
 
+// Notes of the teacher: never sent, and never lost, whatever a pupil does with the pages.
+{
+ const raw=board([[point(1)],[],[point(3)]],[{notes:'SECRET-A'},{notes:'SECRET-B'},{notes:''}]),seen=veil(raw);
+ assert(!/SECRET/.test(seen));assert.equal(unveil(seen,raw),raw);
+ const after=change=>{const d=JSON.parse(seen);change(d);return JSON.parse(unveil(JSON.stringify(d),raw)).lessonV4.pages.map(m=>m.notes)};
+ assert.deepEqual(after(d=>{d.pages.unshift([]);d.lessonV4.pages.unshift({title:'нова',notes:''})}),['','SECRET-A','SECRET-B','']);
+ assert.deepEqual(after(d=>{d.pages.reverse();d.lessonV4.pages.reverse()}),['','SECRET-B','SECRET-A']);
+ assert.deepEqual(after(d=>{d.pages[0]=[]}),['SECRET-A','SECRET-B',''],'an erased page is still the same page');
+ assert.deepEqual(after(d=>{d.pages.shift();d.lessonV4.pages.shift()}),['SECRET-B','']);
+ assert.deepEqual(after(d=>{d.lessonV4.pages[0].notes='учень';d.lessonV4.pages[2].notes='учень'}),['SECRET-A','SECRET-B',''],'a pupil does not write notes');
+ const left=JSON.parse(raw);left.lessonV4.pages.push({title:'',notes:'SECRET-C'});assert(!/SECRET/.test(veil(JSON.stringify(left))));
+}
+
 const teacherToken=(await signTeacherSession('one',secret)).teacherToken;
 const mine=await call({action:'lasting-open',teacherToken,sid:'pupil-1'}),own={room:mine.room,token:mine.token};
 const joined=await call({action:'lasting-join',code:mine.code,name:'Оля'}),me={room:joined.room,token:joined.token};
@@ -43,7 +56,7 @@ const id=(await call({action:'status',...own})).members.at(-1).id;await call({ac
 const read=who=>call({action:'board-read',...who,packed:true});
 const write=(who,base,raw,expect=200)=>call({action:'board-write',...who,base,raw,merge:true,packed:true},expect);
 const pages=d=>JSON.parse(d.raw).pages.map(p=>p.map(o=>o._id));
-const metas=[{studentLocked:true},{access:'closed',notes:'SECRET-NOTES'},{}];
+const metas=[{studentLocked:true,notes:'SECRET-NOTE'},{access:'closed',notes:'SECRET-NOTES'},{notes:'SECRET-THIRD'}];
 const second=[point(5,{text:'SECRET-TASK'}),{_id:6,type:'img',iid:'i6'}];
 let raw=board([[point(1),point(2)],second,[]],metas,{i6:photo}),{revision}=await write(own,(await read(own)).revision,raw);
 
@@ -69,6 +82,7 @@ await attempt(d=>{d.pages[1].push(point(40))});await attempt(d=>{delete d.lesson
 assert.deepEqual(pages(await read(own)),[[1,2,10,13],[5,6,11],[],[12]]);
 {const d=JSON.parse((await read(me)).raw);d.pages[0]=d.pages[0].filter(o=>o._id!==10);d.pages[0].find(o=>o._id===13).x=7;revision=(await write(me,revision,JSON.stringify(d))).revision}
 assert.deepEqual(pages(await read(own))[0],[1,2,13],'their own writing stays theirs');
+assert.deepEqual(JSON.parse((await read(own)).raw).lessonV4.pages.map(m=>m.notes),['SECRET-NOTE','SECRET-NOTES','SECRET-THIRD',''],'notes survive every change of a pupil');
 
 // More than a hundred objects under one lock; the teacher edits them freely.
 {const d=JSON.parse((await read(own)).raw);for(let i=0;i<300;i++)d.pages[0].push(point(1000+i));revision=(await write(own,revision,JSON.stringify(d))).revision}
@@ -93,7 +107,7 @@ assert(!/SECRET|mbimg/.test(JSON.stringify(await call({action:'replay-read',...m
 
 // One tap opens the page.
 {const d=JSON.parse((await read(own)).raw);delete d.lessonV4.pages[1].access;revision=(await write(own,revision,JSON.stringify(d))).revision}
-assert(myWs.sent.some(m=>m.type==='revision'&&m.revision===revision));seen=await read(me);assert.deepEqual(pages(seen)[1],[5,6,11]);assert(/SECRET-TASK/.test(seen.raw));
+assert(myWs.sent.some(m=>m.type==='revision'&&m.revision===revision));seen=await read(me);assert.deepEqual(pages(seen)[1],[5,6,11]);assert(/SECRET-TASK/.test(seen.raw)&&!/SECRET-(NOTE|THIRD)/.test(seen.raw));
 assert.match((await call({action:'image-read',...me,ref:JSON.parse(seen.raw).imgs.i6})).data,/^data:image/);
 assert((await live(1,7)).includes('ink'));
 console.log('PASS closed and locked pages: reading, merging, refusals, comments, live messages, replay, opening');
