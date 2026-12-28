@@ -422,13 +422,22 @@ try:
         assert stored(owner)["pages"][2][-1].get("lessonStage"), stored(owner)["pages"][2][-1]
         pupil.wait_for_timeout(800)
         assert pens(pupil) == []
+        # So does what only begins there: it was hidden while it was being written.
+        draw(teacher, "pen", 1500, 280, 700)
+        wait_for(lambda: len(stored(owner)["pages"][2]) == before + 5, teacher)
+        assert stored(owner)["pages"][2][-1].get("teacherOnly"), stored(owner)["pages"][2][-1]
         # One tap opens the next stage; the pupil sees it and works, and the stages ahead stay as they were.
         ahead.click()
         wait_for(lambda: len(pens(pupil)) == 1, pupil)
         assert ahead.inner_text().split("\n") == ["Відкрити: Правило", "2 з 3"]
         assert names(pupil) == ["Розминка"]
+        # Undo does not take an open stage away from the pupil.
+        teacher.evaluate("document.activeElement?.blur()")
+        teacher.keyboard.press("Control+z")
+        teacher.wait_for_timeout(1200)
+        assert len(pens(pupil)) == 1 and ahead.inner_text().split("\n")[1] == "2 з 3"
         draw(pupil, "pen", 1380)
-        wait_for(lambda: len(stored(owner)["pages"][2]) == before + 5, pupil)
+        wait_for(lambda: len(stored(owner)["pages"][2]) == before + 6, pupil)
         assert [b["name"] for b in stored(owner)["lessonV4"]["pages"][2]["blocks"]] == ["Розминка", "Правило", "Разом"]
         shot(teacher, "etapy-pershyi")
         shot(pupil, "etapy-uchen")
@@ -436,7 +445,7 @@ try:
         teacher.locator("#mb-teacher-only button", has_text="Разом").click()
         wait_for(lambda: names(pupil) == ["Розминка", "Разом"], pupil)
         ahead.click()
-        wait_for(lambda: len(pens(pupil)) == 5, pupil)
+        wait_for(lambda: len(pens(pupil)) == 6, pupil)
         ahead.wait_for(state="detached")
         # A stage far away comes to both screens when it opens.
         teacher.evaluate("mb311RoomBoard.followView(2,{x:9000,y:9000,w:800,h:600})")
