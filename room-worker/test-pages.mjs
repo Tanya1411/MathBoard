@@ -62,6 +62,15 @@ const photo='data:image/png;base64,U0VDUkVU';
  assert.equal(after(x=>x.pages[0].push(point(2))),null);
  assert(!('teacherOnly' in after(x=>{x.pages[0][0].teacherOnly=true}).pages[0][0]),'a pupil hides nothing');
 }
+// Stages of the lesson: a pupil does not learn the names of those ahead, and cannot lose them for the teacher.
+{
+ const block=(name,stage)=>({name,x:0,y:0,w:9,h:9,...(stage?{stage}:{})}),blocks=[block('Розминка','a'),block('Вид'),block('SECRET','b')];
+ const raw=board([[point(1,{lessonStage:'a'}),point(2,{lessonStage:'b',teacherOnly:'b'})],[]],[{title:'Т',blocks,studentLocked:false},{}]),seen=veil(raw),d=JSON.parse(seen);
+ assert(!/SECRET/.test(seen));assert.deepEqual(d.lessonV4.pages[0].blocks,blocks.slice(0,2));assert.equal(unveil(seen,raw),raw);
+ d.pages.unshift([]);d.lessonV4.pages.unshift({title:'',notes:''});delete d.lessonV4.pages[1].blocks;
+ assert.deepEqual(JSON.parse(unveil(JSON.stringify(d),raw)).lessonV4.pages[1].blocks,blocks);
+ const first=board([[point(2,{teacherOnly:'b'})]],[{blocks:[blocks[2]]}]);assert(!('blocks' in JSON.parse(veil(first)).lessonV4.pages[0]));assert.equal(unveil(veil(first),first),first);
+}
 
 const teacherToken=(await signTeacherSession('one',secret)).teacherToken;
 const mine=await call({action:'lasting-open',teacherToken,sid:'pupil-1'}),own={room:mine.room,token:mine.token};

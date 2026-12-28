@@ -2393,7 +2393,7 @@ const idsOf=raw=>new Set(JSON.parse(raw).pages.flat().map(o=>o._id));
 function putFromRoom(board,room,done){
  noticeLeaving();arriving=idsOf(room);
  // The version may add or remove pages, which is not a pupil's own step.
- try{if(!bridge().apply(board))return false;placedAt=null;done();return true}finally{arriving=null}
+ try{if(!bridge().apply(board))return false;if(placedAt)placedAt={...boardPlace(),to:placedAt.to};done();return true}finally{arriving=null}
 }
 function markPupil(){
  const pupil=inWorkspace()&&session.role!=='owner';
@@ -2490,7 +2490,7 @@ for(const type of ['pointerdown','pointermove','pointerup','wheel','keydown'])wi
 window.mbRoomOwnStep=()=>{
  if(!inWorkspace()||session.role==='owner')return true;
  if(heldByTeacher())return false;
- if(roomMode==='demo'){followPresenter=false;render()}
+ if(sharedView&&followPresenter){followPresenter=false;render()}
  return true;
 };
 window.mbRoomTouch=()=>{if(inWorkspace()){queueBoardView({type:'click'});requestSync()}};
