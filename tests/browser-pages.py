@@ -410,7 +410,7 @@ try:
             action("Етап уроку").click()
             teacher.wait_for_timeout(300)
         # Every stage stands over the board by name, and the first closed one says what a tap does.
-        tabs, ahead = teacher.locator("#mb-stages button"), teacher.locator("#mb-stages [data-next]")
+        tabs, ahead = teacher.locator("#mb-stages .list button"), teacher.locator("#mb-stages [data-next]")
         row = lambda: tabs.all_inner_texts()
         assert row() == ["Відкрити: Розминка", "Правило", "Разом"] and not pupil.locator("#mb-stages").count(), row()
         pens = lambda page: [round(o["pts"][0]["y"]) for o in held(page)["pages"][2] if o["type"] == "pen" and o["pts"][0]["y"] > 1000]
@@ -491,6 +491,31 @@ try:
         wait_for(lambda: order() == ["Розминка", "Правило", "Разом"], teacher)
         assert row() == ["Відкрити: Розминка", "Правило", "Разом"], row()
         teacher.keyboard.press("Escape")
+        # The same in the row over the board: names are fields, grips change the order, and nothing opens meanwhile.
+        pencil = teacher.locator("#mb-stages .arrange")
+        pencil.click()
+        fields = teacher.locator("#mb-stages input")
+        fields.nth(1).fill("Теорема")
+        fields.nth(1).press("Enter")
+        wait_for(lambda: order() == ["Розминка", "Теорема", "Разом"], teacher)
+        fields.nth(2).fill("Не те")
+        fields.nth(2).press("Escape")
+        first, last = [teacher.locator("#mb-stages .grip").nth(k).bounding_box() for k in (0, 2)]
+        teacher.mouse.move(last["x"] + 8, last["y"] + 12)
+        teacher.mouse.down()
+        teacher.mouse.move(first["x"] + 60, first["y"] + 12, steps=6)
+        teacher.mouse.move(first["x"] + 4, first["y"] + 12, steps=4)
+        shot(teacher, "etapy-riadok")
+        teacher.mouse.up()
+        wait_for(lambda: order() == ["Разом", "Розминка", "Теорема"], teacher)
+        teacher.locator("#mb-stages .grip").first.press("ArrowRight")
+        teacher.keyboard.press("ArrowRight")
+        wait_for(lambda: order() == ["Розминка", "Теорема", "Разом"], teacher)
+        # A name still being written is kept when the row is closed.
+        fields.nth(1).fill("Правило")
+        pencil.click()
+        wait_for(lambda: order() == ["Розминка", "Правило", "Разом"], teacher)
+        assert row() == ["Відкрити: Розминка", "Правило", "Разом"] and names(pupil) == [], row()
         teacher.evaluate("mb311RoomBoard.followView(2,{x:400,y:300,w:800,h:600})")
         # Several objects are put together with one tap on the button beside them.
         for y in (2600, 2700):
@@ -585,7 +610,7 @@ try:
         prepared = task(1, "Готую вдома") | {"lessonStage": "s1", "teacherOnly": "s1"}
         open_lesson(own, {"pi": 0, "pages": [[prepared]], "lessonV4": {"title": "Удома", "grade": "", "goal": "", "pages": [{"title": "Етапи", "notes": "", "blocks": [{"name": "Правило", "x": 0, "y": 0, "w": 300, "h": 120, "stage": "s1"}]}]}})
         own.locator("#mb-action-dialog").get_by_role("button", name="Замінити дошку").click()
-        lone = own.locator("#mb-stages button")
+        lone = own.locator("#mb-stages .list button")
         lone.wait_for()
         assert lone.all_inner_texts() == ["Правило"], lone.all_inner_texts()
         lone.click()
