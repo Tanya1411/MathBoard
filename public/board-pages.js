@@ -42,6 +42,7 @@ document.head.append($('style',{textContent:`
 .page-card .mb-page-lock:hover:not(:disabled){background:var(--accent-soft);color:var(--ink)}
 .page-card[data-closed] .mb-page-lock{background:var(--mm-fill,#654db5);color:#fff}
 .page-card[data-closed] .page-thumb{opacity:.45}
+#mb709-board-tabs [data-closed]>button[role=tab]{opacity:.6;font-style:italic}#mb709-board-tabs :is(.mb709-close,.mb709-plus)[hidden]{display:none!important}
 #mb-page-state{background:var(--mm-fill,#654db5);color:#fff}
 #mb-page-state [data-open]{background:#fff;color:#33246f}
 #mb-stages{position:absolute;z-index:18;top:10px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:2px;width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);box-shadow:0 4px 14px #0003;font:600 13px system-ui,sans-serif}
@@ -454,6 +455,63 @@ document.addEventListener('pointerdown',e=>{if(menu&&!menu.contains(e.target)&&!
 document.addEventListener('pointerdown',e=>{if(naming&&e.target.closest?.('canvas'))document.activeElement?.blur()},true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&menu&&!e.defaultPrevented){closeMenu();launch?.focus({preventScroll:true})}});
 
+// The same row as on a personal board. There it holds the teacher's boards, here the pages of the shared one.
+let pageRow=null;
+function paintPageTabs(list){
+ if(!api.shared)return;
+ if(!pageRow){
+  if(document.getElementById('mb709-board-tabs'))return;
+  api.tabStyle();
+  const strip=$('div',{className:'mb709-strip'}),plus=$('button',{type:'button',className:'mb709-plus',textContent:'+',title:'Нова сторінка'});
+  strip.setAttribute('role','tablist');plus.setAttribute('aria-label','Нова сторінка');
+  plus.onclick=()=>{if(api.addPage())window.mbRoomTouch?.()};
+  pageRow=$('nav',{id:'mb709-board-tabs'},strip,plus);pageRow.dataset.pages='';pageRow.setAttribute('aria-label','Сторінки спільної дошки');
+  wrap.before(pageRow);
+ }
+ const strip=pageRow.firstChild;if(strip.querySelector('.mb709-name-edit'))return;
+ const viewer=window.mbRoomAccess?.().canEdit===false;pageRow.querySelector('.mb709-plus').hidden=viewer;
+ while(strip.children.length>list.length)strip.lastChild.remove();
+ list.forEach((page,i)=>{
+  const item=strip.children[i]||strip.appendChild(pageTab(i)),[open,remove]=item.children,on=i===api.page;
+  if(open.textContent!==page.title)open.textContent=page.title;
+  const hint=page.title+(page.closed?' · учень не бачить':'')+(viewer?'':' · подвійне натискання — перейменувати');
+  if(open.title!==hint)open.title=hint;
+  open.setAttribute('aria-selected',String(on));item.toggleAttribute('data-closed',page.closed);
+  // Only the open page can be deleted here, and only by the teacher; «Скасувати» returns it.
+  remove.hidden=!on||!api.owner();remove.disabled=list.length<=1;remove.setAttribute('aria-label','Видалити сторінку: '+page.title);
+  if(item.dataset.active!==String(on)){item.dataset.active=String(on);if(on)requestAnimationFrame(()=>item.scrollIntoView({block:'nearest',inline:'nearest'}))}
+ });
+}
+function pageTab(i){
+ const open=$('button',{type:'button'}),remove=$('button',{type:'button',className:'mb709-close',textContent:'×',title:'Видалити сторінку'}),item=$('div',{className:'mb709-tab'},open,remove);
+ open.setAttribute('role','tab');open.dataset.page=i;
+ open.onclick=()=>{
+  if(i===api.page)return;
+  if(window.mbRoomOwnStep&&!window.mbRoomOwnStep()){api.say('Під час пояснення сторінку гортає вчитель.');return}
+  if(api.openPage(i))window.mbRoomTouch?.();
+ };
+ open.ondblclick=()=>renamePage(i,item,open);
+ open.onkeydown=e=>{if(e.key==='F2'){e.preventDefault();e.stopPropagation();renamePage(i,item,open)}};
+ remove.onclick=()=>{if(i===api.page&&api.deletePage())window.mbRoomTouch?.()};
+ return item;
+}
+function renamePage(i,item,open){
+ const page=api.list()[i];if(!page||item.querySelector('input'))return;
+ if(window.mbPupil&&(page.closed||page.locked)){api.say('Назву цієї сторінки змінює вчитель.');return}
+ const field=$('input',{type:'text',className:'mb709-name-edit',value:page.title,maxLength:70});field.setAttribute('aria-label','Назва сторінки');
+ let done=false;
+ const finish=(keep,focus)=>{
+  if(done)return;done=true;const title=field.value.trim();field.replaceWith(open);
+  // While the name was being written, pages from others could not come in, but the plan of the lesson is checked all the same.
+  if(keep&&title&&title!==page.title&&api.list()[i]?.title===page.title&&api.rename(i,title))window.mbRoomTouch?.();
+  if(focus)open.focus({preventScroll:true});refresh();
+ };
+ field.onblur=()=>finish(true);
+ field.onkeydown=e=>{e.stopPropagation();if(e.isComposing)return;if(e.key==='Enter'||e.key==='Escape'){e.preventDefault();finish(e.key==='Enter',true)}};
+ for(const type of ['keyup','click','dblclick'])field.addEventListener(type,e=>e.stopPropagation());
+ open.replaceWith(field);field.focus({preventScroll:true});field.select();item.scrollIntoView({block:'nearest',inline:'nearest'});
+}
+
 function paint(){
  queued=0;
  // A dialog or a presentation has its own rules for what is shown.
@@ -472,7 +530,7 @@ function paint(){
   launch.hidden=!owner&&(page.closed||!blocksOf(page).length);launch.style.display=launch.hidden?'none':'';
   if(launch.title!==label){launch.title=label;launch.setAttribute('aria-label',label)}
  }
- paintState(page);paintStages(page);paintCards(list);paintMenu();paintHidden();paintGather();if(launch)paintSteps();
+ paintPageTabs(list);paintState(page);paintStages(page);paintCards(list);paintMenu();paintHidden();paintGather();if(launch)paintSteps();
 }
 const refresh=()=>{if(!queued)queued=requestAnimationFrame(paint)};
 window.addEventListener('mb-pages',refresh);

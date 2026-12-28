@@ -353,7 +353,9 @@ function h(tag,props={},...children){
 }
 const button=(text,onclick,cls='',props={})=>h('button',{type:'button',class:cls,text,onclick,...props});
 const field=(label,input)=>h('label',{},h('span',{text:label}),input);
-const allowed=()=>{const p=new URLSearchParams(location.search);return !p.has('mbOnlineRoom')&&!p.has('mbSharedCopy')&&!document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom');};
+// On a shared board the list belongs to its teacher.
+const inRoom=()=>new URLSearchParams(location.search).has('mbOnlineRoom');
+const allowed=()=>{const p=new URLSearchParams(location.search);return (!inRoom()||window.mbRoomAccess?.().role==='owner')&&!p.has('mbSharedCopy')&&!document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom');};
 const people=()=>alive(data,'students').sort((a,b)=>a.name.localeCompare(b.name,'uk'));
 const book=()=>ledger(data,localMoment(new Date()),addDays(shownWeek>today()?shownWeek:today(),70));
 
@@ -374,7 +376,7 @@ const boardError=e=>window.mbDialogs.alert(e?.code===429?'Забагато до�
 const markBoard=s=>s.board||change(d=>put(d,'students',{...d.students.get(s.id),board:true}));
 function startButton(s,cls=''){
  return boards()&&button('Почати урок',e=>{const b=e.currentTarget;withTeacher(async()=>{
-  b.disabled=true;try{markBoard(s);await boards().start(s.id,s.name);}catch(error){b.disabled=false;await boardError(error);}
+  b.disabled=true;try{markBoard(s);const gone=await boards().start(s.id,s.name);if(gone===false||gone==='here')b.disabled=false;if(gone==='here')dialog.close();}catch(error){b.disabled=false;await boardError(error);}
  });},cls,{'aria-label':'Почати урок: '+s.name,title:'Відкрити постійну дошку'});
 }
 function linkRow(s){
@@ -731,7 +733,7 @@ async telegramPupils(){
  return remind?.active?people().filter(s=>linkedCount(s.id)).map(s=>({id:s.id,name:s.name})):[];
 },
 // The window for shared boards offers the same list, so every shared board is kept under a name from it.
-boardChoices:()=>allowed()&&boards()?people().map(s=>({id:s.id,name:s.name,board:s.board===true})):[],
+boardChoices:()=>allowed()&&!inRoom()&&boards()?people().map(s=>({id:s.id,name:s.name,board:s.board===true})):[],
 lessonNow(){
  const now=Date.now(),l=occurrences(data,today(),today()).find(x=>{const at=new Date(x.date+'T'+x.time).getTime();return now>=at-15*60000&&now<at+x.min*60000;});
  return l&&people().some(s=>s.id===l.sid)?l.sid:'';

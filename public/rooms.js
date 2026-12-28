@@ -377,6 +377,11 @@ window.mbLasting=Object.freeze({
  // bring: the storage key of the personal board whose pages join this one.
  async start(sid,label,{bring='',demo=false,video=false,welcome=false}={}){
   const d=await openLasting(sid);
+  // From one shared board straight to another; the first one is saved and copied before it is left.
+  if(inWorkspace()){
+   if(d.room===session.room)return 'here';
+   if(!await leaveBoard('Перейти на іншу дошку?'))return false;
+  }
   if(demo)await call('mode-set',{room:d.room,token:d.token,mode:'demo'});
   if(session?.role==='owner')rememberOwner(session);
   save({...d,endpoint:endpoint(),label});
@@ -387,7 +392,10 @@ window.mbLasting=Object.freeze({
   }catch{if(bring)throw Error('Для входу дозвольте збереження даних цієї вкладки.')}
   window.mb309Cloud?.detach('Перехід до спільної дошки.');location.assign(boardURL(d));
  },
- async remove(sid){await call('lasting-delete',{...teacherCredentials(),sid});if(session?.permanent&&session.role==='owner')save(null)}
+ async remove(sid){
+  if(inWorkspace()&&(await openLasting(sid)).room===session.room)throw Error('Ця дошка зараз відкрита. Перейдіть на іншу дошку й видаліть її звідти.');
+  await call('lasting-delete',{...teacherCredentials(),sid});if(!inWorkspace()&&session?.permanent&&session.role==='owner')save(null);
+ }
 });
 function renderLessonCode(){
  const r=activeCode(),eligible=selectedLesson!=='all'&&selectedLesson!=='unassigned'&&scopedTasks().length>0;
@@ -2340,11 +2348,8 @@ function open(requestedScreen){cancelTeacherAuthClose();const dropdown=requested
   if(session===target){save(null);note('Ви вийшли зі спільної дошки.')}
  });
  q('[data-cursor-share]').checked=shareCursor;q('[data-cursor-share]').onchange=e=>{shareCursor=e.target.checked;if(!shareCursor)hideCursor()};q('[data-board-enter]').onclick=run(enterBoard);q('[data-board-export]').onclick=run(async()=>downloadLocal());q('[data-board-reload]').onclick=run(reloadServer);q('[data-history-list]').onclick=run(loadHistory);q('[data-history-restore]').onclick=run(restoreHistory);q('[data-personal]').onclick=run(async()=>{
-  // Everything saved and no call: the way back is one click, so nothing to ask.
-  const saved=baseline!==null&&!conflicted&&canonical(boardNow())===baseline;
-  if((!saved||document.body.classList.contains('mb-lk-docked'))&&!await confirmRoomExit(saved?'Повернутися до особистої дошки? Відеозустріч для вас завершиться.':'Повернутися до особистої дошки? Останні зміни ще не збереглися на сервері. Вони залишаться лише на цьому пристрої.'))return;
-  note('Завершуємо збереження…');await copyBeforeLeaving();
-  stopped=true;const u=new URL(location.href);u.searchParams.delete('mbWorkspace');u.searchParams.delete('mbOnlineRoom');u.hash='';location.assign(u.href)});
+  if(!await leaveBoard('Повернутися до особистої дошки?'))return;
+  const u=new URL(location.href);u.searchParams.delete('mbWorkspace');u.searchParams.delete('mbOnlineRoom');u.hash='';location.assign(u.href)});
  q('[data-lock]').onclick=run(async()=>{if(!baseline||conflicted||syncBusy||canonical(boardNow())!==baseline)throw Error('Спочатку синхронізуйте зміни.');const id=Number(q('[data-lock-object]').value);if(!Number.isSafeInteger(id)||id<1)throw Error('Оберіть об’єкт.');await changeObjectLock(id,!lockedIds.includes(id));await status()});q('[data-view-prev]').onclick=()=>turnPage(-1);q('[data-view-next]').onclick=()=>turnPage(1);q('[data-refresh]').onclick=run(status);q('[data-dismiss]').onclick=()=>dialog.close();q('[data-legacy]').onclick=()=>{dialog.close();legacy()};dialog.addEventListener('close',()=>{if(dialog.open)return;stopStatusTimer();dialog.classList.remove('mb-teacher-dropdown');document.getElementById('mb-teacher-menu-login')?.setAttribute('aria-expanded','false');resetAutoRoomInvite();cancelTeacherAuthClose();q('[data-task-link]').value='';q('[data-task-link]').hidden=true;});
  }
  const quick=requestedScreen==='access'&&session?.role==='owner';
@@ -2416,7 +2421,7 @@ function updatePolicy(d){if(!session||!d)return;if(session.role==='owner'){
  if(d.mode==='demo'||d.mode==='edit'){confirmedModeRoom=session.room;roomMode=d.mode;sharedView=d.mode==='demo'||d.together===true}
  if(Object.hasOwn(d,'poll'))receivePoll(d.poll);
  receiveCall(d);
- if(Object.hasOwn(d,'progress'))taskProgressState=d.progress;if(['owner','guest','editor','viewer','pending'].includes(d.role))session.role=d.role;canEdit=d.canEdit===true;applyMyStatus(d);
+ if(Object.hasOwn(d,'progress'))taskProgressState=d.progress;if(['owner','guest','editor','viewer','pending'].includes(d.role))session.role=d.role;if(canEdit!==(d.canEdit===true)){canEdit=!canEdit;queueMicrotask(()=>window.dispatchEvent(new Event('mb-pages')))}applyMyStatus(d);
  if(known&&session.role!=='owner'&&typeof d.canEdit==='boolean'){
   if(wasEditing!==canEdit)writeFeedback(canEdit?'Тепер ви можете писати на дошці.':'Редагування завершено. Ви можете переглядати дошку.');
   else if(!canEdit&&hadRequest&&d.requested===false&&changingRequest!==session)writeFeedback('Учитель залишив лише перегляд.');
@@ -2556,10 +2561,10 @@ for(const type of ['pointerdown','mousedown','touchstart','click','dblclick','co
  if(confirmingReturn&&e.target?.closest?.('#mb-action-dialog'))return;
  if(roaming()){
   if(e.target?.closest?.('#view-controls > button'))return;
-  const turn=e.target?.closest?.('[data-mb18-prev],[data-mb18-next]');
+  const turn=e.target?.closest?.('[data-mb18-prev],[data-mb18-next],#mb709-board-tabs [role=tab]');
   // Blocking the first touch would also cancel the click that follows it.
   if(turn&&type!=='click')return;
-  if(turn&&!turn.disabled)turnPage(turn.matches('[data-mb18-prev]')?-1:1);
+  if(turn&&!turn.disabled)turnPage(turn.dataset.page?turn.dataset.page-bridge().cursorView().page:turn.matches('[data-mb18-prev]')?-1:1);
  }
  // The board menu of a pupil who only watches holds the replay and nothing else.
  if(document.getElementById('mb-replay-open')&&e.target?.closest?.('#mb18-board-btn,#mb18-board-pop'))return;
@@ -2567,6 +2572,13 @@ for(const type of ['pointerdown','mousedown','touchstart','click','dblclick','co
  if(type==='click'&&document.getElementById('mb18-board-pop')?.hidden===false)document.getElementById('mb18-board-btn')?.click();
  if(e.target?.closest?.('#mb-lasting-entry,#mb310-rooms,#mb311-sync-badge,#mb-room-participant,#mb-room-waiting,#mb-room-hands,#mb-room-call,#mb-room-poll,#mb-page-menu,#mb-page-blocks,[data-step],#mb-room-panel,#mb-livekit-panel,#mb-livekit-open,#mb138-room-button,.mb670-service,#mb-task-bars,#mb-video-layer,#mb1708-toolbar [data-menu],#mb1708-shade'))return;if(type==='keydown'&&['Tab','Escape'].includes(e.key))return;e.preventDefault();e.stopImmediatePropagation()},{capture:true,passive:false});
 const bridge=()=>window.mb311RoomBoard;
+async function leaveBoard(question){
+ // Everything saved and no call: leaving is one click, so nothing to ask.
+ const saved=baseline!==null&&!conflicted&&canonical(boardNow())===baseline;
+ if((!saved||document.body.classList.contains('mb-lk-docked'))&&!await confirmRoomExit(question+(saved?' Відеозустріч для вас завершиться.':' Останні зміни ще не збереглися на сервері. Вони залишаться лише на цьому пристрої.')))return false;
+ if(dialog)note('Завершуємо збереження…');await copyBeforeLeaving();
+ stopped=true;return true;
+}
 function inWorkspace(){const p=new URLSearchParams(location.search);return !!session&&p.get('mbOnlineRoom')===session.room&&p.get('mbWorkspace')===session.room.slice(0,32)}
 function canonical(raw){const d=JSON.parse(raw);d.pi=0;return JSON.stringify(d)}
 // Before photos were stored apart, the local copy and its fingerprint had another form. An untouched one is still safe to replace.
@@ -2620,7 +2632,7 @@ function welcomeTeacher(tries=0){
  open('access');
 }
 // source: 'current' and 'blank' come from the teacher's own choice of what pupils will see.
-async function enterBoard(source){if(!session||session.role==='pending'||!bridge())throw Error('Дошка недоступна.');const old=session;let state=noteStore(await call('board-read',{...auth(),packed:true}));if(old!==session)return;if(state.revision===0){if(session.role!=='owner')throw Error('Учитель ще не відкрив дошку.');if(!source&&!window.mb78CloudBoard.blank()&&!await window.mbDialogs.confirm('Показати учням вашу поточну дошку? Усі її сторінки побачать ті, кого ви запросите.'))return;let raw=checked(source==='blank'?blankBoard():window.mb78CloudBoard.snapshot(),roomStore?maxWhole:maxBoard);
+async function enterBoard(source){if(!session||session.role==='pending'||!bridge())throw Error('Дошка недоступна.');const old=session;let state=noteStore(await call('board-read',{...auth(),packed:true}));if(old!==session)return;if(state.revision===0){if(session.role!=='owner')throw Error('Учитель ще не відкрив дошку.');if(!source&&!window.mb78CloudBoard.blank()&&!await window.mbDialogs.confirm('Показати учням вашу поточну дошку? Усі її сторінки побачать ті, кого ви запросите.'))return;let raw=checked(withBackground(source==='blank'?blankBoard():window.mb78CloudBoard.snapshot()),roomStore?maxWhole:maxBoard);
  if(roomStore){
   const d=JSON.parse(raw);for(const id of Object.keys(d.imgs||{}))d.imgs[id]=await photos().keep(d.imgs[id]);
   raw=JSON.stringify(d);for(const ref of photos().refs(raw))await call('image-put',{...auth(),data:await photos().load(ref)});
@@ -2629,6 +2641,8 @@ async function enterBoard(source){if(!session||session.role==='pending'||!bridge
  await call('board-write',{...auth(),base:0,raw,...opening});try{sessionStorage.setItem(welcomeKey,session.room)}catch{}}
  window.mb309Cloud?.detach('Перехід до спільної дошки.');const u=new URL(location.href);u.searchParams.set('mbWorkspace',session.room.slice(0,32));u.searchParams.set('mbOnlineRoom',session.room);u.hash='';location.assign(u.href);return true;
 }
+// A shared board keeps its background in the lesson plan (mbShowBackground in the core).
+function withBackground(raw){const d=JSON.parse(raw),bg=d.boardAppearance?.bg;return bg?JSON.stringify({...d,lessonV4:{title:'Мій урок математики',grade:'5–9 клас',goal:'',pages:[],...d.lessonV4,background:bg}}):raw}
 // The look of the board stays, its pages and lesson plan do not.
 function blankBoard(){const {imgs,lessonV4,...d}=JSON.parse(window.mb78CloudBoard.snapshot());return JSON.stringify({...d,pi:0,pages:[[]]})}
 // Remember only the last confirmed snapshot fingerprint in this tab, never a second lesson.

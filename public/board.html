@@ -8083,7 +8083,7 @@ function arrangeRibbon(){
 function placeBoards(){
  const nav=$('mb709-board-tabs'),wrap=$('wrap'),top=document.querySelector('.bar>.top');if(!nav||!wrap||!top)return;
  if(watched!==nav){watched=nav;watch(nav,{childList:true,subtree:true,attributes:true,attributeFilter:['data-on','data-state','hidden']})}
- const shown=body.classList.contains('mb1708-mobile')&&(nav.querySelectorAll('.mb709-tab').length>1||!!nav.querySelector('#mb-recorder[data-on],#mb721-save-indicator[data-state=error]:not([hidden]),#mb-students-open[data-asked]'));
+ const shown=body.classList.contains('mb1708-mobile')&&(!('pages' in nav.dataset)&&nav.querySelectorAll('.mb709-tab').length>1||!!nav.querySelector('#mb-recorder[data-on],#mb721-save-indicator[data-state=error]:not([hidden]),#mb-students-open[data-asked]'));
  // An open name field would lose its text when moved.
  if(nav.querySelector('.mb709-name-edit'))return;
  if(shown){if(nav.nextElementSibling!==wrap)wrap.before(nav)}else if(nav.parentNode!==top)top.append(nav);
