@@ -463,6 +463,22 @@ try:
         teacher.click("#mb-page-menu [data-stages]")
         wait_for(lambda: names(pupil) == [] and len(pens(pupil)) == 1, pupil)
         assert ahead.inner_text().split("\n") == ["Відкрити: Розминка", "1 з 3"]
+        # The order of the stages changes by dragging or with the arrow keys, and the room keeps it.
+        order = lambda: [b["name"] for b in stored(owner)["lessonV4"]["pages"][2]["blocks"]]
+        grips = [g.bounding_box() for g in teacher.locator("#mb-page-menu .grip").all()]
+        x, tall = grips[2]["x"] + 10, grips[1]["y"] - grips[0]["y"]
+        teacher.mouse.move(x, grips[2]["y"] + 10)
+        teacher.mouse.down()
+        teacher.mouse.move(x, grips[2]["y"] + 10 - tall, steps=4)
+        teacher.mouse.move(x, grips[2]["y"] + 10 - 2 * tall, steps=4)
+        shot(teacher, "etapy-poriadok")
+        teacher.mouse.up()
+        wait_for(lambda: order() == ["Разом", "Розминка", "Правило"], teacher)
+        assert ahead.inner_text().split("\n") == ["Відкрити: Разом", "1 з 3"] and names(pupil) == []
+        teacher.locator("#mb-page-menu .grip").first.press("ArrowDown")
+        teacher.keyboard.press("ArrowDown")
+        wait_for(lambda: order() == ["Розминка", "Правило", "Разом"], teacher)
+        assert ahead.inner_text().split("\n") == ["Відкрити: Розминка", "1 з 3"]
         teacher.keyboard.press("Escape")
         teacher.evaluate("mb311RoomBoard.followView(2,{x:400,y:300,w:800,h:600})")
         # Several objects are put together with one tap on the button beside them.
