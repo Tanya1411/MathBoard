@@ -15,13 +15,20 @@ const memory='mb-topic-tasks-v1',ownMemory='mb-own-tasks-v1';
 const load=(key,empty)=>{try{return JSON.parse(localStorage.getItem(key))||empty}catch{return empty}};
 const store=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value));return true}catch{return false}};
 const saved=load(memory,{});
-const grades=[...new Set(lib.topics.map(t=>t.grade)),'НМТ','own'];
+const classes=[...new Set(lib.topics.map(t=>t.grade))],grades=[...classes,'topic','НМТ','own'];
+const tabs=[['class','Класи','Задачі за класами'],['topic','Теми','Задачі за темами'],['НМТ','НМТ','Підготовка до НМТ'],['own','','Мої та обране']];
 let grade=grades.includes(saved.grade)?saved.grade:5,chosen=saved.topics&&typeof saved.topics==='object'?saved.topics:{},level=[1,2,3].includes(saved.level)?saved.level:0;
 let own=load(ownMemory,[]);own=Array.isArray(own)?own.filter(t=>typeof t?.text==='string'&&t.text):[];
+let lastClass=classes.includes(grade)?grade:classes.includes(saved.lastClass)?saved.lastClass:5;
 let tasks=[],panel=null,button=null,basket=[];
-const lists=()=>grade==='НМТ'?lib.sets:lib.topics.filter(t=>t.grade===grade);
-const current=()=>lists().find(t=>t.title===chosen[grade])||lists()[0];
-const keep=()=>store(memory,{grade,topics:chosen,level});
+// Choices of the topic list: `name` is shown, `id` is remembered, `group` is the subject heading.
+const choices=()=>{
+ if(grade==='topic')return lib.sections.flatMap(s=>[{id:s.title,name:s.title+': усі класи',group:s.title,topic:s},
+  ...s.topics.map(t=>({id:s.title+'|'+t.key,name:t.title+', '+t.grade+' клас',group:s.title,topic:t}))]);
+ return (grade==='НМТ'?lib.sets:lib.topics.filter(t=>t.grade===grade)).map(t=>({id:t.title,name:t.title,topic:t}));
+};
+const keep=()=>store(memory,{grade,lastClass,topics:chosen,level});
+const classOf=task=>Number(String(task.ref||'').split('|')[0])||0;
 const clean=text=>text.replace(/√\[4\]/g,'∜');
 
 // Only the teacher adds tasks and sees answers: not a pupil in a shared room or in pupil mode.
@@ -59,9 +66,9 @@ function mark(name,label,on,action){
  b.onclick=()=>{action();b.setAttribute('aria-pressed',String(b.getAttribute('aria-pressed')!=='true'))};
  return b;
 }
-function card(task){
- const text=$('span',{textContent:clean(task.text)}),answer=$('em',{textContent:'Відповідь: '+(task.answer||'не вказано')}),state=$('small');
- const main=$('button',{type:'button',className:'mbtt-put',title:'Поставити на дошку'},text,answer,state);
+function card(task,where=false){
+ const text=$('span',{textContent:clean(task.text)}),from=where&&classOf(task)?[$('i',{textContent:classOf(task)+' клас · '+task.topic})]:[],answer=$('em',{textContent:'Відповідь: '+(task.answer||'не вказано')}),state=$('small');
+ const main=$('button',{type:'button',className:'mbtt-put',title:'Поставити на дошку'},...from,text,answer,state);
  main.onclick=()=>put(task,state);
  const marks=$('div',{className:'mbtt-marks'},mark('star','В обране',own.some(t=>sameTask(t,task)),()=>toggleOwn(task)));
  if(window.mbHomework)marks.append(mark('home','Додому',basket.some(t=>sameTask(t,task)),()=>{
@@ -83,17 +90,28 @@ function ownForm(){
  return form;
 }
 function show(fresh=true){
- const words=panel.querySelector('[type=search]').value.trim(),mine=grade==='own',topic=mine?null:current();
+ const words=panel.querySelector('[type=search]').value.trim(),mine=grade==='own',list=mine?[]:choices(),choice=list.find(c=>c.id===chosen[grade])||list[0],topic=choice?.topic,tab=classes.includes(grade)?'class':grade;
  status('');
  if(words)tasks=[...own.filter(t=>t.text.toLowerCase().includes(words.toLowerCase())),...lib.search(words)];
  else if(mine)tasks=own.slice();
- else if(fresh||!tasks.length)tasks=lib.generate(topic,null,level);
+ else if(fresh||!tasks.length){tasks=lib.generate(topic,null,level);if(topic.topics)tasks.sort((a,b)=>classOf(a)-classOf(b))}
  for(const b of panel.querySelectorAll('[data-grade]'))b.setAttribute('aria-pressed',String(!words&&b.dataset.grade===String(grade)));
+ for(const b of panel.querySelectorAll('[data-tab]'))b.setAttribute('aria-pressed',String(!words&&b.dataset.tab===tab));
+ panel.querySelector('.mbtt-classes').hidden=!!words||tab!=='class';
  panel.querySelector('.mbtt-pick').hidden=!!words||mine;
  panel.querySelector('[data-more]').hidden=mine&&!words;
- if(!mine){const select=panel.querySelector('[data-topic]');select.replaceChildren(...lists().map(t=>new Option(t.title,t.title,false,t===topic)))}
+ if(!mine){
+  const groups=new Map(),items=[];
+  for(const c of list){
+   const option=new Option(c.name,c.id,false,c===choice);
+   if(!c.group){items.push(option);continue}
+   let group=groups.get(c.group);if(!group){group=$('optgroup',{label:c.group});groups.set(c.group,group);items.push(group)}
+   group.append(option);
+  }
+  panel.querySelector('[data-topic]').replaceChildren(...items);
+ }
  panel.querySelector('[data-level]').value=String(level);
- const cards=tasks.map(card);
+ const cards=tasks.map(t=>card(t,!!words||!!topic?.topics));
  if(!words&&mine)cards.push(ownForm());
  if(!words&&grade==='НМТ'&&window.mbHomework?.exam)cards.unshift($('button',{type:'button',className:'mbtt-exam',textContent:'Пробний НМТ: 22 завдання, 60 хвилин',onclick:()=>window.mbHomework.exam()}));
  if(!tasks.length)cards.unshift($('p',{textContent:words?'Нічого не знайдено. Спробуйте одне слово, наприклад «конус».':mine?'Тут будуть ваші задачі та ті, які ви позначите зірочкою.':'У цій темі немає задач такого рівня. Оберіть інший рівень.'}));
@@ -103,14 +121,17 @@ function show(fresh=true){
 function build(){
  panel=$('section',{id:'mb-topic-tasks',hidden:true});panel.setAttribute('aria-label','Задачі');
  panel.innerHTML='<header><input type="search" placeholder="Знайти задачу" aria-label="Знайти задачу"><button type="button" data-close aria-label="Закрити задачі">×</button></header>'
-  +'<div class="mbtt-grades" role="group" aria-label="Клас">'+grades.map(g=>'<button type="button" data-grade="'+g+'" aria-label="'+(g==='own'?'Мої та обране':g==='НМТ'?'Підготовка до НМТ':g+' клас')+'"'+(g==='own'?' title="Мої та обране"':'')+'>'+(g==='own'?icon(icons.star):g)+'</button>').join('')+'</div>'
+  +'<div class="mbtt-grades mbtt-tabs" role="group" aria-label="Які задачі показати">'+tabs.map(([id,name,label])=>'<button type="button" data-tab="'+id+'" aria-label="'+label+'" title="'+label+'">'+(name||icon(icons.star))+'</button>').join('')+'</div>'
+  +'<div class="mbtt-grades mbtt-classes" role="group" aria-label="Клас">'+classes.map(g=>'<button type="button" data-grade="'+g+'" aria-label="'+g+' клас">'+g+'</button>').join('')+'</div>'
   +'<div class="mbtt-pick"><select data-topic aria-label="Тема"></select><select data-level aria-label="Складність"><option value="0">Усі рівні</option><option value="1">Легкі</option><option value="2">Середні</option><option value="3">Важкі</option></select></div>'
   +'<div class="mbtt-list"></div><p class="mbtt-status" role="status"></p><div class="mbtt-basket" hidden><button type="button"></button></div>'
   +'<footer><button type="button" data-more>Інші задачі</button><button type="button" data-homework>Домашні</button><label><input type="checkbox"> Відповіді</label></footer>';
  panel.querySelector('[data-close]').onclick=()=>toggle(false);
  const find=panel.querySelector('[type=search]');let timer;
  find.oninput=()=>{clearTimeout(timer);timer=setTimeout(show,180)};
- for(const b of panel.querySelectorAll('[data-grade]'))b.onclick=()=>{find.value='';grade=Number(b.dataset.grade)||b.dataset.grade;keep();show()};
+ const turn=to=>{find.value='';grade=to;if(classes.includes(to))lastClass=to;keep();show()};
+ for(const b of panel.querySelectorAll('[data-grade]'))b.onclick=()=>turn(Number(b.dataset.grade));
+ for(const b of panel.querySelectorAll('[data-tab]'))b.onclick=()=>turn(b.dataset.tab==='class'?lastClass:b.dataset.tab);
  panel.querySelector('[data-topic]').onchange=e=>{chosen={...chosen,[grade]:e.target.value};keep();show()};
  panel.querySelector('[data-level]').onchange=e=>{level=Number(e.target.value);keep();show()};
  panel.querySelector('[data-more]').onclick=()=>show();
@@ -234,7 +255,8 @@ const css=`
 #mb-topic-tasks [data-close]{border:0;background:none;font-size:22px;line-height:1;width:36px;padding:0}
 #mb-topic-tasks .mbtt-grades{display:flex;gap:3px}
 #mb-topic-tasks .mbtt-grades button{flex:1 1 0;min-width:0;padding:0;font-size:13px;display:grid;place-items:center}
-#mb-topic-tasks .mbtt-grades [data-grade="НМТ"]{flex-grow:1.5}
+#mb-topic-tasks .mbtt-tabs button{flex-grow:2}
+#mb-topic-tasks .mbtt-tabs [data-tab=own]{flex-grow:1}
 #mb-topic-tasks .mbtt-grades [aria-pressed=true]{background:var(--mm-fill,var(--accent));border-color:var(--mm-fill,var(--accent));color:#fff;font-weight:700}
 #mb-topic-tasks .mbtt-pick{display:flex;gap:6px}
 #mb-topic-tasks [data-topic]{flex:1;min-width:0}
@@ -244,8 +266,9 @@ const css=`
 #mb-topic-tasks .mbtt-status:empty{display:none}
 #mb-topic-tasks .mbtt-card{flex:none;display:flex;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
 #mb-topic-tasks .mbtt-card:is(:hover,.done){border-color:var(--accent)}
-#mb-topic-tasks .mbtt-put{flex:1;min-width:0;display:grid;gap:4px;height:auto;padding:10px 4px 10px 12px;border:0;background:none;text-align:left;white-space:pre-line;overflow-wrap:anywhere;font-weight:400}
+#mb-topic-tasks .mbtt-put{flex:1;min-width:0;display:grid;align-content:center;gap:4px;height:auto;padding:10px 4px 10px 12px;border:0;background:none;text-align:left;white-space:pre-line;overflow-wrap:anywhere;font-weight:400}
 #mb-topic-tasks .mbtt-put em{display:none;font-style:normal;font-weight:600}
+#mb-topic-tasks .mbtt-put i{font-style:normal;font-size:12px;opacity:.75}
 #mb-topic-tasks.answers .mbtt-put em{display:block}
 #mb-topic-tasks .mbtt-put small{color:var(--accent);font-size:12px}
 #mb-topic-tasks .mbtt-put small:empty{display:none}

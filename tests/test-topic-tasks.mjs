@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const module={exports:{}};
 vm.runInNewContext(readFileSync(new URL('../public/topic-tasks.js',import.meta.url),'utf8'),{module,Math});
-const {topics,generate}=module.exports;
+const {topics,sections,generate}=module.exports;
 let seed=20261224;
 const source=()=>{seed=(seed*1664525+1013904223)%4294967296;return seed/4294967296};
 const digits='⁰¹²³⁴⁵⁶⁷⁸⁹';
@@ -17,6 +17,12 @@ const near=(a,b)=>Math.abs(a-b)<1e-7*Math.max(1,Math.abs(a),Math.abs(b));
 let sums=0,equations=0;
 for(const grade of [5,6,7,8,9,10,11])assert(topics.filter(t=>t.grade===grade).length>=6);
 assert.equal(new Set(topics.map(t=>t.grade+t.title)).size,topics.length);
+// Every topic can be found by subject, and a subject mixes its own classes only.
+for(const s of sections){assert(s.topics.every(Boolean),s.title);const tasks=generate(s,source),keys=tasks.map(t=>t.ref.slice(0,t.ref.lastIndexOf('|')));
+ assert.equal([...new Set(keys)].sort().join(),[...s.refs].sort().join(),s.title);
+ if(s.title==='Рівняння')assert(!tasks.some(t=>/нерівність|Спростіть/.test(t.text)));
+ if(s.title==='Нерівності')assert(!tasks.some(t=>/рівняння/.test(t.text)));}
+assert.equal(topics.filter(t=>!sections.some(s=>s.topics.includes(t))).map(t=>t.key).join(),'');
 for(const topic of topics)for(let round=0;round<250;round++)for(const {text,answer} of generate(topic,source)){
  const at=topic.title+': '+text+' => '+answer;
  assert(!/undefined|NaN|Infinity|null|true|false|\+ −|− −|(^|[^\d,])1[xyabt]/.test(text+' | '+answer),at);

@@ -335,6 +335,20 @@ try:
             if phone:
                 page.click("#mb1708-toolbar [data-menu]")
             page.click("#mb-topic-tasks-btn")
+            # By subject: all classes together, or one topic of any class, remembered after switching.
+            page.click('#mb-topic-tasks [data-tab="topic"]')
+            topic = page.locator("#mb-topic-tasks [data-topic]")
+            assert page.locator("#mb-topic-tasks .mbtt-classes").is_hidden()
+            topic.select_option(label="Рівняння: усі класи")
+            origins = page.locator(".mbtt-put i").all_inner_texts()
+            classes = [int(t.split()[0]) for t in origins]
+            assert len(set(classes)) > 1 and classes == sorted(classes), origins
+            topic.select_option(label="Теорема Піфагора, 8 клас")
+            assert page.locator(".mbtt-put i").count() == 0 and page.locator(".mbtt-card").count() == 5
+            page.click('#mb-topic-tasks [data-tab="class"]')
+            page.click('#mb-topic-tasks [data-tab="topic"]')
+            assert topic.evaluate("s=>s.selectedOptions[0].label") == "Теорема Піфагора, 8 клас"
+            page.click('#mb-topic-tasks [data-tab="class"]')
             page.click('#mb-topic-tasks [data-grade="8"]')
             page.select_option("#mb-topic-tasks [data-topic]", label="Квадратні рівняння")
             cards = page.locator(".mbtt-card")
@@ -355,7 +369,7 @@ try:
             page.wait_for_function("/конус/i.test(document.querySelector('.mbtt-put span')?.textContent)")
             starred = cards.first.locator("span").inner_text()
             cards.first.locator('[aria-label="В обране"]').click()
-            page.click('#mb-topic-tasks [data-grade="own"]')
+            page.click('#mb-topic-tasks [data-tab="own"]')
             assert cards.all_inner_texts()[0].startswith(starred) and cards.count() == 1
             page.click("#mb-topic-tasks [data-close]")
             page.evaluate("document.activeElement.blur()")
