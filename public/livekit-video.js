@@ -36,7 +36,7 @@ function trustedEndpoint(url){
  }catch{return false;}
 }
 function canShare(){
- return !!(connected()&&state?.owner&&state?.canShareScreen&&
+ return !!(connected()&&state?.canShareScreen&&
   navigator.mediaDevices?.getDisplayMedia&&(room.peer||room.localParticipant?.setScreenShareEnabled));
 }
 function sdk(){
@@ -211,6 +211,7 @@ function tileAccess(el){
 function renderRoster(){
  const box=$('[data-admissions]'),list=$('[data-roster]');
  for(const el of tiles.values())tileAccess(el);
+ nameScreens();
  const people=state?.owner?[...(state.members||[])].sort((a,b)=>Number(!!b.requested)-Number(!!a.requested)||Number(!!b.online)-Number(!!a.online)):[];
  const board=!!(state?.owner&&api()?.setWriting&&(people.some(m=>typeof m.canEdit==='boolean')||!people.length));
  const waiting=people.filter(m=>m.requested).length;
@@ -286,18 +287,90 @@ function attach(track,p,local=false){
   el.playsInline=true;el.muted=local;
   if(track.source==='screen_share'){
    el.dataset.screen=p.identity;
-   el.setAttribute('aria-label',local?'Ваш екран':'Екран власника');
+   el.toggleAttribute('data-own',local);
+   el.setAttribute('aria-label',local?'Ваш екран':'Екран учасника');
    $('[data-screen]').append(el);
   }else{tile(p,local)?.prepend(el);if(local)setTimeout(showSelf)}
  }
  else if(track.kind==='audio'){$('[data-audio]').append(el);listen(el);}
  else {track.detach(el);el.remove();return}
  media.set(track,el);
+ if(el.dataset.screen){
+  showScreens();
+  if(!local){
+   if(teacherIs(p))yieldScreen();
+   // The teacher has asked to see this screen, so it opens large at once, unless it was made small a moment ago.
+   if(state?.owner&&!(shrunk?.id===p.identity&&Date.now()-shrunk.at<20000)){if(collapsed)collapse(false);enlarge(true)}
+  }
+ }
 }
 function detach(track){
  const el=media.get(track);if(!el)return;
  if(el.dataset.screen&&document.fullscreenElement===el.parentElement)document.exitFullscreen().catch(()=>{});
+ if(big?.track===track)enlarge(false);
+ if(shrunk&&shrunk.id===el.dataset.screen)shrunk.at=Date.now();
  try{track.detach(el)}catch{}el.remove();media.delete(track);
+ if(el.dataset.screen)showScreens();
+}
+const teacherIs=p=>!!(p.teacher||p.name==='Власник');
+// Everybody in the call may show a screen. One is seen at a time: the newest of the others, otherwise the own one.
+let big=null,shrunk=null;
+const otherScreen=()=>[...media].filter(([,el])=>el.dataset.screen&&!el.hasAttribute('data-own')).at(-1);
+function showScreens(){
+ const all=[...media].filter(([,el])=>el.dataset.screen),top=otherScreen()||all.at(-1);
+ for(const [,el] of all)el.hidden=el!==top?.[1];
+ if(!panel)return;
+ $('[data-enlarge]').hidden=!otherScreen();
+ // When two are shown at once, the large picture goes on with the one that is left.
+ if(big&&top&&big.track!==top[0]&&otherScreen()){enlarge(false);enlarge(true)}
+ nameScreens();
+}
+function nameScreens(){
+ const id=otherScreen()?.[1].dataset.screen,member=id&&state?.owner&&state.members?.find(m=>m.videoIdentity===id);
+ const person=tiles.get(id)?.participant,key=id?JSON.stringify([id,member?.alias,member?.number,person?.name]):'';
+ for(const out of [$('[data-screen-name]'),big?.box.querySelector('[data-screen-name]')]){
+  if(!out||out.key===key)continue;
+  out.key=key;out.hidden=!id;out.textContent='Екран: ';
+  const name=document.createElement('bdi');
+  if(member&&typeof member.number==='string')name.append(memberName(member));else name.textContent=person?shownName(person):'Учасник';
+  out.append(name);
+ }
+}
+// The large picture lies over the board and leaves the toolbar, the call and the notices of the lesson in sight.
+function enlarge(on){
+ if(!on){
+  if(!big)return;
+  const {box,track,video}=big;big=null;
+  if(document.fullscreenElement===box)document.exitFullscreen().catch(()=>{});
+  try{track.detach(video)}catch{}box.remove();panel?.removeAttribute('data-large-screen');return;
+ }
+ const shown=otherScreen();if(big||!panel||!shown)return;
+ const box=document.createElement('section'),video=shown[0].attach();
+ video.autoplay=video.playsInline=video.muted=true;
+ box.id='mb-livekit-screen';box.setAttribute('aria-label','Екран учасника');
+ box.innerHTML='<header><strong data-screen-name></strong><button type="button" data-small>'+icon('small')+'<span>Зменшити</span></button><button type="button" data-whole title="На весь екран" aria-label="На весь екран">'+icon('full')+'</button></header>';
+ box.append(video);video.play?.().catch(()=>{});
+ box.querySelector('[data-small]').onclick=()=>{shrunk={id:shown[1].dataset.screen,at:Date.now()};enlarge(false)};
+ const whole=box.querySelector('[data-whole]');whole.hidden=!document.fullscreenEnabled;
+ whole.onclick=()=>fullScreen(box);
+ big={box,video,track:shown[0]};panel.setAttribute('data-large-screen','');
+ document.body.append(box);nameScreens();positionPanel();
+}
+async function fullScreen(box){
+ try{
+  if(document.fullscreenElement===box)await document.exitFullscreen();
+  else if(box.querySelector('video:not([hidden])'))await box.requestFullscreen();
+ }catch{say('Повноекранний режим недоступний.')}
+}
+// The teacher's screen comes first: a pupil who is showing one stops.
+function yieldScreen(){
+ const p=room?.localParticipant;if(state?.owner||!p?.isScreenShareEnabled)return;
+ Promise.resolve(p.setScreenShareEnabled(false)).then(()=>{if(panel){render();say('Екран показує вчитель, тому ваш показ зупинено.')}},()=>{});
+}
+function screenTaken(){
+ const id=!state?.owner&&otherScreen()?.[1].dataset.screen;if(!id)return '';
+ const p=tiles.get(id)?.participant;
+ return (p&&teacherIs(p)?'Зараз екран показує вчитель':'Зараз екран показує інший учень')+'. Свій можна показати після нього.';
 }
 function removeParticipant(p){
  for(const pub of p.trackPublications?.values?.()||[])if(pub.track)detach(pub.track);
@@ -305,7 +378,7 @@ function removeParticipant(p){
  tiles.get(p.identity)?.remove();tiles.delete(p.identity);updateParticipants();
 }
 function disconnect(){const old=room;room=null;soundBlocked=false;teacherSeen=false;teacherGone=0;epoch++;clearInterval(measureTimer);clearMedia();if(old)Promise.resolve(old.disconnect()).catch(()=>{});render();}
-function shutdown(){endPreview();trouble='';door='';wish={mic:true,camera:true};clearTimeout(accessTimer);releaseDock();clearTimeout(poll);poll=null;notice='';unverifiedSince=0;disconnect();waiting=null;panel?.remove();panel=null;state=null;busy=false;collapsed=false;window.dispatchEvent(new Event('mb-call-panel'));document.querySelector('#mb-livekit-open')?.setAttribute('aria-expanded','false');}
+function shutdown(){endPreview();shrunk=null;trouble='';door='';wish={mic:true,camera:true};clearTimeout(accessTimer);releaseDock();clearTimeout(poll);poll=null;notice='';unverifiedSince=0;disconnect();waiting=null;panel?.remove();panel=null;state=null;busy=false;collapsed=false;window.dispatchEvent(new Event('mb-call-panel'));document.querySelector('#mb-livekit-open')?.setAttribute('aria-expanded','false');}
 function description(){
  if(state?.stopping)return 'Завершення відеозустрічі не підтверджено. Власник може повторити дію.';
  if(!state?.configured)return 'Відеозв’язок ще не налаштовано на сервері.';
@@ -371,7 +444,7 @@ function finished(message){shutdown();api()?.tell?.(message);}
 // A teacher who closes the page without ending the lesson must not leave a pupil's camera on. A reload is fine.
 function watchTeacher(){
  if(!room||state?.owner)return;
- const here=[...tiles.values()].some(el=>!el.hasAttribute('data-local')&&(el.participant.teacher||el.participant.name==='Власник'));
+ const here=[...tiles.values()].some(el=>!el.hasAttribute('data-local')&&teacherIs(el.participant));
  if(here){teacherSeen=true;teacherGone=0;return}
  if(!teacherSeen)return;
  teacherGone||=Date.now();
@@ -793,11 +866,16 @@ async function toggleMedia(kind){
  const [method,enabled]=kind==='share'?['setScreenShareEnabled',p.isScreenShareEnabled]:
   kind==='camera'?['setCameraEnabled',p.isCameraEnabled]:['setMicrophoneEnabled',p.isMicrophoneEnabled];
  if(!enabled&&!connected())return;
+ if(kind==='share'&&!enabled&&screenTaken())throw Error(screenTaken());
  // Mask private cursor labels before the browser can capture its first frame.
  if(kind==='share'&&!enabled)host.setAttribute('data-starting-share','');
  try{
   prompting=!enabled;
-  if(kind==='share')await p.setScreenShareEnabled(!enabled,{audio:false});
+  if(kind==='share'){
+   await p.setScreenShareEnabled(!enabled,{audio:false});
+   // Somebody else may have begun while the browser was still asking what to show.
+   if(!enabled&&room===r&&screenTaken()){await p.setScreenShareEnabled(false);say(screenTaken())}
+  }
   else if(kind==='camera')await setCamera(r,!enabled);
   else await p[method](!enabled);
  }catch(e){
@@ -824,6 +902,7 @@ function positionPanel(){
  if(!bounds)return;
  const top=Math.max(0,Math.ceil(bounds.top)),bottom=Math.min(innerHeight,Math.floor(bounds.bottom));
  panel.style.top=top+'px';panel.style.height=Math.max(0,bottom-top)+'px';
+ if(big)Object.assign(big.box.style,{top:top+'px',height:Math.max(0,bottom-top)+'px',left:bounds.left+'px',width:Math.max(0,Math.min(innerWidth,bounds.right)-bounds.left)+'px'});
  const badge=document.getElementById('mb311-sync-badge');
  if(badge)document.body.style.setProperty('--mb-lk-sync',Math.ceil(badge.getBoundingClientRect().height)+'px');
 }
@@ -885,6 +964,8 @@ const glyphs={
  sound:'<path d="M3 9h4l5-4v14l-5-4H3zM15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
  refresh:'<path d="M21 11a9 9 0 1 0-2.6 7M21 5v6h-6"/>',
  people:'<circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 5a3.5 3.5 0 0 1 0 7M18 14q4 1 4 6"/>',
+ large:'<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/>',
+ small:'<path d="M20 10h-6V4M14 10l7-7M4 14h6v6M10 14l-7 7"/>',
  full:'<path d="M9 4H4v5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>'
 };
 function icon(name){
@@ -899,13 +980,8 @@ function setupControls(){
  }
  const full=$('[data-full]');
  full.hidden=!document.fullscreenEnabled;
- full.onclick=async()=>{
-  const stage=$('[data-screen]');
-  try{
-   if(document.fullscreenElement===stage)await document.exitFullscreen();
-   else if(stage.querySelector('video'))await stage.requestFullscreen();
-  }catch{say('Повноекранний режим недоступний.')}
- };
+ full.onclick=()=>fullScreen($('[data-screen]'));
+ $('[data-enlarge]').onclick=()=>{shrunk=null;enlarge(true)};
 }
 function markControl(key,enabled,title){
  const b=$('[data-'+key+']');
@@ -947,7 +1023,7 @@ function open(invited=false){
    <div data-level hidden role="img" aria-label="Гучність мікрофона">${icon('mic')}<b><i></i></b></div>
    <button type="button" data-check hidden>Перевірити камеру й мікрофон</button>
    </div>
-   <div data-screen><button type="button" data-full data-icon="full">На весь екран</button></div>
+   <div data-screen><p data-screen-name hidden></p><button type="button" data-enlarge data-icon="large" hidden>Збільшити</button><button type="button" data-full data-icon="full">На весь екран</button></div>
    <div data-tiles></div><div data-audio hidden></div>
    <div data-side>
    <label data-name>Ваше ім’я<input type="text" maxlength="24" autocomplete="given-name" placeholder="Як вас звати?"><small>Його побачить лише вчитель.</small></label>
@@ -1078,8 +1154,8 @@ html body.mb-lk-docked>#mb-room-waiting{left:calc((100vw + var(--lk-offset))/2);
 #mb-livekit-panel button:disabled{opacity:.55;cursor:default}
 #mb-livekit-panel header{position:static;display:flex;flex:0 0 auto;align-items:center;padding:5px 6px 5px 11px;gap:3px;border-bottom:1px solid var(--lk-edge);color:#fff;background:#1e222b}
 #mb-livekit-panel header strong{font-size:13px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
-#mb-livekit-panel header button,#mb-livekit-panel [data-full]{min-width:32px;width:32px;min-height:34px;padding:4px;background:transparent}
-#mb-livekit-panel header button span,#mb-livekit-panel [data-full] span{display:none}
+#mb-livekit-panel header button,#mb-livekit-panel :is([data-full],[data-enlarge]){min-width:32px;width:32px;min-height:34px;padding:4px;background:transparent}
+#mb-livekit-panel header button span,#mb-livekit-panel :is([data-full],[data-enlarge]) span{display:none}
 #mb-livekit-panel [data-close]:hover{background:#a83041}
 #mb-livekit-panel [data-head-count]{display:none;color:var(--lk-muted);font-size:12px;align-items:center;gap:3px;margin:0 3px}
 #mb-livekit-panel [data-head-count] svg{width:16px;height:16px}
@@ -1214,7 +1290,9 @@ html body.mb-lk-docked>#mb-room-waiting{left:calc((100vw + var(--lk-offset))/2);
 #mb-livekit-panel [data-wants-write] [data-tile-write]{box-shadow:0 0 0 2px #fff}
 #mb-livekit-panel [data-tiles]{max-height:44dvh;overflow:auto;scrollbar-width:thin}
 #mb-livekit-panel:is([data-starting-share],:has([data-share][aria-pressed=true])) [data-private-name],
+body:has(#mb310-rooms [data-cursor-names]:not(:checked),#mb-livekit-panel[data-starting-share],#mb-livekit-panel [data-share][aria-pressed=true]) #mb-livekit-screen [data-private-name],
 body:has(#mb310-rooms [data-cursor-names]:not(:checked)) #mb-livekit-panel [data-private-name]{display:none}
+body:not(:has(#mb310-rooms [data-cursor-names]:not(:checked),#mb-livekit-panel[data-starting-share],#mb-livekit-panel [data-share][aria-pressed=true])) #mb-livekit-screen [data-private-name]~[data-number]{display:none}
 body:not(:has(#mb310-rooms [data-cursor-names]:not(:checked))) #mb-livekit-panel:not([data-starting-share],:has([data-share][aria-pressed=true])) [data-private-name]~[data-number]{display:none}
 #mb-livekit-panel [data-rename]{display:inline-grid;place-items:center;width:28px;min-height:28px;padding:5px;margin-left:4px;vertical-align:middle;border-radius:50%;background:none;color:#c7cede;flex:none}
 #mb-livekit-panel [data-rename]:hover:not(:disabled){background:#ffffff24;color:#fff}
@@ -1228,7 +1306,26 @@ body:not(:has(#mb310-rooms [data-cursor-names]:not(:checked))) #mb-livekit-panel
 #mb-livekit-panel [data-screen]{position:relative;background:#06080c;border-radius:8px;overflow:hidden}
 #mb-livekit-panel [data-screen] video{display:block;width:100%;max-height:40dvh;object-fit:contain}
 #mb-livekit-panel [data-screen]:fullscreen video{height:100%;max-height:none}
-#mb-livekit-panel [data-full]{position:absolute;right:4px;bottom:4px;z-index:1;background:#0009}
+#mb-livekit-panel :is([data-full],[data-enlarge]){position:absolute;right:4px;bottom:4px;z-index:1;background:#0009}
+#mb-livekit-panel [data-enlarge]{right:40px}
+#mb-livekit-panel [data-screen]:fullscreen [data-enlarge],#mb-livekit-panel[data-large-screen] [data-screen]{display:none}
+#mb-livekit-panel [data-screen]>[data-screen-name]{padding:4px 7px;font-size:12px;color:#fff;background:#1e222b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mb-livekit-screen{
+ position:fixed;z-index:4;display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden;color-scheme:dark;
+ background:#0b0d12;border:1px solid #333945;border-radius:12px;color:#f4f6fb;font:500 13px/1.4 Inter,"Segoe UI",system-ui,sans-serif
+}
+#mb-livekit-screen [hidden]{display:none!important}
+/* The board's own bars would lie over the picture. */
+body:has(>#mb-livekit-screen) :is(#wrap,#wrap *){visibility:hidden!important}
+#mb-livekit-screen header{position:static;display:flex;flex:none;align-items:center;gap:6px;padding:5px 6px 5px 12px;background:#1e222b;border-bottom:1px solid #343943}
+#mb-livekit-screen strong{flex:1;min-width:0;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mb-livekit-screen button{display:inline-flex;align-items:center;gap:6px;min-height:36px;margin:0;padding:6px 10px;border:0;border-radius:9px;background:#292e39;color:#f6f8fe;font:600 13px Inter,"Segoe UI",system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
+#mb-livekit-screen button:hover{background:#373e4c}
+#mb-livekit-screen button:focus-visible{outline:2px solid #ffe27a;outline-offset:-2px}
+#mb-livekit-screen svg{width:18px;height:18px;flex:none}
+#mb-livekit-screen video{flex:1;min-height:0;width:100%;object-fit:contain}
+#mb-livekit-screen:fullscreen{border:0;border-radius:0}
+#mb-livekit-screen:fullscreen [data-small]{display:none}
 #mb-livekit-panel .mb-lk-tile{
  position:relative;isolation:isolate;display:grid;place-items:center;aspect-ratio:16/10;
  overflow:hidden;border-radius:9px;background:#272d39;color:#fff
@@ -1320,7 +1417,7 @@ function refreshCall(){
 // Pictures for the recording: cameras in the order of the call, and a shown screen.
 function callVideos(){
  const list=[];
- for(const [track,el] of media)if(track.kind==='video'&&el.videoWidth&&!track.isMuted)list.push({el,screen:!!el.dataset.screen});
+ for(const [track,el] of media)if(track.kind==='video'&&el.videoWidth&&!track.isMuted&&!el.hidden)list.push({el,screen:!!el.dataset.screen});
  return list;
 }
 window.mbLivekitPanel=Object.freeze({open:()=>open(),invite,enter:openAndEnter,close:shutdown,checkClient,refreshAccess,refreshCall,callAudio,callVideos});

@@ -129,7 +129,7 @@ export async function callAction(action,d,config,enter){
  });
  if(action==='video-publish'){
   const plan=await step(async(video,row,room,member)=>{
-   const kinds=member.role==='owner'?['audio','video','screen']:['audio','video'],tracks=d.tracks;
+   const kinds=['audio','video','screen'],tracks=d.tracks;
    if(!Array.isArray(tracks)||!tracks.length||tracks.length>3||tracks.some(t=>!kinds.includes(t?.kind)||!text(t.mid))||
     new Set(tracks.map(t=>t.kind)).size!==tracks.length)return fail('Invalid publication',400);
    if(!d.fresh&&(!row.out||row.out.tracks.some(old=>tracks.some(t=>t.kind===old.kind))))return fail('Already published');
