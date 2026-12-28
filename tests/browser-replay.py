@@ -83,9 +83,19 @@ INK = """()=>{const c=document.querySelector('#mb-replay canvas'),d=c.getContext
 
 
 COVERED = """()=>{const seen=s=>[...document.querySelectorAll(s)].filter(e=>e.checkVisibility()&&e.getBoundingClientRect().width>3);
- const floats=seen('#mb311-sync-badge,#mb-room-participant button,#mb-replay-open,#mb-room-places,body>#mb-room-access'),bars=seen('#mb18-page-pill,#page-strip,#view-controls,#mb19-quick-dock');
+ const floats=seen('#mb311-sync-badge,#mb-room-participant button,#mb-room-places,body>#mb-room-access'),bars=seen('#mb18-page-pill,#page-strip,#view-controls,#mb19-quick-dock');
  const hit=(a,b)=>{const x=a.getBoundingClientRect(),y=b.getBoundingClientRect();return Math.min(x.right,y.right)-Math.max(x.left,y.left)>1&&Math.min(x.bottom,y.bottom)-Math.max(x.top,y.top)>1};
  return floats.flatMap((a,i)=>[...bars,...floats.slice(i+1)].filter(b=>hit(a,b)).map(b=>[a.id||a.textContent,b.id||b.textContent]))}"""
+
+
+def replay(page, menu):
+    """The replay is in a menu: «Урок» for the teacher, the menu of the board for a pupil."""
+    page.wait_for_selector("#mb-replay-open", state="attached", timeout=15000)
+    assert not page.locator("#mb-replay-open").is_visible()
+    if not page.locator(f"#mb18-{menu}-btn").is_visible():
+        page.click("#mb1708-toolbar [data-menu]")
+    page.click(f"#mb18-{menu}-btn")
+    page.locator("#mb-replay-open").wait_for()
 
 
 def seek(page, part):
@@ -158,9 +168,10 @@ try:
         board["pages"][1].append(wave(41, 120, 360))
         save(wait=500000)
 
-        # The pupil on a phone: one tap, and the lesson plays.
+        # The pupil on a phone: the menu of the board, and the lesson plays.
         pupil = member(guest["token"], "editor", 390, 844)
         before = pupil.evaluate("mb311RoomBoard.read()")
+        replay(pupil, "board")
         shot(pupil, "phone-button")
         pupil.locator("#mb-replay-open").click()
         pupil.locator("#mb-replay").get_by_label("Пауза").wait_for()
@@ -202,7 +213,7 @@ try:
         pupil.locator("#mb-replay").wait_for(state="detached")
 
         # The teacher: a failed connection offers another try; the red line far away is brought into view.
-        teacher.locator("#mb-replay-open").wait_for()
+        teacher.wait_for_selector("#mb-replay-open", state="attached")
         shot(teacher, "desk-button")
         # The strip of pages below the board and the video panel beside it leave every floating button free.
         for who in (teacher, pupil):
@@ -223,6 +234,22 @@ try:
             record.click()
         assert os.path.getsize(saved.value.path()) > 10000
         assert not pupil.locator("#mb-recorder").is_visible()
+        # A pupil who only watches finds the replay in the same menu and nothing else there; a tap outside closes it.
+        pupil_id = [m for m in call(action="status", **owner)["members"] if m["role"] != "owner"][0]["id"]
+        call(action="role-set", id=pupil_id, role="viewer", **owner)
+        watcher = member(guest["token"], "viewer", 1366, 768)
+        replay(watcher, "board")
+        assert watcher.locator("#mb18-board-pop button:visible").all_inner_texts() == ["Повтор уроку"]
+        shot(watcher, "watcher-menu")
+        watcher.mouse.click(700, 500)
+        assert not watcher.locator("#mb18-board-pop").is_visible()
+        replay(watcher, "board")
+        watcher.locator("#mb-replay-open").click()
+        watcher.locator("#mb-replay").get_by_label("Пауза").wait_for()
+        watcher.context.close()
+        call(action="role-set", id=pupil_id, role="editor", **owner)
+        replay(teacher, "lesson")
+        shot(teacher, "desk-menu")
         broken.append("replay-read")
         teacher.locator("#mb-replay-open").click()
         teacher.locator("#mb-replay").get_by_role("button", name="Повторити").click()
@@ -272,7 +299,7 @@ try:
         teacher.mouse.down()
         teacher.mouse.move(box["x"] + 420, box["y"] + 450, steps=12)
         teacher.mouse.up()
-        teacher.locator("#mb-replay-open").wait_for(timeout=15000)
+        replay(teacher, "lesson")
         teacher.locator("#mb-replay-open").click()
         teacher.locator("#mb-replay").get_by_label("Відтворити").wait_for(timeout=15000)
         assert not errors, errors

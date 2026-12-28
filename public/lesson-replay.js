@@ -192,19 +192,22 @@ function open(){
  });
  const resize=new ResizeObserver(()=>{if(line&&index>=0){look(true);wake()}});resize.observe(stageBox);
  close.onclick=()=>d.close();
- d.onclose=()=>{resize.disconnect();cancelAnimationFrame(frame);dialog=null;job++;d.remove();button?.focus({preventScroll:true})};
+ d.onclose=()=>{resize.disconnect();cancelAnimationFrame(frame);dialog=null;job++;d.remove();menuButton()?.focus({preventScroll:true})};
  document.body.append(d);d.showModal();setPlaying(false);list();
 }
 
-/* ---------- The button ---------- */
+/* ---------- The button: in «Урок» for the teacher, in the menu of the board for a pupil ---------- */
+const menuButton=()=>document.getElementById(button?.closest('#mb18-lesson-pop')?'mb18-lesson-btn':'mb18-board-btn');
 function install(){
- const host=document.getElementById('mb-room-participant')||document.body,on=!!root.mbRoomReplay?.available();
+ const room=root.mbRoomReplay,on=!!room?.available();
+ document.body.classList.toggle('mb-replay-only',on&&!room.owner()&&!!room.viewOnly?.());
  if(!on){if(button&&!dialog){button.remove();button=null}return}
  if(!button){
-  button=el('button',{type:'button',id:'mb-replay-open',textContent:'⟲ Повтор',title:'Переглянути минулий урок на дошці'});
-  button.setAttribute('aria-haspopup','dialog');button.onclick=open;
+  button=el('button',{type:'button',id:'mb-replay-open',textContent:'Повтор уроку',title:'Переглянути минулий урок на дошці'});
+  button.setAttribute('aria-haspopup','dialog');button.onclick=()=>{menuButton()?.click();open()};
  }
- if(button.parentNode!==host)host.append(button);
+ const teacher=room.owner(),grid=document.querySelector((teacher?'#mb18-lesson-pop':'#mb18-board-pop')+' .mb18-pop-grid');
+ if(grid&&button.parentNode!==grid)grid[teacher?'append':'prepend'](button);
 }
 document.head.append(el('style',{textContent:`
 dialog#mb-replay{position:fixed!important;inset:0!important;box-sizing:border-box!important;width:100vw!important;height:100dvh!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;scrollbar-gutter:auto!important;border:0!important;border-radius:0!important;background:var(--panel,#15243a);color:var(--ink,#e8eff8);font:14px/1.4 system-ui,sans-serif}
@@ -226,9 +229,7 @@ dialog#mb-replay{position:fixed!important;inset:0!important;box-sizing:border-bo
 #mb-replay .mbr-stage p{position:absolute;inset:0;display:flex;flex-wrap:wrap;gap:10px;align-items:center;align-content:center;justify-content:center;margin:0;padding:20px;background:var(--panel,#15243a);font-size:16px;text-align:center}
 #mb-replay input{flex:1 1 80px;min-width:0;height:40px;margin:0;accent-color:#e0b93a}
 #mb-replay output{flex:none;font-variant-numeric:tabular-nums;white-space:nowrap}
-#mb-replay-open{margin:0;padding:7px 12px;min-height:40px;font:650 13px system-ui;background:var(--panel,#fff);color:var(--ink,#151525);border:1px solid var(--line,#8f98a4);border-radius:9px;box-shadow:0 2px 8px #070a1c26;cursor:pointer}
-body>#mb-replay-open{position:fixed;right:12px;bottom:calc(113px + var(--mb-lift,0px));z-index:1001}
-body:is(.lesson-presenting,.mb128-student-mode,.mb939-classroom) #mb-replay-open{display:none}
+body.mb-replay-only #mb18-board-pop :is(.mb18-pop-sec:not(:has(#mb-replay-open)),.mb18-pop-grid>button:not(#mb-replay-open)){display:none!important}
 @media(max-width:600px){#mb-replay :is(header,footer){padding:6px 8px;gap:6px}#mb-replay header strong{display:none}#mb-replay footer{flex-wrap:wrap}#mb-replay footer input{order:-1;flex:1 0 100%;height:32px}#mb-replay footer output{flex:1}}
 `}));
 setInterval(install,1000);install();

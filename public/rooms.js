@@ -2416,6 +2416,7 @@ window.mbRoomRoam=roaming;
 window.mbRoomReplay=Object.freeze({
  available:()=>hasReplay===session?.room&&session.role!=='pending'&&inWorkspace()&&!stopped,
  owner:()=>session?.role==='owner',
+ viewOnly:()=>!canEdit,
  lessons:async()=>(await call('replay-list',auth())).lessons,
  read:(id,part)=>call('replay-read',{...auth(),id,part}),
  remove:id=>call('replay-delete',{...auth(),id})
@@ -2508,6 +2509,10 @@ for(const type of ['pointerdown','mousedown','touchstart','click','dblclick','co
   if(turn&&type!=='click')return;
   if(turn&&!turn.disabled)turnPage(turn.matches('[data-mb18-prev]')?-1:1);
  }
+ // The board menu of a pupil who only watches holds the replay and nothing else.
+ if(document.getElementById('mb-replay-open')&&e.target?.closest?.('#mb18-board-btn,#mb18-board-pop'))return;
+ // The board takes the pointer for moving the view, so only the click tells that somebody tapped beside the menu.
+ if(type==='click'&&document.getElementById('mb18-board-pop')?.hidden===false)document.getElementById('mb18-board-btn')?.click();
  if(e.target?.closest?.('#mb-lasting-entry,#mb310-rooms,#mb311-sync-badge,#mb-room-participant,#mb-room-waiting,#mb-room-hands,#mb-room-call,#mb-room-poll,#mb-page-menu,#mb-page-blocks,[data-step],#mb-room-panel,#mb-livekit-panel,#mb-livekit-open,#mb138-room-button,.mb670-service,#mb-task-bars,#mb-video-layer,#mb1708-toolbar [data-menu],#mb1708-shade'))return;if(type==='keydown'&&['Tab','Escape'].includes(e.key))return;e.preventDefault();e.stopImmediatePropagation()},{capture:true,passive:false});
 const bridge=()=>window.mb311RoomBoard;
 function inWorkspace(){const p=new URLSearchParams(location.search);return !!session&&p.get('mbOnlineRoom')===session.room&&p.get('mbWorkspace')===session.room.slice(0,32)}
@@ -2734,8 +2739,7 @@ function installParticipantStyle(){
  html body.mb-rm-docked #mb311-sync-badge,html body.mb-rm-docked>#mb-room-access{bottom:var(--rm-bottom)}
  html body.mb-rm-docked.mb-rm-docked:has(>#mb-room-access) #mb311-sync-badge{max-width:calc(var(--rm-space) - 52px)!important}
  html body.mb-rm-docked.mb-rm-small:has(>#mb-room-access) #mb311-sync-badge{max-width:var(--rm-space)!important;right:12px;bottom:calc(var(--rm-bottom) + 49px)}
- html body.mb-rm-docked.mb-rm-docked :is(#mb-room-participant,#mb-room-places,#mb-replay-open){bottom:calc(var(--rm-bottom) + var(--rm-sync,40px) + 7px)}
- html body.mb-rm-docked.mb-rm-docked:has(>#mb-replay-open) #mb-room-places{bottom:calc(var(--rm-bottom) + var(--rm-sync,40px) + 54px)}
+ html body.mb-rm-docked.mb-rm-docked :is(#mb-room-participant,#mb-room-places){bottom:calc(var(--rm-bottom) + var(--rm-sync,40px) + 7px)}
  html body.mb-rm-docked.mb-rm-tight #wrap#wrap :is(#mb18-page-pill,#view-controls){
   width:calc(100% - 10px)!important;left:5px!important;right:auto!important;gap:2px!important;box-sizing:border-box!important
  }
@@ -2818,7 +2822,6 @@ function installParticipantStyle(){
  #mb-room-hands button{margin:0;padding:7px 12px;min-height:40px;max-width:46vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 14px system-ui;background:#ffe27a;color:#211b0e;border:1px solid #dec150;border-radius:9px;box-shadow:0 2px 8px #070a1c26;cursor:pointer}
  #mb-room-participant [hidden]{display:none!important}
  #mb-room-places{position:fixed;right:12px;bottom:calc(113px + var(--mb-lift,0px));z-index:1001;display:flex;flex-direction:column;align-items:flex-end;gap:5px;max-width:calc(100vw - 24px)}
- body:has(>#mb-replay-open) #mb-room-places{bottom:calc(160px + var(--mb-lift,0px))}
  #mb-room-places button{display:flex;align-items:center;gap:6px;margin:0;padding:7px 12px;min-height:40px;max-width:min(280px,60vw);box-sizing:border-box;font:700 14px system-ui;white-space:nowrap;background:linear-gradient(var(--mm-fill,#654db5),var(--mm-fill,#654db5)),var(--panel,#fff);color:#fff;border:1px solid #ffffff40;border-radius:9px;box-shadow:0 2px 8px #070a1c26;cursor:pointer}
  #mb-room-places [data-place=back]{background:var(--panel,#fff);color:var(--ink,#151525);border-color:var(--line,#8f98a4)}
  #mb-room-places button:focus-visible{outline:2px solid var(--mm-focus,#a5b4fc);outline-offset:2px}
