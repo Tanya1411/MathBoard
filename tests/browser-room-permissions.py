@@ -1077,7 +1077,7 @@ try:
                 assert p.evaluate('JSON.parse(window.mb311RoomBoard.read()).pages.flat().length')==before
                 assert state['writes']==0
                 state['role']='editor'
-                p.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.startsWith('Спільне редагування')",timeout=10000)
+                p.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.startsWith('Пишемо разом')",timeout=10000)
                 draw()
             p.wait_for_function('(before)=>JSON.parse(window.mb311RoomBoard.read()).pages.flat().length>before',arg=before,timeout=10000)
             p.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.includes('Збережено')",timeout=10000)
@@ -1310,11 +1310,11 @@ try:
             assert guest_token not in page.url and join_code not in page.url
         verify_canvas(g)
         assert access_state['before_approval']==0 and access_state['joins']==1
-        g.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.startsWith('Демонстрація')",timeout=7000)
+        g.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.startsWith('Пише вчитель')",timeout=7000)
         quick.locator('[data-set-mode=practice]').click(timeout=6000)
         verify_mode('practice')
         assert 'усі учні' in quick.locator('[data-mode-hint]').inner_text()
-        g.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.startsWith('Спільне редагування')",timeout=7000)
+        g.wait_for_function("document.querySelector('#mb311-sync-badge').textContent.startsWith('Пишемо разом')",timeout=7000)
         assert access_state['role']=='editor'
         quick.locator('[data-set-mode=explain]').click(timeout=6000)
         verify_mode('explain')
@@ -1562,7 +1562,7 @@ try:
                 assert writers()==expected,(mode,writers())
                 assert roster.locator('[data-set-mode][aria-pressed=true]').count()==1
                 check_room_space()
-            assert roster.locator('[data-set-mode]').all_inner_texts()[1]=='Практика'
+            assert roster.locator('[data-set-mode]').all_inner_texts()[1]=='Пишемо разом'
             host.wait_for_function("document.querySelector('#mb-room-panel [data-mode-hint]').textContent.includes('учні: 1')",timeout=6500)
             # Repeating the current mode withdraws an individual grant.
             lesson('explain',[],'лише ви')

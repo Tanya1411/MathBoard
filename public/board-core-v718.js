@@ -14529,6 +14529,24 @@ window.mb311RoomBoard={
   const c=screenToWorld({x:W/2,y:H/2}),round=n=>Math.round(n*100)/100;
   return {x:round(c.x),y:round(c.y),w:round(W/viewZoom),h:round(H/viewZoom)};
  },
+ // The size of the canvas that this rectangle was computed for; the element on the page changes a moment earlier.
+ screenSize(){return W+'x'+H},
+ // A whole desktop board is too small to read on a phone, so a phone gets the part of it where something is drawn.
+ writtenPart(v){
+  if(!v||!W||W>=v.w*.6)return v;
+  const l=v.x-v.w/2,r=l+v.w,t=v.y-v.h/2,b=t+v.h;let x0=r,y0=b,x1=l,y1=t;
+  for(const o of items){
+   if(layerHidden(o))continue;let k;try{k=bbox(o)}catch{}
+   if(!k||!k.every(Number.isFinite)||k[0]>r||k[2]<l||k[1]>b||k[3]<t)continue;
+   x0=Math.min(x0,k[0]);y0=Math.min(y0,k[1]);x1=Math.max(x1,k[2]);y1=Math.max(y1,k[3]);
+  }
+  if(x0>x1||y0>y1)return v;
+  // Steps of the grid keep the board still while a word is being added to it.
+  const down=n=>Math.floor((n-30)/120)*120,up=n=>Math.ceil((n+30)/120)*120;
+  x0=Math.max(l,down(x0));x1=Math.min(r,Math.max(up(x1),x0+W));x0=Math.max(l,Math.min(x0,x1-W));
+  y0=Math.max(t,down(y0));y1=Math.min(b,up(y1));
+  return {x:(x0+x1)/2,y:(y0+y1)/2,w:x1-x0,h:y1-y0};
+ },
  followView(page,v,most=5){
   if(!mb138WorkspaceSuffix||page!==pi||!W||!H||NOUI||!v||!this.idle()||mb619PointerBusy())return false;
   if(![v.x,v.y,v.w,v.h].every(Number.isFinite)||Math.abs(v.x)>1e7||Math.abs(v.y)>1e7||v.w<1||v.h<1||v.w>1e6||v.h>1e6)return false;
@@ -14617,7 +14635,7 @@ function mbTeacherOnlyActions(list,add){
  if(keys.size)add('Показати учневі',()=>window.mbBoardPages.reveal(keys));
 }
 // The room does not send them to a pupil; should one arrive all the same, the pupil's board does not draw it.
-{const shown=layerHidden;layerHidden=function(it,seen){return !!it?.teacherOnly&&(!!window.mbPupil||mbForVideo||document.body.matches('.mb-as-pupil,.mb128-student-mode,.lesson-presenting,.mb939-classroom'))||shown(it,seen)}}
+{const shown=layerHidden;layerHidden=function(it,seen){return !!it?.teacherOnly&&(!!window.mbPupil||mbForVideo||document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom'))||shown(it,seen)}}
 // Pages of the lesson for public/board-pages.js: what pupils see, what they may change, and named places on a page.
 window.mbBoardPages={
  get page(){return pi},
@@ -14625,12 +14643,6 @@ window.mbBoardPages={
  shared:mbOnlineBoard,
  // The lesson belongs to whoever may edit it and is not a pupil of a shared board.
  owner(){return !window.mbPupil&&mb18v20CanEdit()},
- // The teacher looks at the board as a pupil sees it. The hand tool turns and zooms the page and changes nothing.
- look(on){
-  if(on){if(!this.owner()||!window.mb311RoomBoard.idle())return false;commitText();sel=null;FACE=null;v917Group?.clear();this.hand=handMode}
-  document.body.classList.toggle('mb-as-pupil',on);setHandMode(on||!!this.hand);
-  this.changed();return true;
- },
  // `changes` is a list of [page, {closed, locked}].
  mark(changes){
   if(!this.owner()||!window.mb311RoomBoard.idle())return false;

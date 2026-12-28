@@ -242,6 +242,10 @@ function presentationRect(v){
 function presentationScope(s){
  return s.mode==='demo'?'room':s.video?.name||'';
 }
+// Everybody on a shared board sees the teacher's page and the part of it that the teacher sees. Tasks are done apart.
+function sharedView(s){
+ return boardDemonstration(s)||(s.kind||'standard')==='standard';
+}
 function mayWrite(s,m){
  return m.role==='owner'||(roleOf(m)==='editor'&&(!boardDemonstration(s)||
   (!!m.writeDuring&&m.writeDuring===presentationScope(s))));
@@ -254,7 +258,7 @@ function policy(s,m){
   ...callPolicy(s,m),
   ...(m.role==='owner'?{pendingCount:s.members.filter(x=>x.role==='pending'||wantsEdit(s,x)).length,editRequestCount:s.members.filter(x=>wantsEdit(s,x)).length,meetingActive:!!s.video&&!s.video.stopping,
    hands:s.members.filter(x=>x.hand).sort((a,b)=>a.hand-b.hand).map(x=>({id:x.id,label:x.label,alias:x.alias||''}))}:personalLabel(m)),
-  presenterPage:Number.isInteger(s.presenterPage)?s.presenterPage:0,...(demo?{presenterView:s.presenterView||null}:{})};
+  presenterPage:Number.isInteger(s.presenterPage)?s.presenterPage:0,...(sharedView(s)?{presenterView:s.presenterView||null,presenterBy:s.presenterBy||'',together:true}:{})};
 }
 // Pupils join a lasting board again for every lesson: reuse the numbers instead of counting forever.
 function freeNumber(s){const used=new Set(s.members.map(m=>m.label));let n=1;while(used.has('Учасник '+n))n++;return n}
@@ -368,7 +372,7 @@ export default {async fetch(req,env){
     else if(d.action==='create-task'&&(!['group','individual'].includes(d.kind)||typeof d.raw!=='string'||size(d.raw)>MAX_SNAPSHOT))res=err('Invalid task',400);
     else {const id=random();res=await env.ROOMS.get(env.ROOMS.idFromName(id)).fetch('https://room.internal/create',{method:'POST',body:JSON.stringify({id,...(d.action==='create-task'?{kind:d.kind,raw:d.raw}:d.mode==='demo'?{mode:'demo'}:{})})})}
    }else if(!valid(d.room)||!['join','status','alias-set','edit-request','hand-set','leave','close','rotate','board-read','board-write','image-read',...REPLAY_ACTIONS,...POLL_ACTIONS,'socket-ticket','role-set','pending-reject','person-remove','mode-set','roam-set','lock-set','history-list','history-restore','page-set','task-submit','task-return','feedback-list','feedback-add','feedback-reply','feedback-resolve','feedback-delete','video-state','video-start','video-stop','video-admit','video-token','video-direct','video-ask',...CALL_ACTIONS].includes(d.action))res=err('Invalid room request');
-   else res=await env.ROOMS.get(env.ROOMS.idFromName(d.room)).fetch('https://room.internal/'+d.action,{method:'POST',body:JSON.stringify({token:d.token,...(d.action==='board-read'?{known:d.known,packed:d.packed===true}:d.action==='image-read'?{ref:d.ref}:REPLAY_ACTIONS.includes(d.action)?{id:d.id,part:d.part}:POLL_ACTIONS.includes(d.action)?{id:d.id,size:d.size,answer:d.answer,right:d.right}:d.action==='board-write'?{base:d.base,raw:d.raw,merge:d.merge===true,packed:d.packed===true,presenterPage:d.presenterPage,view:d.view}:d.action==='alias-set'||d.action==='edit-request'?{id:d.id,alias:d.alias,requested:d.requested}:d.action==='role-set'?{id:d.id,role:d.role,writeNow:d.writeNow===true}:['pending-reject','person-remove'].includes(d.action)?{id:d.id}:d.action==='hand-set'?{id:d.id,raised:d.raised}:d.action==='mode-set'?{mode:d.mode}:d.action==='roam-set'?{allowed:d.allowed}:d.action==='lock-set'?{id:d.id,locked:d.locked,base:d.base}:d.action==='history-restore'?{base:d.base,revision:d.revision,packed:d.packed===true}:d.action==='page-set'?{base:d.base,page:d.page,view:d.view}:['task-submit','task-return'].includes(d.action)?{base:d.base}:d.action==='feedback-add'?{base:d.base,id:d.id,text:d.text}:d.action==='feedback-reply'?{thread:d.thread,text:d.text}:d.action==='feedback-resolve'?{thread:d.thread,resolved:d.resolved}:d.action==='feedback-delete'?{thread:d.thread}:d.action==='video-admit'?{id:d.id,allowed:d.allowed,generation:d.generation}:['video-stop','video-token','video-ask'].includes(d.action)?{generation:d.generation}:CALL_ACTIONS.includes(d.action)?callFields(d.action,d):d.action==='video-direct'?directFields(d):d.action==='video-start'?{provider:d.provider,direct:d.direct,admit:d.admit}:d.action==='video-state'?{attempt:d.attempt,received:d.received}:{})})});
+   else res=await env.ROOMS.get(env.ROOMS.idFromName(d.room)).fetch('https://room.internal/'+d.action,{method:'POST',body:JSON.stringify({token:d.token,...(d.action==='board-read'?{known:d.known,packed:d.packed===true}:d.action==='image-read'?{ref:d.ref}:REPLAY_ACTIONS.includes(d.action)?{id:d.id,part:d.part}:POLL_ACTIONS.includes(d.action)?{id:d.id,size:d.size,answer:d.answer,right:d.right}:d.action==='board-write'?{base:d.base,raw:d.raw,merge:d.merge===true,packed:d.packed===true,presenterPage:d.presenterPage,view:d.view}:d.action==='alias-set'||d.action==='edit-request'?{id:d.id,alias:d.alias,requested:d.requested}:d.action==='role-set'?{id:d.id,role:d.role,writeNow:d.writeNow===true}:['pending-reject','person-remove'].includes(d.action)?{id:d.id}:d.action==='hand-set'?{id:d.id,raised:d.raised}:d.action==='mode-set'?{mode:d.mode}:d.action==='roam-set'?{allowed:d.allowed}:d.action==='lock-set'?{id:d.id,locked:d.locked,base:d.base}:d.action==='history-restore'?{base:d.base,revision:d.revision,packed:d.packed===true}:d.action==='page-set'?{base:d.base,page:d.page,view:d.view,by:d.by}:['task-submit','task-return'].includes(d.action)?{base:d.base}:d.action==='feedback-add'?{base:d.base,id:d.id,text:d.text}:d.action==='feedback-reply'?{thread:d.thread,text:d.text}:d.action==='feedback-resolve'?{thread:d.thread,resolved:d.resolved}:d.action==='feedback-delete'?{thread:d.thread}:d.action==='video-admit'?{id:d.id,allowed:d.allowed,generation:d.generation}:['video-stop','video-token','video-ask'].includes(d.action)?{generation:d.generation}:CALL_ACTIONS.includes(d.action)?callFields(d.action,d):d.action==='video-direct'?directFields(d):d.action==='video-start'?{provider:d.provider,direct:d.direct,admit:d.admit}:d.action==='video-state'?{attempt:d.attempt,received:d.received}:{})})});
    // A lasting link is also kept in the teacher's list, so it is replaced there and not by the room.
    if(d.action==='rotate'&&res.ok){const answer=await res.json();res=answer.lasting?await lastingRenew(answer.lasting.subject,answer.lasting.sid,lastingTools(env)):json(answer);}
   }
@@ -478,7 +482,7 @@ export class Room {
    const view=presentationRect(d.view);if(!view)return;
    a.viewAt=now;ws.serializeAttachment(a);
    const s=await this.storage.get('room');
-   if(!s||!boardDemonstration(s)||(s.presenterPage||0)!==d.page||!s.members.some(m=>m.id===a.id&&m.role==='owner'))return;
+   if(!s||!sharedView(s)||(s.presenterPage||0)!==d.page||!s.members.some(m=>m.id===a.id&&m.role==='owner'))return;
    this.broadcast({type:'presenter-view',page:d.page,revision:d.revision,view},ws);
    return;
   }
@@ -760,13 +764,13 @@ export class Room {
   }
   if(action==='page-set'){
    if(member.role!=='owner')return err('Owner only',403);
-   if(!boardDemonstration(s))return err('Not in demonstration mode',409);
+   if(!sharedView(s))return err('Not in demonstration mode',409);
    const board=await this.boards.read();if(!board.revision||d.base!==board.revision)return err('Revision conflict',409);
    if(!Number.isInteger(d.page)||d.page<0||d.page>=board.pages)return err('Invalid page');
    const view=presentationRect(d.view);
    if(d.view!==undefined&&!view)return err('Invalid presentation view');
    if(s.presenterPage!==d.page||view&&JSON.stringify(view)!==JSON.stringify(s.presenterView)){
-    s.presenterPage=d.page;s.presenterView=view;member.seen=now;
+    s.presenterPage=d.page;s.presenterView=view;s.presenterBy=/^[a-z0-9]{1,24}$/.test(d.by)?d.by:'';member.seen=now;
     await this.storage.put('room',s);this.broadcast({type:'policy'});
    }
    return json(policy(s,member));
@@ -849,7 +853,7 @@ export class Room {
    if(raw===current)return json({revision:board.revision,...(merged?{raw:await answer(raw),merged}: {})});
    const pageCount=JSON.parse(raw).pages.length;
    // Keep the teacher's opening page outside the shared lesson snapshot.
-   if(!board.revision&&member.role==='owner'&&boardDemonstration(s)&&Number.isInteger(d.presenterPage)&&d.presenterPage>=0&&d.presenterPage<pageCount){
+   if(!board.revision&&member.role==='owner'&&sharedView(s)&&Number.isInteger(d.presenterPage)&&d.presenterPage>=0&&d.presenterPage<pageCount){
     s.presenterPage=d.presenterPage;s.presenterView=presentationRect(d.view);
    }
    if(s.presenterPage>=pageCount)delete s.presenterView;
