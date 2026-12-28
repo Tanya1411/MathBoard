@@ -93,6 +93,15 @@ assert.equal(s.encode(s.decode(s.encode(d))),s.encode(d));
 s.removeStudent(d,'g',Date.parse('2026-02-11'));
 assert.deepEqual(s.alive(d,'payments').map(p=>p.id),['gb'],'payments for lessons of a deleted group go with them');
 
+// An agreed move changes one occurrence of a weekly lesson, keeps its payment and does nothing when repeated.
+{
+ const d=make(),minute=t=>new Date(t).getTime()/60000,move={gid:'a',at:minute('2026-02-10T16:00'),to:minute('2026-02-12T17:30')};
+ s.put(d,'lessons',lesson('w','2026-02-03',{weekly:true,topic:'Вектори'}),1);s.put(d,'payments',{id:'p',sid:'a',date:'2026-02-09',amount:500,lid:'w@2026-02-10'},1);
+ assert.equal(s.moveLesson(d,move,2),true);assert.equal(s.moveLesson(d,move,3),false);
+ assert.deepEqual(dates(d,'2026-02-01','2026-02-20'),['2026-02-03','2026-02-12','2026-02-17']);
+ const l=s.occurrences(d,'2026-02-12','2026-02-12')[0];assert.deepEqual([l.id,l.time,l.topic,l.min],['w@2026-02-10','17:30','Вектори',60]);
+ assert.equal(s.ledger(d,'2026-02-13 00:00','2026-02-28').lessons.find(x=>x.id==='w@2026-02-10').due,0);
+}
 // Damaged or foreign files are refused instead of being replaced by an empty list.
 assert.throws(()=>s.decode('{}'));assert.throws(()=>s.decode('{"format":"MathBoard-students","version":2}'));
 assert.throws(()=>s.put(d,'payments',{id:'z',sid:'a',date:'2026-02-30',amount:5,lid:''}));

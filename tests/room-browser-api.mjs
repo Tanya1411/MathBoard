@@ -52,6 +52,7 @@ globalThis.fetch=async(url,o)=>{
  const method=env.TELEGRAM_BOT_TOKEN&&String(url).startsWith('https://api.telegram.org/bot'+env.TELEGRAM_BOT_TOKEN+'/')&&String(url).split('/').at(-1);
  if(method==='getMe')return Response.json({ok:true,result:{username:'fixture_bot'}});
  if(method==='setWebhook'){hook=JSON.parse(o.body);return Response.json({ok:true})}
+ if(method==='answerCallbackQuery')return Response.json({ok:true});
  if(method==='sendMessage'){telegram.push(JSON.parse(o.body));return Response.json({ok:true})}
  throw Error('External requests disabled');
 };
@@ -90,8 +91,10 @@ for await(const line of createInterface({input:process.stdin})){
  if(body.action==='fixture-realtime'){process.stdout.write(JSON.stringify({status:200,body:{relay:await realtimeRelay()}})+'\n');continue}
  if(body.action==='fixture-telegram'){
   env.TELEGRAM_BOT_TOKEN='123456789:'+'A'.repeat(35);
+  let reply;
+  if(body.press)reply=await worker.fetch(new Request(hook.url,{method:'POST',headers:{'Content-Type':'application/json','X-Telegram-Bot-Api-Secret-Token':hook.secret_token},body:JSON.stringify({callback_query:{id:'1',data:body.press,message:{message_id:1,chat:{id:body.chat,type:'private'}}}})}),env);
   if(body.text)await worker.fetch(new Request(hook.url,{method:'POST',headers:{'Content-Type':'application/json','X-Telegram-Bot-Api-Secret-Token':hook.secret_token},body:JSON.stringify({message:{chat:{id:body.chat,type:'private'},text:body.text}})}),env);
-  process.stdout.write(JSON.stringify({status:200,body:{messages:telegram.splice(0),stored:JSON.stringify([...maps].filter(([id])=>id.startsWith('remind')).map(([id,map])=>[id,...map]))}})+'\n');continue;
+  process.stdout.write(JSON.stringify({status:200,body:{messages:telegram.splice(0),...(reply?.status===200?{reply:await reply.json().catch(()=>null)}:{}),stored:JSON.stringify([...maps].filter(([id])=>id.startsWith('remind')).map(([id,map])=>[id,...map]))}})+'\n');continue;
  }
  // A board as the previous version of the Worker stored it: whole, with photos and points inside.
  if(body.action==='fixture-old-board'){await rooms.get(body.room).storage.put('board',{revision:body.revision,raw:body.raw,at:1,by:'Власник',kind:'edit',mergeFloor:0,history:[]});process.stdout.write('{"status":200,"body":{}}\n');continue}
