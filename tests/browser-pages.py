@@ -164,7 +164,7 @@ try:
         lesson = {
             "pi": 0,
             "pages": [[task(1, "Розв’яжіть рівняння"), line(2, 200)], [task(3, SECRET)], [task(4, "Підсумок")]],
-            "lessonV4": {"title": "Рівняння", "grade": "8 клас", "goal": "", "pages": [{"title": "Вправи", "notes": ""}, {"title": "Урок 2", "notes": "Нотатка вчителя", "access": "closed"}, {"title": "Підсумок", "notes": ""}]},
+            "lessonV4": {"title": "Рівняння", "grade": "8 клас", "goal": "", "pages": [{"title": "Вправи", "notes": "Нотатка вчителя: відповідь 7"}, {"title": "Урок 2", "notes": "Нотатка вчителя", "access": "closed"}, {"title": "Підсумок", "notes": ""}]},
         }
         call(action="board-write", base=0, raw=json.dumps(lesson), **owner)
         guest = call(action="join", room=room["room"], token=room["invite"])
@@ -183,15 +183,22 @@ try:
         for text in (json.dumps(held(pupil), ensure_ascii=False), pupil.evaluate("JSON.stringify({...localStorage})+document.body.innerText")):
             assert "Вієта" not in text and "Нотатка вчителя" not in text
         assert held(teacher)["pages"][1][0]["text"] == SECRET
+        # The plan of the lesson has no field for notes at the pupil's.
+        for page, visible in ((teacher, True), (pupil, False)):
+            page.evaluate("document.querySelector('.lesson-plan-btn').click()")
+            page.locator("#lesson-title-input").wait_for()
+            assert page.locator("#lesson-notes-input").is_visible() == visible
+            page.evaluate("document.querySelector('#lesson-setup-save').parentElement.querySelector('[data-close]').click()")
         go(teacher, 1)
         teacher.locator("#mb-page-state").wait_for()
         shot(teacher, "vchytel-zakryta")
         # The pupil writes on an open page; the closed one stays whole on the server.
         go(pupil, 2)
-        assert not cover.count()
+        cover.wait_for(state="detached")
         draw(pupil, "pen", 300)
         wait_for(lambda: len(stored(owner)["pages"][2]) == 2, pupil)
         assert stored(owner)["pages"][1][0]["text"] == SECRET
+        assert [m["notes"] for m in stored(owner)["lessonV4"]["pages"]] == ["Нотатка вчителя: відповідь 7", "Нотатка вчителя", ""]
         go(pupil, 1)
         teacher.locator("#mb-page-state button").click()
         cover.wait_for(state="detached", timeout=10000)
