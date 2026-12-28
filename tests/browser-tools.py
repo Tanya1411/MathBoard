@@ -1,4 +1,5 @@
 """Open tools whose dialogs depend on state shared between script scopes."""
+import math
 import threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -315,6 +316,46 @@ try:
             columns = [int((b["x"] + b["X"]) / 2 // cell) for b in boxes(len(signs))]
             skipped = [b - a - 1 for a, b in zip(columns, columns[1:])]
             assert min(skipped) >= 0 and (sum(skipped) > 0) == bool(empty), (gaps, pauses, columns)
+            assert not errors, errors
+            ctx.close()
+
+        # Brackets keep to the signs they enclose and take no cell, with or without a pause after them.
+        def bracket(x, y, h, side, low=.12):
+            tall = h * (1.12 + low)
+            bulge = [math.sin(math.pi * t / 8) for t in range(9)]
+            return [(x + h * .3 * (1 - k if side < 0 else k), y + h * low - tall + tall * t / 8) for t, k in enumerate(bulge)]
+
+        for pauses in ((), (1, 4), (0, 1, 2, 3, 4, 5)):
+            ctx, page, errors = open_board(browser, viewport={"width": 1440, "height": 900})
+            area = page.locator("#wrap canvas").first.bounding_box()
+            page.click('.mb669-tool[aria-label="Охайне письмо"]')
+            x, y, h = 80, area["y"] + 330, 30
+            y -= (y - area["y"]) % cell
+            signs = [digit, lambda *at: bracket(*at, -1), digit, minus, digit, lambda *at: bracket(*at, 1)]
+            for i, sign in enumerate(signs):
+                stroke = sign(x, y, h)
+                ink(stroke)
+                x = max(spot[0] for spot in stroke) + h * .28
+                if i in pauses:
+                    page.wait_for_timeout(1400)
+                    x = area["x"] + boxes(1)[0]["X"] + h * .28
+            page.wait_for_timeout(1500)
+            five, opening, first, sign, second, closing = line = boxes(6)
+            columns = [int((b["x"] + b["X"]) / 2 // cell) for b in (five, first, sign, second)]
+            assert [c - columns[0] for c in columns] == [0, 1, 2, 3], (pauses, columns)
+            for left, right in ((five, opening), (opening, first), (second, closing)):
+                assert -2 < right["x"] - left["X"] < cell * .3, (pauses, line)
+            assert abs((opening["y"] + opening["Y"]) / 2 - (first["y"] + first["Y"]) / 2) < 2, (pauses, line)
+
+            # Brackets written into the finished expression stay under the pen, also when they hang low.
+            for low, places in ((.12, ((first["x"] - 11, -1),)), (.8, ((first["X"] + 1, 1), (sign["x"] - 10, -1)))):
+                strokes = [bracket(area["x"] + left, area["y"] + first["Y"], 27, side, low) for left, side in places]
+                ink(*strokes)
+                page.wait_for_timeout(1500)
+                for stroke, box in zip(strokes, boxes(len(strokes))):
+                    assert abs(box["x"] + area["x"] - min(q[0] for q in stroke)) < 2, (pauses, low, stroke, box)
+                    assert abs(box["Y"] + area["y"] - stroke[-1][1]) < 2, (pauses, low, stroke, box)
+            assert boxes(9)[:6] == line, (pauses, line)
             assert not errors, errors
             ctx.close()
 
