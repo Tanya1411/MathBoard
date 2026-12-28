@@ -69,7 +69,7 @@ try:
         board.wait_for_function("document.documentElement.dataset.mbStartup==='ready'&&window.mb142&&window.mbHomework", timeout=20000)
         board.wait_for_timeout(1000)
         board.click("#mb-topic-tasks-btn")
-        board.click('#mb-topic-tasks [data-grade="НМТ"]')
+        board.click('#mb-topic-tasks [data-tab="НМТ"]')
         shot(board, "nmt-panel")
         board.click(".mbtt-exam")
         home = board.locator("#mb-homework")

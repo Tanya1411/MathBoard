@@ -772,13 +772,15 @@ function one(topic,i){
 }
 function seeded(source,make){const before=random;if(source)random=source;try{return make()}finally{random=before}}
 const shuffled=list=>{const a=[...list];for(let i=a.length-1;i>0;i--){const j=int(0,i);[a[i],a[j]]=[a[j],a[i]]}return a};
+// One task of every topic first, then the second ones, so that no class is left out.
+const spread=list=>{const count=new Map();return list.map(v=>{const n=count.get(v[0])||0;count.set(v[0],n+1);return [n,v]}).sort((a,b)=>a[0]-b[0]).map(v=>v[1])};
 // Fresh tasks of a topic, or of an exam set. A chosen level repeats its generators with other numbers.
 function generate(topic,source,level=0){
  return seeded(source,()=>{
-  const pool=(topic.refs?topic.refs.map(k=>byKey.get(k)):[topic]).flatMap(t=>t.make.map((_,i)=>[t,i])).filter(([t,i])=>!level||Number(t.hints[i][0])===level);
+  const pool=(topic.refs?topic.refs.map(k=>byKey.get(k)):[topic]).flatMap(t=>t.make.map((_,i)=>[t,i])).filter(([t,i])=>(!level||Number(t.hints[i][0])===level)&&(topic.only?.[t.key]??String(i)).includes(i));
   if(!pool.length)return [];
-  const wanted=topic.refs?8:level?Math.max(4,pool.length):pool.length,out=[],seen=new Set();
-  for(let round=0;out.length<wanted&&round<12;round++)for(const [t,i] of topic.refs?shuffled(pool):pool){
+  const wanted=topic.only?Math.max(8,topic.refs.length):topic.refs?8:level?Math.max(4,pool.length):pool.length,out=[],seen=new Set();
+  for(let round=0;out.length<wanted&&round<12;round++)for(const [t,i] of topic.only?spread(shuffled(pool)):topic.refs?shuffled(pool):pool){
    const task=one(t,i);if(seen.has(task.text)||out.length>=wanted)continue;seen.add(task.text);out.push(task);
   }
   return out;
@@ -800,8 +802,33 @@ function search(words){
   .sort((a,b)=>b.top-a.top).slice(0,24).map(({t,i})=>one(t,i));
 }
 const sets=exam.map(([title,refs])=>({title,refs,grade:'НМТ',key:'НМТ|'+title}));
+// The same topics by subject, whatever the class. A topic may belong to two subjects;
+// digits after a colon leave only those of its generators in the mix of the whole subject.
+const sections=[
+['Числа й обчислення',['5|Натуральні числа','6|Подільність чисел','6|Раціональні числа']],
+['Дроби',['5|Звичайні дроби','5|Десяткові дроби','6|Додавання і віднімання дробів','6|Множення і ділення дробів']],
+['Відсотки, пропорції, рух',['5|Відсотки','5|Задачі на рух','6|Відношення і пропорції','6|Відсоткові розрахунки']],
+['Вирази й многочлени',['7|Одночлени і многочлени','7|Формули скороченого множення','7|Розкладання на множники','8|Раціональні дроби']],
+['Степені, корені, логарифми',['7|Степінь з натуральним показником','8|Степінь із цілим показником','8|Квадратні корені','10|Корінь n-го степеня','11|Логарифми']],
+['Рівняння',['5|Рівняння','6|Рівняння з дужками:012','7|Лінійні рівняння','8|Квадратні рівняння','8|Теорема Вієта','10|Ірраціональні рівняння','10|Тригонометричні рівняння','11|Показникові рівняння і нерівності:012','11|Логарифмічні рівняння і нерівності:01']],
+['Системи рівнянь',['7|Системи лінійних рівнянь','9|Системи рівнянь другого степеня']],
+['Нерівності',['9|Лінійні нерівності','9|Квадратні нерівності','11|Показникові рівняння і нерівності:3','11|Логарифмічні рівняння і нерівності:23']],
+['Функції',['7|Лінійна функція','9|Квадратична функція']],
+['Прогресії',['9|Арифметична прогресія','9|Геометрична прогресія']],
+['Тригонометрія',['9|Теореми синусів і косинусів','10|Тригонометричні вирази','10|Тригонометричні рівняння']],
+['Похідна й інтеграл',['10|Похідна','10|Застосування похідної','11|Первісна та інтеграл']],
+['Кути й трикутники',['7|Суміжні й вертикальні кути','7|Кути й сторони трикутника','8|Подібність трикутників','8|Теорема Піфагора','9|Теореми синусів і косинусів']],
+['Многокутники й коло',['6|Коло і круг','8|Чотирикутники','9|Правильні многокутники']],
+['Площі',['5|Площа та об’єм:012','6|Коло і круг:123','8|Площі фігур']],
+['Координати й вектори',['9|Координати і вектори','10|Координати й вектори в просторі']],
+['Стереометрія',['5|Площа та об’єм:34','10|Прямі й площини в просторі','11|Призма і піраміда','11|Циліндр, конус, куля']],
+['Ймовірність і статистика',['9|Статистика та ймовірність','11|Комбінаторика','11|Ймовірність']]
+].map(([title,list])=>{
+ const parts=list.map(v=>v.split(':')),refs=parts.map(([key])=>key);
+ return {title,refs,only:Object.fromEntries(parts),key:'Тема|'+title,topics:refs.map(k=>byKey.get(k))};
+});
 // Building blocks for the mock НМТ in nmt-variant.js.
 const tools={int,pick,pair,nonzero,gcd,num,neg,frac,sup,sub,surd,sum,poly,point,triple,shuffled,seeded,picture,done,cone,plural};
-const api={topics,sets,generate,similar,search,tools};
+const api={topics,sets,sections,generate,similar,search,tools};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.mbTopicTasks=api;
 })(typeof window==='object'?window:globalThis);
