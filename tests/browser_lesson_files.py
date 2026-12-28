@@ -91,6 +91,7 @@ def check_lesson_files(browser,base):
         p.locator('#mb-action-dialog').wait_for(state='hidden',timeout=5000)
         assert len(pages())==len(previous)+1
         pick().set_files(file('Моя дошка.json',raw.encode(),'application/json'))
+        p.locator('#mb-action-dialog').get_by_role('button',name='Замінити дошку').click()
         p.wait_for_function("JSON.parse(mb311RoomBoard.read()).pages.flat().length===0",timeout=5000)
         assert pages()==before
         assert not errors,errors

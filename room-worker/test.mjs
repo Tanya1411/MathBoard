@@ -102,7 +102,10 @@ const addA={_id:4,type:'circle'},addB={_id:5,type:'point'};
 assert.deepEqual(JSON.parse(mergeBoards(base,make(1,2,3,[addA]),make(1,2,3,[addB]))).pages[0].map(o=>o._id),[1,2,3,5,4]);
 assert.equal(mergeBoards(base,make(1,2,3,[addA]),make(1,2,3,[{_id:4,type:'point'}])),null);
 const reordered=JSON.parse(base);reordered.pages[0].reverse();assert.equal(mergeBoards(base,JSON.stringify(reordered),make(2,2)),null);
-const extraPage=JSON.parse(base);extraPage.pages.push([]);assert.equal(mergeBoards(base,JSON.stringify(extraPage),make(2,2)),null);
+// Pages added at the end keep what others write meanwhile; a page put between others is still a conflict.
+const extraPage=JSON.parse(base);extraPage.pages.push([{_id:9,type:'point'}]);assert.deepEqual(JSON.parse(mergeBoards(base,JSON.stringify(extraPage),make(2,2))).pages.map(p=>p.length),[3,1]);assert.deepEqual(JSON.parse(mergeBoards(base,make(2,2),JSON.stringify(extraPage))).pages.map(p=>p.length),[3,1]);
+const firstPage=JSON.parse(base);firstPage.pages.unshift([]);assert.equal(mergeBoards(base,JSON.stringify(firstPage),make(2,2)),null);
+const bothPages=JSON.parse(base);bothPages.pages.push([]);assert.equal(mergeBoards(base,JSON.stringify(extraPage),JSON.stringify(bothPages)),null);
 // A photo from one person and a line from another do not conflict; two different photos under one key do.
 const photo=(iid,data,id=9)=>{const d=JSON.parse(base);d.pages[0].push({_id:id,type:'img',iid});d.imgs[iid]=data;return JSON.stringify(d)};
 assert.deepEqual(JSON.parse(mergeBoards(base,photo('i1','A'),make(2,2))).imgs,{i1:'A'});

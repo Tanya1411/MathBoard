@@ -1,0 +1,90 @@
+// Pages a pupil may not see yet, and pages whose content only the teacher changes.
+// Both are marks in the lesson plan of the board: lessonV4.pages[i].access==='closed' and .studentLocked===true.
+// The room keeps the whole board. A pupil receives a closed page empty, with its title alone, and whatever
+// a pupil sends back gets the content of closed pages from the room's own copy.
+const LINKS=['$id','graphId','mb86PlaneId'];
+const metaOf=(d,i)=>{const m=d?.lessonV4?.pages?.[i];return m&&typeof m==='object'?m:null};
+const isClosed=(d,i)=>metaOf(d,i)?.access==='closed';
+const isLocked=(d,i)=>metaOf(d,i)?.studentLocked===true;
+const marked=raw=>typeof raw==='string'&&/"access":|"studentLocked":/.test(raw);
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+export const closedPages=d=>d.pages.flatMap((_,i)=>isClosed(d,i)?[i]:[]);
+
+function links(object){
+ const out=[],stack=[object];
+ while(stack.length){
+  const v=stack.pop();if(!v||typeof v!=='object')continue;
+  for(const [k,x] of Object.entries(v)){
+   if(LINKS.includes(k)&&Number.isSafeInteger(Number(x))&&x!==''&&x!==null)out.push(Number(x));
+   else if(k==='otherId'&&x)out.push(Number(x));
+   if(x&&typeof x==='object')stack.push(x);
+  }
+ }
+ return out;
+}
+// Objects of closed pages, and objects elsewhere that cannot be drawn without them.
+function hiddenIds(d){
+ const ids=new Set(),open=[];
+ d.pages.forEach((page,i)=>{for(const o of page)if(isClosed(d,i))ids.add(o._id);else open.push(o)});
+ if(!ids.size)return ids;
+ for(let grew=true;grew;){
+  grew=false;
+  for(const o of open)if(!ids.has(o._id)&&links(o).some(id=>ids.has(id))){ids.add(o._id);grew=true}
+ }
+ return ids;
+}
+const usedPhotos=d=>new Set(d.pages.flat().filter(o=>o.type==='img').map(o=>o.iid));
+
+// What a pupil receives.
+export function veil(raw){
+ if(!marked(raw))return raw;
+ const d=JSON.parse(raw);if(!closedPages(d).length)return raw;
+ const hidden=hiddenIds(d);
+ d.pages=d.pages.map((page,i)=>isClosed(d,i)?[]:page.filter(o=>!hidden.has(o._id)));
+ d.lessonV4.pages=d.lessonV4.pages.map((m,i)=>isClosed(d,i)?{title:typeof m.title==='string'?m.title:'',notes:'',access:'closed'}:m);
+ if(d.imgs){const used=usedPhotos(d);d.imgs=Object.fromEntries(Object.entries(d.imgs).filter(([id])=>used.has(id)))}
+ return JSON.stringify(d);
+}
+// Is this object hidden from pupils at the moment?
+export function hiddenFrom(raw){return marked(raw)?hiddenIds(JSON.parse(raw)):new Set()}
+
+// A board from a pupil, completed with what they were not shown. `base` is the version it was made from.
+// Returns null when marked pages were moved, removed or filled: their order belongs to the teacher.
+export function unveil(sent,base){
+ if(!marked(base)&&!marked(sent))return sent;
+ const d=JSON.parse(sent),b=JSON.parse(base);let changed=false;
+ for(let i=0;i<b.pages.length;i++){
+  const closed=isClosed(b,i),locked=isLocked(b,i);
+  if(!closed&&isClosed(d,i))return null;
+  if(!closed&&!locked)continue;
+  if(i>=d.pages.length||closed&&(!isClosed(d,i)||d.pages[i].length)||locked&&!closed&&!isLocked(d,i))return null;
+  if(closed)d.pages[i]=b.pages[i];
+  if(!same(d.lessonV4.pages[i],b.lessonV4.pages[i]))d.lessonV4.pages[i]=b.lessonV4.pages[i];
+  changed=true;
+ }
+ // Only the teacher closes and locks. A page a pupil copied from a locked one is their own.
+ d.pages.forEach((_,i)=>{
+  const m=metaOf(d,i);if(!m||isClosed(b,i)||isLocked(b,i))return;
+  for(const k of ['access','studentLocked'])if(Object.hasOwn(m,k)){delete m[k];changed=true}
+ });
+ if(!changed)return sent;
+ const hidden=hiddenIds(b),here=new Set(d.pages.flat().map(o=>o._id));
+ b.pages.forEach((page,i)=>{
+  if(isClosed(b,i))return;
+  page.forEach((o,at)=>{
+   if(!hidden.has(o._id)||here.has(o._id)||!d.pages[i])return;
+   // Back to its place: right after the nearest earlier object that is still here.
+   let to=0;for(let k=at-1;k>=0;k--){const j=d.pages[i].findIndex(x=>x._id===page[k]._id);if(j>=0){to=j+1;break}}
+   d.pages[i].splice(to,0,o);here.add(o._id);
+  });
+ });
+ if(b.imgs)for(const o of b.pages.flat())if(o.type==='img'&&hidden.has(o._id)&&b.imgs[o.iid]!==undefined){(d.imgs||={});d.imgs[o.iid]=b.imgs[o.iid]}
+ return JSON.stringify(d);
+}
+// Objects a pupil may look at but not change: marked one by one, or everything on a locked page
+// except what pupils wrote there themselves.
+export function lockedObjects(raw){
+ if(!marked(raw))return [];
+ const d=JSON.parse(raw);
+ return d.pages.flatMap((page,i)=>page.filter(o=>o.studentLocked===true||isLocked(d,i)&&o.studentWork!==true).map(o=>o._id));
+}
