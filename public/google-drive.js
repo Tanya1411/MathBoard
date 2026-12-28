@@ -17,7 +17,7 @@ function syncUI(){
  allStatusSoon();
  if(badge){badge.hidden=!!allBoards()||!binding;badge.dataset.state=syncState;badge.textContent='☁ '+(syncState==='saved'?'Збережено':syncState==='saving'?'Збереження…':syncState==='pending'?'Є зміни':syncState==='paused'?'Призупинено':'Drive');badge.title=syncText;badge.setAttribute('aria-label','Google Drive: '+syncText);}
  if(!dialog)return;const p=dialog.querySelector('[data-sync]');if(!p)return;
- if(allBoards()){p.querySelector('[data-sync-name]').textContent='Усі особисті дошки автоматично зберігаються у ваш Google Drive.';for(const b of p.querySelectorAll('[data-sync-toggle],[data-sync-now],[data-sync-detach]'))b.hidden=true;p.querySelector('[data-sync-note]').textContent=authOK()?'Зміни зберігаються автоматично приблизно кожні 60 секунд.':'Підключіть Google Drive для автозбереження.';return;}
+ if(allBoards()){p.querySelector('[data-sync-name]').textContent='Усі дошки автоматично зберігаються у ваш Google Drive, у папку MathBoard.';for(const b of p.querySelectorAll('[data-sync-toggle],[data-sync-now],[data-sync-detach]'))b.hidden=true;p.querySelector('[data-sync-note]').textContent=authOK()?'Зміни зберігаються автоматично приблизно кожні 60 секунд.':'Підключіть Google Drive для автозбереження.';return;}
  p.querySelector('[data-sync-name]').textContent=binding?binding.name:'Урок ще не збережено на Drive.';
  for(const b of p.querySelectorAll('[data-sync-toggle],[data-sync-now],[data-sync-detach]'))b.hidden=!binding;
  p.querySelector('[data-sync-note]').textContent=syncText||(binding?'Автозбереження вимкнено.':'');
@@ -94,7 +94,7 @@ async function syncNow(){
  const allKey=(account,id)=>'mathboard-drive-autosave-v710:'+account+':'+id;
  function allRead(account,id){const raw=localStorage.getItem(allKey(account,id));if(!raw)return null;const r=JSON.parse(raw);if(!r||typeof r.id!=='string'||!r.id)throw Error('Некоректна локальна прив’язка Drive.');return r;}
  function allWrite(account,id,r){localStorage.setItem(allKey(account,id),JSON.stringify(r));}
- function allKick(delay=allPeriod){allStatusSoon();if(!allAllowed()||!authOK())return;const due=Date.now()+delay;if(allTimer!==null&&allDue<=due)return;clearTimeout(allTimer);allDue=due;allTimer=setTimeout(()=>{allTimer=null;allDue=0;allScan().catch(()=>{});},delay);}
+ function allKick(delay=allPeriod){allStatusSoon();if(!allAllowed()||!authOK())return;const due=Date.now()+delay;if(allTimer!==null&&allDue<=due)return;clearTimeout(allTimer);allDue=due;allTimer=setTimeout(()=>{allTimer=null;allDue=0;allScan().catch(()=>{}).then(tidyDrive).catch(()=>{});},delay);}
  function allStatusSoon(){
   if(allStatusTimer!==null)return;
   allStatusTimer=setTimeout(()=>{allStatusTimer=null;allStatusUI();},250);
@@ -268,9 +268,9 @@ async function syncNow(){
     allWrite(account,row.id,rec);
    }
    if(!remote){
-    const meta={id:rec.id,name,mimeType:'application/json',parents:['root'],appProperties:{mmcoMathBoard:'lesson-v1'}};
+    const meta={id:rec.id,name,mimeType:'application/json',parents:[await driveFolder().catch(()=>'root')],appProperties:{mmcoMathBoard:'lesson-v1'}};
     const thumbnail=lessonThumbnail(row.raw);if(thumbnail){meta.contentHints={thumbnail};thumbnailUpdated=true;}
-    const payload=thumbnailUpload(row.raw,meta);
+    allCheck(session);const payload=thumbnailUpload(row.raw,meta);
     rememberWrite(name);
     verifiedCreation=await createReservedPersonalFile(payload,rec,row.raw,session);
    }else{
@@ -453,7 +453,7 @@ function beginAuth(){const host=dialog;if(!host?.open||authAttempt||authOK()||!v
  attempt.timer=setTimeout(()=>finish(null,'Час входу в Google вичерпано. Повторіть підключення.'),120000);
  try{const client=google.accounts.oauth2.initTokenClient({client_id:cfg.clientId,scope,callback:r=>finish(r),error_callback:e=>finish(null,e?.type==='popup_failed_to_open'?'Браузер заблокував вікно Google. Дозвольте спливні вікна для MathBoard.':'Вхід у Google скасовано або не завершено.')});client.requestAccessToken({prompt:''});}catch(e){finish(null,'Не вдалося відкрити вхід Google. Повторіть підключення.');}}
 function requireAuth(){if(!authOK()){recoverExpiredDrive();throw Error('Сеанс Google завершився. Підключіть Drive повторно.')}}
-async function request(url,options={}){requireAuth();const account=token,headers=new Headers(options.headers||{});headers.set('Authorization','Bearer '+account);const signal=options.signal||(typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function'?AbortSignal.timeout(60000):undefined);let res;try{res=await fetch(url,{...options,headers,signal,credentials:'omit',cache:'no-store',redirect:'error'});}catch(e){if(e?.name==='TimeoutError')throw Object.assign(Error('Google Drive не відповів вчасно.'),{transient:true});if(e?.name==='TypeError')throw Object.assign(Error('Тимчасова помилка мережі Google Drive.'),{transient:true});throw e;}if(token!==account)throw Error('Сеанс Google змінився.');if(res.status===401){recoverExpiredDrive();throw Error('Сеанс Google завершився. Підключіть Drive повторно.')}if(!res.ok){let reason='';try{const d=await res.json();const v=d?.error?.errors?.[0]?.reason||d?.error?.status;if(typeof v==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(v))reason=' ('+v+')';}catch{}throw Object.assign(Error('Google Drive: HTTP '+res.status+reason+'. Перевірте дозволи й налаштування API.'),{httpStatus:res.status});}requireAuth();return res;}
+async function request(url,options={}){requireAuth();const account=token,headers=new Headers(options.headers||{});headers.set('Authorization','Bearer '+account);const signal=options.signal||(typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function'?AbortSignal.timeout(60000):undefined);let res;try{res=await fetch(url,{...options,headers,signal,credentials:'omit',cache:'no-store',redirect:'error'});}catch(e){if(e?.name==='TimeoutError')throw Object.assign(Error('Google Drive не відповів вчасно.'),{transient:true});if(e?.name==='TypeError')throw Object.assign(Error('Тимчасова помилка мережі Google Drive.'),{transient:true});throw e;}if(token!==account)throw Error('Сеанс Google змінився.');if(res.status===401){recoverExpiredDrive();throw Error('Сеанс Google завершився. Підключіть Drive повторно.')}if(!res.ok){let reason='';try{const d=await res.json();const v=d?.error?.errors?.[0]?.reason||d?.error?.status;if(typeof v==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(v))reason=' ('+v+')';}catch{}throw Object.assign(Error('Google Drive: HTTP '+res.status+reason+'. Перевірте дозволи й налаштування API.'),{httpStatus:res.status});}requireAuth();if(options.method==='POST'&&url.includes('/files?'))tidied='';return res;}
 async function bounded(res,limit=max){const message='Файл перевищує допустимий розмір ('+limit+' байт).';let size=Number(res.headers.get('content-length'));if(size>limit){try{await res.body?.cancel()}catch{}throw Error(message);}if(!res.body){let b=await res.blob();if(b.size>limit)throw Error(message);return b}let reader=res.body.getReader(),chunks=[],n=0;try{for(;;){let {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>limit){try{await reader.cancel()}catch{}throw Error(message)}chunks.push(value)}return new Blob(chunks)}finally{reader.releaseLock()}}
 // v316: archive immutable room snapshots into a new private-by-default folder. No room tokens or Drive tokens cross services.
 let archiving=false;
@@ -480,6 +480,77 @@ async function archiveRooms(entries,progress=()=>{}){
  }catch(e){throw Error('Підтверджено '+count+' із '+entries.length+' файлів. '+(folder?'Перевірте папку «'+(folder.name||name)+'». ':'Перевірте Google Drive на наявність нової папки. ')+e.message+' Не повторюйте без перевірки: можуть залишитися часткові копії.');}finally{archiving=false;refresh();}
 }
 window.mb316Drive={ready:archiveReady,archive:archiveRooms};
+// Everything MathBoard keeps on the teacher's Drive lives in one folder. The app sees only what it made itself,
+// so a folder that the teacher made by hand under the same name stays unknown to it.
+const folderType='application/vnd.google-apps.folder',folderName='MathBoard';
+const stored=k=>{try{return localStorage.getItem(k)||''}catch{return ''}},store=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
+const locked=(name,work)=>navigator.locks?.request?navigator.locks.request(name,work):work();
+let folderFound=null,tidied='',tidyTries=0;
+async function driveFolder(){
+ const account=await allIdentity();
+ if(folderFound?.account===account&&Date.now()-folderFound.at<300000)return folderFound.id;
+ const k='mathboard-drive-folder-v1:'+account;
+ return locked(k,async()=>{
+  let id=stored(k);
+  if(id)try{const f=await(await request(base+'/'+encodeURIComponent(id)+'?fields=id,trashed,mimeType')).json();if(f.trashed!==false||f.mimeType!==folderType)id='';}
+  catch(e){if(e.httpStatus!==404)throw e;id='';}
+  if(!id){
+   const p=new URLSearchParams({q:"trashed = false and 'me' in owners and mimeType = '"+folderType+"' and name = '"+folderName+"'",fields:'files(id,name)',orderBy:'createdTime',pageSize:'5'});
+   id=readListing(await(await request(base+'?'+p)).json()).files[0]?.id||'';
+  }
+  if(!id)id=(await(await request(base+'?fields=id&ignoreDefaultVisibility=true',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:folderName,mimeType:folderType,parents:['root'],appProperties:{mmcoMathBoard:'root-folder-v1'}})})).json()).id;
+  if(typeof id!=='string'||!id)throw Error('Не отримано папку MathBoard на Google Диску.');
+  store(k,id);folderFound={account,id,at:Date.now()};return id;
+ });
+}
+// Files that older versions left at the top of the Drive move into the folder. What the teacher put elsewhere stays there.
+async function tidyDrive(){
+ if(!allAllowed()||!authOK()||allCurrentJob||allManualPending||busy||syncing||archiving||dialog?.open||authAttempt||navigator.onLine===false)return;
+ const work=async()=>{
+  const account=await allIdentity();if(tidied===account||tidyTries>=5)return;
+  const p=new URLSearchParams({q:"trashed = false and 'me' in owners and 'root' in parents",fields:'nextPageToken,files(id,name,mimeType,parents,appProperties)',pageSize:'100'});
+  const data=readListing(await(await request(base+'?'+p)).json());
+  const mine=data.files.filter(f=>(f.appProperties?.mmcoMathBoard||f.name.startsWith('MathBoard — роботи '))&&!(f.mimeType===folderType&&f.name===folderName));
+  if(!mine.length){tidied=account;return;}
+  const folder=await driveFolder(),queue=mine.slice(0,40);let failed=0;
+  await Promise.all([1,2,3,4].map(async()=>{for(let f;f=queue.shift();){
+   try{await request(base+'/'+encodeURIComponent(f.id)+'?'+new URLSearchParams({addParents:folder,removeParents:f.parents?.join(',')||'root',fields:'id'}),{method:'PATCH',headers:{'Content-Type':'application/json'},body:'{}'});}
+   catch{failed++;}
+  }}));
+  if(failed)tidyTries++;else if(mine.length<=40&&!data.next)tidied=account;
+ };
+ const job=work();allCurrentJob=job;try{await job;}finally{if(allCurrentJob===job)allCurrentJob=null;}
+}
+// A copy of a shared board, one file for each board. The board itself lives on the server; this file only follows it.
+async function saveSharedCopy({key,name,raw,once}){
+ requireAuth();const own=token,file=lessonName(name),ensure=()=>{if(token!==own||!authOK())throw Error('Сеанс Google змінився.');};
+ window.mb78CloudBoard.validate(raw);if(new Blob([raw]).size>max)throw Error('Дошка з фотографіями перевищує 25 МБ.');
+ const account=await allIdentity(),hash=await allHash(raw),k='mathboard-drive-shared-v1:'+account+':'+key;
+ await locked(k,async()=>{
+  ensure();let rec=null;try{rec=JSON.parse(stored(k))}catch{}
+  let old=null;const fields='id,name,version,trashed';
+  if(rec?.id)try{old=await(await request(base+'/'+encodeURIComponent(rec.id)+'?fields='+fields)).json();if(old.trashed!==false)old=null;}catch(e){if(e.httpStatus!==404)throw e;}
+  if(old&&rec.hash===hash&&rec.name===file)return;
+  if(!old){
+   const p=new URLSearchParams({q:"trashed = false and 'me' in owners and appProperties has { key='mmcoBoard' and value='"+key+"' }",fields:'files('+fields+')',orderBy:'createdTime',pageSize:'5'});
+   old=readListing(await(await request(base+'?'+p)).json()).files[0]||null;rec=null;
+  }
+  // A board for one time opens from the list of lessons as a personal one. Work continued there is not overwritten.
+  if(old&&rec&&once&&String(old.version)!==rec.version){
+   const there=await(await bounded(await request(base+'/'+encodeURIComponent(old.id)+'?alt=media'))).text();
+   if(await allHash(there)!==rec.hash)throw Error('Файл на Google Диску змінено окремо, тому копія більше не оновлюється.');
+  }
+  const meta={appProperties:{mmcoMathBoard:once?'lesson-v1':'shared-board-v1',mmcoBoard:key}},thumbnail=lessonThumbnail(raw);
+  if(thumbnail)meta.contentHints={thumbnail};
+  if(!old)Object.assign(meta,{name:file,mimeType:'application/json',parents:[await driveFolder()]});
+  else if(rec&&rec.name!==file)meta.name=file;
+  ensure();const payload=thumbnailUpload(raw,meta);
+  const saved=await(await request('https://www.googleapis.com/upload/drive/v3/files'+(old?'/'+encodeURIComponent(old.id):'')+'?uploadType=multipart&fields=id,version'+(old?'':'&ignoreDefaultVisibility=true'),{method:old?'PATCH':'POST',headers:{'Content-Type':payload.type},body:payload.body})).json();
+  if(typeof saved.id!=='string'||!saved.id)throw Error('Google Drive не підтвердив копію.');
+  store(k,JSON.stringify({id:saved.id,version:String(saved.version),name:file,hash}));
+ });
+}
+window.mbSharedDrive={ready:authOK,save:saveSharedCopy};
 // The teacher's private students, lessons and payments: one owned file with its own type tag, never listed among lessons.
 const studentsTag='students-v1',studentsMax=5*1024*1024;
 async function studentsSession(){

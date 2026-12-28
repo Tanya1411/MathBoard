@@ -391,7 +391,7 @@ function linkRow(s){
  return h('div',{class:'st-link-row'},copy,field,telegram);
 }
 async function deleteStudent(s){
- if(!await window.mbDialogs.confirm('Видалити «'+s.name+'» разом із розкладом, історією оплат'+(s.board?' і постійною дошкою':'')+'?'+(s.members?' Заняття групи та їх оплати зникнуть і в її учнів.':'')))return;
+ if(!await window.mbDialogs.confirm('Видалити «'+s.name+'» разом із розкладом, історією оплат'+(s.board?' і постійною дошкою':'')+'?'+(s.board?' Копія дошки на вашому Google Диску залишиться.':'')+(s.members?' Заняття групи та їх оплати зникнуть і в її учнів.':'')))return;
  if(s.board&&boards()){
   if(!signedIn()){await window.mbDialogs.alert('Увійдіть через Google, щоб разом видалити й постійну дошку.');return;}
   try{await boards().remove(s.id);}catch(e){await boardError(e);return;}
