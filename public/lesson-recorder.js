@@ -284,19 +284,18 @@ function install(){
   button.append(document.createElement('i'),document.createElement('span'));
   button.onclick=()=>active?stop():start();
  }
- if(button.parentNode!==nav)nav.append(button);
+ if(!button.isConnected)nav.append(button);
  paint();
 }
 const css=document.createElement('style');
 css.textContent=`
-:is(#mb709-board-tabs,.top)>#mb-recorder{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;order:10;min-height:28px;padding:3px 11px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:600 12px system-ui;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer}
-.bar>.top>#mb-recorder#mb-recorder{order:2;margin:0 6px 0 auto}
+:is(#mb709-board-tabs,#mb669-ribbon,.top)>#mb-recorder{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;order:10;min-height:28px;padding:3px 11px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:600 12px system-ui;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer}
 html body .bar>.top:has(>#mb-recorder:not([hidden]))>#mb-room-access{margin-left:0!important}
-:is(#mb709-board-tabs,.top)>#mb-recorder[hidden]{display:none!important}
-:is(#mb709-board-tabs,.top)>#mb-recorder:hover{background:var(--accent-soft)}
-:is(#mb709-board-tabs,.top)>#mb-recorder:disabled{opacity:.6;cursor:default}
+:is(#mb709-board-tabs,#mb669-ribbon,.top)>#mb-recorder[hidden]{display:none!important}
+:is(#mb709-board-tabs,#mb669-ribbon,.top)>#mb-recorder:hover{background:var(--accent-soft)}
+:is(#mb709-board-tabs,#mb669-ribbon,.top)>#mb-recorder:disabled{opacity:.6;cursor:default}
 #mb-recorder i{width:9px;height:9px;border-radius:50%;background:#d6334a}
-:is(#mb709-board-tabs,.top)>#mb-recorder[data-on]{background:#b82840;border-color:#b82840;color:#fff}
+:is(#mb709-board-tabs,#mb669-ribbon,.top)>#mb-recorder[data-on]{background:#b82840;border-color:#b82840;color:#fff}
 #mb-recorder[data-on] i{border-radius:2px;background:#fff}
 #mb-recorder-note{position:fixed;z-index:2147483000;left:50%;bottom:84px;transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:min(620px,calc(100vw - 24px));display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);font:14px/1.4 system-ui,sans-serif;box-shadow:0 8px 30px #0004}
 #mb-recorder-note span{flex:1 1 240px;overflow-wrap:anywhere}

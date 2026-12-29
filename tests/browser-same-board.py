@@ -175,7 +175,25 @@ try:
         ctx.close()
         assert titles(teacher) == titles(pupil) == NAMES
         for button in ("#mb-students-open", "#mb-recorder"):
-            assert teacher.locator("#mb709-board-tabs " + button).is_visible() and not pupil.locator(button).is_visible(), button
+            assert teacher.locator(button).is_visible() and not pupil.locator(button).is_visible(), button
+        # They stand at the right edge under «Увійти»: in the toolbar on a wide screen, in the row of tabs on a narrower one. An object
+        # that is chosen brings its own buttons and moves nothing.
+        edge = """()=>{const [a,b]=['mb-students-open','mb-recorder'].map(id=>document.getElementById(id)),r=a.getBoundingClientRect(),q=b.getBoundingClientRect();
+            const free=[...document.querySelectorAll('#mb669-ribbon button,.mb709-tab,.mb709-plus')].filter(e=>e!==a&&e!==b&&e.checkVisibility()).every(e=>{const t=e.getBoundingClientRect();return t.right<=r.left||t.left>=q.right||t.bottom<=r.top||t.top>=r.bottom});
+            return {row:a.parentNode.id,same:a.parentNode===b.parentNode,x:Math.round(r.x),y:Math.round(r.y),free,right:Math.round(innerWidth-q.right),canvas:document.getElementById('c').getBoundingClientRect().y}}"""
+        size = teacher.viewport_size
+        for width, row in ((1880, "mb669-ribbon"), (1480, "mb669-ribbon"), (1366, "mb709-board-tabs"), (1024, "mb709-board-tabs")):
+            teacher.set_viewport_size({"width": width, "height": 800})
+            teacher.wait_for_function("row=>document.getElementById('mb-recorder').parentNode.id===row", arg=row)
+            teacher.wait_for_timeout(300)
+            still = teacher.evaluate(edge)
+            assert still["same"] and still["free"] and 0 <= still["right"] < 20, (width, still)
+            teacher.evaluate("document.body.classList.add('mb-has-selection')")
+            chosen = teacher.evaluate(edge)
+            assert chosen == still, (width, still, chosen)
+            teacher.evaluate("document.body.classList.remove('mb-has-selection')")
+        teacher.set_viewport_size(size)
+        teacher.wait_for_timeout(500)
         assert teacher.locator("#mb709-board-tabs [data-closed]").all_inner_texts()[0].startswith("Урок 2")
         shot(teacher, "vkladky-vchytel")
 

@@ -8049,7 +8049,10 @@ html body.mb681-teaching-dock #mb19-quick-dock.collapsed .mb19-dock-items>:not([
 body.mb-signed-out #mb721-save-indicator[data-state=idle]{display:none!important}
 /* Wider system fonts must not push the boards into a second row of a tablet. */
 @media(max-width:1100px){html body.mb669-active:not(.mb1708-mobile) .bar>.top #mb669-menu#mb669-menu>button{padding-inline:5px!important}}
-body.mb-signed-out #mb721-save-indicator[data-state=idle]~#mb-students-open{margin-left:auto}
+/* «Учні» and «Запис» keep to the right edge, under «Увійти». */
+#mb669-ribbon>:is(#mb-students-open,#mb-recorder){align-self:center;min-height:34px}
+#mb669-ribbon>#mb-students-open:not([hidden]),#mb669-ribbon:not(:has(>#mb-students-open:not([hidden])))>#mb-recorder{margin-left:auto}
+body:not(.mb1708-mobile) #mb709-board-tabs .mb709-plus{margin-right:auto}
 /* A pupil on the teacher's board does not run the lesson. */
 body.mb-pupil :is(#mb18-lesson-btn,#mb669-ribbon .mb669-tool[aria-label="Очистити дошку"],#mb19-quick-dock [aria-label="Шторка"],#mb19-quick-dock [aria-label="Відео YouTube"]){display:none!important}
 body.mb1708-mobile #mb669-ribbon#mb669-ribbon .mb669-tool[aria-label="Видалити"]{display:none!important}
@@ -8083,6 +8086,9 @@ function placeBoards(){
  const shown=!body.classList.contains('mb1708-mobile')||nav.querySelectorAll('.mb709-tab').length>1||!!nav.querySelector('#mb-recorder[data-on],#mb721-save-indicator[data-state=error]:not([hidden]),#mb-students-open[data-asked]');
  // An open name field would lose its text when moved.
  if(nav.querySelector('.mb709-name-edit'))return;
+ // «Учні» and «Запис» are at the end of the toolbar where it has room for them in every state, otherwise at the end of the tabs.
+ const ribbon=$('mb669-ribbon'),home=ribbon&&innerWidth>=1480&&!body.classList.contains('mb1708-mobile')&&!body.classList.contains('mb18-ribbon-collapsed')?ribbon:nav;
+ for(const id of ['mb-students-open','mb-recorder']){const b=$(id);if(b&&b.parentNode!==home){home.append(b);if(id==='mb-students-open'&&$('mb-recorder')?.parentNode===home)home.append($('mb-recorder'))}}
  if(shown){if(nav.nextElementSibling!==wrap)wrap.before(nav)}else if(nav.parentNode!==top)top.append(nav);
 }
 function dock(){

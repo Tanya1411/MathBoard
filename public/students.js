@@ -710,10 +710,10 @@ function install(){
  let b=document.getElementById('mb-students-open');
  if(!b){
   b=button('Учні',open,'',{id:'mb-students-open','aria-haspopup':'dialog',title:'Учні, розклад і оплати'});
-  // Beside the save indicator, one tap away on every screen size.
-  document.head.append(h('style',{text:'#mb709-board-tabs>#mb-students-open{flex:0 0 auto;order:9;margin-left:6px;min-height:28px;padding:3px 11px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:600 12px system-ui;cursor:pointer}#mb709-board-tabs>#mb-students-open:hover,#mb709-board-tabs>#mb-students-open[data-asked]{background:var(--accent-soft)}#mb709-board-tabs>#mb-students-open[data-asked]{border-color:var(--accent)}@media(pointer:coarse){#mb709-board-tabs>#mb-students-open{min-height:34px}}'}));
+  // The calm board moves it to the end of the toolbar when there is room.
+  document.head.append(h('style',{text:':is(#mb709-board-tabs,#mb669-ribbon,.top)>#mb-students-open{flex:0 0 auto;order:9;margin-left:6px;min-height:28px;padding:3px 11px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:600 12px system-ui;cursor:pointer}:is(#mb709-board-tabs,#mb669-ribbon,.top)>#mb-students-open:hover,:is(#mb709-board-tabs,#mb669-ribbon,.top)>#mb-students-open[data-asked]{background:var(--accent-soft)}:is(#mb709-board-tabs,#mb669-ribbon,.top)>#mb-students-open[hidden]{display:none!important}:is(#mb709-board-tabs,#mb669-ribbon,.top)>#mb-students-open[data-asked]{border-color:var(--accent)}@media(pointer:coarse){#mb709-board-tabs>#mb-students-open{min-height:34px}}'}));
  }
- if(b.parentNode!==nav)nav.append(b);
+ if(!b.isConnected)nav.append(b);
  if(b.hidden===allowed())b.hidden=!allowed();
  if(dialog?.open&&!allowed())dialog.close();
 }
