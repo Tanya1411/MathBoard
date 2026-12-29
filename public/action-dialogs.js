@@ -26,6 +26,7 @@ function show(kind,message,initial){return new Promise(resolve=>{
  close.type='button';close.setAttribute('aria-label','Закрити');head.append(title,close);form.append(head,msg);
  let input=null;if(kind==='prompt'){input=e('input');input.type='text';input.value=String(initial??'');input.setAttribute('aria-label',String(message));form.append(input);}
  const cancel=e('button','',kind==='lesson'?'Замінити дошку':'Скасувати'),ok=e('button',danger?'mb-action-danger':'mb-action-primary',kind==='lesson'?'Додати в кінець':kind==='alert'?'Гаразд':kind==='prompt'?'Застосувати':danger?'Підтвердити':'Продовжити');cancel.type='button';ok.type='submit';if(kind!=='alert')actions.append(cancel);
+ if(kind==='confirm'&&initial){cancel.textContent=initial.no;ok.textContent=initial.yes}
  const names=kind==='lesson'&&initial||[];
  if(names.length){const add=e('button','','Додати в кінець');add.type='button';add.onclick=()=>finish('append');actions.append(add);ok.textContent='Оновити завдання';}
  actions.append(ok);form.append(actions);d.append(form);
@@ -46,7 +47,8 @@ function show(kind,message,initial){return new Promise(resolve=>{
  document.body.append(d);try{d.showModal();window.addEventListener('keydown',key,true);window.addEventListener('focus',initialFocus);document.addEventListener('visibilitychange',initialFocus);initialFocus();if(input)input.select();queueMicrotask(retryFocus);}catch{finish(negative);}
 });}
 function ask(kind,msg,initial){const result=tail.then(()=>show(kind,msg,initial));tail=result.catch(()=>{});return result;}
-window.mbDialogs=Object.freeze({alert:msg=>ask('alert',msg),confirm:msg=>ask('confirm',msg),
+window.mbDialogs=Object.freeze({alert:msg=>ask('alert',msg),// `names`: {no, yes}, other words for the two buttons.
+ confirm:(msg,names)=>ask('confirm',msg,names),
  // Another lesson takes the place of this one: worth a question only when this one has something in it.
  // A lesson from a file: 'append', 'replace' or null when the window is closed.
  // `names`: pages of the board that this very lesson already has there; then 'update' is offered first.

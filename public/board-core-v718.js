@@ -807,9 +807,10 @@ document.getElementById('dash').onchange=function(e){dash=e.target.checked};
 document.getElementById('fillc').onchange=function(e){fillOn=e.target.checked};
 var mb992PageChange;
 // A page of a shared board is a lesson that others see too: with something on it, its removal is worth a question.
+// Undo is not promised there: opening a stage ends the undo history.
 async function mbDeletePage(){
  const page=items;
- if(mbOnlineBoard&&pages.length>1&&page.length&&!await window.mbDialogs.confirm('Видалити сторінку «'+(mbPageMeta(pi)?.title||'Сторінка '+(pi+1))+'» з усіма записами? Вона зникне і в учнів. Повернути її можна кнопкою «Скасувати».'))return false;
+ if(mbOnlineBoard&&pages.length>1&&page.length&&!await window.mbDialogs.confirm('Видалити сторінку «'+(mbPageMeta(pi)?.title||'Сторінка '+(pi+1))+'» з усіма записами? Вона зникне і в учнів.',{no:'Не видаляти',yes:'Видалити'}))return false;
  return items===page&&mb992PageChange('delete');
 }
 function showPage(n){globalThis.window?.mb645Drag?.cancel();window.mb19?.finishStickyText?.();commitText();pages[pi]=items;pi=n;items=pages[n];redo=[];sel=null;document.getElementById('pg').textContent=(pi+1)+' / '+pages.length;draw();if(window.mathboardStandardGraphs)window.mathboardStandardGraphs.refresh()}
@@ -14910,6 +14911,9 @@ const mbPlainBlock=({closed,...b})=>b;
 // into parts that can be read, in the order of reading. mbPart is the part this phone is at.
 let mbPart=null,mbPartSeen=null;
 const mbPhone=()=>W>0&&W<=520,MB_PART_TOP=12,MB_PART_BOTTOM=150,MB_PART_LEFT=12,MB_PART_WIDTH=()=>W-MB_PART_LEFT-58; // the step buttons stand at the right edge
+// Buttons of the pupil stand above the bottom bar («Попросити писати», «Рука»), and the pupil sees the teacher's view,
+// so on a shared board both leave that place free. A low screen gives up a part of it.
+const mbFreeBelow=()=>mbOnlineBoard?Math.max(64,Math.min(160,H*.3)):64;
 const mbUnion=list=>list.reduce((a,o)=>[Math.min(a[0],o.box[0]),Math.min(a[1],o.box[1]),Math.max(a[2],o.box[2]),Math.max(a[3],o.box[3])],[Infinity,Infinity,-Infinity,-Infinity]);
 function mbPartsOf(v){
  const all=[],l=v.x,t=v.y,r=l+v.w,b=t+v.h;
@@ -14921,26 +14925,43 @@ function mbPartsOf(v){
  const sizes=all.filter(q=>['text','formula'].includes(q.o.type)).map(q=>q.o.fs||28).sort((a,b)=>a-b),letter=sizes[sizes.length>>1]||26;
  const least=Math.max(.35,Math.min(1,15/letter)),w=MB_PART_WIDTH()/least,h=(H-MB_PART_TOP-MB_PART_BOTTOM)/least;
  const fits=list=>{const q=mbUnion(list);return q[2]-q[0]<=w&&q[3]-q[1]<=h};
+ // Lines to write on and lines between columns are not content: they neither hold columns together nor make a part.
+ // A level or upright line that meets another one is a side of a figure and stays, unless it is longer than a screen.
+ const turned=q=>{const dx=Math.abs(q.o.a.x-q.o.b.x),dy=Math.abs(q.o.a.y-q.o.b.y);return dy<=dx*.02?'level':dx<=dy*.02?'upright':''};
+ const straight=all.filter(q=>q.o.type==='line'&&q.o.a&&q.o.b&&turned(q)),long=q=>turned(q)==='level'?q.box[2]-q.box[0]>w:q.box[3]-q.box[1]>h;
+ const meets=(p,q)=>p!==q&&(p.o.type!=='line'||turned(p)!==turned(q))&&p.box[0]<=q.box[2]+4&&p.box[2]>=q.box[0]-4&&p.box[1]<=q.box[3]+4&&p.box[3]>=q.box[1]-4;
+ const others=all.filter(q=>q.o.type==='line'&&!(straight.includes(q)&&long(q)));
+ const ruling=new Set(straight.filter(q=>long(q)||!others.some(p=>meets(p,q)))),content=all.filter(q=>!ruling.has(q));
+ if(!content.length){content.push(...all);ruling.clear()}
  // Groups of objects with nothing between them along one axis.
  const split=(list,axis,gap)=>{
   const out=[];let end=-Infinity;
   for(const q of [...list].sort((a,b)=>a.box[axis]-b.box[axis])){if(q.box[axis]>end+gap)out.push([]);out.at(-1).push(q);end=Math.max(end,q.box[axis+2])}
   return out;
  };
+ const again=groups=>groups.length>1?groups.flatMap(cut):groups;
  const cut=list=>{
   if(list.length<2||fits(list))return [list];
   const q=mbUnion(list),wide=q[2]-q[0]>w;
   if(wide){
-   const columns=split(list,0,letter*.8);if(columns.length>1)return join(columns).flatMap(cut);
+   const columns=split(list,0,letter*.8);if(columns.length>1)return again(join(columns));
    // A heading over the columns goes first by itself.
    const rows=split(list,1,2);
    for(let k=1;k<rows.length&&k<4;k++){const rest=rows.slice(k).flat();if(split(rest,0,letter*.8).length>1)return [...cut(rows.slice(0,k).flat()),...cut(rest)]}
   }
-  const rows=split(list,1,2);return rows.length>1?join(rows).flatMap(cut):[list];
+  const rows=split(list,1,2);return rows.length>1?again(join(rows)):[list];
  };
  // Neighbours that fit on one screen together stay together.
- const join=groups=>{const out=[];for(const g of groups){const both=out.length&&[...out.at(-1),...g];if(both&&fits(both))out[out.length-1]=both;else out.push(g)}return out};
- return join(cut(all)).map(list=>{const q=mbUnion(list);return {box:q,ids:new Set(list.map(e=>e.o._id))}});
+ // So do rows too wide for any part, as many as fit at the size they get anyway.
+ const wideFits=(a,b,both)=>{const size=q=>{const u=mbUnion(q);return [u[2]-u[0],u[3]-u[1]]},[x,y]=size(both),most=Math.max(size(a)[0],size(b)[0]);return most>w&&x<=most*1.02&&y<=h*x/w};
+ const join=groups=>{const out=[];for(const g of groups){const both=out.length&&[...out.at(-1),...g];if(both&&(fits(both)||wideFits(out.at(-1),g,both)))out[out.length-1]=both;else out.push(g)}return out};
+ const parts=join(cut(content));
+ // The lines to write on go with the task they stand at, as long as it stays readable.
+ for(const line of ruling){
+  const far=list=>{const q=mbUnion(list),k=line.box;return Math.hypot(Math.max(0,q[0]-k[2],k[0]-q[2]),Math.max(0,q[1]-k[3],k[1]-q[3]))};
+  const near=parts.reduce((a,b)=>far(b)<far(a)?b:a);if(fits([...near,line]))near.push(line);
+ }
+ return parts.map(list=>{const q=mbUnion(list);return {box:q,ids:new Set(list.map(e=>e.o._id))}});
 }
 function mbPartView(p){
  const [l,t,r,b]=p.box,z=Math.max(.2,Math.min(1.2,MB_PART_WIDTH()/Math.max(1,r-l),(H-MB_PART_TOP-MB_PART_BOTTOM)/Math.max(1,b-t)));
@@ -15010,7 +15031,7 @@ window.mbBoardPages={
  openStage(block){
   if(!this.reveal(new Set([block.stage])))return false;
   // The buttons at the bottom cover a part of the board. On a phone a whole stage may be on the screen and still too small to read.
-  const v=this.screen();if(v&&(mbPhone()||block.x<v.x-v.w/2||block.y<v.y-v.h/2||block.x+block.w>v.x+v.w/2||block.y+block.h>v.y+v.h/2-60/viewZoom))this.showBlock(block);
+  const v=this.screen();if(v&&(mbPhone()||block.x<v.x-v.w/2||block.y<v.y-v.h/2||block.x+block.w>v.x+v.w/2||block.y+block.h>v.y+v.h/2-(mbFreeBelow()-4)/viewZoom))this.showBlock(block);
   return true;
  },
  reveal(keys){
@@ -15079,14 +15100,16 @@ window.mbBoardPages={
  // On a phone `last` opens the block at its end, for a person going back.
  showBlock(v,last=false){
   if(!W||!H||mb619PointerBusy())return false;
-  if(mbPhone()){const list=mbPartsOf(v);if(list.length>1)return mbShowPart(list,last?list.length-1:0,'block')}
+  if(mbPhone()){const list=mbPartsOf(v);if(list.length)return mbShowPart(list,last?list.length-1:0,'block')}
   mbPart=null;
   // The buttons at the bottom and a little air stay outside of the block.
-  const top=12,bottom=64,z=Math.max(.2,Math.min(v.stage?1.4:5,(W-24)/v.w,(H-top-bottom)/v.h));
+  const top=12,bottom=mbFreeBelow(),z=Math.max(.2,Math.min(v.stage?1.4:5,(W-24)/v.w,(H-top-bottom)/v.h));
   return mb619ApplyView({z,x:W/2-(v.x+v.w/2)*z,y:top+(H-top-bottom)/2-(v.y+v.h/2)*z});
  },
  // Where this phone is among the parts of what it shows: {at, of}, or null when everything is on the screen.
- part(){return mbPart&&mbPart.page===pi&&mbPhone()?{at:mbPart.at,of:mbPart.list.length}:null},
+ part(){return mbPart&&mbPart.page===pi&&mbPhone()&&mbPart.list.length>1?{at:mbPart.at,of:mbPart.list.length}:null},
+ // The place a person is at. A short part stands at the top of a phone, so the middle of the screen may be below it.
+ focus(){return mbPart&&mbPart.page===pi&&mbPhone()&&mbPart.view===mbViewKey()?{x:mbPart.list[mbPart.at].box[0]+1,y:mbPart.list[mbPart.at].box[1]+1}:this.screen()},
  stepPart(delta){
   const p=this.part(),to=p?p.at+delta:-1;if(!p||to<0||to>=p.of||mb619PointerBusy())return false;
   return mbShowPart(mbPart.list,to,mbPart.source);
@@ -15095,14 +15118,17 @@ window.mbBoardPages={
  followParts(v){
   if(!mbPhone()||!v||W>=v.w*.6)return mbPart=null,false;
   const known=mbPartSeen?.page===pi?mbPartSeen.ids:null;mbPartSeen={page:pi,ids:new Set(items.map(o=>o._id))};
-  const list=mbPartsOf({x:v.x-v.w/2,y:v.y-v.h/2,w:v.w,h:v.h});if(list.length<2)return mbPart=null,false;
+  const list=mbPartsOf({x:v.x-v.w/2,y:v.y-v.h/2,w:v.w,h:v.h});if(!list.length)return mbPart=null,false;
   const was=mbPart?.page===pi?mbPart:null,old=was?.list[was.at].box,middle=old&&[(old[0]+old[2])/2,(old[1]+old[3])/2];
   // What the teacher has just added is what the lesson is about now.
   const added=known?items.filter(o=>!known.has(o._id)&&o.studentWork!==true&&!layerHidden(o)):[],fresh=added.length?list.findIndex(p=>added.some(o=>p.ids.has(o._id))):-1;
   const holds=middle?list.findIndex(p=>middle[0]>=p.box[0]&&middle[0]<=p.box[2]&&middle[1]>=p.box[1]&&middle[1]<=p.box[3]):-1;
   const at=fresh>=0?fresh:holds>=0?holds:0;
   // Nothing new and still in front of this part: the board stays as it is, whatever small step the teacher makes.
-  if(was&&was.view===mbViewKey()&&at===holds){Object.assign(was,{list,at});return true}
+  const [l,t,r,b]=list[at].box,p=worldToScreen({x:l,y:t}),q=worldToScreen({x:r,y:b}),seen=p.x>=-1&&p.y>=-1&&q.x<=W+1&&q.y<=H-MB_PART_BOTTOM+1;
+  if(was&&was.view===mbViewKey()&&at===holds&&(fresh<0||seen)){
+   const moved=was.at!==at||was.list.length!==list.length;Object.assign(was,{list,at});if(moved)window.dispatchEvent(new Event('mb-pages'));return true;
+  }
   return mbShowPart(list,at,'teacher');
  },
  // Answers inside a stage or right beside it that wait for the teacher.

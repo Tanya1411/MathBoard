@@ -3,7 +3,7 @@ import {boardDemonstration,videoAction,admit,callPolicy,closeVideo,leaveVideo,cl
 import {directFields} from './direct-video.mjs';
 import {CALL_ACTIONS,CALL_SDP_ACTIONS,callFields,callAction} from './cloudflare-video.mjs';
 import {HOMEWORK_ACTIONS,homeworkBodyLimit,homeworkRequest,homeworkStorage,homeworkAlarm,homeworkSent,homeworkPush,homeworkWipe} from './homework.mjs';
-import {LASTING_ACTIONS,PERMANENT,BLANK_BOARD,lastingRequest,lastingRenew,lastingWipe,lastingStorage,lastingPerson,lastingDecide,lastingRow,lastingPeople,cleanName} from './lasting.mjs';
+import {LASTING_ACTIONS,PERMANENT,BLANK_BOARD,lastingRequest,lastingRenew,lastingWipe,lastingStorage,lastingPerson,lastingDecide,lastingWriting,lastingRow,lastingPeople,cleanName} from './lasting.mjs';
 import {REMIND_ACTIONS,remindBodyLimit,remindRequest,remindWebhook,remindStorage,remindAlarm,remindWipe} from './remind.mjs';
 import {BoardStore,MAX_BOARD,MAX_IMAGE,expand,squeeze,tooLarge} from './board-store.mjs';
 import {REPLAY_ACTIONS,ReplayStore} from './replay.mjs';
@@ -249,6 +249,11 @@ function sharedView(s){
 function mayWrite(s,m){
  return m.role==='owner'||(roleOf(m)==='editor'&&(!boardDemonstration(s)||
   (!!m.writeDuring&&m.writeDuring===presentationScope(s))));
+}
+// Ends every exception of a demonstration, also for the pupils who are away now.
+function endExceptions(s){
+ for(const person of s.people||[])delete person.writeDuring;
+ for(const m of s.members){delete m.writeDuring;if(mayWrite(s,m))delete m.requested;}
 }
 function personalLabel(m){return {myLabel:m.label,myAlias:m.alias||'',requested:!!m.requested,hand:!!m.hand}}
 function wantsEdit(s,m){return m.role!=='pending'&&!!m.requested&&!mayWrite(s,m)}
@@ -635,7 +640,7 @@ export class Room {
    s.members=s.members.filter(m=>m.person!==person.id||m.role!=='pending'&&(now-m.seen<LIVE||s.video?.members?.[m.id]));
    if(s.members.length>=LIMIT)return err('Room full',409);
    const token=random(),role=person.approved?person.role:'pending',label='Учасник '+freeNumber(s);
-   const entered={id:random(),auth:await hash(token),person:person.id,alias:person.name,label,role,seen:now};s.members.push(entered);
+   const entered={id:random(),auth:await hash(token),person:person.id,alias:person.name,label,role,seen:now,...(person.writeDuring?{writeDuring:person.writeDuring}:{})};s.members.push(entered);
    if(person.approved&&s.video&&!s.video.stopping&&role!=='owner')admit(s.video,entered);
    await this.storage.put('room',s);this.broadcast({type:'policy'});
    return json({room:s.id,token,key,role,myLabel:label,myAlias:person.name,kind:'standard',permanent:true,expires:s.expires});
@@ -689,7 +694,7 @@ export class Room {
    if(response.ok&&action==='video-start'&&s.permanent)await this.storage.setAlarm(now+TTL);
    if(response.ok&&before!==boardDemonstration(s)){
     if(!boardDemonstration(s)){
-     for(const participant of s.members){delete participant.writeDuring;if(mayWrite(s,participant))delete participant.requested;}
+     endExceptions(s);
      await this.storage.put('room',s);
     }
    }
@@ -784,10 +789,12 @@ export class Room {
     if(waited&&s.video&&!s.video.stopping)admit(s.video,target);
     if(d.role==='editor'&&d.writeNow===true&&boardDemonstration(s))target.writeDuring=presentationScope(s);
     else delete target.writeDuring;
+    if(target.person)lastingWriting(s,target);
    }else if(action==='mode-set'){
-    if(!['edit','demo'].includes(d.mode))return err('Invalid mode');s.mode=d.mode;s.modeSelected=true;delete s.presenterView;
-    for(const participant of s.members){delete participant.writeDuring;if(mayWrite(s,participant))delete participant.requested;}
-    if(d.mode==='demo')s.presenterPage=0;
+    if(!['edit','demo'].includes(d.mode))return err('Invalid mode');
+    // The same choice once more only withdraws the exceptions; the lesson stays at its place.
+    const changed=s.mode!==d.mode;s.mode=d.mode;s.modeSelected=true;endExceptions(s);
+    if(changed){delete s.presenterView;if(d.mode==='demo')s.presenterPage=0;}
    }else if(action==='roam-set'){
     if(typeof d.allowed!=='boolean')return err('Invalid permission');
     if(d.allowed)delete s.roamOff;else s.roamOff=true;

@@ -1373,19 +1373,17 @@ async function chooseLessonMode(mode){
   }
   current();
  };
- const write=(m,writeNow)=>send('role-set',{id:m.id,role:'editor',writeNow});
+ const write=m=>send('role-set',{id:m.id,role:'editor',writeNow:true});
  const board=mode==='practice'?'edit':'demo';
  try{
   // Switching the server mode also withdraws every temporary writing permission.
-  const switched=fresh.mode!==board;
-  if(switched){
+  // «Пишу лише я» once more does the same, also for pupils who are away and will come back.
+  if(fresh.mode!==board||mode==='explain'){
    await send('mode-set',{mode:board});
    if(policy.mode!==board)throw Error('Сервер не підтвердив зміну режиму. Спробуйте ще раз.');
   }
   if(mode==='practice'){
-   for(const m of guests)if(m.role!=='editor')await write(m,true);
-  }else if(!switched){
-   for(const m of guests)if(m.canEdit===true)await write(m,false);
+   for(const m of guests)if(m.role!=='editor')await write(m);
   }
  }finally{
   if(target===session){

@@ -219,11 +219,11 @@ try:
         ask = teacher.locator("#mb-action-dialog")
         teacher.click("#mb709-board-tabs .mb709-close:visible")
         assert "Домашня робота" in ask.inner_text()
-        ask.get_by_role("button", name="Скасувати").click()
+        ask.get_by_role("button", name="Не видаляти").click()
         ask.wait_for(state="detached")
         assert len(titles(teacher)) == 4
         teacher.click("#mb709-board-tabs .mb709-close:visible")
-        ask.get_by_role("button", name="Підтвердити").click()
+        ask.get_by_role("button", name="Видалити", exact=True).click()
         pupil.wait_for_function("document.querySelectorAll('#mb709-board-tabs [role=tab]').length===3")
         teacher.wait_for_timeout(500)
         teacher.keyboard.press("Control+z")

@@ -90,6 +90,23 @@ const pupil=seat(kid);
 const first=await call({action:'board-read',...pupil});assert.equal(first.canEdit,true);assert.deepEqual(JSON.parse(first.raw).pages,[[]]);
 await call({action:'board-write',...pupil,base:first.revision,raw:raw(1)});
 
+// While only the teacher writes, a pupil who was allowed to write keeps that after coming back, on every device.
+const writes=async x=>(await call({action:'status',...seat(x)})).canEdit,alone=()=>call({action:'mode-set',...owner,mode:'demo'});
+const kidSeat=async()=>(await call({action:'status',...owner})).members.find(m=>m.alias==='Оля Коваль').id;
+await alone();assert.equal(await writes(kid),false);
+await call({action:'role-set',...owner,id:await kidSeat(),role:'editor',writeNow:true});
+assert.deepEqual([await writes(kid),await writes(tablet)],[true,true]);
+let anew=await enter({key:kid.key});assert.equal(await writes(anew),true);
+assert.equal(await writes(await enter(await google('one'))),false,'nobody else gets it');
+// The teacher takes it back from the pupil, or from everybody at once; also while the pupil is away.
+await call({action:'role-set',...owner,id:await kidSeat(),role:'editor',writeNow:false});
+assert.equal(await writes(anew),false);assert.equal(await writes(await enter({key:kid.key})),false);
+await call({action:'role-set',...owner,id:await kidSeat(),role:'editor',writeNow:true});
+for(const x of [kid,tablet,anew])await call({action:'leave',...seat(x)}).catch(()=>{});
+await alone();anew=await enter({key:kid.key});assert.equal(await writes(anew),false);
+await call({action:'mode-set',...owner,mode:'edit'});assert.equal(await writes(anew),true);
+kid=await enter({key:kid.key});
+
 // A week later: the room and link still work, the pupil's old seat does not, the work is intact.
 shift=7*DAY;teacherToken=await sign('one');
 await call({action:'board-read',...pupil},403);

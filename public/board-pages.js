@@ -319,7 +319,7 @@ function paintCards(list){
 
 // The block a person is at: the one under the middle of the screen, else the one they opened last on this page.
 function blockAt(blocks){
- const v=api.screen(),last=lastBlock.get(api.page)??-1,holds=b=>b&&v&&v.x>=b.x&&v.x<=b.x+b.w&&v.y>=b.y&&v.y<=b.y+b.h;
+ const v=api.focus(),last=lastBlock.get(api.page)??-1,holds=b=>b&&v&&v.x>=b.x&&v.x<=b.x+b.w&&v.y>=b.y&&v.y<=b.y+b.h;
  if(holds(blocks[last]))return last;
  const here=blocks.findIndex(holds);return here>=0?here:Math.min(last,blocks.length-1);
 }
@@ -558,7 +558,7 @@ function paintPageTabs(list){
   const hint=page.title+(page.closed?' · учень не бачить':'')+(viewer?'':' · подвійне натискання — перейменувати');
   if(open.title!==hint)open.title=hint;
   open.setAttribute('aria-selected',String(on));item.toggleAttribute('data-closed',page.closed);
-  // Only the open page can be deleted here, and only by the teacher; «Скасувати» returns it.
+  // Only the open page can be deleted here, and only by the teacher.
   remove.hidden=!on||!api.owner();remove.disabled=list.length<=1;remove.setAttribute('aria-label','Видалити сторінку: '+page.title);
   if(item.dataset.active!==String(on)){item.dataset.active=String(on);if(on)requestAnimationFrame(()=>item.scrollIntoView({block:'nearest',inline:'nearest'}))}
  });
