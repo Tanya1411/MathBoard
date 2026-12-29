@@ -59,7 +59,7 @@ function resetAutoRoomInvite(){
   const toggle=q('[data-room-show-qr]');
   toggle.setAttribute('aria-expanded','false');
   if(toggle.textContent!=='QR-код')toggle.textContent='QR-код';
-  q('[data-room-invite]').removeAttribute('data-expanded');
+  q('[data-room-invite]').removeAttribute('data-expanded');q('[data-room-invite]').removeAttribute('data-show-link');
  }
 }
 function inviteTimeLeft(ms){
@@ -68,7 +68,7 @@ function inviteTimeLeft(ms){
 }
 function displayInviteTime(r){
  const timer=q('[data-room-invite-status]'),ms=r.expires-Date.now();
- if(r.lasting){timer.textContent='Постійне посилання: воно те саме для кожного уроку.';timer.removeAttribute('data-ending');delete timer.dataset.until;return}
+ if(r.lasting){timer.textContent='';timer.removeAttribute('data-ending');delete timer.dataset.until;return}
  if(timer.dataset.until!==String(r.expires)){
   timer.dataset.until=String(r.expires);
   timer.dataset.time=new Date(r.expires).toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit'});
@@ -120,7 +120,7 @@ async function copyRoomInvite(d,input,onlyCode=false){
  const r=await ensureRoomCode(d),value=onlyCode?displayCode(r.code):joinURL(r.code);
  if(dialog?.open&&roomScreen==='active'&&inviteRequestKey(session)===inviteRequestKey(d)){autoInviteKey=inviteRequestKey(d);autoInviteError='';scheduleInviteExpiry(r,autoInviteKey);renderRoomInvite()}
  try{await navigator.clipboard.writeText(value);note(onlyCode?'Код скопійовано.':'Коротке посилання скопійовано.')}
- catch{input.hidden=false;input.value=value;input.focus();input.select();note('Скопіюйте виділене значення.')}
+ catch{if(!onlyCode)input.closest('[data-room-invite]')?.setAttribute('data-show-link','');input.hidden=false;input.value=value;input.focus();input.select();note('Скопіюйте виділене значення.')}
 }
 function clearInviteQR(panel){
  if(!panel||panel.hidden&&!panel.dataset.code)return;
@@ -159,9 +159,9 @@ function renderRoomInvite(){
  const value=r?joinURL(r.code):'';if(input.value!==value)input.value=value;input.placeholder=loading?'Створюємо коротке посилання…':error?'Не вдалося створити посилання':'Коротке посилання';
  const codeInput=q('[data-room-code-value]');codeInput.hidden=!r;codeInput.value=r?displayCode(r.code):'';
  const timer=q('[data-room-invite-status]'),notice=q('[data-room-invite-notice]');
- timer.hidden=!r;
+ timer.hidden=!r||!!r.lasting;
  if(r)displayInviteTime(r);
- q('[data-room-entry-hint]').textContent=r?.lasting?'Надішліть це посилання один раз. Кожного, хто ввійде, ви підтверджуєте теж один раз.':r?.openView?'За посиланням одразу видно дошку. Редагування надаєте ви.':r?'Для входу потрібен ваш дозвіл.':'';
+ q('[data-room-entry-hint]').textContent=r?.lasting?'Посилання постійне: надішліть його один раз.':r?.openView?'За посиланням одразу видно дошку. Редагування надаєте ви.':r?'Для входу потрібен ваш дозвіл.':'';
  const message=error?'Запрошення недоступне. Натисніть «Копіювати посилання», щоб повторити.':
   loading?'Створюємо запрошення…':!requestKey?'Запрошення недоступне.':
   r&&inviteRenewed?'Посилання оновлено. Надішліть нове тим, хто ще не приєднався.':'';
@@ -1310,12 +1310,15 @@ function rememberRoam(d){
 }
 function lessonGuests(){return lessonState&&lessonState.room===session?.room?lessonState.guests:null}
 function lessonMode(){return lessonGuests()?(lessonState.mode==='demo'?'explain':'practice'):''}
+// One pupil may hold several seats of a lasting board: a reload or a second device takes a new one.
+const seatOwner=m=>m.person||m.id;
+const countPeople=list=>new Set(list.map(seatOwner)).size;
 function lessonHint(mode){
  if(!mode)return 'Перевіряємо, хто може писати…';
- const guests=lessonGuests(),writers=guests.filter(m=>m.canEdit===true).length;
+ const guests=lessonGuests(),writers=countPeople(guests.filter(m=>m.canEdit===true)),all=countPeople(guests);
  if(mode==='explain')return writers?'Крім вас, можуть писати учні: '+writers+'. Натисніть «Пишу лише я» ще раз, щоб писали лише ви.':'Пишете лише ви. Учні бачать вашу дошку.';
- return writers===guests.length?'Пишете ви й усі учні.':
-  'Можуть писати '+writers+' з '+guests.length+' учнів. Натисніть «Пишемо разом» ще раз, щоб дозволити всім.';
+ return writers===all?'Пишете ви й усі учні.':
+  'Можуть писати '+writers+' з '+all+' учнів. Натисніть «Пишемо разом» ще раз, щоб дозволити всім.';
 }
 function paintLesson(root,act,disabled){
  const mode=lessonMode(),hint=root.querySelector('[data-mode-hint]');
@@ -1326,7 +1329,7 @@ function paintLesson(root,act,disabled){
   button.disabled=disabled||!mode;
   button.onclick=()=>act(button.dataset.setMode);
  }
- const roam=root.querySelector('[data-allow-roam]'),roamText=roamAllowed?'✓ Дозволено':'Заборонено';
+ const roam=root.querySelector('[data-allow-roam]')||dialog.querySelector('[data-allow-roam]'),roamText=roamAllowed?'✓ Дозволено':'Заборонено';
  roam.hidden=mode!=='explain'||!roamKnown;
  roam.disabled=disabled;
  roam.setAttribute('aria-checked',String(roamAllowed));
@@ -1335,13 +1338,15 @@ function paintLesson(root,act,disabled){
  roam.onclick=()=>act(roamAllowed?'roam-off':'roam-on');
  const text=lessonHint(mode);
  if(hint.textContent!==text)hint.textContent=text;
+ // The pressed button already says this much; only exceptions need words.
+ hint.toggleAttribute('data-plain',/^Пишете /.test(text));
 }
 function renderRoomMode(){
  const box=q('[data-mode]'),lesson=q('[data-mode] [data-lesson]'),guestHint=q('[data-guest-mode-hint]');
  const confirmed=!!session&&confirmedModeRoom===session.room,owner=session?.role==='owner';
  box.hidden=!session||session.role==='pending';
  lesson.hidden=!owner;guestHint.hidden=owner;
- q('[data-cursor-options]').hidden=!owner||!inWorkspace();
+ q('[data-more]').hidden=!owner||!inWorkspace();q('[data-cursor-options]').hidden=!owner||!inWorkspace();
  if(owner){paintLesson(lesson,mode=>run(async()=>{try{await chooseLessonMode(mode)}finally{await status()}})(),busy);return}
  const description=!confirmed?'Перевіряємо, хто може писати…':
   roomMode==='demo'?(canEdit?'Ви можете писати на дошці.':'Ви бачите дошку вчителя. Щоб писати, надішліть запит.'):
@@ -1666,7 +1671,7 @@ async function saveParticipant(ask){
  }
  else if(target.openOnApproval)await status();
 }
-function render(){paintTeacherMenuButton();if(session?.role!=='owner')paintHands();installRoomVideo();installAccessButton();paintParticipant();paintPoll();paintCall();if(!dialog)return;for(const b of dialog.querySelectorAll('[data-members] button'))b.disabled=busy;const invite=invitation(),configured=!!endpoint(),pending=session?.role==='pending';q('[data-unconfigured]').hidden=configured;q('[data-idle]').hidden=!configured||!!session||new URLSearchParams(location.search).has('mbOnlineRoom');q('[data-join]').hidden=!configured||!!session||!invite||new URLSearchParams(location.search).has('mbOnlineRoom');const ws=new URLSearchParams(location.search).has('mbOnlineRoom');q('[data-active]').hidden=!session&&!ws;q('[data-board-enter]').hidden=!session||ws||pending;q('[data-pending-wait]').hidden=!pending;q('[data-code-join]').hidden=!configured||!!session||!!invite||ws;q('[data-sync-tools]').hidden=!ws;q('[data-board-reload]').disabled=!session;q('[data-history-tools]').hidden=!ws||session?.role!=='owner';q('[data-owner]').hidden=session?.role!=='owner';q('[data-close]').hidden=!!session?.permanent;q('[data-refresh]').hidden=!session;q('[data-leave]').hidden=!session||session.role==='owner';q('[data-role]').textContent=roleLabel(session?.role)+(session?.label?' · '+session.label:session?.kind==='individual'?' · Індивідуальне завдання':session?.kind==='group'?' · Групова дошка':'');renderRoomMode();q('[data-lock-tools]').hidden=!inWorkspace();q('[data-view-tools]').hidden=!inWorkspace()||canEdit||heldByTeacher();q('[data-follow-tools]').hidden=!inWorkspace()||!sharedView;q('[data-follow-label]').hidden=q('[data-view-hint]').hidden=session?.role==='owner'||heldByTeacher();q('[data-presenter-page]').textContent='Сторінка вчителя: '+(presenterPage+1);q('[data-follow]').checked=followPresenter;q('[data-expiry]').textContent=session?.permanent?'Постійна дошка. Усе написане зберігається до наступного уроку.':session?'Діє до '+new Date(session.expires).toLocaleString('uk-UA'):'';renderRoomInvite();if(!session){q('[data-members]').replaceChildren();q('[data-members]').accessStamp=null;}for(const b of dialog.querySelectorAll('button[data-action]'))b.disabled=busy||(!session&&b.matches('[data-board-reload]'));renderTasks();renderSubmission();renderFeedback();renderRoomMenu();renderTeacherAuth();autoRoomInvite(); }
+function render(){paintTeacherMenuButton();if(session?.role!=='owner')paintHands();installRoomVideo();installAccessButton();paintParticipant();paintPoll();paintCall();if(!dialog)return;for(const b of dialog.querySelectorAll('[data-members] button,[data-people] button'))b.disabled=busy;const invite=invitation(),configured=!!endpoint(),pending=session?.role==='pending';q('[data-unconfigured]').hidden=configured;q('[data-idle]').hidden=!configured||!!session||new URLSearchParams(location.search).has('mbOnlineRoom');q('[data-join]').hidden=!configured||!!session||!invite||new URLSearchParams(location.search).has('mbOnlineRoom');const ws=new URLSearchParams(location.search).has('mbOnlineRoom');q('[data-active]').hidden=!session&&!ws;q('[data-board-enter]').hidden=!session||ws||pending;q('[data-pending-wait]').hidden=!pending;q('[data-code-join]').hidden=!configured||!!session||!!invite||ws;q('[data-sync-tools]').hidden=!ws;q('[data-board-reload]').disabled=!session;q('[data-history-tools]').hidden=!ws||session?.role!=='owner';q('[data-owner]').hidden=session?.role!=='owner';q('[data-close]').hidden=!!session?.permanent;q('[data-refresh]').hidden=!session;q('[data-leave]').hidden=!session||session.role==='owner';q('[data-role]').textContent=roleLabel(session?.role)+(session?.label?' · '+session.label:session?.kind==='individual'?' · Індивідуальне завдання':session?.kind==='group'?' · Групова дошка':'');renderRoomMode();q('[data-lock-tools]').hidden=!inWorkspace();q('[data-view-tools]').hidden=!inWorkspace()||canEdit||heldByTeacher();q('[data-follow-tools]').hidden=!inWorkspace()||!sharedView;q('[data-follow-label]').hidden=q('[data-view-hint]').hidden=session?.role==='owner'||heldByTeacher();q('[data-presenter-page]').textContent='Сторінка вчителя: '+(presenterPage+1);q('[data-follow]').checked=followPresenter;q('[data-expiry]').textContent=session?.permanent?'Постійна дошка. Усе написане зберігається до наступного уроку.':session?'Діє до '+new Date(session.expires).toLocaleString('uk-UA'):'';renderRoomInvite();if(!session){q('[data-members]').replaceChildren();q('[data-members]').accessStamp=null;}for(const b of dialog.querySelectorAll('button[data-action]'))b.disabled=busy||(!session&&b.matches('[data-board-reload]'));renderTasks();renderSubmission();renderFeedback();renderRoomMenu();renderTeacherAuth();autoRoomInvite(); }
 // The collaboration dock follows the room roster, independent of video admission.
 let roomDock=null;
 function toggleRoomDock(){
@@ -1940,7 +1945,7 @@ function installAccessButton(){
   html body #mb310-rooms[data-quick-access][data-room-screen="active"][open]{position:fixed!important;inset:var(--access-y,55px) auto auto var(--access-x,10px)!important;margin:0!important;transform:none!important;width:min(410px,calc(100vw - 20px))!important;max-width:calc(100vw - 20px)!important;max-height:calc(100dvh - var(--access-y,55px) - 12px)!important;overflow:auto!important;overscroll-behavior:contain;padding:14px!important}
   html body:has(>#mb-room-access) #mb310-rooms[data-quick-access][data-room-screen="active"][open]{inset:auto 10px calc(117px + var(--mb-lift,0px)) auto!important;max-height:calc(100dvh - 127px - var(--mb-lift,0px))!important}
   #mb310-rooms[data-quick-access] [data-active]:not([hidden]){display:flex!important;flex-direction:column;gap:6px}
-  #mb310-rooms[data-quick-access] [data-active]>:not([data-owner],[data-members],[data-people],[data-waiting-title],[data-refresh],[data-board-enter],[data-mode],[data-room-title-label]),#mb310-rooms[data-quick-access] [data-owner]>:not([data-room-invite]),#mb310-rooms[data-quick-access] [data-room-back]{display:none!important}
+  #mb310-rooms[data-quick-access] [data-active]>:not([data-owner],[data-members],[data-people],[data-waiting-title],[data-more],[data-board-enter],[data-mode],[data-room-title-label]),#mb310-rooms[data-quick-access] [data-owner]>:not([data-room-invite]),#mb310-rooms[data-quick-access] [data-room-back]{display:none!important}
   html body>#mb-room-waiting{display:block;position:fixed;left:50%;transform:translateX(-50%);z-index:1120;max-width:calc(100vw - 24px);width:max-content;padding:9px 15px;min-height:42px;font:700 14px system-ui;color:#211b0e!important;border:1px solid #d6ae27!important;border-radius:12px;background:#ffe27a!important;box-shadow:0 3px 12px #080d2040;cursor:pointer}
   body:has(#mb310-rooms[open])>#mb-room-waiting{display:none!important}
   #mb310-rooms [data-waiting-title]{display:block;margin-top:6px;font-size:14px}
@@ -1950,13 +1955,24 @@ function installAccessButton(){
   #mb310-rooms[data-quick-access] [data-room-title-label]{order:-3;margin:6px 0 0;font-size:14px}
   #mb310-rooms[data-quick-access] [data-mode]{order:-2}
   #mb310-rooms[data-quick-access] [data-owner] [data-invite-label] input{font-size:clamp(11px,3.1vw,13px);padding:9px 7px}
-  #mb310-rooms[data-quick-access] [data-refresh]{margin:1px 0}
+  #mb310-rooms[data-quick-access] [data-people]{order:-1}
+  #mb310-rooms[data-quick-access] [data-mode-hint][data-plain],#mb310-rooms[data-quick-access] [data-room-invite]:not([data-show-link]) [data-invite-label]{display:none!important}
+  #mb310-rooms [data-more] summary{padding:8px 0;cursor:pointer;font-size:13px}
+  #mb310-rooms [data-more] [data-allow-roam]:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;margin:0 0 8px;min-height:40px;font-size:13px}
   #mb310-rooms[data-quick-access] [data-members] li{padding:10px 0!important;border-bottom:1px solid var(--line,#858b9c55);font-size:13px}
-  #mb310-rooms [data-members] li[data-waiting] strong{display:block;font-weight:700;margin-bottom:4px}
+  #mb310-rooms [data-members]{max-height:none!important;overflow:visible!important}
+  #mb310-rooms [data-members] li{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+  #mb310-rooms [data-members] li>[data-who]{flex:1 1 130px;min-width:0;overflow-wrap:anywhere}
+  #mb310-rooms [data-members] li strong{display:block;font-weight:700}
+  #mb310-rooms [data-members] li small{display:block;font-size:12px;opacity:.8}
+  #mb310-rooms [data-members] li[data-away] strong{opacity:.7}
+  #mb310-rooms [data-members] li[data-waiting]>[data-who]{flex-basis:100%}
+  #mb310-rooms [data-members] [data-row-more]{min-width:38px;font-weight:700}
+  #mb310-rooms [data-members] [data-row-tools]:not([hidden]){flex:1 0 100%;display:flex;flex-wrap:wrap;gap:6px}
   #mb310-rooms [data-people] ul{margin:4px 0;padding:0;list-style:none}
   #mb310-rooms [data-people] li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;font-size:13px}
   #mb310-rooms [data-people] summary{padding:8px 0;cursor:pointer;font-size:13px}
-  #mb310-rooms [data-members] li button{margin:4px 4px 0 0;min-height:34px;white-space:normal;cursor:pointer}
+  #mb310-rooms [data-members] li button{margin:0;min-height:34px;white-space:normal;cursor:pointer}
   #mb310-rooms [data-members] button[data-grant="editor"]{background:#ffdf70!important;color:#211b0e!important}
   #mb310-rooms [data-members] button[data-video-grant]{background:#654db5d1!important;color:white!important}
   #mb310-rooms[data-quick-access] [data-status]{margin:4px 0;line-height:1.35}
@@ -1984,64 +2000,94 @@ function positionAccess(){
  dialog.style.setProperty('--access-x',Math.round(Math.max(10,Math.min(innerWidth-w-10,r.right-w)))+'px');
  dialog.style.setProperty('--access-y',Math.max(8,Math.min(innerHeight-165,Math.round(r.bottom)+8))+'px');
 }
+// One row per person. The seat that asks for something speaks for the person, then the newest one that is present.
+function accessRows(members){
+ const rows=new Map(),weight=m=>needsAttention(m)?2:m.online?1:0;
+ for(const m of members){
+  const row=rows.get(seatOwner(m));
+  if(!row)rows.set(seatOwner(m),{key:seatOwner(m),m,seats:[m]});
+  else{row.seats.push(m);if(weight(m)>=weight(row.m))row.m=m}
+ }
+ return [...rows.values()].sort((x,y)=>weight(y.m)-weight(x.m));
+}
 function renderAccessMembers(d,video){
  const current=session,ul=q('[data-members]'),quick=accessVisible();
- const members=(d.members||[]).filter(m=>!quick||!m.me).sort((x,y)=>Number(needsAttention(y))-Number(needsAttention(x)));
- const stamp=JSON.stringify([current.room,current.role,quick,roomMode,members,video?.generation,video?.members]);
+ const members=(d.members||[]).filter(m=>!quick||!m.me);
+ const people=current.role==='owner'&&Array.isArray(d.people)?d.people:[];
+ const stamp=JSON.stringify([current.room,current.role,quick,roomMode,members,people,video?.generation,video?.members]);
  if(ul.accessStamp===stamp)return;
  ul.accessStamp=stamp;ul.replaceChildren();
- if(!members.length&&quick){const li=document.createElement('li');li.textContent='Поки немає учасників. Скопіюйте посилання для запрошення.';ul.append(li);}
- for(const m of members){
-  const li=document.createElement('li'),title=document.createElement('strong');
-  title.textContent=(m.online?'● ':'○ ')+(m.role==='owner'?'Учитель':participantLabel(m))+(m.me?' (ви)':'')+(m.online?'':' · неактивний')+(m.role==='owner'?'':' · '+memberPermission(m,roomMode==='demo'));
+ const rows=accessRows(members),names=rows.map(r=>r.m.alias);
+ if(!rows.length&&quick){const li=document.createElement('li');li.textContent='На дошці поки нікого. Надішліть учням посилання.';ul.append(li);}
+ for(const {key,m,seats} of rows){
+  const li=document.createElement('li'),who=document.createElement('div'),title=document.createElement('strong'),state=document.createElement('small');
+  // The number helps only when there is no name, or two pupils have the same one.
+  const name=m.role==='owner'?'Учитель':m.alias&&names.filter(n=>n===m.alias).length<2?m.alias:participantLabel(m);
+  who.dataset.who='';title.textContent=(m.online?'● ':'○ ')+name+(m.me?' (ви)':'');
+  state.textContent=[m.online?'':'не на дошці',m.role==='owner'?'':memberPermission(m,roomMode==='demo')].filter(Boolean).join(' · ');
   if(needsAttention(m))li.dataset.waiting='';
-  li.append(title);ul.append(li);
+  li.toggleAttribute('data-away',!m.online);
+  who.append(title,state);li.append(who);ul.append(li);
   if(current.role!=='owner'||m.role==='owner')continue;
-  const action=(text,handler)=>{
+  const action=(text,handler,to=li)=>{
    const b=document.createElement('button');b.type='button';b.textContent=text;
    // run() ignores a click while another request is on its way, so the button must not look ready.
    b.disabled=busy;
    b.onclick=run(async()=>{if(current!==session||!b.isConnected)return;await handler();if(current===session)await status()});
-   li.append(' ',b);return b;
+   to.append(b);return b;
   };
   const grant=(text,role)=>{const b=action(text,async()=>{
    if(current!==session)return;
    await call(role==='reject'?'pending-reject':'role-set',{...auth(),id:m.id,...(role==='reject'?{}:{role,writeNow:role==='editor'})});
    window.mbLivekitPanel?.refreshAccess?.();
   });b.dataset.grant=role;};
-  if(m.role!=='pending')action('Перейменувати',()=>renamePupil(m.id,m.alias||'')).dataset.rename='';
   if(m.role==='pending'){
-   grant('Дозволити писати','editor');grant('Лише перегляд','viewer');grant('Відхилити','reject');
-  }else{
-   const writing=m.canEdit??(roomMode!=='demo'&&m.role==='editor');
-   if(!writing)grant('Дозволити писати','editor');
-   if(writing||m.requested||m.role==='editor')grant('Лише перегляд','viewer');
-   const row=video?.active&&video.owner&&video.members?.find(x=>x.id===m.id);
-   if(row){
-    const b=action(row.allowed?'Від’єднати від відео':'Допустити до відео',async()=>{
-     if(row.allowed&&!video.cloud&&!await window.mbDialogs.confirm('Прибрати учасника з відео? Цей дзвінок завершиться для всіх, дошка залишиться відкритою.'))return;
-     if(current===session)await window.mbRoomVideo.request('video-admit',{generation:video.generation,id:m.id,allowed:!row.allowed});
-    });
-    b.dataset.videoGrant=String(!row.allowed);
-   }
+   grant('Дозволити писати','editor');grant('Лише перегляд','viewer');grant('Відхилити','reject');continue;
   }
+  const writing=m.canEdit??(roomMode!=='demo'&&m.role==='editor');
+  if(!writing)grant('Дозволити писати','editor');
+  if(writing||m.requested)grant('Лише перегляд','viewer');
+  // What is seldom needed waits behind «⋯», which stays open while the list is refreshed.
+  const more=document.createElement('button'),tools=document.createElement('div');
+  const show=on=>{tools.hidden=!on;more.setAttribute('aria-expanded',String(on))};
+  more.type='button';more.textContent='⋯';more.dataset.rowMore='';more.title='Ще дії';more.setAttribute('aria-label','Ще дії: '+name);more.disabled=busy;
+  tools.dataset.rowTools='';show(ul.openRow===key);
+  more.onclick=()=>{ul.openRow=tools.hidden?key:null;show(tools.hidden)};
+  action('Перейменувати',()=>renamePupil(m.id,m.alias||''),tools).dataset.rename='';
+  const inVideo=video?.active&&video.owner?[m,...seats.filter(x=>x!==m)].map(x=>video.members?.find(v=>v.id===x.id)).filter(Boolean):[];
+  const row=inVideo.find(v=>v.id===m.id)||inVideo[0];
+  if(row){
+   const b=action(row.allowed?'Від’єднати від відео':'Допустити до відео',async()=>{
+    if(row.allowed&&!video.cloud&&!await window.mbDialogs.confirm('Прибрати учасника з відео? Цей дзвінок завершиться для всіх, дошка залишиться відкритою.'))return;
+    if(current===session)await window.mbRoomVideo.request('video-admit',{generation:video.generation,id:row.id,allowed:!row.allowed});
+   },row.allowed?tools:li);
+   b.dataset.videoGrant=String(!row.allowed);
+  }
+  const person=people.find(p=>p.id===m.person);
+  if(person)tools.append(removeAccessButton(person));
+  li.append(more,tools);
  }
 }
-// Everyone the teacher has let in to a lasting board, present or not.
+function removeAccessButton(p){
+ const current=session,b=document.createElement('button');
+ b.type='button';b.textContent='Забрати доступ';b.disabled=busy;b.setAttribute('aria-label','Забрати доступ: '+p.name);
+ b.onclick=run(async()=>{
+  if(!await window.mbDialogs.confirm('Забрати в «'+p.name+'» доступ до дошки? Для нового входу знову буде потрібен ваш дозвіл.')||current!==session)return;
+  await call('person-remove',{...auth(),id:p.id});if(current===session)await status();
+ });
+ return b;
+}
+// Those the teacher has let in to a lasting board who have no row above.
 function renderPeople(d){
- const current=session,box=q('[data-people]'),people=current?.role==='owner'&&Array.isArray(d.people)?d.people:[];
+ const current=session,box=q('[data-people]'),seated=new Set((d.members||[]).map(m=>m.person));
+ const people=current?.role==='owner'&&Array.isArray(d.people)?d.people.filter(p=>!seated.has(p.id)):[];
  box.hidden=!people.length;
  const stamp=JSON.stringify(people);if(box.stamp===stamp)return;box.stamp=stamp;
- box.querySelector('summary').textContent='Мають доступ до дошки: '+people.length;
+ box.querySelector('summary').textContent='Мають доступ, але не на дошці: '+people.length;
  box.querySelector('ul').replaceChildren(...people.map(p=>{
-  const li=document.createElement('li'),name=document.createElement('span'),b=document.createElement('button');
-  name.textContent=p.name+(p.google?'':' · без Google');
-  b.type='button';b.textContent='Забрати доступ';b.setAttribute('aria-label','Забрати доступ: '+p.name);
-  b.onclick=run(async()=>{
-   if(!await window.mbDialogs.confirm('Забрати в «'+p.name+'» доступ до дошки? Для нового входу знову буде потрібен ваш дозвіл.')||current!==session)return;
-   await call('person-remove',{...auth(),id:p.id});if(current===session)await status();
-  });
-  li.append(name,b);return li;
+  const li=document.createElement('li'),name=document.createElement('span');
+  name.textContent=p.name;
+  li.append(name,removeAccessButton(p));return li;
  }));
 }
 async function status(){
@@ -2289,6 +2335,7 @@ function initRoomMenu(){
  q('[data-task-add-room]').onclick=()=>{if(busy)return;const named=selectedLesson!=='all'&&selectedLesson!=='unassigned';q('[data-task-append]').checked=named;q('[data-create-kind]').value='group';showRoomScreen('create')};
  q('[data-empty-create]').onclick=()=>showRoomScreen('create');
  q('[data-room-heading]').tabIndex=-1;
+ q('[data-more] summary').after(dialog.querySelector('[data-allow-roam]'));
 }
 
 function positionTeacherMenu(){
@@ -2314,7 +2361,6 @@ function open(requestedScreen){cancelTeacherAuthClose();const dropdown=requested
 </section><p data-expiry></p><section data-mode hidden>
  <div data-lesson hidden>${lessonMarkup}</div>
  <p data-guest-mode-hint role="status" aria-live="polite"></p>
- <label data-cursor-options hidden><input type="checkbox" data-cursor-names checked> Показувати підписи біля курсорів</label>
 </section><button type="button" data-room-video hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg> Відеозустріч</button><details data-feedback hidden class="mb321-feedback"><summary>Коментарі до побудов</summary><p>Коментарі видимі учасникам цієї дошки. Нове зауваження вчитель додає на спільній дошці. Не вказуйте персональні дані.</p><p data-feedback-count></p><button data-action data-feedback-refresh>Оновити коментарі</button><div data-feedback-create hidden><label>Об’єкт на спільній дошці<select data-feedback-object aria-label="Об’єкт коментаря"></select></label><label>Зауваження<textarea data-feedback-text maxlength="400" rows="3" placeholder="Наприклад: перевірте прямий кут"></textarea></label><button data-action data-feedback-add>Додати коментар</button></div><div data-feedback-list class="mb321-feedback-list"></div><label>Обрати коментар<select data-feedback-thread></select></label><button data-action data-feedback-jump>Перейти на сторінку</button><div data-feedback-reply-box><label>Відповідь<textarea data-feedback-reply-text maxlength="400" rows="2"></textarea></label><button data-action data-feedback-reply>Відповісти</button></div><button data-action data-feedback-resolve>Позначити вирішеним</button><button data-action data-feedback-delete>Видалити коментар</button><p data-feedback-status role="status"></p></details><section data-task-progress hidden><h3>Стан завдання</h3><p data-task-progress-text></p><p>Подання фіксує номер версії, а не окрему резервну копію. Після змін подайте роботу повторно. Для збереження результату використовуйте JSON або Drive.</p><button data-action data-submit>Подати роботу</button><button data-action data-return>Повернути на доопрацювання</button></section><div data-owner hidden><div data-lock-tools hidden><p>Захист об’єктів на сервері. Спочатку синхронізуйте рисунок, потім оберіть об’єкт із опублікованої версії.</p><label>Об’єкт <select data-lock-object></select></label><button data-action data-lock>Заблокувати / розблокувати</button><p data-lock-count></p></div><div data-room-invite>
  <label data-invite-label>Коротке посилання<input data-link readonly placeholder="Коротке посилання"></label>
  <p data-room-invite-status role="timer" hidden></p><p data-room-entry-hint></p>
@@ -2322,7 +2368,7 @@ function open(requestedScreen){cancelTeacherAuthClose();const dropdown=requested
  <p data-room-invite-notice role="status"></p>
  <div data-room-qr id="mb-room-invite-qr" class="mb-invite-qr" hidden></div>
  <div data-room-manual><input data-room-code-value readonly hidden aria-label="Код для ручного приєднання"><button type="button" data-action data-room-copy-code>Копіювати код</button></div>
-</div><button data-action data-rotate>Оновити запрошення</button><button data-action data-close>Закрити спільну дошку</button></div><button data-action data-leave hidden>Вийти зі спільної дошки</button><button data-action data-board-enter>Відкрити спільну дошку</button><div data-sync-tools hidden><p data-board-status role="status"></p><p data-drive-copy hidden></p><div data-view-tools hidden><p>Лише перегляд. Зміни до спільного уроку заборонені.</p><button data-view-prev>Попередня сторінка</button><button data-view-next>Наступна сторінка</button></div><section data-follow-tools hidden><p data-presenter-page></p><label data-follow-label><input type="checkbox" data-follow checked> Бачити те саме, що вчитель</label><small data-view-hint>Сторінка й видима частина дошки змінюються за вчителем. Зніміть позначку, щоб вибрати власний масштаб.</small></section><p data-live-status role="status"></p><label><input type="checkbox" data-cursor-share checked> Показувати мій курсор учасникам</label><p>Курсори видимі лише на спільній дошці; їхні координати не зберігаються в уроках.</p><button data-action data-board-export>Зберегти локальну копію JSON</button><button data-action data-board-reload>Прийняти серверну версію</button><section data-history-tools hidden><h3>Історія дошки</h3><p>До 10 попередніх версій у межах 600 КіБ. Історія зникає після закриття дошки.</p><button data-action data-history-list>Оновити історію</button><label>Версія <select data-history-version></select></label><button data-action data-history-restore>Відновити версію</button></section><button data-action data-personal>Повернутися до особистої дошки</button></div><strong data-waiting-title hidden></strong><ul data-members aria-label="Учасники"></ul><details data-people hidden><summary></summary><ul></ul></details><button data-action data-refresh>Оновити список</button></div></section><p data-status role="status" aria-live="polite"></p><footer data-room-local><button data-action data-legacy>Локальний обмін копіями</button></footer>`;document.body.append(dialog);initRoomMenu();
+</div><button data-action data-rotate>Оновити запрошення</button><button data-action data-close>Закрити спільну дошку</button></div><button data-action data-leave hidden>Вийти зі спільної дошки</button><button data-action data-board-enter>Відкрити спільну дошку</button><div data-sync-tools hidden><p data-board-status role="status"></p><p data-drive-copy hidden></p><div data-view-tools hidden><p>Лише перегляд. Зміни до спільного уроку заборонені.</p><button data-view-prev>Попередня сторінка</button><button data-view-next>Наступна сторінка</button></div><section data-follow-tools hidden><p data-presenter-page></p><label data-follow-label><input type="checkbox" data-follow checked> Бачити те саме, що вчитель</label><small data-view-hint>Сторінка й видима частина дошки змінюються за вчителем. Зніміть позначку, щоб вибрати власний масштаб.</small></section><p data-live-status role="status"></p><label><input type="checkbox" data-cursor-share checked> Показувати мій курсор учасникам</label><p>Курсори видимі лише на спільній дошці; їхні координати не зберігаються в уроках.</p><button data-action data-board-export>Зберегти локальну копію JSON</button><button data-action data-board-reload>Прийняти серверну версію</button><section data-history-tools hidden><h3>Історія дошки</h3><p>До 10 попередніх версій у межах 600 КіБ. Історія зникає після закриття дошки.</p><button data-action data-history-list>Оновити історію</button><label>Версія <select data-history-version></select></label><button data-action data-history-restore>Відновити версію</button></section><button data-action data-personal>Повернутися до особистої дошки</button></div><strong data-waiting-title hidden></strong><ul data-members aria-label="Учасники"></ul><details data-people hidden><summary></summary><ul></ul></details><button data-action data-refresh>Оновити список</button><details data-more hidden><summary>Додатково</summary><label data-cursor-options hidden><input type="checkbox" data-cursor-names checked> Показувати підписи біля курсорів</label></details></div></section><p data-status role="status" aria-live="polite"></p><footer data-room-local><button data-action data-legacy>Локальний обмін копіями</button></footer>`;document.body.append(dialog);initRoomMenu();
  q('[data-feedback]').addEventListener('toggle',()=>{if(q('[data-feedback]').open&&session)loadFeedback().catch(e=>{q('[data-feedback-status]').textContent=e.message;});});q('[data-feedback-refresh]').onclick=run(async()=>{await loadFeedback();q('[data-feedback-status]').textContent='Коментарі оновлено.'});q('[data-feedback-add]').onclick=run(addFeedback);q('[data-feedback-thread]').onchange=renderFeedback;q('[data-feedback-reply]').onclick=run(()=>changeFeedback('feedback-reply'));q('[data-feedback-resolve]').onclick=run(()=>changeFeedback('feedback-resolve'));q('[data-feedback-delete]').onclick=run(()=>changeFeedback('feedback-delete'));q('[data-feedback-jump]').onclick=run(async()=>{const t=feedback.find(t=>t.id===q('[data-feedback-thread]').value);if(!t||t.revision!==revision||!inWorkspace()||!baseline||canonical(boardNow())!==baseline)throw Error('Потрібна поточна підтверджена версія.');dialog.close();bridge().goPage(t.page);});q('[data-submit]').onclick=run(submitTask);q('[data-return]').onclick=run(returnTask);q('[data-preview-page]').oninput=renderTasks;q('[data-preview-refresh]').onclick=run(refreshPreviews);q('[data-room-search]').oninput=()=>{invalidateReview();renderTasks()};q('[data-room-filter]').onchange=()=>{invalidateReview();renderTasks()};q('[data-room-refresh]').onclick=run(refreshOverview);q('[data-task-archive]').onclick=run(()=>archiveTasks(false));q('[data-task-archive-all]').onclick=run(()=>archiveTasks(true));q('[data-follow]').onchange=e=>{e.target.blur();setFollow(e.target.checked)};q('[data-task-create]').onclick=run(createTasks);q('[data-task-open]').onclick=run(openTask);q('[data-task-copy]').onclick=run(copyTask);q('[data-task-close]').onclick=run(closeTask);q('[data-task-select]').onchange=()=>{q('[data-task-link]').value='';q('[data-task-link]').hidden=true;};
  q('[data-save-alias]').onclick=run(()=>saveParticipant(false));
  q('[data-request-write]').onclick=run(()=>saveParticipant(true));
