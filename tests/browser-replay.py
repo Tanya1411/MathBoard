@@ -227,7 +227,7 @@ try:
         record = teacher.locator("#mb-recorder")
         assert record.inner_text() == "Запис"
         people, left, search = [teacher.locator(x).bounding_box() for x in ("#mb709-board-tabs #mb-students-open", "#mb709-board-tabs #mb-recorder", "#mb18-search-btn")]
-        assert 0 <= left["x"] - people["x"] - people["width"] < 20 and left["x"] + left["width"] <= search["x"] and abs(left["y"] - people["y"]) < 3, (people, left, search)
+        assert 0 <= left["x"] - people["x"] - people["width"] < 20 and search["y"] + search["height"] <= left["y"] and abs(left["y"] - people["y"]) < 3, (people, left, search)
         record.click()
         teacher.wait_for_function("document.querySelector('#mb-recorder').textContent.includes('Стоп 00:02')")
         with teacher.expect_download() as saved:

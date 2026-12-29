@@ -21,6 +21,9 @@ class Quiet(SimpleHTTPRequestHandler):
         pass
 
 
+ABOVE = """()=>{const row=document.getElementById('mb709-board-tabs'),a=row.getBoundingClientRect(),bar=document.querySelector('.bar').getBoundingClientRect(),c=document.getElementById('c').getBoundingClientRect();
+ return row.nextElementSibling?.id==='wrap'&&row.checkVisibility()&&a.top>=bar.bottom-1&&a.bottom<=c.top+1&&a.height<48}"""
+
 server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=str(ROOT / "public")))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 base = f"http://127.0.0.1:{server.server_port}"
@@ -230,10 +233,13 @@ try:
         tab(pupil, "Домашня робота").click()
         shows(pupil, "Домашня робота", 4)
 
-        # On a phone the row is in the menu, and the board keeps its place.
+        # On both boards the row stands between the tools and the canvas, never in the row of menus.
+        for who in (teacher, pupil):
+            assert who.evaluate(ABOVE), "the tabs stand right above the canvas"
+
+        # On a phone several tabs stay above the canvas too.
         phone = member(browser, room, room["token"], "owner", viewport={"width": 390, "height": 664}, has_touch=True, is_mobile=True)
-        assert not phone.locator("#mb709-board-tabs").is_visible()
-        phone.click("#mb1708-toolbar [data-menu]")
+        assert phone.evaluate(ABOVE)
         tab(phone, "Вправи").click()
         shows(phone, "Вправи", 4)
         shot(phone, "vkladky-telefon")

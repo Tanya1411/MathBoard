@@ -2515,7 +2515,9 @@ const ledTo=()=>JSON.stringify([presenterPage,presenterView]);
 // two devices of one teacher would zoom the board out a little further at every turn.
 let ledFrame=null;
 function frameOf(v){
- if(!v||!ledFrame||v.w!==ledFrame.shown.w||v.h!==ledFrame.shown.h)return v;
+ // Sizes are rounded to hundredths, so the same zoom may differ in the last digit.
+ const same=(a,b)=>Math.abs(a-b)<=.02+b*1e-4;
+ if(!v||!ledFrame||!same(v.w,ledFrame.shown.w)||!same(v.h,ledFrame.shown.h))return v;
  const {shown,to}=ledFrame,round=n=>Math.round(n*100)/100;
  return {x:round(v.x-shown.x+to.x),y:round(v.y-shown.y+to.y),w:to.w,h:to.h};
 }

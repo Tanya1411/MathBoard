@@ -8045,11 +8045,7 @@ html body #wrap#wrap #mb18-page-pill[data-single] :is([data-mb18-prev],[data-mb1
 /* The dock keeps the pointer; the rest opens beside it and stays open when the teacher wants it so. */
 html body.mb681-teaching-dock #mb19-quick-dock.collapsed .mb19-dock-items{display:inline-flex!important}
 html body.mb681-teaching-dock #mb19-quick-dock.collapsed .mb19-dock-items>:not([data-dtool="laser"]){display:none!important}
-/* The boards share the first row with the menus. */
 #mb709-board-tabs .mb709-close:disabled{display:none!important}
-.bar>.top>#mb709-board-tabs{order:2;flex:1 1 250px;padding:0 0 0 12px;background:none}
-html body.mb669-active:not(.mb1708-mobile) .bar>.top:has(>#mb709-board-tabs)>.mb18-left-cluster{flex:0 1 auto!important}
-.bar>.top>#mb709-board-tabs .mb709-strip{min-width:66px}
 body.mb-signed-out #mb721-save-indicator[data-state=idle]{display:none!important}
 /* Wider system fonts must not push the boards into a second row of a tablet. */
 @media(max-width:1100px){html body.mb669-active:not(.mb1708-mobile) .bar>.top #mb669-menu#mb669-menu>button{padding-inline:5px!important}}
@@ -8068,7 +8064,7 @@ html body.mb1708-mobile:not(.mb-rm-tight) #wrap#wrap #mb18-page-pill{width:auto!
 html body.mb1708-mobile:not(.mb-rm-tight) #wrap#wrap #mb18-page-pill>button{flex:0 0 auto!important;width:36px!important;min-width:0!important}
 @media(max-width:379px){html body.mb1708-mobile:not(.mb-rm-tight) #wrap#wrap #mb18-page-pill>button{width:27px!important}}
 html body.mb1708-mobile:not(.mb-rm-tight) #wrap#wrap #mb18-page-count{flex:0 0 auto!important;padding:0 8px!important;font-size:12px!important}
-body.mb1708-mobile .bar>.top>#mb709-board-tabs{flex:1 0 100%;order:9;padding:2px 0}
+body.mb1708-mobile .bar>.top>#mb709-board-tabs{flex:1 0 100%;order:9;padding:2px 0;background:none}
 </style>
 <script id="mb-calm-board">
 (()=>{'use strict';
@@ -8080,11 +8076,11 @@ function arrangeRibbon(){
  const box=document.createElement('div');box.id='mb-ribbon-style';ribbon.append(box);box.append(colours,size);
  for(const label of ['Дублювати','Видалити']){const b=ribbon.querySelector('.mb669-tool[aria-label="'+label+'"]');if(b)box.append(b)}
 }
-// On a phone the boards are in «Меню», unless there is something to see there: several boards, a recording, a failed save or a pupil's request.
+// The row of boards, or of pages on a shared board, stands right above the canvas. On a phone it is in «Меню», unless there is something to see there: several tabs, a recording, a failed save or a pupil's request.
 function placeBoards(){
  const nav=$('mb709-board-tabs'),wrap=$('wrap'),top=document.querySelector('.bar>.top');if(!nav||!wrap||!top)return;
  if(watched!==nav){watched=nav;watch(nav,{childList:true,subtree:true,attributes:true,attributeFilter:['data-on','data-state','hidden']})}
- const shown=body.classList.contains('mb1708-mobile')&&(!('pages' in nav.dataset)&&nav.querySelectorAll('.mb709-tab').length>1||!!nav.querySelector('#mb-recorder[data-on],#mb721-save-indicator[data-state=error]:not([hidden]),#mb-students-open[data-asked]'));
+ const shown=!body.classList.contains('mb1708-mobile')||nav.querySelectorAll('.mb709-tab').length>1||!!nav.querySelector('#mb-recorder[data-on],#mb721-save-indicator[data-state=error]:not([hidden]),#mb-students-open[data-asked]');
  // An open name field would lose its text when moved.
  if(nav.querySelector('.mb709-name-edit'))return;
  if(shown){if(nav.nextElementSibling!==wrap)wrap.before(nav)}else if(nav.parentNode!==top)top.append(nav);
