@@ -88,6 +88,14 @@ export function lastingDecide(s,member,role){
  person.approved=true;person.role=role;person.email='';
  for(const m of s.members)if(m.person===person.id)m.role=role;
 }
+// Writing allowed to one pupil while only the teacher writes belongs to the person: a new sign-in gives a new seat,
+// not a new decision. It lasts until the teacher takes it back or chooses who writes anew.
+export function lastingWriting(s,member){
+ const person=s.people?.find(p=>p.id===member.person);if(!person)return;
+ for(const x of [person,...s.members.filter(m=>m.person===person.id)]){
+  if(member.writeDuring)x.writeDuring=member.writeDuring;else delete x.writeDuring;
+ }
+}
 export const lastingRow=(s,m)=>{const p=m.role==='pending'&&s.people?.find(x=>x.id===m.person);return p?{identity:p.sub?p.email||'акаунт Google':'без Google'}:{}};
 export const lastingPeople=s=>({people:(s.people||[]).filter(p=>p.approved&&p.sub!==s.lasting.subject).map(p=>({id:p.id,name:p.name,google:!!p.sub}))});
 

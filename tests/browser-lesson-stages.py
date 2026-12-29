@@ -267,6 +267,61 @@ try:
         open_lesson(teacher, other)
         ask.wait_for()
         assert not ask.get_by_role("button", name="Оновити завдання").count()
+
+        # Lines to write on and between columns make no part of their own, and a short stage fills the phone.
+        # What stands above the bottom of the pupil's board does not cover the end of a stage.
+        def line(n, x0, y0, x1, y1, **more):
+            return {"_id": n, "type": "line", "a": {"x": x0, "y": y0}, "b": {"x": x1, "y": y1}, "color": "#999999", "size": 1, **more}
+
+        rule, ruled, short = ({"lessonStage": s, "teacherOnly": s} for s in ("r1", "r2", "r3"))
+        things = [text(1, 60, 40, "Правило", **rule)] + [text(10 + r, 60, 100 + r * 62, f"Рядок {r + 1}: щоб розв’язати рівняння, перенесіть доданок в іншу частину зі знаком мінус", **rule) for r in range(9)]
+        for r in range(4):
+            for c, x in enumerate((60, 640)):
+                things += [text(40 + r * 2 + c, x, 1080 + r * 150, f"{r + c * 4 + 1}. 3x + {r} = 15", **ruled), line(60 + r * 2 + c, x, 1150 + r * 150, x + 500, 1150 + r * 150, **ruled)]
+        things += [line(90, 600, 1000, 600, 1720, **ruled), line(91, 60, 1800, 1140, 1800, **ruled)]
+        # Sides of a figure stay content although they are level and upright.
+        things += [text(95, 60, 2600, "Квадрат", **short)] + [line(96 + k, *p, **short) for k, p in enumerate(((60, 2700, 200, 2700), (200, 2700, 200, 2840), (200, 2840, 60, 2840), (60, 2840, 60, 2700)))]
+        blocks = [{"name": n, "x": 0, "y": 0, "w": 9, "h": 9, "stage": s} for n, s in (("Правило", "r1"), ("Практика", "r2"), ("Фігура", "r3"))]
+        other = call(action="create", teacherToken="fixture")
+        boss = {"room": other["room"], "token": other["token"]}
+        call(action="board-write", base=0, raw=json.dumps({"pi": 0, "pages": [things, []], "lessonV4": {"title": "", "grade": "", "goal": "", "pages": [{"title": "Урок", "notes": "", "blocks": blocks}, {"title": "Чернетка", "notes": ""}]}}), **boss)
+        seats = [call(action="join", room=other["room"], token=other["invite"])["token"] for _ in range(2)]
+        lead = member(browser, other, other["token"], "owner", viewport={"width": 1366, "height": 768})
+        laptop = member(browser, other, seats[0], "viewer", viewport={"width": 1366, "height": 768})
+        small = member(browser, other, seats[1], "viewer", viewport={"width": 390, "height": 780}, has_touch=True, is_mobile=True)
+        stage, count = lead.locator("#mb-stages .list button"), small.locator("#mb-block-steps span")
+        seen = lambda page: 390 / page.evaluate("mb311RoomBoard.presentationView().w")
+        on = lambda page, x, y: page.evaluate("([x,y])=>{const v=mb311RoomBoard.cursorView(),p=mb311RoomBoard.cursorProject({page:v.page,x,y});return v.top+p.y}", [x, y])
+        stage.nth(0).click()
+        wait_for(lambda: len(words(laptop)) == 10 and on(laptop, 60, 640) < laptop.locator("#mb-room-participant").bounding_box()["y"], laptop)
+        shot(laptop, "pravylo-uchen")
+        wait_for(lambda: len(words(small)) == 10, small)
+        small.wait_for_timeout(800)
+        assert not count.is_visible(), "lines too long for a phone come together, not one by one"
+        stage.nth(1).click()
+        wait_for(lambda: count.is_visible() and count.inner_text() == "1/2", small)
+        assert seen(small) > .55, seen(small)
+        shot(small, "praktyka-1")
+        small.locator("#mb-block-steps [data-step='1']").tap()
+        wait_for(lambda: count.inner_text() == "2/2", small)
+        assert seen(small) > .55, seen(small)
+        shot(small, "praktyka-2")
+        stage.nth(2).click()
+        wait_for(lambda: seen(small) > 1.1, small)
+        small.wait_for_timeout(800)
+        assert 140 < on(small, 60, 2600) and on(small, 60, 2840) < small.locator("#mb-room-participant").bounding_box()["y"]
+        shot(small, "figura")
+        # Going on from a short stage does not start the lesson again.
+        assert small.locator("#mb-block-steps [data-step='1']").is_disabled()
+
+        # The question about a page promises nothing that opening a stage takes away.
+        lead.evaluate("void mbBoardPages.deletePage()")
+        ask = lead.locator("#mb-action-dialog")
+        ask.wait_for()
+        assert "Скасувати" not in ask.inner_text() and ask.get_by_role("button", name="Видалити", exact=True).count()
+        shot(lead, "vydalennia")
+        ask.get_by_role("button", name="Не видаляти").click()
+        assert len(stored(boss)["pages"]) == 2
         browser.close()
     assert not errors, errors
 finally:

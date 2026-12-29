@@ -1302,7 +1302,8 @@ try:
         # A slow reply to the mode button must not swallow the click that admits the pupil.
         h.evaluate("()=>{const real=window.fetch;window.fetch=async(...a)=>{await new Promise(r=>setTimeout(r,400));return real(...a)}}")
         quick.locator('[data-set-mode=explain]').click(timeout=5000)
-        assert not access_state['modes']
+        # The same choice once more withdraws what was allowed, also to pupils who are away, and changes nothing else.
+        assert set(access_state['modes'])<={'demo'}
         assert access_state['before_approval']==0 and access_state['role']=='pending'
         quick.locator('[data-grant=viewer]').click(timeout=6000)
         g.wait_for_url(room_url,wait_until='domcontentloaded',timeout=15000)
@@ -1320,7 +1321,7 @@ try:
         assert access_state['role']=='editor'
         quick.locator('[data-set-mode=explain]').click(timeout=6000)
         verify_mode('explain')
-        assert access_state['modes']==['edit','demo']
+        assert access_state['modes']==['demo','edit','demo']
         print('PASS current mode, on-board indication, practice lets the admitted pupil write',flush=True)
         assert not access_state['allowed'] and set(access_state['media'])=={'video-state'}
         quick.locator('[data-video-grant=true]').click(timeout=6000)
