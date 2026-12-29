@@ -234,7 +234,20 @@ try:
         other.add_init_script("if(location.origin!=='null'){sessionStorage.setItem('mb310-room-session'," + json.dumps(json.dumps(session)) + ");" + copy.replace(json.dumps(raw), json.dumps(changed)) + "}window.WebSocket=undefined")
         page = other.new_page()
         page.goto(f"{base}/board.html?mbWorkspace={room['room'][:32]}&mbOnlineRoom={room['room']}")
-        wait(page, "document.querySelector('#mb311-sync-badge')?.textContent.includes('Конфлікт')", timeout=15000)
+        wait(page, "document.querySelector('#mb311-sync-badge')?.textContent.includes('Оновіть дошку')", timeout=15000)
+        # It says in words that writing has stopped, does not take new writing, and one button leads to the teacher's board.
+        stop = page.locator("#mb-room-stopped")
+        stop.wait_for()
+        assert "писати поки не можна" in stop.inner_text() and "Можна писати" not in page.inner_text("#mb311-sync-badge")
+        count = page.evaluate(COUNT)
+        line(page, 560)
+        assert page.evaluate(COUNT) == count
+        stop.get_by_role("button", name="Відкрити дошку вчителя").click()
+        page.locator("#mb-action-dialog button[type=submit]").click()
+        wait(page, "!document.querySelector('#mb-room-stopped')&&" + SAVED)
+        assert page.evaluate(COUNT) == 4
+        line(page, 560)
+        wait(page, COUNT + "===5&&" + SAVED)
         print("PASS boards and local copies of the previous version", flush=True)
         assert not errors, errors
         browser.close()

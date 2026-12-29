@@ -356,7 +356,7 @@ try:
             page.wait_for_timeout(1500)
             other.wait_for_function("y=>Math.abs(mb311RoomBoard.presentationView().y-y)<40", arg=view(page)["y"], timeout=6000)
         assert abs(view(teacher)["w"] - zoom) < 1, (zoom, view(teacher))
-        # A phone shows the written part large enough to read, and more of the board once something is added elsewhere.
+        # A phone shows the written part large enough to read, and goes where the teacher adds something.
         for page in (tablet, pupil):
             page.context.close()
         teacher.set_viewport_size({"width": 1366, "height": 768})
@@ -374,7 +374,8 @@ try:
         teacher.mouse.move(1290, 520, steps=8)
         teacher.mouse.up()
         phone.wait_for_function("JSON.parse(mb311RoomBoard.read()).pages[2].length===3", timeout=9000)
-        phone.wait_for_function(seen, timeout=9000)
+        phone.wait_for_function(seen.replace('.every(o', '.slice(-1).every(o'), timeout=9000)
+        assert view(phone)['w'] < 900
         print("PASS teacher and pupil see the same place", flush=True)
         browser.close()
     assert not errors, errors
