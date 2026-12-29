@@ -47,7 +47,11 @@ document.head.append($('style',{textContent:`
 #mb709-board-tabs [data-closed]>button[role=tab]{opacity:.6;font-style:italic}#mb709-board-tabs :is(.mb709-close,.mb709-plus)[hidden]{display:none!important}
 #mb-page-state{background:var(--mm-fill,#654db5);color:#fff}
 #mb-page-state [data-open]{background:#fff;color:#33246f}
-#mb-stages{position:absolute;z-index:18;top:10px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:2px;width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);box-shadow:0 4px 14px #0003;font:600 13px system-ui,sans-serif}
+#mb-stages{display:flex;align-items:center;gap:4px;flex:none;min-width:0;box-sizing:border-box;margin:5px 10px 0;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font:600 13px system-ui,sans-serif}
+#mb-stages+#wrap#wrap{margin-top:5px!important}
+html body.mb-lk-docked #mb-stages{margin-left:var(--lk-offset)}html body.mb-rm-docked #mb-stages{margin-left:var(--rm-left)}
+#mb-stages .turn{padding:3px 5px}#mb-stages .turn:disabled{opacity:.3;cursor:default}#mb-stages .turn[hidden],#mb-stages .again[hidden]{display:none}
+#mb-stages .again{box-shadow:inset 0 0 0 1px var(--accent)}#mb-stages .again{margin-left:auto}
 #mb-stages .list{position:relative;display:flex;gap:4px;min-width:0;overflow-x:auto;overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-x}#mb-stages .list::-webkit-scrollbar{display:none}
 #mb-stages button{flex:none;display:flex;align-items:center;gap:6px;max-width:240px;min-height:28px;box-sizing:border-box;padding:3px 11px;border:0;border-radius:7px;background:none;color:inherit;font:inherit;cursor:pointer;touch-action:pan-x;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #mb-stages button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#mb-stages svg{flex:none;width:15px;height:15px}
@@ -72,15 +76,16 @@ body:has(#mb-page-menu) :is(#mb-room-access,#mb311-sync-badge,#mb-room-places,#m
 #mb-teacher-only .below button{bottom:auto;top:calc(100% + 4px)}
 #mb-teacher-only .left button{left:auto;right:-2px}
 @media(pointer:coarse){#mb-teacher-only button{min-height:40px}}
-@media(max-width:700px){#mb-stages{top:44px;max-width:calc(100% - 16px)}#mb-stages button{max-width:60vw}#mb-teacher-only button{max-width:46vw}#mb-teacher-only button span{overflow:hidden;text-overflow:ellipsis}#mb-page-menu{right:6px;bottom:54px}#mb-page-state button{padding:6px 9px;white-space:nowrap}#mb-page-state{left:8px;transform:none;gap:6px;max-width:calc(100% - 66px)}}
+@media(max-width:700px){#mb-stages{margin:3px 3px 0}#mb-stages+#wrap#wrap{margin-top:3px!important}#mb-stages .list button{max-width:60vw}#mb-teacher-only button{max-width:46vw}#mb-teacher-only button span{overflow:hidden;text-overflow:ellipsis}#mb-page-menu{right:6px;bottom:54px}#mb-page-state button{padding:6px 9px;white-space:nowrap}#mb-page-state{left:8px;transform:none;gap:6px;max-width:calc(100% - 66px)}}
 @media(max-height:480px){#mb-page-menu{bottom:60px;max-height:calc(100% - 66px)}}
 @media(max-width:480px){#mb-page-menu{bottom:98px}#mb-page-state{font-size:12px}}
 `}));
 
 const good=b=>b&&typeof b.name==='string'&&[b.x,b.y,b.w,b.h].every(Number.isFinite)&&b.w>=1&&b.h>=1;
 const blocksOf=page=>page.blocks.filter(good).slice(0,MOST);
+const LEFT='M15 6l-6 6 6 6',RIGHT='M9 6l6 6-6 6';
 const steps=[],lastBlock=new Map(),lastStage=new Map();
-let frames=null,placing=0,tabs=null,naming=null,tap=0,gather=null;
+let frames=null,placing=0,tabs=null,naming=null,tap=0,gather=null,undo=null;
 let state=null,cover=null,menu=null,launch=null,renaming=-1,queued=0,drawn='',moving=false;
 
 function mark(changes){
@@ -113,7 +118,7 @@ function paintState(page){
   const title=cover.querySelector('strong');if(title.textContent!==page.title)title.textContent=page.title;
  }else{cover?.remove();cover=null}
 }
-// Stages of the lesson stand over the board by name. A tap opens a closed one to pupils and leads to an open one;
+// Stages of the lesson stand above the board by name, in a row of their own, so nothing written is under it. A tap opens a closed one to pupils and leads to an open one;
 // the first closed one says so in words. On a personal board there is nobody to open to, so a tap only leads.
 // A double tap changes the name and dragging changes the order.
 function paintStages(page){
@@ -122,11 +127,18 @@ function paintStages(page){
  if(moving)return;
  if(naming&&naming.page!==api.page)naming=null;
  if(!tabs){
-  tabs=$('div',{id:'mb-stages'},$('div',{className:'list'}));tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Етапи уроку');wrap.append(tabs);
+  const list=$('div',{className:'list'}),again=$('button',{type:'button',className:'again',hidden:true});
+  tabs=$('div',{id:'mb-stages'},list,turnButton(list,-1),turnButton(list,1),again);tabs.prepend(tabs.children[1]);
+  tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Етапи уроку');wrap.before(tabs);
+  again.onclick=()=>{const u=undo;undo=null;paintAgain();if(u&&u.page===api.page)u.back()};
+  list.onscroll=paintTurns;new ResizeObserver(paintTurns).observe(list);
+  // A mouse has only one wheel, and the row has only one way to go.
+  list.addEventListener('wheel',e=>{if(e.ctrlKey||Math.abs(e.deltaX)>Math.abs(e.deltaY)||list.scrollWidth<=list.clientWidth)return;e.preventDefault();list.scrollLeft+=e.deltaMode?e.deltaY*24:e.deltaY},{passive:false});
+  requestAnimationFrame(()=>requestAnimationFrame(()=>api.refit()));
   // A finger that has taken a stage moves it, and the row must not scroll under it.
   tabs.addEventListener('touchmove',e=>{if(moving&&e.cancelable)e.preventDefault()},{passive:false});tabs.oncontextmenu=e=>e.preventDefault();
  }
- const row=tabs.firstChild,next=shared?stages.find(b=>b.closed):null;let moved=false;
+ const row=rowOf(tabs),next=shared?stages.find(b=>b.closed):null;let moved=false;
  while(row.children.length>stages.length)row.lastChild.remove();
  stages.forEach((block,k)=>{
   const old=row.children[k],field=naming?.stage===block.stage,key=field?'field '+block.stage:[block.stage,block.name,!!block.closed,block===next,shared].join('\n');
@@ -141,6 +153,27 @@ function paintStages(page){
   b.title=what+'. Подвійне натискання змінює назву, перетягування змінює порядок';b.setAttribute('aria-label',what+': '+block.name);
  });
  if(moved)showTab(row,row.querySelector('[data-next]'));
+ paintAgain();paintTurns();
+}
+const rowOf=el=>el.querySelector('.list');
+// Arrows at both ends of the row while some names do not fit. On a phone a finger scrolls it.
+function turnButton(list,way){
+ const word=way<0?'Попередні етапи':'Наступні етапи',b=$('button',{type:'button',className:'turn',hidden:true,title:word,innerHTML:icon(way<0?LEFT:RIGHT)});
+ b.dataset.way=way;b.setAttribute('aria-label',word);
+ b.onclick=()=>list.scrollBy({left:way*Math.max(120,list.clientWidth*.7),behavior:'smooth'});return b;
+}
+function paintTurns(){
+ if(!tabs)return;
+ const list=rowOf(tabs),[back,ahead]=tabs.querySelectorAll('.turn'),shown=!back.hidden,room=list.clientWidth+(shown?back.offsetWidth+ahead.offsetWidth+8:0);
+ const over=!narrow.matches&&list.scrollWidth>room+1;
+ if(back.hidden===over)back.hidden=ahead.hidden=!over;
+ back.disabled=list.scrollLeft<=1;ahead.disabled=list.scrollLeft+list.clientWidth>=list.scrollWidth-1;
+}
+// One tap may show pupils something too early, so the way back stands beside it until the next step.
+function paintAgain(){
+ if(undo&&(undo.page!==api.page||undo.over()))undo=null;
+ const b=tabs?.querySelector('.again');if(!b)return;
+ b.hidden=!undo;if(undo&&b.title!==undo.title){b.textContent='Закрити знову';b.title=undo.title;b.setAttribute('aria-label',undo.title)}
 }
 // Only the row itself scrolls; the board under it stays.
 function showTab(row,b){
@@ -165,7 +198,7 @@ function stageButton(){
  b.onkeydown=e=>{
   if(e.key==='F2'){e.preventDefault();e.stopPropagation();rename();return}
   const step=e.shiftKey&&{ArrowLeft:-1,ArrowRight:1}[e.key];if(!step)return;
-  e.preventDefault();e.stopPropagation();const to=[...b.parentElement.children].indexOf(b)+step;if(drop(to))repaint()?.firstChild.children[to]?.focus();
+  e.preventDefault();e.stopPropagation();const to=[...b.parentElement.children].indexOf(b)+step;if(drop(to)){const now=repaint();if(now)rowOf(now).children[to]?.focus()};
  };
  // A mouse takes the stage as soon as it moves; a finger holds it first, because a swipe scrolls the row.
  b.onpointerdown=e=>{
@@ -194,10 +227,22 @@ function nameField(block){
 }
 function pickStage(stage){
  const block=blocksOf(api.list()[api.page]).find(b=>b.stage===stage);if(!block)return;
- if(block.closed&&api.shared)setStage(block,true);else showBlock(block,false);
+ if(block.closed&&api.shared)setStage(block,true);else{if(undo){undo=null;paintAgain()}showBlock(block,false)}
 }
 function setStage(block,open){
+ const before=api.view(),was=lastStage.get(api.page);
  if(!(open?api.openStage(block):api.closeStage(block)))return;
+ undo=null;
+ if(open&&api.shared){
+  const after=JSON.stringify(api.view()),{stage,name}=block,find=()=>blocksOf(api.list()[api.page]).find(b=>b.stage===stage);
+  undo={page:api.page,title:'Закрити знову: '+name,over:()=>find()?.closed!==false,back(){
+   const now=find();if(!now||!api.closeStage(now))return;
+   lastStage.set(api.page,was);lastBlock.delete(api.page);
+   // Both screens return to where they were, unless the teacher has already moved the board.
+   if(JSON.stringify(api.view())===after)api.backTo(before);
+   api.say('Етап «'+name+'» знову закрито.');window.mbRoomTouch?.();
+  }};
+ }
  if(open)lastStage.set(api.page,block.stage);
  if(open)lastBlock.set(api.page,blocksOf(api.list()[api.page]).findIndex(b=>b.stage===block.stage));
  api.say(open?'Етап «'+block.name+'» відкрито для учня.':'Етап «'+block.name+'» закрито.');window.mbRoomTouch?.();
@@ -281,7 +326,7 @@ function paintSteps(){
   const label=word+' блок'+(next?': '+next.name:'');if(b.title!==label){b.title=label;b.setAttribute('aria-label',label)}
  }
  const now=tabs&&stageAt(blocks)?.stage;
- if(tabs)for(const b of tabs.firstChild.children){if(b.dataset.stage===now)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')}
+ if(tabs)for(const b of rowOf(tabs).children){if(b.dataset.stage===now)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')}
  menu?.querySelectorAll('.go').forEach((b,k)=>{if(k===at)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')});
 }
 // Frames around answers and hints that pupils do not see, each with its button.
@@ -494,7 +539,7 @@ function pageTab(i){
  };
  open.ondblclick=()=>renamePage(i,item,open);
  open.onkeydown=e=>{if(e.key==='F2'){e.preventDefault();e.stopPropagation();renamePage(i,item,open)}};
- remove.onclick=()=>{if(i===api.page&&api.deletePage())window.mbRoomTouch?.()};
+ remove.onclick=async()=>{if(i===api.page&&await api.deletePage())window.mbRoomTouch?.()};
  return item;
 }
 function renamePage(i,item,open){

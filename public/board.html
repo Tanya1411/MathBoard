@@ -5290,6 +5290,8 @@ const ids=new Set(["mb154-button","mb154-student","mb976-practice-button", "mb98
 const normalize=s=>String(s||'').replace(/\s+/g,' ').trim();
 function prune(){
  for(const b of document.querySelectorAll('button')){
+   // Names of pages, boards and stages are the teacher's own words, whatever they are.
+   if(b.closest('#mb-stages,#mb709-board-tabs,#mb-page-menu,#mb-teacher-only'))continue;
    let label=normalize(b.firstChild?.nodeType===3?b.firstChild.textContent:b.textContent);
    if(ids.has(b.id)||labels.has(label)||['center','lessons','teacher'].includes(b.dataset.route))b.classList.add('mb53-content-hidden');
  }
@@ -8081,7 +8083,8 @@ function arrangeRibbon(){
 }
 // The row of boards, or of pages on a shared board, stands right above the canvas. On a phone it is in «Меню», unless there is something to see there: several tabs, a recording, a failed save or a pupil's request.
 function placeBoards(){
- const nav=$('mb709-board-tabs'),wrap=$('wrap'),top=document.querySelector('.bar>.top');if(!nav||!wrap||!top)return;
+ // The stages of the lesson, when there are any, are between the tabs and the canvas.
+ const nav=$('mb709-board-tabs'),wrap=$('mb-stages')||$('wrap'),top=document.querySelector('.bar>.top');if(!nav||!wrap||!top)return;
  if(watched!==nav){watched=nav;watch(nav,{childList:true,subtree:true,attributes:true,attributeFilter:['data-on','data-state','hidden']})}
  const shown=!body.classList.contains('mb1708-mobile')||nav.querySelectorAll('.mb709-tab').length>1||!!nav.querySelector('#mb-recorder[data-on],#mb721-save-indicator[data-state=error]:not([hidden]),#mb-students-open[data-asked]');
  // An open name field would lose its text when moved.

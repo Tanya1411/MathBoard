@@ -436,6 +436,16 @@ try:
         assert row() == ["Розминка", "Відкрити: Правило", "Разом"], row()
         wait_for(lambda: current() == ["Розминка"], teacher)
         assert names(pupil) == ["Розминка"]
+        # Opened too early: one tap closes it again, and the button is gone with the next step.
+        again = teacher.locator("#mb-stages .again")
+        again.click()
+        wait_for(lambda: pens(pupil) == [] and names(pupil) == [], pupil)
+        assert row() == ["Відкрити: Розминка", "Правило", "Разом"] and not again.is_visible(), row()
+        ahead.click()
+        wait_for(lambda: len(pens(pupil)) == 1, pupil)
+        # The row takes its own place: nothing on the board is under it.
+        strip, board = [teacher.locator(s).bounding_box() for s in ("#mb-stages", "#wrap")]
+        assert strip["y"] + strip["height"] <= board["y"], (strip, board)
         # The save badge does not cover what the board says about it.
         said, badge = [teacher.locator(s).bounding_box() for s in ("#msg", "#mb311-sync-badge")]
         assert said["x"] + said["width"] < badge["x"] or said["y"] + said["height"] < badge["y"], (said, badge)
