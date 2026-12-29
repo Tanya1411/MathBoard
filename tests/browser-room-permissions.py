@@ -1289,7 +1289,8 @@ try:
             assert active.locator('small').is_visible() and 'Увімкнено' in active.inner_text()
             assert quick.locator('[data-set-mode][aria-pressed=false] small:visible').count()==0
             assert quick.locator('[data-mode-choices]').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
-            assert quick.locator('[data-mode-hint]').is_visible()
+            # The pressed button says it all; the line below appears only for exceptions.
+            assert not quick.locator('[data-mode-hint]').is_visible()
             # Compare the buttons in a single frame, including the moment the check mark changes.
             styles=quick.locator('[data-set-mode]').evaluate_all('''buttons=>Object.fromEntries(buttons.map(b=>{
                 const css=getComputedStyle(b);
@@ -1325,6 +1326,8 @@ try:
         print('PASS current mode, on-board indication, practice lets the admitted pupil write',flush=True)
         assert not access_state['allowed'] and set(access_state['media'])=={'video-state'}
         quick.locator('[data-video-grant=true]').click(timeout=6000)
+        quick.locator('[data-video-grant=true]').wait_for(state='detached',timeout=6000)
+        quick.locator('[data-row-more]').click(timeout=6000)
         quick.locator('[data-video-grant=false]').wait_for(timeout=6000)
         assert access_state['allowed'] and access_state['media'].count('video-admit')==1
         h.keyboard.press('Escape')
@@ -1452,7 +1455,7 @@ try:
             waiting.click(timeout=5000)
             row=panel.locator('[data-members] [data-waiting]')
             row.wait_for(state='visible',timeout=6000)
-            assert 'Сокіл' in row.inner_text() and 'Учасник 1' in row.text_content()
+            assert 'Сокіл' in row.inner_text() and 'Учасник 1' not in row.text_content()
             row.locator('[data-grant=editor]').click(timeout=5000)
             panel.locator('[data-waiting]').wait_for(state='detached',timeout=6000)
             assert panel.locator('[data-set-mode=explain]').get_attribute('aria-pressed')=='true'
@@ -1494,6 +1497,8 @@ try:
 
             # Feed transient cursor events to the real renderer, without opening network sockets.
             names=panel.locator('[data-cursor-names]')
+            assert not names.is_visible()
+            panel.locator('[data-more] summary').click()
             assert names.is_visible() and names.is_checked()
             host.evaluate("""() => {
               window.WebSocket=class {

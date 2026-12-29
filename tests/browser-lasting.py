@@ -202,7 +202,35 @@ try:
             objects(page, 1)
             assert page.locator("#mb-lasting-entry").count() == 0
             page.wait_for_timeout(800)
-        board.locator("#mb310-rooms [data-people] summary", has_text="Мають доступ до дошки: 2").wait_for()
+        present = board.locator("#mb310-rooms [data-members] li")
+        board.wait_for_function("document.querySelectorAll('#mb310-rooms [data-members] li:not([data-waiting])').length===2")
+        assert not board.locator("#mb310-rooms [data-people]").is_visible(), "everyone with access is on the board"
+        # A reload takes a new seat, and the pupil still has one row.
+        for _ in range(2):
+            pupils[0].reload(wait_until="domcontentloaded")
+            pupils[0].wait_for_function(READY, timeout=20000)
+            objects(pupils[0], 1)
+        board.wait_for_timeout(3500)
+        assert present.count() == 2, present.all_inner_texts()
+        assert "Учасник" not in " ".join(present.all_inner_texts())
+        assert not board.locator("#mb310-rooms [data-mode-hint]").is_visible()
+        fits = "(e=>e.scrollHeight<=e.clientHeight+1&&e.scrollWidth<=e.clientWidth+1)"
+        assert board.locator("#mb310-rooms").evaluate(fits), "two pupils need no scrolling"
+        shot(board, "access")
+        # Renaming and taking access away wait behind «⋯», which stays open while the list refreshes.
+        row = present.filter(has_text="Оля Коваль")
+        assert not row.get_by_role("button", name="Перейменувати").is_visible()
+        row.get_by_role("button", name="Ще дії").click()
+        shot(board, "access-more")
+        row.get_by_role("button", name="Лише перегляд").click()
+        row.get_by_role("button", name="Дозволити писати").click()
+        row.get_by_role("button", name="Лише перегляд").wait_for()
+        assert row.get_by_role("button", name="Перейменувати").is_visible()
+        assert row.get_by_role("button", name="Забрати доступ").is_visible()
+        board.set_viewport_size({"width": 390, "height": 844})
+        shot(board, "access-phone")
+        assert board.locator("#mb310-rooms").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+        board.set_viewport_size({"width": 1366, "height": 768})
         board.locator("#mb310-rooms [data-dismiss]").click()
         draw(pupils[0], 220)
         objects(board, 2)
@@ -229,7 +257,7 @@ try:
         board.wait_for_function("document.querySelector('#mb310-rooms [data-link]').value")
         assert board.locator("#mb310-rooms [data-link]").input_value() == links["Група 8-А"]
         assert not board.locator("#mb310-rooms [data-close]").is_visible()
-        assert "Постійне посилання" in board.locator("[data-room-invite-status]").inner_text()
+        assert "Посилання постійне" in board.locator("[data-room-entry-hint]").inner_text()
         shot(board, "room")
         address = pupils[0].url
         board.close()
@@ -266,11 +294,12 @@ try:
         sign_in(tablet, "Оля Коваль")
         objects(tablet, 3)
         board.locator("#mb-room-access").click()
-        board.locator("#mb310-rooms [data-people] summary").click()
+        present = board.locator("#mb310-rooms [data-members] li")
+        present.filter(has_text="Оля Коваль").get_by_role("button", name="Ще дії").click()
         shot(board, "people-with-access")
         board.get_by_role("button", name="Забрати доступ: Оля Коваль").click()
         board.locator("#mb-action-dialog").get_by_role("button", name="Продовжити").click()
-        board.locator("#mb310-rooms [data-people] summary", has_text="Мають доступ до дошки: 1").wait_for()
+        present.filter(has_text="Оля Коваль").wait_for(state="detached")
         tablet.get_by_text("Доступ до цієї дошки завершено.").wait_for(timeout=15000)
         tablet.close()
 

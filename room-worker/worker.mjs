@@ -884,6 +884,6 @@ export class Room {
   member.seen=now;await this.storage.put('room',s);
   return json({room:s.id,kind:s.kind||'standard',expires:s.expires,...policy(s,member),progress:taskProgress(s,await this.boards.read()),...(s.permanent&&member.role==='owner'?lastingPeople(s):{}),
    members:s.members.map(m=>({id:m.id,label:m.label,role:roleOf(m),online:now-m.seen<LIVE,me:m===member,
-    ...(member.role==='owner'?{alias:m.alias||'',canEdit:mayWrite(s,m),requested:wantsEdit(s,m),...lastingRow(s,m)}:{})}))});
+    ...(member.role==='owner'?{alias:m.alias||'',canEdit:mayWrite(s,m),requested:wantsEdit(s,m),...(m.person?{person:m.person}:{}),...lastingRow(s,m)}:{})}))});
  })}
 }
