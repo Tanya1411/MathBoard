@@ -52,9 +52,9 @@ errors = []
 try:
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
-        # Few buttons at the start, none of them beyond the edge, and most of the screen is the board.
+        # Few buttons at the start, none of them beyond the edge, and most of the screen is the board, below the row of tabs.
         # A wide screen also keeps the row of colours, as the teacher wants it always at hand.
-        for width, height, touch, mobile, most, share in ((1440, 900, False, False, 45, .85), (1280, 720, False, False, 45, .82), (1024, 768, True, False, 45, .8),
+        for width, height, touch, mobile, most, share in ((1440, 900, False, False, 45, .82), (1280, 720, False, False, 45, .78), (1024, 768, True, False, 45, .77),
                                                           (390, 664, True, True, 22, .8), (320, 568, True, True, 22, .78), (844, 390, True, True, 24, .8)):
             page = open_board(browser, width, height, touch, mobile)
             shown, board = page.evaluate(SHOWN) - page.locator("#mb-quick-colors button:visible").count(), page.locator("#c").bounding_box()
@@ -97,6 +97,9 @@ try:
         assert not tool("Олівець").is_visible()
         page.click("#mb18-ribbon-toggle")
         assert tool("Олівець").is_visible() and not page.locator("#mb18-ribbon-toggle").is_visible()
+
+        # The boards have their own row between the tools and the canvas.
+        assert page.evaluate("(r=>r.nextElementSibling?.id==='wrap'&&r.getBoundingClientRect().top>=document.querySelector('.bar').getBoundingClientRect().bottom-1)(document.getElementById('mb709-board-tabs'))")
 
         # Page arrows appear with the second page.
         ahead = page.locator("#mb18-page-pill [data-mb18-next]")

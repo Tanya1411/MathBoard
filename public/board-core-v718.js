@@ -14386,7 +14386,7 @@ window.mbRelease112={algebra198,arithmetic193,applied188,mb233Valid,mb228Sequenc
  function mb709Style(){const style=document.createElement('style');style.textContent=`
     #mb709-board-tabs{display:flex;align-items:center;flex:0 0 auto;min-width:0;gap:5px;padding:3px 9px 0;margin:0;background:var(--bg,#f2f6fb);box-sizing:border-box}
     #mb709-board-tabs .mb709-strip{display:flex;flex:0 1 auto;min-width:0;gap:4px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;white-space:nowrap}
-    #mb709-board-tabs .mb709-tab{display:flex;flex:none;min-width:0;max-width:210px;align-items:center;border:1px solid var(--line,#cad9e9);border-radius:8px 8px 3px 3px;background:var(--panel,#fff);color:var(--ink,#151525)}
+    #mb709-board-tabs .mb709-tab{display:flex;flex:0 1 auto;min-width:110px;max-width:340px;align-items:center;border:1px solid var(--line,#cad9e9);border-radius:8px 8px 3px 3px;background:var(--panel,#fff);color:var(--ink,#151525)}
     #mb709-board-tabs .mb709-tab[data-active=true]{background:color-mix(in srgb,var(--accent) 24%,transparent);border-color:var(--accent,#a5b4fc);color:var(--ink,#153f66)}
     #mb709-board-tabs button{font:inherit;font-size:12px;min-height:30px;box-sizing:border-box;margin:0;color:inherit}
     #mb709-board-tabs .mb709-tab button{border:0;background:transparent;box-shadow:none;padding:4px 8px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -14406,7 +14406,7 @@ window.mbRelease112={algebra198,arithmetic193,applied188,mb233Valid,mb228Sequenc
     .mb710-close-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:18px}.mb710-close-actions button{min-height:40px;padding:8px 10px;font:inherit;font-size:13px;line-height:1.3;border:1px solid var(--line,#cad9e9);border-radius:9px;background:transparent;color:inherit;cursor:pointer}.mb710-close-actions [data-primary]{grid-column:1/-1;border-color:var(--accent,#a5b4fc);background:color-mix(in srgb,var(--accent) 24%,transparent);font-weight:600}.mb710-close-actions button:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 22%,transparent);border-color:var(--accent,#a5b4fc)}.mb710-close-actions button:disabled{opacity:.55;cursor:wait}
     @media(max-width:480px){.mb710-close-dialog{padding:16px}.mb710-close-actions button{min-height:44px}}
     body.lesson-presenting #mb709-board-tabs,body.mb128-student-mode #mb709-board-tabs,body.mb939-classroom #mb709-board-tabs,body[data-mb141-layout=focus] #mb709-board-tabs{display:none!important}
-    @media(max-width:700px){#mb709-board-tabs{padding:2px 4px 0;gap:3px}#mb709-board-tabs .mb709-tab{max-width:148px}#mb709-board-tabs button{min-height:34px}}
+    @media(max-width:700px){#mb709-board-tabs{padding:2px 4px 0;gap:3px}#mb709-board-tabs .mb709-tab{flex:none;min-width:0;max-width:148px}#mb709-board-tabs button{min-height:34px}}
    `;document.head.append(style)}
  // v709: personal board documents, not pages of one document.
  (function mb709BoardTabs(){
