@@ -215,7 +215,15 @@ try:
         tab(teacher, "Домашня робота").click()
         shows(pupil, "Домашня робота", 4)
         assert teacher.locator("#mb709-board-tabs .mb709-close:visible").count() == 1 and not pupil.locator("#mb709-board-tabs .mb709-close:visible").count()
+        # A page with something on it is not deleted by one accidental tap; an empty one goes at once.
+        ask = teacher.locator("#mb-action-dialog")
         teacher.click("#mb709-board-tabs .mb709-close:visible")
+        assert "Домашня робота" in ask.inner_text()
+        ask.get_by_role("button", name="Скасувати").click()
+        ask.wait_for(state="detached")
+        assert len(titles(teacher)) == 4
+        teacher.click("#mb709-board-tabs .mb709-close:visible")
+        ask.get_by_role("button", name="Підтвердити").click()
         pupil.wait_for_function("document.querySelectorAll('#mb709-board-tabs [role=tab]').length===3")
         teacher.wait_for_timeout(500)
         teacher.keyboard.press("Control+z")

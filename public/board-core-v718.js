@@ -806,6 +806,12 @@ function redoOld(){if(redo.length){var u=redo.pop();if(u.type==='curve')u.ref.fo
 document.getElementById('dash').onchange=function(e){dash=e.target.checked};
 document.getElementById('fillc').onchange=function(e){fillOn=e.target.checked};
 var mb992PageChange;
+// A page of a shared board is a lesson that others see too: with something on it, its removal is worth a question.
+async function mbDeletePage(){
+ const page=items;
+ if(mbOnlineBoard&&pages.length>1&&page.length&&!await window.mbDialogs.confirm('Видалити сторінку «'+(mbPageMeta(pi)?.title||'Сторінка '+(pi+1))+'» з усіма записами? Вона зникне і в учнів. Повернути її можна кнопкою «Скасувати».'))return false;
+ return items===page&&mb992PageChange('delete');
+}
 function showPage(n){globalThis.window?.mb645Drag?.cancel();window.mb19?.finishStickyText?.();commitText();pages[pi]=items;pi=n;items=pages[n];redo=[];sel=null;document.getElementById('pg').textContent=(pi+1)+' / '+pages.length;draw();if(window.mathboardStandardGraphs)window.mathboardStandardGraphs.refresh()}
 document.getElementById('pprev').onclick=function(){if(pi>0)showPage(pi-1)};
 document.getElementById('pnext').onclick=function(){if(pi<pages.length-1)showPage(pi+1)};
@@ -2313,7 +2319,7 @@ cv.addEventListener('dblclick',function(e){if(tool==='formula')return;var h=hit(
  function mkb(label,fn,parent){var b=document.createElement('button');b.textContent=label;b.onclick=fn;parent.appendChild(b);return b}
  var pgI=$('padd').parentNode,flI=$('save').parentNode;
  mkb('Дублювати',function(){mb992PageChange('duplicate')},pgI);
- mkb('Видалити',function(){mb992PageChange('delete')},pgI);
+ mkb('Видалити',function(){void mbDeletePage()},pgI);
  $('save').onclick=exportPng;
  mkb('Зберегти урок (.json)',mb629ExportJson,flI);
  const lf=document.createElement('input');lf.type='file';lf.multiple=true;lf.hidden=true;document.body.appendChild(lf);
@@ -2559,9 +2565,10 @@ function initBoardV3(){
     if(pages.length<=1){msg.textContent='Останню сторінку не можна видалити. Її можна очистити.';return}
     var index=pages.indexOf(card.mbPage);if(index<0)return;
     if(index!==pi)showPage(index);
-    var deleted=mb992PageChange('delete');
-    var focusCard=deleted?cards.querySelector('.page-card.active'):card;
-    focusCard?.querySelector('.mb1702-page-open')?.focus({preventScroll:true});
+    mbDeletePage().then(function(deleted){
+      var focusCard=deleted?cards.querySelector('.page-card.active'):card;
+      focusCard?.querySelector('.mb1702-page-open')?.focus({preventScroll:true});
+    });
   },true);
   cards.addEventListener('scroll',mbQueueThumbs,{passive:true});window.addEventListener('resize',mbQueueThumbs);
   if(typeof ResizeObserver!=='undefined')new ResizeObserver(mbQueueThumbs).observe(cards);
@@ -2572,7 +2579,7 @@ function initBoardV3(){
     pages.forEach(function(pg,i){
       var card=mbPageCards.get(pg);if(!card){card=document.createElement('div');card.className='page-card';card.setAttribute('role','group');card.tabIndex=-1;card.mbPage=pg;card.dataset.preview='pending';
         var thumb=document.createElement('canvas');thumb.className='page-thumb';thumb.width=1;thumb.height=1;thumb.setAttribute('aria-hidden','true');
-        var meta=document.createElement('span');meta.className='page-card-meta';var label=document.createElement('span');label.className='page-card-name';var itemsCount=document.createElement('span');itemsCount.className='page-card-count';meta.append(label,itemsCount);var opener=document.createElement('button');opener.type='button';opener.className='mb1702-page-open';opener.append(thumb,meta);var del=document.createElement('button');del.type='button';del.className='mb1702-page-delete';del.textContent='×';del.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();if(!mb1702PagesAllowed()||pages.length<=1)return;var index=pages.indexOf(card.mbPage);if(index<0)return;if(index!==pi)showPage(index);mb992PageChange('delete')});del.addEventListener('dblclick',function(e){e.stopPropagation()});card.append(opener,del);
+        var meta=document.createElement('span');meta.className='page-card-meta';var label=document.createElement('span');label.className='page-card-name';var itemsCount=document.createElement('span');itemsCount.className='page-card-count';meta.append(label,itemsCount);var opener=document.createElement('button');opener.type='button';opener.className='mb1702-page-open';opener.append(thumb,meta);var del=document.createElement('button');del.type='button';del.className='mb1702-page-delete';del.textContent='×';del.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();if(!mb1702PagesAllowed()||pages.length<=1)return;var index=pages.indexOf(card.mbPage);if(index<0)return;if(index!==pi)showPage(index);void mbDeletePage()});del.addEventListener('dblclick',function(e){e.stopPropagation()});card.append(opener,del);
         card.addEventListener('click',function(){var index=pages.indexOf(card.mbPage);if(index>=0){showPage(index);refreshInspector();card.querySelector('.mb1702-page-open')?.focus({preventScroll:true})}});mbPageCards.set(pg,card);
       }
       card.classList.toggle('active',i===pi);if(i===pi)card.setAttribute('aria-current','page');else card.removeAttribute('aria-current');card.setAttribute('aria-label','Відкрити сторінку '+(i+1));
@@ -4385,7 +4392,7 @@ q('[data-up]').onclick=()=>move(-1);q('[data-down]').onclick=()=>move(1);q('[dat
   });
   const plus=document.createElement('button');plus.type='button';plus.className='mb-page-grid-add';plus.textContent='+';plus.title='Додати сторінку в кінець';plus.setAttribute('aria-label',plus.title);plus.disabled=pages.length>=150;plus.onclick=()=>change('add',pages[pages.length-1]);og.append(plus);selection();
  }
- async function change(kind,target){const list=kind==='add'?[target||pages.find(p=>chosen.has(p))||pages[pi]]:pages.filter(p=>chosen.has(p));if(!list.length||kind==='delete'&&list.length>=pages.length)return;if(mbOnlineBoard&&kind==='delete'&&list.length>1&&!await window.mbDialogs.confirm('Видалити вибрані сторінки ('+list.length+') для всіх учасників?'))return;if(!overview.open||list.some(p=>!pages.includes(p)))return;if(kind!=='delete'&&pages.length+list.length>150)return;
+ async function change(kind,target){const list=kind==='add'?[target||pages.find(p=>chosen.has(p))||pages[pi]]:pages.filter(p=>chosen.has(p));if(!list.length||kind==='delete'&&list.length>=pages.length)return;if(mbOnlineBoard&&kind==='delete'&&(list.length>1||list[0].length)&&!await window.mbDialogs.confirm(list.length>1?'Видалити вибрані сторінки ('+list.length+') для всіх учасників?':'Видалити вибрану сторінку для всіх учасників?'))return;if(!overview.open||list.some(p=>!pages.includes(p)))return;if(kind!=='delete'&&pages.length+list.length>150)return;
   const scroll=og.scrollTop;overview.close();if(!mb1702PagesAllowed())return;let failed=false;const result=[];
   for(const p of list){const i=pages.indexOf(p);if(i<0)continue;if(i!==pi)showPage(i);if(mb992PageChange(kind)){if(kind!=='delete')result.push(pages[pi]);}else{failed=true;break;}}
   chosen.clear();(result.length?result:[pages[pi]]).forEach(p=>chosen.add(p));anchor=pages[pi];if(!mb1702PagesAllowed())return;overview.showModal();renderOverview();og.scrollTop=scroll;oq('footer span').textContent=failed?'Не всі дії виконано. '+msg.textContent:'';
@@ -14733,6 +14740,7 @@ function mbLeansOn(o,set,byId){
 }
 // Answers and hints beside a task: `teacherOnly` holds a mark shared by the objects that were hidden together.
 // room-worker/pages.mjs keeps them away from pupils.
+const mbIsStage=key=>(mbPageMeta()?.blocks||[]).some(b=>b?.stage===key);
 const mbHiddenKey=o=>o.teacherOnly===true?'#'+o._id:o.teacherOnly;
 // Hidden objects of the open page and the rectangle each set of them takes.
 function mbHiddenBoxes(){
@@ -14773,11 +14781,13 @@ const mbPlainBlock=({closed,...b})=>b;
 // The room does not send them to a pupil; should one arrive all the same, the pupil's board does not draw it.
 {const shown=layerHidden;layerHidden=function(it,seen){return !!it?.teacherOnly&&(!!window.mbPupil||mbForVideo||document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom'))||shown(it,seen)}}
 // Pages of the lesson for public/board-pages.js: what pupils see, what they may change, and named places on a page.
+let mbFirstView='';
 window.mbBoardPages={
  get page(){return pi},
  list(){mbBoardV3?.ensureLessonPages();return pages.map((pg,i)=>{const m=mbPageMeta(i)||{};return {title:m.title||'Сторінка '+(i+1),closed:m.access==='closed',locked:m.studentLocked===true,blocks:this.blocks(i,m),objects:pg.length,hidden:pg.some(o=>o.teacherOnly)}})},
  // A block is a named rectangle of the page in board units. A stage of the lesson is a block with objects of its own
  // (`stage` is their mark, `lessonStage`), so it is always where they are; it is closed while pupils do not see them.
+ // An answer hidden inside a stage has a mark of its own and waits for its own button when the stage is open.
  blocks(i,m){
   if(!Array.isArray(m.blocks))return [];
   return m.blocks.flatMap(b=>{
@@ -14785,7 +14795,7 @@ window.mbBoardPages={
    const own=pages[i].filter(o=>o.lessonStage===b.stage);if(!own.length)return [];
    const sets=new Map();if(i===pi)for(const o of own){let q;try{q=bbox(o)}catch{}if(q&&q.every(Number.isFinite))mbAddBox(sets,'',q)}
    const q=sets.get(''),place=q?{x:Math.round(q[0]-20),y:Math.round(q[1]-20),w:Math.round(q[2]-q[0]+40),h:Math.round(q[3]-q[1]+40)}:{};
-   return [{...b,...place,closed:own.some(o=>o.teacherOnly)}];
+   return [{...b,...place,closed:own.some(o=>o.teacherOnly===b.stage)}];
   });
  },
  shared:mbOnlineBoard,
@@ -14811,7 +14821,9 @@ window.mbBoardPages={
   commitText();commitHist();
   const set=new Set(list.filter(o=>items.includes(o))),byId=new Map(items.map(o=>[o._id,o]));if(!set.size)return false;
   for(let grew=true;grew;){grew=false;for(const o of items)if(!set.has(o)&&mbLeansOn(o,set,byId).size){set.add(o);grew=true}}
-  const key=stage?.stage||mbGroupId();for(const o of set)o.teacherOnly=key;
+  // Answers already hidden inside a stage stay hidden when it opens, unless there is nothing else in it.
+  const key=stage?.stage||mbGroupId(),answer=o=>stage&&o.teacherOnly&&!mbIsStage(o.teacherOnly),own=[...set].some(o=>!answer(o));
+  for(const o of set)if(!own||!answer(o))o.teacherOnly=key;
   if(stage){
    for(const o of set)o.lessonStage=key;
    if(!stage.stage){const m=mbPageMeta();m.blocks=[...this.blocks(pi,m).map(mbPlainBlock),{name:stage.name,x:0,y:0,w:1,h:1,stage:key}];m.blocks=this.blocks(pi,m).map(mbPlainBlock)}
@@ -14825,18 +14837,24 @@ window.mbBoardPages={
  // Opens a stage to pupils and brings it to the screen, theirs too, unless all of it is already there.
  openStage(block){
   if(!this.reveal(new Set([block.stage])))return false;
-  const v=this.screen();if(v&&(block.x<v.x-v.w/2||block.y<v.y-v.h/2||block.x+block.w>v.x+v.w/2||block.y+block.h>v.y+v.h/2))this.showBlock(block);
+  // The buttons at the bottom cover a part of the board.
+  const v=this.screen();if(v&&(block.x<v.x-v.w/2||block.y<v.y-v.h/2||block.x+block.w>v.x+v.w/2||block.y+block.h>v.y+v.h/2-60/viewZoom))this.showBlock(block);
   return true;
  },
  reveal(keys){
   if(!this.owner())return false;
   commitText();commitHist();
-  const list=items.filter(o=>o.teacherOnly&&keys.has(mbHiddenKey(o)));for(const o of list)delete o.teacherOnly;
+  const list=items.filter(o=>o.teacherOnly&&keys.has(mbHiddenKey(o))),later=new Set(this.blocks(pi,mbPageMeta()||{}).filter(b=>b?.stage&&b.closed&&!keys.has(b.stage)).map(b=>b.stage));
+  // An answer of a stage that is still closed comes with the stage.
+  let waits=0;for(const o of list)if(later.has(o.lessonStage)){o.teacherOnly=o.lessonStage;waits++}else delete o.teacherOnly;
   // Pupils work with what they were shown, so on a shared board undo must not take it away from them.
   if(mbOnlineBoard)mbForgetSteps();else{redo=[];commitHist()}
-  this.changed();msg.textContent='Учень це бачить.';return list.length>0;
+  this.changed();msg.textContent=waits?'Учень побачить це разом з етапом.':'Учень це бачить.';return list.length>0;
  },
  changed(){draw();window.mathboardRefreshInspector?.();window.mathboardRefreshPageStrip?.();window.dispatchEvent(new Event('mb-pages'))},
+ // The place on the board, to come back to it.
+ view(){return {page:pi,z:viewZoom,x:viewPanX,y:viewPanY}},
+ backTo(v){return v.page===pi&&!mb619PointerBusy()&&mb619ApplyView(v)},
  // Several selected objects that pupils see, and where they are on the screen.
  picked(){
   if(!this.shared||!this.owner()||!W||!H||!v917Group?.active()||mb619PointerBusy()||document.body.matches('.lesson-presenting,.mb939-classroom,.mb128-student-mode'))return null;
@@ -14874,7 +14892,7 @@ window.mbBoardPages={
  // The same steps as with a card in the strip of pages.
  openPage(i){if(!Number.isInteger(i)||i<0||i>=pages.length)return false;if(i!==pi)showPage(i);window.mathboardRefreshInspector?.();return true},
  addPage(){return mb992PageChange('add')},
- deletePage(){return mb992PageChange('delete')},
+ deletePage(){return mbDeletePage()},
  rename(i,title){
   if(!mb618PageEditingAllowed())return false;
   commitText();clearTimeout(htm);commitHist();mbBoardV3.ensureLessonPages();const m=mbPageMeta(i);if(!m)return false;
@@ -14895,8 +14913,10 @@ window.mbBoardPages={
  // A page with blocks opens at its first one: the view left from another page may show an empty place here.
  showFirst(){
   const m=mbPageMeta(),b=m&&this.blocks(pi,m).find(b=>b&&typeof b.name==='string'&&[b.x,b.y,b.w,b.h].every(Number.isFinite)&&b.w>=1&&b.h>=1);
-  return !!b&&this.showBlock(b);
+  const shown=!!b&&this.showBlock(b);if(shown)mbFirstView=JSON.stringify(this.view());return shown;
  },
+ // The row of stages takes some height after the page is shown. Nobody has moved the board yet, so the first block fits in again.
+ refit(){if(mbFirstView&&mbFirstView===JSON.stringify(this.view()))this.showFirst()},
  card(i){return document.querySelectorAll('.page-cards>.page-card')[i]||null},
  say(text){msg.textContent=text}
 };
