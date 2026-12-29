@@ -150,6 +150,22 @@ try:
         draw(board, 130)
         objects(board, 1)
 
+        # The address opened in another tab, or after the browser was closed: a signed-in teacher is back on the board at once.
+        again = teacher.new_page()
+        again.goto(board.url, wait_until="domcontentloaded")
+        again.wait_for_function(READY, timeout=20000)
+        again.wait_for_function(SAVED, timeout=20000)
+        objects(again, 1)
+        again.close()
+        # Without the sign-in the board says that it is cut off, so nobody teaches a lesson into nothing.
+        alone = teacher.new_page()
+        alone.add_init_script("sessionStorage.removeItem('mb-teacher-session-v1')")
+        alone.goto(board.url, wait_until="domcontentloaded")
+        alone.locator("#mb-room-stopped").get_by_role("button", name="Повернутися на дошку").wait_for()
+        assert "бачите лише ви" in alone.locator("#mb-room-stopped").inner_text()
+        shot(alone, "vidiednano")
+        alone.close()
+
         # Two pupils of the group open one link: one signs in with Google, the other has no account.
         pupils = []
         for width, height in ((1024, 768), (390, 844)):

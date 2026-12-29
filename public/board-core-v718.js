@@ -2301,8 +2301,9 @@ cv.addEventListener('dblclick',function(e){if(tool==='formula')return;var h=hit(
    if(JSON.parse(raw)?.format==='mathboard-lesson-import-v1'){reader.open(file);return}
    if(window.mbPupil)throw Error('Урок на спільній дошці відкриває вчитель.');
    mbValidateLesson(raw);
-   const way=await window.mbDialogs.openLesson();
+   const same=window.mb336Packages.lessonOnBoard(raw),way=await window.mbDialogs.openLesson(same);
    if(!way||ticket!==mb617LessonRead)return;
+   if(way==='update'){const n=window.mb336Packages.updateLesson(raw);msg.textContent='Завдання оновлено, сторінок: '+n+'. Повернути попередні: Ctrl+Z або «Скасувати».';window.mbRoomTouch?.();return}
    if(way==='append')msg.textContent='Додано сторінок: '+window.mb336Packages.appendLesson(raw)+'.';
    else if(mbLoadLesson(raw,true)){window.mbBoardPages?.showFirst();msg.textContent='Урок відкрито'}
   }catch(e){if(ticket===mb617LessonRead)mbFileError(e instanceof SyntaxError?'Файл JSON пошкоджений або має інший формат.':'Не вдалося відкрити файл. '+e.message)}
@@ -5122,7 +5123,132 @@ function appendLesson(raw,intoEmpty=false){
  window.mathboardRefreshPageStrip?.();window.mathboardRefreshInspector?.();window.dispatchEvent(new Event('mb-pages'));window.mbBoardPages?.showFirst();
  return extra.pages.length;
 }
-window.mb336Packages={export:export336,inspect:checked336,merge:merge336,append:append336,appendLesson,open:packageOpen336};
+// A corrected file of a lesson that is already on the board takes the place of its tasks there.
+// What pupils wrote, everything written by hand, open and closed stages and shown answers stay as they are.
+const plainTitle=t=>!t||/^Сторінка \d+$/.test(t);
+function contentOf(o){
+ const {_id,teacherOnly,lessonStage,studentLocked,studentWork,boardGroup,iid,...own}=o;
+ if(o.type==='text')return 'text|'+String(o.text||'').replace(/\s+/g,' ').trim();
+ if(o.type==='formula')return 'formula|'+JSON.stringify(o.tree);
+ return JSON.stringify(own);
+}
+const placeOf=o=>{const p=o.a||o.pts?.[0]||o;return Number.isFinite(p?.x)&&Number.isFinite(p?.y)?p:{x:0,y:0}};
+const farOf=(a,b)=>{const p=placeOf(a),q=placeOf(b);return Math.hypot(p.x-q.x,p.y-q.y)};
+// Which page of the board holds which page of the file: by the tasks themselves, then by the name between pages found this way.
+function matchPages(board,file){
+ const words=(d,i)=>{const names=new Set((d.lessonV4?.pages?.[i]?.blocks||[]).map(b=>'text|'+b?.name)),m=new Map();for(const o of d.pages[i]){if(o.studentWork||MB_INK.has(o.type))continue;const k=contentOf(o);if(!names.has(k))m.set(k,(m.get(k)||0)+1)}return m};
+ const size=m=>[...m.values()].reduce((a,n)=>a+n,0),B=board.pages.map((_,i)=>words(board,i)),F=file.pages.map((_,i)=>words(file,i)),pairs=[],to=file.pages.map(()=>-1),taken=new Set();
+ const title=(d,i)=>d.lessonV4?.pages?.[i]?.title||'';
+ F.forEach((f,i)=>B.forEach((b,j)=>{let n=0;for(const [k,c] of f)n+=Math.min(c,b.get(k)||0);const share=n/Math.max(1,Math.min(size(f),size(b)));if(n&&share>=.3)pairs.push([share+(!plainTitle(title(file,i))&&title(file,i)===title(board,j)?.5:0),i,j])}));
+ for(const [,i,j] of pairs.sort((a,b)=>b[0]-a[0]||b[2]-a[2]))if(to[i]<0&&!taken.has(j)){to[i]=j;taken.add(j)}
+ const found=to.filter(j=>j>=0);if(!found.length)return null;
+ const from=Math.min(...found)-1,until=Math.max(...found)+1;
+ to.forEach((at,i)=>{if(at>=0)return;const j=board.pages.findIndex((_,j)=>j>=from&&j<=until&&!taken.has(j)&&!plainTitle(title(file,i))&&title(board,j)===title(file,i));if(j>=0){to[i]=j;taken.add(j)}});
+ return to;
+}
+// Names of the pages that the file would update, or an empty list when this lesson is not on the board.
+function lessonOnBoard(raw){
+ const base=JSON.parse(full()),to=matchPages(base,mbValidateLesson(raw));
+ return to?to.filter(j=>j>=0).sort((a,b)=>a-b).map(j=>base.lessonV4?.pages?.[j]?.title||'Сторінка '+(j+1)):[];
+}
+function updateLesson(raw){
+ if(window.mbPupil)throw Error('Завдання на спільній дошці оновлює вчитель.');
+ if(!mb18v20CanEdit()||presenting)throw Error('Оновлення завдань доступне в режимі редагування.');
+ const extra=mbValidateLesson(raw);commitText();commitHist();
+ const base=JSON.parse(full()),to=matchPages(base,extra);if(!to)throw Error('На дошці немає сторінок цього уроку.');
+ const most=mbOnlineBoard?100:150,added=to.filter(j=>j<0).length;
+ if(base.pages.length+added>most)throw Error('Дошка вміщує до '+most+' сторінок.');
+ base.lessonV4=base.lessonV4||{title:'Мій урок математики',grade:'5–9 клас',goal:'',pages:[]};
+ base.lessonV4.pages=base.pages.map((_,i)=>base.lessonV4.pages?.[i]||{title:'Сторінка '+(i+1),notes:''});
+ base.imgs=base.imgs||{};
+ // An object that stays the same, or is corrected in its place, keeps its number: others refer to it by that.
+ const ids=new Map(),twins=new Map();
+ extra.pages=extra.pages.map(page=>page.filter(o=>!o.studentWork));
+ extra.pages.forEach((page,i)=>{
+  const left=new Set(to[i]<0?[]:base.pages[to[i]].filter(o=>!o.studentWork));
+  const take=(o,same,exact)=>{let best=null;for(const q of left)if(q.type===o.type&&same(q)&&(!best||farOf(o,q)<farOf(o,best)))best=q;if(best){left.delete(best);twins.set(o,{old:best,exact})}};
+  const known=new Map();for(const q of left)known.set(q,contentOf(q));
+  const own=new Map(page.map(o=>[o,contentOf(o)]));
+  for(const o of page)take(o,q=>q.lessonStage===o.lessonStage&&known.get(q)===own.get(o),true);
+  for(const o of page)if(!twins.has(o)&&!MB_INK.has(o.type))take(o,q=>farOf(o,q)<=12,false);
+  for(const o of page)if(!twins.has(o))take(o,q=>known.get(q)===own.get(o),true);
+ });
+ for(const o of extra.pages.flat()){const id=twins.get(o)?.old._id??mbRoomNextId();if(o._id!=null)ids.set(o._id,id);o._id=-id}
+ const remap=v=>{if(!v||typeof v!=='object')return;if(Object.keys(v).length===1&&Object.hasOwn(v,'$id')){v.$id=ids.get(v.$id);return}for(const x of Object.values(v))remap(x)};
+ const groups=new Map(),labs=new Map(),sets=new Map(),images=new Map(),fresh=(map,v)=>{if(!map.has(v))map.set(v,newToken());return map.get(v)};
+ for(const id of mbImageIds(extra.pages)){
+  if(typeof extra.imgs?.[id]!=='string')continue;
+  let at;do{at='i'+mbRoomNextId()}while(Object.hasOwn(IMGS,at)||Object.hasOwn(base.imgs,at));
+  base.imgs[at]=extra.imgs[id];images.set(id,at);
+ }
+ for(const o of extra.pages.flat()){
+  remap(o);mbRemapKeptInk(o,ids);o._id=-o._id;
+  for(const k of ['graphId','mb86PlaneId'])if(o[k]!=null&&o[k]!=='')o[k]=ids.get(Number(o[k]))??null;
+  if(o.mb168Marks?.otherId)o.mb168Marks.otherId=String(ids.get(Number(o.mb168Marks.otherId))??'');
+  if(o.type==='img')o.iid=images.get(o.iid)||'i'+mbRoomNextId();
+  if(o.boardGroup)o.boardGroup='g-'+fresh(groups,o.boardGroup);
+  mb345RemapLabCopy(o,labs);
+ }
+ const refsOf=o=>{const out=[],todo=[o];while(todo.length){const v=todo.pop();if(!v||typeof v!=='object')continue;for(const [k,x] of Object.entries(v)){if((['$id','graphId','mb86PlaneId','otherId'].includes(k))&&x!=null&&x!=='')out.push(Number(x));if(x&&typeof x==='object')todo.push(x)}}return out};
+ const plans=extra.pages.map((page,i)=>{
+  const m={notes:'',...(extra.lessonV4?.pages?.[i]||{})};
+  for(const k of ['mb332Level',missionKey335])if(m[k]?.group)m[k].group=fresh(sets,m[k].group);
+  return m;
+ });
+ const here=pages[pi]&&base.pages[pi];
+ extra.pages.forEach((page,i)=>{
+  const j=to[i];if(j<0)return;
+  const old=base.pages[j],was=base.lessonV4.pages[j],now=plans[i],blocks=(now.blocks||[]).filter(b=>b&&typeof b==='object'),before=(was.blocks||[]).filter(b=>b&&typeof b==='object');
+  // A stage is the same one by its mark or by its name. It stays open or closed as pupils have it.
+  const keys=new Set(before.filter(b=>b.stage).map(b=>b.stage));
+  for(const b of blocks){
+   if(!b.stage)continue;
+   const same=before.find(q=>q.stage===b.stage)||before.find(q=>q.stage&&q.name===b.name&&!blocks.some(x=>x.stage===q.stage));if(!same)continue;
+   const own=old.filter(o=>o.lessonStage===same.stage),shut=own.some(o=>o.teacherOnly===same.stage),mark=b.stage;
+   for(const o of page)if(o.lessonStage===mark){
+    if(!o.teacherOnly||o.teacherOnly===mark){if(own.length&&!shut)delete o.teacherOnly;else o.teacherOnly=same.stage}
+    o.lessonStage=same.stage;
+   }
+   b.stage=same.stage;
+  }
+  const stages=new Set([...keys,...blocks.map(b=>b.stage).filter(Boolean)]);
+  for(const o of page){
+   const twin=twins.get(o);if(!twin)continue;
+   // An answer pupils have already seen stays shown, and what the teacher has hidden stays hidden.
+   if(twin.exact&&o.teacherOnly&&!stages.has(o.teacherOnly)&&!twin.old.teacherOnly)delete o.teacherOnly;
+   if(twin.old.teacherOnly&&!stages.has(twin.old.teacherOnly)&&!o.teacherOnly)o.teacherOnly=twin.old.teacherOnly;
+   if(twin.old.studentLocked)o.studentLocked=true;
+  }
+  const gone=new Map(),replaced=new Set(page.map(o=>o._id)),stay=[];
+  for(const o of old)if(!replaced.has(o._id)){if(o.studentWork||MB_INK.has(o.type))stay.push(o);else gone.set(o._id,o)}
+  // What a pupil's drawing stands on cannot go away without it.
+  for(let k=0;k<stay.length;k++)for(const id of refsOf(stay[k]))if(gone.has(id)){stay.push(gone.get(id));gone.delete(id)}
+  const kept=new Set(stay),rest=old.filter(o=>kept.has(o)),ink=page.filter(o=>MB_INK.has(o.type)&&!twins.has(o)).map(o=>o._id);
+  // Old erasing does not reach new writing.
+  if(ink.length)for(const o of rest)if(o.type==='eraser')o.keepInkIds=[...new Set([...(o.keepInkIds||[]),...ink])];
+  const all=[...page,...rest],used=new Set(all.map(o=>o.lessonStage).filter(Boolean)),list=[...blocks,...before.filter(b=>b.stage?used.has(b.stage)&&!blocks.some(q=>q.stage===b.stage):!blocks.some(q=>q.name===b.name))];
+  const {access,studentLocked,blocks:_,...plan}=now;
+  base.lessonV4.pages[j]={...was,...plan,title:plainTitle(plan.title)?was.title:plan.title,notes:plan.notes||was.notes||'',...(list.length?{blocks:list}:{})};
+  if(!list.length)delete base.lessonV4.pages[j].blocks;
+  old.splice(0,old.length,...all);
+ });
+ // A new page of the lesson comes after the one that precedes it in the file.
+ let after=null;const lead=base.pages[Math.min(...to.filter(j=>j>=0))],placed=to.map(j=>j>=0?base.pages[j]:null);
+ extra.pages.forEach((page,i)=>{
+  if(placed[i]){after=placed[i];return}
+  const at=after?base.pages.indexOf(after)+1:base.pages.indexOf(lead);
+  if(plainTitle(plans[i].title))plans[i].title='Сторінка '+(at+1);
+  base.pages.splice(at,0,page);base.lessonV4.pages.splice(at,0,plans[i]);after=page;
+ });
+ const used=mbImageIds(base.pages);for(const id of Object.keys(base.imgs))if(!used.has(id))delete base.imgs[id];
+ base.pi=Math.max(0,base.pages.indexOf(here));
+ const merged=JSON.stringify(base),kept=full();mbValidateLesson(merged);
+ if(!mbOnlineBoard&&size336(merged)>15*1024*1024)throw Error('Разом урок перевищує 15 МіБ.');
+ try{restore(merged);commitHist()}catch(e){restore(kept);throw e}
+ window.mathboardRefreshPageStrip?.();window.mathboardRefreshInspector?.();window.dispatchEvent(new Event('mb-pages'));
+ return extra.pages.length;
+}
+window.mb336Packages={lessonOnBoard,updateLesson,export:export336,inspect:checked336,merge:merge336,append:append336,appendLesson,open:packageOpen336};
 function manager346(){
  if(presenting)return;const d=dialog('Дослідження на полотні');if(!d)return;const owner=items;
  const filters=el(d,'div');filters.className='mb328-actions';const search=el(filters,'input');search.type='search';search.placeholder='Пошук досліджень';search.setAttribute('aria-label','Пошук досліджень');const scope=el(filters,'select');scope.setAttribute('aria-label','Сторінки');for(const [v,t] of [['current','Поточна сторінка'],['all','Усі сторінки']]){const o=el(scope,'option',t);o.value=v}const sort=el(filters,'select');sort.setAttribute('aria-label','Сортування');for(const [v,t] of [['page','За сторінкою'],['name','За назвою']]){const o=el(sort,'option',t);o.value=v}search.oninput=scope.onchange=sort.onchange=()=>render();const host=el(d,'div'),status=el(d,'p');status.setAttribute('role','status');
@@ -14780,6 +14906,52 @@ function mbTeacherOnlyActions(list,add){
 const mbPlainBlock=({closed,...b})=>b;
 // The room does not send them to a pupil; should one arrive all the same, the pupil's board does not draw it.
 {const shown=layerHidden;layerHidden=function(it,seen){return !!it?.teacherOnly&&(!!window.mbPupil||mbForVideo||document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom'))||shown(it,seen)}}
+// A phone cannot show a whole stage in readable letters, so the stage is cut along its empty columns and rows
+// into parts that can be read, in the order of reading. mbPart is the part this phone is at.
+let mbPart=null,mbPartSeen=null;
+const mbPhone=()=>W>0&&W<=520,MB_PART_TOP=12,MB_PART_BOTTOM=150,MB_PART_LEFT=12,MB_PART_WIDTH=()=>W-MB_PART_LEFT-58; // the step buttons stand at the right edge
+const mbUnion=list=>list.reduce((a,o)=>[Math.min(a[0],o.box[0]),Math.min(a[1],o.box[1]),Math.max(a[2],o.box[2]),Math.max(a[3],o.box[3])],[Infinity,Infinity,-Infinity,-Infinity]);
+function mbPartsOf(v){
+ const all=[],l=v.x,t=v.y,r=l+v.w,b=t+v.h;
+ for(const o of items){
+  if(layerHidden(o))continue;let k;try{k=bbox(o)}catch{}
+  if(k&&k.every(Number.isFinite)&&k[0]<=r&&k[2]>=l&&k[1]<=b&&k[3]>=t)all.push({o,box:k});
+ }
+ if(!all.length)return [];
+ const sizes=all.filter(q=>['text','formula'].includes(q.o.type)).map(q=>q.o.fs||28).sort((a,b)=>a-b),letter=sizes[sizes.length>>1]||26;
+ const least=Math.max(.35,Math.min(1,15/letter)),w=MB_PART_WIDTH()/least,h=(H-MB_PART_TOP-MB_PART_BOTTOM)/least;
+ const fits=list=>{const q=mbUnion(list);return q[2]-q[0]<=w&&q[3]-q[1]<=h};
+ // Groups of objects with nothing between them along one axis.
+ const split=(list,axis,gap)=>{
+  const out=[];let end=-Infinity;
+  for(const q of [...list].sort((a,b)=>a.box[axis]-b.box[axis])){if(q.box[axis]>end+gap)out.push([]);out.at(-1).push(q);end=Math.max(end,q.box[axis+2])}
+  return out;
+ };
+ const cut=list=>{
+  if(list.length<2||fits(list))return [list];
+  const q=mbUnion(list),wide=q[2]-q[0]>w;
+  if(wide){
+   const columns=split(list,0,letter*.8);if(columns.length>1)return join(columns).flatMap(cut);
+   // A heading over the columns goes first by itself.
+   const rows=split(list,1,2);
+   for(let k=1;k<rows.length&&k<4;k++){const rest=rows.slice(k).flat();if(split(rest,0,letter*.8).length>1)return [...cut(rows.slice(0,k).flat()),...cut(rest)]}
+  }
+  const rows=split(list,1,2);return rows.length>1?join(rows).flatMap(cut):[list];
+ };
+ // Neighbours that fit on one screen together stay together.
+ const join=groups=>{const out=[];for(const g of groups){const both=out.length&&[...out.at(-1),...g];if(both&&fits(both))out[out.length-1]=both;else out.push(g)}return out};
+ return join(cut(all)).map(list=>{const q=mbUnion(list);return {box:q,ids:new Set(list.map(e=>e.o._id))}});
+}
+function mbPartView(p){
+ const [l,t,r,b]=p.box,z=Math.max(.2,Math.min(1.2,MB_PART_WIDTH()/Math.max(1,r-l),(H-MB_PART_TOP-MB_PART_BOTTOM)/Math.max(1,b-t)));
+ return {z,x:MB_PART_LEFT+Math.max(0,(MB_PART_WIDTH()-(r-l)*z)/2)-l*z,y:MB_PART_TOP-t*z};
+}
+const mbViewKey=()=>JSON.stringify([pi,viewZoom,viewPanX,viewPanY]);
+function mbShowPart(list,at,source){
+ const done=mb619ApplyView(mbPartView(list[at]));
+ if(done){mbPart={page:pi,list,at,source,view:mbViewKey()};window.dispatchEvent(new Event('mb-pages'))}
+ return done;
+}
 // Pages of the lesson for public/board-pages.js: what pupils see, what they may change, and named places on a page.
 let mbFirstView='';
 window.mbBoardPages={
@@ -14837,8 +15009,8 @@ window.mbBoardPages={
  // Opens a stage to pupils and brings it to the screen, theirs too, unless all of it is already there.
  openStage(block){
   if(!this.reveal(new Set([block.stage])))return false;
-  // The buttons at the bottom cover a part of the board.
-  const v=this.screen();if(v&&(block.x<v.x-v.w/2||block.y<v.y-v.h/2||block.x+block.w>v.x+v.w/2||block.y+block.h>v.y+v.h/2-60/viewZoom))this.showBlock(block);
+  // The buttons at the bottom cover a part of the board. On a phone a whole stage may be on the screen and still too small to read.
+  const v=this.screen();if(v&&(mbPhone()||block.x<v.x-v.w/2||block.y<v.y-v.h/2||block.x+block.w>v.x+v.w/2||block.y+block.h>v.y+v.h/2-60/viewZoom))this.showBlock(block);
   return true;
  },
  reveal(keys){
@@ -14904,12 +15076,57 @@ window.mbBoardPages={
   commitHist();mbBoardV3.persistLessonMeta();window.dispatchEvent(new Event('mb-pages'));return true;
  },
  screen(){return window.mb311RoomBoard.presentationView()},
- showBlock(v){
+ // On a phone `last` opens the block at its end, for a person going back.
+ showBlock(v,last=false){
   if(!W||!H||mb619PointerBusy())return false;
+  if(mbPhone()){const list=mbPartsOf(v);if(list.length>1)return mbShowPart(list,last?list.length-1:0,'block')}
+  mbPart=null;
   // The buttons at the bottom and a little air stay outside of the block.
   const top=12,bottom=64,z=Math.max(.2,Math.min(v.stage?1.4:5,(W-24)/v.w,(H-top-bottom)/v.h));
   return mb619ApplyView({z,x:W/2-(v.x+v.w/2)*z,y:top+(H-top-bottom)/2-(v.y+v.h/2)*z});
  },
+ // Where this phone is among the parts of what it shows: {at, of}, or null when everything is on the screen.
+ part(){return mbPart&&mbPart.page===pi&&mbPhone()?{at:mbPart.at,of:mbPart.list.length}:null},
+ stepPart(delta){
+  const p=this.part(),to=p?p.at+delta:-1;if(!p||to<0||to>=p.of||mb619PointerBusy())return false;
+  return mbShowPart(mbPart.list,to,mbPart.source);
+ },
+ // The teacher's view on a pupil's phone. True when the phone is at a readable part of it, false when it is shown whole.
+ followParts(v){
+  if(!mbPhone()||!v||W>=v.w*.6)return mbPart=null,false;
+  const known=mbPartSeen?.page===pi?mbPartSeen.ids:null;mbPartSeen={page:pi,ids:new Set(items.map(o=>o._id))};
+  const list=mbPartsOf({x:v.x-v.w/2,y:v.y-v.h/2,w:v.w,h:v.h});if(list.length<2)return mbPart=null,false;
+  const was=mbPart?.page===pi?mbPart:null,old=was?.list[was.at].box,middle=old&&[(old[0]+old[2])/2,(old[1]+old[3])/2];
+  // What the teacher has just added is what the lesson is about now.
+  const added=known?items.filter(o=>!known.has(o._id)&&o.studentWork!==true&&!layerHidden(o)):[],fresh=added.length?list.findIndex(p=>added.some(o=>p.ids.has(o._id))):-1;
+  const holds=middle?list.findIndex(p=>middle[0]>=p.box[0]&&middle[0]<=p.box[2]&&middle[1]>=p.box[1]&&middle[1]<=p.box[3]):-1;
+  const at=fresh>=0?fresh:holds>=0?holds:0;
+  // Nothing new and still in front of this part: the board stays as it is, whatever small step the teacher makes.
+  if(was&&was.view===mbViewKey()&&at===holds){Object.assign(was,{list,at});return true}
+  return mbShowPart(list,at,'teacher');
+ },
+ // Answers inside a stage or right beside it that wait for the teacher.
+ answers(stage){
+  const block=this.blocks(pi,mbPageMeta()||{}).find(b=>b?.stage===stage),out=new Set();if(!block||block.closed)return out;
+  const own=new Map(items.filter(o=>o.teacherOnly&&o.lessonStage).map(o=>[mbHiddenKey(o),o.lessonStage])),stages=this.blocks(pi,mbPageMeta()).filter(b=>b?.stage);
+  const far=(b,q)=>Math.hypot(Math.max(0,b.x-q[2],q[0]-b.x-b.w),Math.max(0,b.y-q[3],q[1]-b.y-b.h));
+  for(const [key,q] of mbHiddenBoxes()){
+   if(mbIsStage(key))continue;
+   const near=own.get(key)||stages.reduce((a,b)=>far(b,q)<far(a,q)?b:a).stage;
+   if(near===stage&&(own.has(key)||far(block,q)<=150))out.add(key);
+  }
+  return out;
+ },
+ // Puts shown answers back as they were: `list` holds pairs of an object and its mark.
+ hideAgain(list){
+  if(!this.owner())return false;
+  commitText();commitHist();let n=0;const byId=new Map(items.map(o=>[o._id,o]));
+  for(const [id,key] of list){const o=byId.get(id);if(o&&!o.teacherOnly){o.teacherOnly=key;n++}}
+  if(!n)return false;
+  if(mbOnlineBoard)mbForgetSteps();else{redo=[];commitHist()}
+  this.changed();return true;
+ },
+ hiddenMarks(keys){return items.filter(o=>o.teacherOnly&&keys.has(mbHiddenKey(o))).map(o=>[o._id,o.teacherOnly])},
  // A page with blocks opens at its first one: the view left from another page may show an empty place here.
  showFirst(){
   const m=mbPageMeta(),b=m&&this.blocks(pi,m).find(b=>b&&typeof b.name==='string'&&[b.x,b.y,b.w,b.h].every(Number.isFinite)&&b.w>=1&&b.h>=1);

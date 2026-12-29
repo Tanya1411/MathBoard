@@ -25,11 +25,14 @@ function show(kind,message,initial){return new Promise(resolve=>{
  title.textContent=kind==='lesson'?'Відкрити урок':kind==='alert'?'MathBoard':kind==='prompt'?'Введення даних':danger?'Підтвердження видалення':'Підтвердження дії';
  close.type='button';close.setAttribute('aria-label','Закрити');head.append(title,close);form.append(head,msg);
  let input=null;if(kind==='prompt'){input=e('input');input.type='text';input.value=String(initial??'');input.setAttribute('aria-label',String(message));form.append(input);}
- const cancel=e('button','',kind==='lesson'?'Замінити дошку':'Скасувати'),ok=e('button',danger?'mb-action-danger':'mb-action-primary',kind==='lesson'?'Додати в кінець':kind==='alert'?'Гаразд':kind==='prompt'?'Застосувати':danger?'Підтвердити':'Продовжити');cancel.type='button';ok.type='submit';if(kind!=='alert')actions.append(cancel);actions.append(ok);form.append(actions);d.append(form);
+ const cancel=e('button','',kind==='lesson'?'Замінити дошку':'Скасувати'),ok=e('button',danger?'mb-action-danger':'mb-action-primary',kind==='lesson'?'Додати в кінець':kind==='alert'?'Гаразд':kind==='prompt'?'Застосувати':danger?'Підтвердити':'Продовжити');cancel.type='button';ok.type='submit';if(kind!=='alert')actions.append(cancel);
+ const names=kind==='lesson'&&initial||[];
+ if(names.length){const add=e('button','','Додати в кінець');add.type='button';add.onclick=()=>finish('append');actions.append(add);ok.textContent='Оновити завдання';}
+ actions.append(ok);form.append(actions);d.append(form);
  const previous=document.activeElement,negative=kind==='confirm'?false:kind==='prompt'||kind==='lesson'?null:undefined;let done=false,focusRetry=0;
  function finish(value){if(done)return;done=true;clearTimeout(focusRetry);window.removeEventListener('keydown',key,true);window.removeEventListener('focus',initialFocus);document.removeEventListener('visibilitychange',initialFocus);if(d.open)d.close();d.remove();try{if(previous?.isConnected)previous.focus({preventScroll:true})}catch{}resolve(value);}
  function key(ev){if(!d.open)return;if(ev.key==='Escape'||(ev.key==='Enter'&&kind==='confirm'&&document.activeElement!==ok)){ev.preventDefault();ev.stopImmediatePropagation();finish(negative);}}
- close.onclick=()=>finish(negative);cancel.onclick=()=>finish(kind==='lesson'?'replace':negative);form.onsubmit=ev=>{ev.preventDefault();finish(kind==='lesson'?'append':kind==='confirm'?true:kind==='prompt'?input.value:undefined);};
+ close.onclick=()=>finish(negative);cancel.onclick=()=>finish(kind==='lesson'?'replace':negative);form.onsubmit=ev=>{ev.preventDefault();finish(kind==='lesson'?names.length?'update':'append':kind==='confirm'?true:kind==='prompt'?input.value:undefined);};
  d.addEventListener('cancel',ev=>{ev.preventDefault();finish(negative)});d.addEventListener('close',()=>finish(negative));d.addEventListener('keydown',ev=>ev.stopPropagation());d.addEventListener('keyup',ev=>ev.stopPropagation());d.addEventListener('click',ev=>ev.stopPropagation());d.addEventListener('pointerdown',ev=>ev.stopPropagation());
  const focusTarget=input||(kind==='confirm'?cancel:ok);focusTarget.setAttribute('autofocus','');focusTarget.tabIndex=0;
  // Restore the initial safe focus after the board's opening/layout callbacks, never after user interaction.
@@ -46,7 +49,8 @@ function ask(kind,msg,initial){const result=tail.then(()=>show(kind,msg,initial)
 window.mbDialogs=Object.freeze({alert:msg=>ask('alert',msg),confirm:msg=>ask('confirm',msg),
  // Another lesson takes the place of this one: worth a question only when this one has something in it.
  // A lesson from a file: 'append', 'replace' or null when the window is closed.
- openLesson:()=>window.mb78CloudBoard?.blank?.()?Promise.resolve('replace'):ask('lesson','На дошці вже є записи. Нові сторінки можна додати після них.'),
+ // `names`: pages of the board that this very lesson already has there; then 'update' is offered first.
+ openLesson:(names=[])=>window.mb78CloudBoard?.blank?.()?Promise.resolve('replace'):ask('lesson',names.length?'Цей урок уже є на дошці: '+names.map(n=>'«'+n+'»').join(', ')+'.\n\n«Оновити завдання» візьме умови з файлу. Робота учня, рукописні записи й відкриті етапи залишаться.':'На дошці вже є записи. Нові сторінки можна додати після них.',names),
  replaceLesson:msg=>window.mb78CloudBoard?.blank?.()?Promise.resolve(true):ask('confirm',msg),prompt:(msg,initial='')=>ask('prompt',msg,initial)});
 })();
 

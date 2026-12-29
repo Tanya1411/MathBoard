@@ -1350,7 +1350,7 @@ try:
         except Exception:
             print('Return to room',g.locator('#mb311-sync-badge').inner_text(),g.evaluate("JSON.parse(window.mb311RoomBoard.read()).pages.length"),flush=True)
             raise
-        assert access_state['joins']==1 and 'Конфлікт' not in g.locator('#mb311-sync-badge').inner_text()
+        assert access_state['joins']==1 and 'Оновіть' not in g.locator('#mb311-sync-badge').inner_text()
         pupil.close()
         lesson['pages'].pop()
         lesson_raw=json.dumps(lesson)
