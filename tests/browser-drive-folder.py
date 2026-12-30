@@ -28,6 +28,7 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 base = f"http://127.0.0.1:{server.server_port}"
 api = subprocess.Popen(["node", str(ROOT / "tests/room-browser-api.mjs")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
 files, sent, broken = {}, [], []
+settle, settling = [], {}  # after a write Google goes on working on the file, and its version grows by itself
 
 
 def add(name, parent="root", tag="", mime="application/json", raw="", **extra):
@@ -67,7 +68,13 @@ def google(r):
     if fid and fid not in files:
         return done({}, 404)
     if req.method == "GET":
-        return r.fulfill(status=200, headers=cors, body=files[fid]["raw"]) if args.get("alt") else done(files[fid])
+        if args.get("alt"):
+            return r.fulfill(status=200, headers=cors, body=files[fid]["raw"])
+        done(files[fid])
+        if settling.get(fid):
+            settling[fid] -= 1
+            files[fid]["version"] = str(int(files[fid]["version"]) + 1)
+        return None
     meta, raw = {}, None
     if args.get("uploadType") == "multipart":
         parts = req.post_data_buffer.decode().split("\r\n\r\n")
@@ -87,6 +94,8 @@ def google(r):
     f.update({k: meta[k] for k in ("name", "appProperties") if k in meta})
     if raw is not None:
         f["raw"] = raw
+        if settle:
+            settling[f["id"]] = settle[0]
     done(f)
 
 
@@ -195,6 +204,28 @@ try:
         page.wait_for_function("document.getElementById('mb-drive-note')?.textContent.startsWith('✓')")
         note.get_by_text("Закрити").click()
         print("PASS personal boards and older files are in the MathBoard folder", flush=True)
+
+        # The first save of a new board and the next one succeed although Google is still working on the file.
+        settle.append(3)
+        page.locator("#mb709-board-tabs [aria-label='Нова дошка']").click()
+        page.wait_for_timeout(500)
+        for y in (200, 300):
+            line(page, y)
+            note = press_save(page)
+            assert "✓ Збережено на Google Диску: «Дошка 2.json»" in note.inner_text(), note.inner_text()
+        assert len(json.loads(inside("Дошка 2.json")[0]["raw"])["pages"][0]) == 2 and len(inside("Дошка 2.json")) == 1
+        settle.clear()
+        settling.clear()
+        # A change made somewhere else is still never overwritten.
+        other = inside("Дошка 2.json")[0]
+        other["raw"] = json.dumps({**json.loads(other["raw"]), "note": "інший пристрій"}, ensure_ascii=False)
+        other["version"] = str(int(other["version"]) + 1)
+        foreign = other["raw"]
+        line(page, 360)
+        assert "Не збережено на Google Диск." in press_save(page).inner_text()
+        assert other["raw"] == foreign and len(inside("Дошка 2.json")) == 1
+        page.locator("#mb-drive-note").get_by_text("Закрити").click()
+        print("PASS a save waits until Google has finished with the file and never overwrites a change of others", flush=True)
 
         page.evaluate("mbStudents.openBoard({name:'Марко'},{})")
         page.wait_for_url("**mbOnlineRoom=**")

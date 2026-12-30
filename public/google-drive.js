@@ -198,12 +198,15 @@ async function syncNow(){
  function allDetach(reason){const id=allBoards()?.active();if(!id)return;if(/Відкрито інший урок|Перехід до іншого уроку/.test(reason||'')){allAdopted.delete(id);allConfirmed.delete(id);allErrors.delete(id);allPaused.delete(id);try{const suffix=':'+id;for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k?.startsWith('mathboard-drive-autosave-v710:')&&k.endsWith(suffix))localStorage.removeItem(k);}}catch{allPaused.add(id);}}}
  function allForget(id){allAdopted.delete(id);allConfirmed.delete(id);allErrors.delete(id);allPaused.delete(id);mb709CloudTabs.delete(id);try{const suffix=':'+id;for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k?.startsWith('mathboard-drive-autosave-v710:')&&k.endsWith(suffix))localStorage.removeItem(k);}}catch{}}
  function allCheck(session){if(!allAllowed()||!authOK()||token!==session)throw Error('Сеанс Google або режим дошки змінився.');}
+ // Google goes on working on a file it has just received, and its version grows by itself. Such a
+ // check is repeated from the beginning; content of an unknown origin still stops the save.
+ function fileStillChanging(text){return Object.assign(Error(text),{transient:true});}
  async function allRemote(id,session){
   const before=await metaFor(id);allCheck(session);
   const issue=driveWriteIssue(before.data,id);if(issue)throw Error(issue);
   const raw=await(await bounded(await request(base+'/'+encodeURIComponent(id)+'?alt=media&supportsAllDrives=true'))).text();
   const after=await metaFor(id);allCheck(session);
-  const afterIssue=driveWriteIssue(after.data,id);if(afterIssue)throw Error(afterIssue);if(!sameRemote(before,after,id))throw Error('Файл змінився під час перевірки.');
+  const afterIssue=driveWriteIssue(after.data,id);if(afterIssue)throw Error(afterIssue);if(!sameRemote(before,after,id))throw fileStillChanging('Файл змінився під час перевірки.');
   window.mb78CloudBoard.validate(raw);return {raw,meta:after};
  }
  // Drive v3 does not guarantee a strong ETag on file metadata. For private
@@ -219,7 +222,7 @@ async function syncNow(){
   const hash=await allHash(check.raw);allCheck(session);
   if(!privateFile(check.meta.data)||String(check.meta.data.version)!==String(rec.version)||hash!==rec.hash)throw Error('Файл змінився в Google Drive. Автозбереження зупинено, щоб не перезаписати інші зміни.');
   const latest=await metaFor(rec.id);allCheck(session);
-  if(!privateFile(latest.data)||!writable(latest.data)||!sameRemote(check.meta,latest,rec.id))throw Error('Файл змінився під час перевірки. Повторіть збереження або відкрийте актуальну версію.');
+  if(!privateFile(latest.data)||!writable(latest.data)||!sameRemote(check.meta,latest,rec.id))throw fileStillChanging('Файл змінився під час перевірки. Повторіть збереження або відкрийте актуальну версію.');
   if(strongETag(latest.etag))headers['If-Match']=latest.etag;
   return headers;
  }
