@@ -151,7 +151,7 @@ def lesson():
             things.append(text(next(numbers), 660, y + 100 + r * 140, f"{r + 5}. Знайдіть корінь: {r + 3}(x − {n + 1}) = {r * 6 + 12}", **mine))
         things.append(text(next(numbers), 60, y + 150, f"x = {n}1", lessonStage=stage, teacherOnly=stage + "a"))
         things.append(text(next(numbers), 1100, y + 240, f"x = {n}2", teacherOnly=stage + "b"))
-        blocks.append({"name": name, "x": 0, "y": y, "w": 1200, "h": 700, "stage": stage})
+        blocks.append({"name": name, "x": 0, "y": y, "w": 1200, "h": 700, "stage": stage, **({"minutes": 12} if n == 1 else {})})
     return {"pi": 0, "pages": [things, []], "lessonV4": {"title": "Рівняння", "grade": "7", "goal": "", "pages": [{"title": "Лінійні рівняння", "notes": "", "blocks": blocks}, {"title": "Чернетка", "notes": ""}]}}
 
 
@@ -187,13 +187,20 @@ try:
         teacher.locator("#mb18-lesson-pop").get_by_role("button", name="Етапи й таймер уроку", exact=True).click()
         plan = teacher.locator("#mb169-lab").inner_text()
         for n, name in enumerate(teacher.evaluate("[...document.querySelectorAll('#mb-stages .list button')].map(b=>b.textContent.replace(/^Відкрити: /,''))"), 1):
-            assert f"{n}. {name} ·" in plan, (name, plan)
+            assert f"{n}. {name} · {12 if n == 2 else 5} хв" in plan, (name, plan)
+        # A changed time is kept in the lesson, and the field is not rebuilt under the hand.
+        field = teacher.get_by_label("Тривалість (хв)")
+        field.fill("8")
+        field.press("Tab")
+        teacher.wait_for_timeout(600)
+        assert teacher.evaluate("document.activeElement!==document.body&&!!document.activeElement.closest('#mb169-lab')")
         # A started timer goes on over the board after the window is closed, and nothing covers its buttons.
         teacher.locator("#mb169-lab [data-toggle]").click()
         teacher.keyboard.press("Escape")
         teacher.locator("#mb169-lab").wait_for(state="hidden")
         dock = teacher.locator("#mb169-dock")
         dock.wait_for()
+        wait_for(lambda: json.loads(call(action="board-read", **owner)["raw"])["lessonV4"]["pages"][0]["blocks"][0].get("minutes") == 8, teacher)
         first = dock.locator("[data-clock]").inner_text()
         teacher.wait_for_timeout(2300)
         assert dock.locator("[data-clock]").inner_text() != first, "the timer goes on"
@@ -202,6 +209,13 @@ try:
         assert dock.locator("[data-toggle]").inner_text() == "▶"
         dock.locator("[data-toggle]").click()
         assert dock.locator("[data-toggle]").inner_text() == "Ⅱ"
+        # Opening a stage takes the running timer along; closing it again brings the timer back.
+        names.nth(1).click()
+        wait_for(lambda: "2 / 3 · Самостійна робота" in dock.inner_text(), teacher)
+        assert dock.locator("[data-clock]").inner_text().startswith(("12:00", "11:5")) and dock.locator("[data-toggle]").inner_text() == "Ⅱ"
+        again.click()
+        wait_for(lambda: "1 / 3 · Розминка" in dock.inner_text(), teacher)
+        assert dock.locator("[data-clock]").inner_text().startswith("7:")
         dock.get_by_role("button", name="Сховати таймер").click()
 
         # The phone shows the stage in readable parts, and turning them does not leave the teacher.
@@ -273,6 +287,7 @@ try:
         wait_for(lambda: len(stored(owner)["pages"]) == 3, teacher)
         after = stored(owner)
         assert [p["title"] for p in after["lessonV4"]["pages"]] == ["Лінійні рівняння", "Контрольна", "Чернетка"]
+        assert [b.get("minutes") for b in after["lessonV4"]["pages"][0]["blocks"]] == [8, 12, None], "the time of a stage stays"
         old, new = [{o["_id"]: o for o in board["pages"][0]} for board in (before, after)]
         assert {i for i, o in old.items() if o["type"] == "pen"} <= set(new), "everything written by hand stays"
         assert [old[i]["text"] for i in set(old) - set(new)] == ["4. Розв’яжіть рівняння: 5x + 3 = 19"]

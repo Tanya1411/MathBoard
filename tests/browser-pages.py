@@ -627,12 +627,24 @@ try:
         own.wait_for_function("JSON.parse(mb78CloudBoard.snapshot()).pages.length===2")
         # On a personal board a stage is prepared: its name leads to it and opens nothing.
         prepared = task(1, "Готую вдома") | {"lessonStage": "s1", "teacherOnly": "s1"}
-        open_lesson(own, {"pi": 0, "pages": [[prepared]], "lessonV4": {"title": "Удома", "grade": "", "goal": "", "pages": [{"title": "Етапи", "notes": "", "blocks": [{"name": "Правило", "x": 0, "y": 0, "w": 300, "h": 120, "stage": "s1"}]}]}})
+        second = task(2, "Далі") | {"a": {"x": 80, "y": 400}, "lessonStage": "s2", "teacherOnly": "s2"}
+        open_lesson(own, {"pi": 0, "pages": [[prepared, second]], "lessonV4": {"title": "Удома", "grade": "", "goal": "", "pages": [{"title": "Етапи", "notes": "", "blocks": [{"name": "Правило", "x": 0, "y": 0, "w": 300, "h": 120, "stage": "s1"}, {"name": "Практика", "x": 0, "y": 350, "w": 300, "h": 120, "stage": "s2", "minutes": 15}]}]}})
         own.locator("#mb-action-dialog").get_by_role("button", name="Замінити дошку").click()
         lone = own.locator("#mb-stages .list button")
-        lone.wait_for()
-        assert lone.all_inner_texts() == ["Правило"], lone.all_inner_texts()
+        lone.first.wait_for()
+        assert lone.all_inner_texts() == ["Правило", "Практика"], lone.all_inner_texts()
+        # The running timer goes along to the stage, and the time of the one before stays with it.
+        own.evaluate("mb169.toggleDock()")
+        dock = own.locator("#mb169-dock")
+        dock.locator("[data-toggle]").click()
+        own.wait_for_timeout(1300)
+        lone.last.click()
+        own.wait_for_function("document.querySelector('#mb169-dock').textContent.includes('2 / 2 · Практика')")
+        assert dock.locator("[data-clock]").inner_text().startswith(("15:00", "14:5")) and dock.locator("[data-toggle]").inner_text() == "Ⅱ"
+        lone = lone.first
         lone.click()
+        own.wait_for_function("document.querySelector('#mb169-dock').textContent.includes('1 / 2 · Правило')")
+        assert dock.locator("[data-clock]").inner_text().startswith("4:")
         own.wait_for_timeout(300)
         assert held(own)["pages"][0][0].get("teacherOnly") and lone.get_attribute("data-closed") is not None
         print("PASS personal board: added pages, undo, replacing, formula size", flush=True)
