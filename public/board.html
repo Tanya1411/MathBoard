@@ -7142,7 +7142,7 @@ function init(){
  g=group();paths.point='M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6';button(g,'Точка','point',()=>$('mb947-free-point'));button(g,'Відрізок','line',()=>tool('line'));button(g,'Пряма','straight',()=>tool('straight-line'));button(g,'Вектор','arrow',()=>tool('arrow'));button(g,'Фігури','model',()=>category('Фігури'),true);button(g,'Побудови','build',()=>category('Побудови'),true);
  g=group();button(g,'Функції','func',()=>category('Функції'),true);button(g,'Моделі','shapes',()=>category('Математичні моделі'),true);move($('mb18-style-btn'),ribbon.querySelectorAll('.mb669-group')[1],'mb669-style');
  let queued=false;function sync(){const enabled=!body.matches('.lesson-presenting,.mb939-classroom,.mb128-student-mode')&&(body.classList.contains('mb1708-mobile')||!body.matches('[data-mb141-layout="focus"],[data-mb141-layout="compact"]'));body.classList.toggle('mb669-active',enabled);
- for(const {node,mark,parent,cls} of moves){if(enabled){const dest=node.id==='mb18-style-btn'?($('mb682-color-slot')||parent):parent;if(node.parentNode!==dest)dest.append(node);if(cls)node.classList.add(cls)}else{if(mark.parentNode&&node.previousSibling!==mark)mark.after(node);if(cls)node.classList.remove(cls)}}
+ for(const {node,mark,parent,cls} of moves){if(enabled){const dest=node.id==='mb18-style-btn'?(body.classList.contains('mb1708-mobile')&&$('mb1708-toolbar')||$('mb682-color-slot')||parent):parent;if(node.parentNode!==dest)dest.append(node);if(cls)node.classList.add(cls)}else{if(mark.parentNode&&node.previousSibling!==mark)mark.after(node);if(cls)node.classList.remove(cls)}}
  if(!enabled&&body.classList.contains('mb1708-mobile')){const header=$('mb1708-toolbar');if(header&&helpMenu.parentNode!==header)header.insertBefore(helpMenu,header.querySelector('[data-menu]'));}else if(helpMenu.parentNode!==nav)nav.append(helpMenu);if(enabled){const service=nav.querySelector('.mb670-service');if(service&&nav.lastElementChild!==service)nav.append(service);if(view?.parentNode===nav&&view.nextElementSibling!==helpMenu)nav.insertBefore(helpMenu,view.nextSibling);if(lesson?.parentNode===nav&&helpMenu.nextElementSibling!==lesson)nav.insertBefore(lesson,helpMenu.nextSibling);const y=Math.round(left.getBoundingClientRect().bottom+5)+'px';if(body.style.getPropertyValue('--mb669-menu-bottom')!==y)body.style.setProperty('--mb669-menu-bottom',y)}
  for(const {b,target,isCategory} of refs){const t=target();b.disabled=!t||t.disabled;if(b.getAttribute('aria-label')==='Моделі'){b.setAttribute('aria-controls','model-library');b.setAttribute('aria-expanded',String(!!document.getElementById('model-library')?.classList.contains('open')))}else if(isCategory)b.setAttribute('aria-expanded',String(!!t&&t.classList.contains('on')&&body.classList.contains('mb669-extra')));else b.setAttribute('aria-pressed',String(b.getAttribute('aria-label')==='Точка'?toolStatePoint():!!t&&(t.classList.contains('on')||t.getAttribute('aria-pressed')==='true')))}
  }
@@ -7722,7 +7722,7 @@ html body.mb1708-mobile.mb669-active #mb1708-drawer #mb324-panel-jump,
 html body.mb1708-mobile.mb669-active #mb1708-drawer #mb128-modes{display:none!important}
 /* Quick tools remain accessible in the phone toolbar even when the drawer is open.
    The additional ribbon offers only tools that are not already on that toolbar. */
-html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-ribbon .mb669-tool:is([aria-label="Вибір"],[aria-label="Скасувати"],[aria-label="Олівець"],[aria-label="Охайне письмо"],[aria-label="Гумка"],[aria-label="Відрізок"]){display:none!important}
+html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-ribbon .mb669-tool:is([aria-label="Вибір"],[aria-label="Скасувати"],[aria-label="Олівець"],[aria-label="Охайне письмо"],[aria-label="Гумка"]){display:none!important}
 html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-ribbon .mb669-group{border:0;padding:0 3px;align-items:center}
 html body.mb1708-mobile.mb669-active #mb1708-drawer .mb1708-heading>button{margin-left:auto}
 html body.mb1708-mobile.mb669-active #mb1708-drawer #mb139-quick>button:first-child{display:none!important}
@@ -7811,7 +7811,7 @@ html body.mb1708-mobile.mb669-active.mb-mobile-shapes-open:not(.mb1708-open) #mb
 <script id="mb-mobile-pc-toolbar-order-script">
 (()=>{
  'use strict';
- const labels=['Вибір','Рука','Скасувати','Повторити','Олівець','Гумка','Охайне письмо','Маркер','Текст','Формула','Відрізок','Фігури'];
+ const labels=['Вибір','Рука','Скасувати','Повторити','Олівець','Гумка','Охайне письмо','Маркер','Текст','Формула','Фігури'];
  const body=document.body;
  let header,ribbon,m,home,queued=false;
  const proxies=new Map();
@@ -7867,7 +7867,8 @@ html body.mb1708-mobile.mb669-active.mb-mobile-shapes-open:not(.mb1708-open) #mb
    if(source.hasAttribute('aria-expanded')){if(label==='Фігури'){const panel=document.querySelector('.bar>.panel[data-k="5"]');if(panel?.id)b.setAttribute('aria-controls',panel.id);if(body.classList.contains('mb-mobile-shapes-open')&&source.getAttribute('aria-expanded')!=='true')closeShapes();}const expanded=String(body.classList.contains(label==='Фігури'?'mb-mobile-shapes-open':'mb1708-open')&&source.getAttribute('aria-expanded')==='true');if(b.getAttribute('aria-expanded')!==expanded)b.setAttribute('aria-expanded',expanded);}
    ordered.push(b);
   }
-  const menu=header.querySelector('[data-menu]');
+  const menu=header.querySelector('[data-menu]'),colour=document.getElementById('mb18-style-btn');
+  if(colour?.parentNode===header){if(colour.getAttribute('aria-label')!=='Колір і стиль')colour.setAttribute('aria-label','Колір і стиль');ordered.push(colour);}
   if(menu)ordered.push(menu);
   // Change DOM order only when necessary; keyboard and visual order stay aligned.
   let prev=null;for(const b of ordered){if(!prev){if(header.firstElementChild!==b)header.prepend(b);}else if(prev.nextElementSibling!==b)prev.after(b);prev=b;}
@@ -8074,6 +8075,21 @@ html body.mb1708-mobile:not(.mb-rm-tight) #wrap#wrap #mb18-page-pill>button{flex
 @media(max-width:379px){html body.mb1708-mobile:not(.mb-rm-tight) #wrap#wrap #mb18-page-pill>button{width:27px!important}}
 html body.mb1708-mobile:not(.mb-rm-tight) #wrap#wrap #mb18-page-count{flex:0 0 auto!important;padding:0 8px!important;font-size:12px!important}
 body.mb1708-mobile .bar>.top>#mb709-board-tabs{flex:1 0 100%;order:9;padding:2px 0;background:none}
+/* On a phone the colour button is in the toolbar and its window holds the line size, so «Меню» has only the tools: one row, in the same seven columns as the toolbar. */
+html body.mb1708-mobile.mb669-active #mb1708-drawer #mb-ribbon-style#mb-ribbon-style,html body.mb1708-mobile.mb669-active #mb1708-drawer #mb673-size#mb673-size{display:none!important}
+html body.mb1708-mobile.mb669-active #mb1708-toolbar>#mb18-style-btn>span:not(#mb18-color-dot){display:none!important}
+html body.mb1708-mobile.mb669-active #mb1708-toolbar>#mb18-style-btn #mb18-color-dot{display:block!important;width:20px!important;height:20px!important;margin:0!important;border-radius:50%!important;border:2px solid #aab4c4!important;box-sizing:border-box!important}
+html body.mb1708-mobile.mb669-active #mb1708-toolbar>#mb18-style-btn[aria-expanded="true"]{background:var(--accent-soft)!important}
+@media(max-width:619px){
+html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-ribbon#mb669-ribbon{display:grid!important;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;padding:4px 5px!important}
+html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-ribbon#mb669-ribbon .mb669-group{display:contents!important}
+html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-ribbon#mb669-ribbon .mb669-tool{width:100%!important;min-width:0!important}
+/* The names of the menus stay inside their buttons. */
+html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-menu#mb669-menu>button{padding-inline:2px!important}
+html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-menu#mb669-menu>button:is([aria-controls="mb677-help-pop"],.mb670-service){font-size:0!important}
+html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-menu#mb669-menu>button:is([aria-controls="mb677-help-pop"],.mb670-service)::after{font-size:11px!important}
+html body.mb1708-mobile.mb669-active #mb1708-drawer #mb669-menu#mb669-menu>button:not([aria-controls="mb677-help-pop"],.mb670-service){font-size:11px!important}
+}
 </style>
 <script id="mb-calm-board">
 (()=>{'use strict';

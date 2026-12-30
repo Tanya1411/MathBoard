@@ -161,6 +161,31 @@ try:
             assert max(tops) - min(tops) < 1, (width, tops)
             page.context.close()
 
+        # In the menu of a phone the tools are one row whatever the tool, the segment beside the point; the colour and the line size are one tap away in the toolbar.
+        for width in (320, 360, 430):
+            page = open_board(browser, width, 664, True, True)
+            for name in ("Вибір", "Олівець", "Гумка"):
+                page.click(f'#mb1708-toolbar [aria-label="{name}"]')
+                page.click("#mb1708-toolbar [data-menu]")
+                assert page.evaluate("[...document.querySelectorAll('#mb669-ribbon button')].filter(b=>b.checkVisibility()).slice(0,2).map(b=>b.getAttribute('aria-label'))") == ["Точка", "Відрізок"]
+                row = page.evaluate("[...document.querySelectorAll('#mb669-ribbon button')].filter(b=>b.checkVisibility()).map(b=>{const r=b.getBoundingClientRect();return [r.top,r.left,r.right]})")
+                assert len(row) == 7 and all(abs(r[0] - row[0][0]) < 1 for r in row), (width, name, row)
+                assert all(a[2] <= b[1] for a, b in zip(row, row[1:])) and row[-1][2] <= width, (width, name, row)
+                page.click("#mb1708-toolbar [data-menu]")
+            page.click("#mb1708-toolbar>#mb18-style-btn")
+            size = page.locator("#mb18-style-pop input[type=range]:visible").first
+            size.fill("12")
+            assert page.evaluate("Number(mb19.getState().size)") == 12, width
+            page.locator("#mb18-style-pop button:visible").nth(1).click()
+            page.click('#mb1708-toolbar [aria-label="Олівець"]')
+            assert not page.locator("#mb18-style-pop").is_visible() and page.evaluate("mb19.getState().color") != "#1d2433", width
+            # Turned to a wide screen, the button goes back beside the tools.
+            page.set_viewport_size({"width": 1280, "height": 800})
+            page.locator("#mb682-color-slot>#mb18-style-btn").wait_for()
+            page.set_viewport_size({"width": width, "height": 664})
+            page.locator("#mb1708-toolbar>#mb18-style-btn").wait_for()
+            page.context.close()
+
         # On a phone the boards are in the menu until there are several; the bin stands on the board beside an object.
         page = open_board(browser, 390, 664, True, True)
         bin_, boards = page.locator("#mb-phone-delete"), page.locator("#mb709-board-tabs")
