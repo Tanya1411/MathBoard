@@ -1,12 +1,15 @@
-/* MathBoard: records the lesson (the board, the call and the teacher's microphone) into a video file on the teacher's computer.
+/* MathBoard: records the lesson (the board, the call and the teacher's microphone) into a video file on the teacher's computer or Android phone.
    The picture is drawn here from the board itself. Capturing the tab would make Chrome show its sharing bar and shrink the board.
    The recording never leaves the browser. Parts are kept in IndexedDB while recording, so a crash does not lose the lesson. */
 (()=>{'use strict';
 const media=navigator.mediaDevices;
-// Phones have no screen capture, which tells them from computers, so the button appears only on a computer.
-if(!window.isSecureContext||!media?.getDisplayMedia||typeof MediaRecorder!=='function'||!window.indexedDB)return;
-const WIDTH=1920,HEIGHT=1080,FPS=30,PART_MS=4000;
-const NOISE='./vendor/noise-0.4.2/',FILTERS=['gtcrn','rnnoise'];
+// Only computers have screen capture, which tells them from phones. Of the phones only Android is supported; an iPhone is not tried.
+const PHONE=!media?.getDisplayMedia;
+if(!window.isSecureContext||PHONE&&!/Android/.test(navigator.userAgent)||!media?.getUserMedia||typeof MediaRecorder!=='function'||!window.indexedDB)return;
+const WIDTH=1920,HEIGHT=1080,PART_MS=4000;
+// A phone also runs the call, so its file is smaller: 1280×720, fewer frames and one noise filter. Everything is still laid out in 1920×1080.
+const SCALE=PHONE?2/3:1,FPS=PHONE?15:30,BITS=PHONE?1000000:2000000;
+const NOISE='./vendor/noise-0.4.2/',FILTERS=PHONE?['rnnoise']:['gtcrn','rnnoise'];
 // H.264 in MP4 opens everywhere; WebM is for browsers that cannot write MP4.
 const TYPES=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1.640028,opus','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
 const pad=n=>String(n).padStart(2,'0');
@@ -83,7 +86,7 @@ async function recover(){
   if(!(await readParts(meta.id).catch(()=>[])).length){await remove(meta.id).catch(()=>{});continue;}
   if(active||starting)return;
   say('Є незбережений запис уроку: '+new Date(meta.started).toLocaleString('uk-UA',{dateStyle:'short',timeStyle:'short'})+'.',[
-   ['Зберегти на ПК',()=>save(meta).catch(()=>say('Не вдалося зберегти запис.'))],
+   [PHONE?'Зберегти':'Зберегти на ПК',()=>save(meta).catch(()=>say('Не вдалося зберегти запис.'))],
    ['Видалити',async()=>{
     if(await window.mbDialogs?.confirm?.('Видалити незбережений запис уроку? Відновити його не можна.'))await remove(meta.id).catch(()=>{});
    }]
@@ -97,7 +100,7 @@ const ARROW=new Path2D('M0 0V20L5 15.5L8.5 23.5L12 22L8.5 14.5H15.5Z');
 function lessonPicture(){
  const canvas=document.createElement('canvas'),c=canvas.getContext('2d',{alpha:false}),paper=document.createElement('canvas'),clean=document.createElement('canvas'),scene=document.createElement('canvas'),b=scene.getContext('2d',{alpha:false});
  const board=document.getElementById('c');
- canvas.width=scene.width=WIDTH;canvas.height=scene.height=HEIGHT;
+ canvas.width=scene.width=WIDTH*SCALE;canvas.height=scene.height=HEIGHT*SCALE;c.scale(SCALE,SCALE);b.scale(SCALE,SCALE);
  let stopped=false,worker=null,url='',mouse=null,seen='',painted=0,shown='';
  const move=e=>{mouse=e.pointerType==='touch'?null:{x:e.clientX,y:e.clientY};},leave=()=>{mouse=null;};
  // Text is typed in a field above the board and gets onto it only when finished.
@@ -147,7 +150,7 @@ function lessonPicture(){
   const s=WIDTH/paper.width,box=board.getBoundingClientRect(),k=box.width?board.width*s/box.width:s;
   const fresh=repaint(s,box,k),state=JSON.stringify([mouse,document.getElementById('txt')?.value,document.getElementById('mb19-sticky-editor')?.value]);
   if(!fresh&&state===shown&&!window.mbLivekitPanel?.callVideos?.().length)return;
-  shown=state;c.drawImage(scene,0,0);
+  shown=state;c.drawImage(scene,0,0,WIDTH,HEIGHT);
   if(box.width)typed(box,k);
   people(HEIGHT-board.height*s);
   if(mouse&&mouse.x>=box.left&&mouse.x<=box.right&&mouse.y>=box.top&&mouse.y<=box.bottom){
@@ -180,10 +183,10 @@ function lessonPicture(){
 async function voiceOnly(ctx){
  const make=(name,processorOptions)=>new AudioWorkletNode(ctx,name,{channelCount:1,channelCountMode:'explicit',outputChannelCount:[1],processorOptions});
  const get=async()=>{
-  const [first,second]=await Promise.all([...FILTERS.map(name=>fetch(NOISE+name+'.wasm').then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer();})),
-   ...FILTERS.map(name=>ctx.audioWorklet.addModule(NOISE+name+'.js')),ctx.audioWorklet.addModule('./voice-gate.js')]);
-  await Promise.all([first,second].map(wasm=>WebAssembly.compile(wasm)));
-  const nodes=[first,second].map((wasmBinary,i)=>make('@sapphi-red/web-noise-suppressor/'+FILTERS[i],{maxChannels:1,wasmBinary}));
+  const wasms=(await Promise.all([...FILTERS.map(name=>fetch(NOISE+name+'.wasm').then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer();})),
+   ...FILTERS.map(name=>ctx.audioWorklet.addModule(NOISE+name+'.js')),ctx.audioWorklet.addModule('./voice-gate.js')])).slice(0,FILTERS.length);
+  await Promise.all(wasms.map(wasm=>WebAssembly.compile(wasm)));
+  const nodes=wasms.map((wasmBinary,i)=>make('@sapphi-red/web-noise-suppressor/'+FILTERS[i],{maxChannels:1,wasmBinary}));
   nodes.push(make('mathboard-voice-gate'));
   nodes.reduce((a,b)=>a.connect(b));
   return nodes;
@@ -209,6 +212,31 @@ async function mixer(mic){
  return {track:out.stream.getAudioTracks()[0],sync,stop:()=>ctx.close().catch(()=>{})};
 }
 
+// A phone may promise a format and then fail to write it, so there each one is tried for a moment first.
+function canWrite(type,stream){
+ return new Promise(resolve=>{
+  let size=0,timer=0;const done=ok=>{clearTimeout(timer);resolve(ok);};
+  try{
+   const r=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:BITS});
+   r.ondataavailable=e=>{size+=e.data.size;};r.onerror=()=>done(false);r.onstop=()=>done(size>0);
+   r.start();timer=setTimeout(()=>{if(r.state!=='inactive')r.stop();timer=setTimeout(done,2000,false);},700);
+  }catch{done(false);}
+ });
+}
+async function pickType(stream){
+ const types=TYPES.filter(t=>MediaRecorder.isTypeSupported(t));
+ if(!PHONE)return types[0];
+ for(const type of types)if(await canWrite(type,stream))return type;
+}
+// The screen of a phone must not go out during the lesson: the system would then stop the page.
+let awake=null;
+async function keepAwake(){
+ if(!PHONE||!active||document.hidden||awake&&!awake.released)return;
+ try{awake=await navigator.wakeLock?.request('screen');}catch{}
+ if(!active){awake?.release().catch(()=>{});awake=null;}
+}
+document.addEventListener('visibilitychange',keepAwake);
+
 async function start(){
  if(active||starting)return;
  starting=true;paint();hush();
@@ -219,10 +247,10 @@ async function start(){
   picture=lessonPicture();
   sound=await mixer(mic?.getAudioTracks()[0]);
   const track=picture.start();
-  const type=TYPES.find(t=>MediaRecorder.isTypeSupported(t));
+  const stream=new MediaStream([track,sound.track]),type=await pickType(stream);
   if(!type)throw Error('Цей браузер не вміє записувати відео.');
   // MP4 parts come out only at key frames; without a fixed interval a still board would keep the whole lesson in memory.
-  const recorder=new MediaRecorder(new MediaStream([track,sound.track]),{mimeType:type,videoBitsPerSecond:2000000,audioBitsPerSecond:96000,videoKeyFrameIntervalDuration:PART_MS});
+  const recorder=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:BITS,audioBitsPerSecond:96000,videoKeyFrameIntervalDuration:PART_MS});
   const meta={id:Date.now()+'-'+Math.random().toString(36).slice(2,8),started:Date.now(),type,saved:false,name:window.mbLasting?.name()||''};
   for(const old of await listMeta().catch(()=>[]))if(old.saved)await remove(old.id).catch(()=>{});
   await putMeta(meta).catch(()=>{});
@@ -238,7 +266,7 @@ async function start(){
   };
   recorder.onstop=async()=>{
    const failed=active?.failed;
-   clearInterval(active?.timer);active=null;release();paint();
+   clearInterval(active?.timer);active=null;awake?.release().catch(()=>{});awake=null;release();paint();
    await writes;
    try{
     const ok=await save(meta,memory);
@@ -250,7 +278,11 @@ async function start(){
   recorder.onerror=()=>{if(active)active.failed=true;if(recorder.state!=='inactive')recorder.stop();};
   recorder.start(PART_MS);
   active={recorder,meta,failed:false,timer:setInterval(()=>{sound.sync();paint();},500)};
+  keepAwake();
+  const free=PHONE?await navigator.storage?.estimate?.().then(e=>e.quota-e.usage,()=>Infinity):Infinity;
   if(!mic)say('Запис іде, але без вашого голосу: браузер не дав доступу до мікрофона.',[],true);
+  else if(free<700000000)say('Запис іде, але на телефоні мало вільного місця. Година уроку займає приблизно 500 МБ.',[],true);
+  else if(PHONE)say('Запис іде. Не вимикайте екран і не переходьте в інші застосунки, поки триває урок.');
  }catch(e){
   release();say('Не вдалося почати запис. '+(e?.message&&/[а-яіїє]/i.test(e.message)?e.message:'Спробуйте ще раз у Chrome або Edge.'));
  }finally{starting=false;paint();}
@@ -268,7 +300,7 @@ function paint(){
  if(!button)return;
  button.hidden=!active&&!allowed();button.disabled=starting;
  button.toggleAttribute('data-on',!!active);
- let text='Запис',title='Записати урок у відеофайл на цей комп’ютер';
+ let text='Запис',title='Записати урок у відеофайл на цей '+(PHONE?'телефон':'комп’ютер');
  if(active){
   const s=Math.floor((Date.now()-active.meta.started)/1000),h=Math.floor(s/3600);
   text='Стоп '+(h?h+':':'')+pad(Math.floor(s/60)%60)+':'+pad(s%60);title='Зупинити запис і зберегти файл';
