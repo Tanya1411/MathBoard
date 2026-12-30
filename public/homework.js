@@ -13,7 +13,7 @@ function button(text,action,main=false){
  return b;
 }
 function note(text){if(box)box.querySelector('.mbh-note').textContent=text}
-function fail(e){note(e?.code===401?'Термін входу минув. Увійдіть через Google ще раз.':e?.code===404?'Цього вже немає на сервері.':e?.code===429?'Досягнуто ліміту. Видаліть старі роботи або спробуйте пізніше.':e?.name==='TypeError'||e?.name==='TimeoutError'?'Немає зв’язку із сервером. Спробуйте ще раз.':e?.message||'Не вдалося виконати дію.')}
+function fail(e){note(e?.code===401?'Термін входу минув. Увійдіть через Google ще раз.':e?.code===404?'Цього вже немає на сервері.':e?.limit?'Досягнуто ліміту. Видаліть старі роботи.':e?.code===429?'Забагато спроб. Спробуйте трохи згодом.':e?.name==='TypeError'||e?.name==='TimeoutError'?'Немає зв’язку із сервером. Спробуйте ще раз.':e?.message||'Не вдалося виконати дію.');if(e?.limit&&box)window.mbSupport?.offer(box.querySelector('.mbh-note'),box.querySelector('.mbh-note').textContent)}
 function body(title,...children){
  box.querySelector('h2').textContent=title;note('');
  box.querySelector('.mbh-body').replaceChildren(...children.filter(Boolean));

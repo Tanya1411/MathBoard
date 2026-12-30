@@ -145,6 +145,7 @@ jobs:
           tests/browser-nmt.py
           tests/browser-demo-ruler.py
           tests/browser-form-hints.py
+          tests/browser-support.py
           tests/browser-livekit.py
           tests/browser-livekit-transport.py
       - name: LiveKit server log

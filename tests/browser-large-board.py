@@ -10,6 +10,7 @@ import time
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import unquote
 from playwright.sync_api import sync_playwright
 from room_api import request_json
 
@@ -27,7 +28,7 @@ server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=str(ROOT
 threading.Thread(target=server.serve_forever, daemon=True).start()
 base = f"http://127.0.0.1:{server.server_port}"
 api = subprocess.Popen(["node", str(ROOT / "tests/room-browser-api.mjs")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
-seen, during_photo = [], []
+seen, during_photo, full = [], [], []
 
 
 def exchange(data):
@@ -54,6 +55,8 @@ def route(r):
         seen.append((data["action"], len(r.request.post_data_buffer)))
         if data["action"] == "image-put" and during_photo:
             during_photo.pop()()
+        if data["action"] == "board-write" and full:
+            return r.fulfill(status=413, headers=headers, body=json.dumps({"error": "Lesson too large"}))
         result = exchange(data)
         return r.fulfill(status=result["status"], headers=headers, body=json.dumps(result["body"]))
     return r.continue_() if url.startswith((base, "blob:")) else r.abort()
@@ -249,6 +252,26 @@ try:
         line(page, 560)
         wait(page, COUNT + "===5&&" + SAVED)
         print("PASS boards and local copies of the previous version", flush=True)
+        # A full board says so on the board itself. The teacher can write to support, the pupil is sent to the teacher.
+        room, owner, guest = new_room(blank)
+        teacher = member(browser, room, room["token"], "owner")
+        pupil = member(browser, room, guest["token"], "editor")
+        full.append(True)
+        for page, words, offers in ((teacher, "Дошка заповнена. Видаліть непотрібні сторінки", 1), (pupil, "Скажіть про це вчителю", 0)):
+            line(page, 500)
+            stop = page.locator("#mb-room-stopped[data-kind=full]")
+            stop.wait_for()
+            assert words in stop.inner_text() and stop.get_by_role("button", name="Написати в підтримку").count() == offers, stop.inner_text()
+            if SHOTS:
+                page.screenshot(path=f"{SHOTS}/povna-{offers}.png")
+        teacher.locator("#mb-room-stopped button").click()
+        assert "Дошка заповнена" in unquote(teacher.locator("#mb-action-dialog a").last.get_attribute("href"))
+        teacher.locator("#mb-action-dialog .mb-action-close").click()
+        # With room again the writing is saved and the message goes away.
+        full.clear()
+        line(teacher, 540)
+        wait(teacher, "!document.querySelector('#mb-room-stopped')&&" + SAVED)
+        print("PASS a full board says so and leads the teacher to support", flush=True)
         assert not errors, errors
         browser.close()
 finally:
