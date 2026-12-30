@@ -203,7 +203,13 @@ try:
         assert objects(page) == 0
         bin_.wait_for(state="hidden")
         page.click("#mb1708-toolbar [data-menu]")
+        # One board or several, the row stands between the open menu and the canvas.
+        page.wait_for_function("(r=>r.nextElementSibling?.id==='wrap'&&r.checkVisibility()&&r.getBoundingClientRect().top>=document.querySelector('#mb1708-drawer').getBoundingClientRect().bottom-1)(document.querySelector('#mb709-board-tabs'))")
+        page.click("#mb1708-toolbar [data-menu]")
+        boards.wait_for(state="hidden")
+        page.click("#mb1708-toolbar [data-menu]")
         page.click("#mb709-board-tabs .mb709-plus")
+        page.wait_for_function("!document.body.classList.contains('mb1708-open')")
         page.wait_for_function("document.querySelector('#mb709-board-tabs').nextElementSibling?.id==='wrap'")
         assert boards.is_visible() and page.locator(".mb709-tab").count() == 2
         assert not errors, errors
