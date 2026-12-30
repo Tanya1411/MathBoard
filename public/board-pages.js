@@ -256,14 +256,14 @@ function cutOff(){
 }
 function setStage(block,open){
  if(open&&cutOff())return;
- const before=api.view(),was=lastStage.get(api.page);
+ const before=api.view(),was=lastStage.get(api.page),plan=window.mb169?.get().plan.stages,timed=plan?.[window.mb169.get().index]?.key;
  if(!(open?api.openStage(block):api.closeStage(block)))return;
  undo=null;
  if(open&&api.shared){
   const after=JSON.stringify(api.view()),{stage,name}=block,find=()=>blocksOf(api.list()[api.page]).find(b=>b.stage===stage);
   undo={page:api.page,title:'Закрити знову: '+name,over:()=>find()?.closed!==false,back(){
    const now=find();if(!now||!api.closeStage(now))return;
-   lastStage.set(api.page,was);lastBlock.delete(api.page);
+   lastStage.set(api.page,was);lastBlock.delete(api.page);if(timed)window.mb169.follow(timed);
    // Both screens return to where they were, unless the teacher has already moved the board.
    if(JSON.stringify(api.view())===after)api.backTo(before);
    api.say('Етап «'+name+'» знову закрито.');window.mbRoomTouch?.();
