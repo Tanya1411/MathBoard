@@ -188,8 +188,21 @@ try:
         plan = teacher.locator("#mb169-lab").inner_text()
         for n, name in enumerate(teacher.evaluate("[...document.querySelectorAll('#mb-stages .list button')].map(b=>b.textContent.replace(/^Відкрити: /,''))"), 1):
             assert f"{n}. {name} ·" in plan, (name, plan)
+        # A started timer goes on over the board after the window is closed, and nothing covers its buttons.
+        teacher.locator("#mb169-lab [data-toggle]").click()
         teacher.keyboard.press("Escape")
         teacher.locator("#mb169-lab").wait_for(state="hidden")
+        dock = teacher.locator("#mb169-dock")
+        dock.wait_for()
+        first = dock.locator("[data-clock]").inner_text()
+        teacher.wait_for_timeout(2300)
+        assert dock.locator("[data-clock]").inner_text() != first, "the timer goes on"
+        shot(teacher, "taimer-na-doshtsi")
+        dock.locator("[data-toggle]").click()
+        assert dock.locator("[data-toggle]").inner_text() == "▶"
+        dock.locator("[data-toggle]").click()
+        assert dock.locator("[data-toggle]").inner_text() == "Ⅱ"
+        dock.get_by_role("button", name="Сховати таймер").click()
 
         # The phone shows the stage in readable parts, and turning them does not leave the teacher.
         steps = phone.locator("#mb-block-steps")
