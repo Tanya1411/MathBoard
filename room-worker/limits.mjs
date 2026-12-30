@@ -78,7 +78,7 @@ function view(r,owner,now){
  const {max,...plan}=planOf(r,owner,now),extra=r.extra||{};
  return {code:shown(r.code),...plan,blocked:!!r.blocked&&!owner,first:r.first,month:r.month,
   used:{boards:r.boards||0,homework:r.used.homework||0,exam:r.used.exam||0,minutes:Math.ceil((r.used.minutes||0)/MINUTE)},
-  max:Object.fromEntries(Object.entries(max).map(([k,n])=>[k,n===null?null:n+(extra[k]||0)])),moreBoards:extra.boards||0};
+  max:Object.fromEntries(Object.entries(max).map(([k,n])=>[k,n===null?null:k==='boards'?Math.min(FULL.boards,n+(extra[k]||0)):n+(extra[k]||0)])),moreBoards:extra.boards||0};
 }
 export async function limitStorage(storage,action,d){
  const now=Date.now();let r=await storage.get('limits');

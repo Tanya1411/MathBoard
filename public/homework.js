@@ -13,7 +13,7 @@ function button(text,action,main=false){
  return b;
 }
 function note(text){if(box)box.querySelector('.mbh-note').textContent=text}
-function fail(e){note(e?.code===401?'Термін входу минув. Увійдіть через Google ще раз.':e?.code===404?'Цього вже немає на сервері.':e?.code===429?'Досягнуто ліміту. Видаліть старі роботи або спробуйте пізніше.':e?.name==='TypeError'||e?.name==='TimeoutError'?'Немає зв’язку із сервером. Спробуйте ще раз.':e?.message||'Не вдалося виконати дію.')}
+function fail(e){note(e?.plan?e.message+'.':e?.code===401?'Термін входу минув. Увійдіть через Google ще раз.':e?.code===404?'Цього вже немає на сервері.':e?.code===429?'Досягнуто ліміту. Видаліть старі роботи або спробуйте пізніше.':e?.name==='TypeError'||e?.name==='TimeoutError'?'Немає зв’язку із сервером. Спробуйте ще раз.':e?.message||'Не вдалося виконати дію.')}
 function body(title,...children){
  box.querySelector('h2').textContent=title;note('');
  box.querySelector('.mbh-body').replaceChildren(...children.filter(Boolean));
@@ -77,7 +77,7 @@ function exam(){
 }
 function ready(row){
  body('Посилання готове',$('p',{textContent:'Надішліть учням посилання. Вони впишуть ім’я, '+(row.exam?'натиснуть «Почати» й матимуть '+window.mbNmt.minutes+' хвилин':'розв’яжуть задачі й натиснуть «Здати»')+'. Реєстрація їм не потрібна.'}),
-  linkBox(page(row.id),row.title),telegram(row),$('div',{className:'mbh-row'},button('Усі роботи',()=>open('works'))));
+  linkBox(page(row.id),row.title),telegram(row),row.left===undefined?null:$('p',{textContent:(row.exam?'Пробних НМТ':'Домашніх робіт')+' цього місяця залишилося: '+row.left+'.'}),$('div',{className:'mbh-row'},button('Усі роботи',()=>open('works'))));
 }
 // Pupils connected to the bot get the link in one tap; the bot repeats it before the next lesson.
 function telegram(row){

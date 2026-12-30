@@ -38,6 +38,8 @@
   Cache-Control: no-cache
 /nmt-variant.js
   Cache-Control: no-cache
+/limits.js
+  Cache-Control: no-cache
 /homework.js
   Cache-Control: no-cache
 /homework-page.js

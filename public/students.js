@@ -372,7 +372,7 @@ function withTeacher(next){
 }
 // Reminders also need the merged list from Drive, so an expired Drive access is renewed the same way.
 const withDrive=next=>{if(!signedIn()||driveReady())return withTeacher(next);dialog.close();window.mbUnifiedAccount?.open();};
-const boardError=e=>window.mbDialogs.alert(e?.code===429?'Забагато дошок або спроб. Спробуйте пізніше чи видаліть зайві записи.':e?.name==='TypeError'||e?.name==='TimeoutError'?'Немає зв’язку із сервером. Спробуйте ще раз.':e?.message||'Не вдалося відкрити дошку.');
+const boardError=e=>e?.plan?undefined:window.mbDialogs.alert(e?.code===429?'Забагато дошок або спроб. Спробуйте пізніше чи видаліть зайві записи.':e?.name==='TypeError'||e?.name==='TimeoutError'?'Немає зв’язку із сервером. Спробуйте ще раз.':e?.message||'Не вдалося відкрити дошку.');
 const markBoard=s=>s.board||change(d=>put(d,'students',{...d.students.get(s.id),board:true}));
 function startButton(s,cls=''){
  return boards()&&button('Почати урок',e=>{const b=e.currentTarget;withTeacher(async()=>{

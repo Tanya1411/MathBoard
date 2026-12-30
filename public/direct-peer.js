@@ -129,7 +129,10 @@ function create({request,generation,onTrack=()=>{},onEnd=()=>{},onMic=()=>{},onL
   const why=kinds(link?.pc.localDescription?.sdp)+' / '+kinds(link?.pc.remoteDescription?.sdp);
   try{
    for(let i=0;i<20&&!closed&&other&&!up();i++){
-    try{if((await call('relay',{why})).relay){ask();return}}catch(e){if([403,409].includes(e?.code)){ask();return}}
+    try{if((await call('relay',{why})).relay){ask();return}}catch(e){
+     // Nothing is left on the server this month, so there is no other way than the direct one.
+     if(e?.code===402){if(!closed&&other&&!up())onLost(e.plan?'Не вдалося з’єднатися напряму, а хвилини відео через сервер цього місяця закінчилися. Спробуйте іншу мережу або Google Meet.':'Не вдалося з’єднатися напряму. Спробуйте іншу мережу або скажіть учителю.');return}
+     if([403,409].includes(e?.code)){ask();return}}
     await wait(3000);
    }
    if(!closed&&other&&!up())onLost('Відеозв’язок перервався. Увійдіть ще раз, щоб повернутися.');

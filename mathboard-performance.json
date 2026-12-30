@@ -1,0 +1,50 @@
+[
+  {
+    "profile": "desktop",
+    "viewport": [
+      1440,
+      900
+    ],
+    "board_ready_ms": 750,
+    "idle_seconds": 5.01,
+    "js_heap_mib_start": 7.6,
+    "js_heap_mib_end": 7.63,
+    "dom_nodes_start": 8544,
+    "dom_nodes_end": 8544,
+    "idle_task_ms": 23.78,
+    "idle_layouts": 0,
+    "page_errors": []
+  },
+  {
+    "profile": "tablet",
+    "viewport": [
+      820,
+      1180
+    ],
+    "board_ready_ms": 574,
+    "idle_seconds": 5.01,
+    "js_heap_mib_start": 8.56,
+    "js_heap_mib_end": 7.09,
+    "dom_nodes_start": 8531,
+    "dom_nodes_end": 8531,
+    "idle_task_ms": 25.09,
+    "idle_layouts": 0,
+    "page_errors": []
+  },
+  {
+    "profile": "phone",
+    "viewport": [
+      390,
+      844
+    ],
+    "board_ready_ms": 724,
+    "idle_seconds": 5.01,
+    "js_heap_mib_start": 8.32,
+    "js_heap_mib_end": 8.35,
+    "dom_nodes_start": 8591,
+    "dom_nodes_end": 8591,
+    "idle_task_ms": 20.96,
+    "idle_layouts": 0,
+    "page_errors": []
+  }
+]
