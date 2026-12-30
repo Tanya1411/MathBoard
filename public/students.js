@@ -303,7 +303,7 @@ function updateReminders(){
  });
  return remindRun;
 }
-const remindFail=e=>window.mbDialogs.alert(e?.code===503?'Telegram зараз не відповідає. Спробуйте за хвилину.':e?.code===429?'Забагато повідомлень або підключень. Спробуйте за годину.':e?.code===404?'Telegram цього учня вже від’єднано.':e?.name==='TypeError'||e?.name==='TimeoutError'?'Немає зв’язку із сервером. Спробуйте ще раз.':e?.message||'Не вдалося виконати дію.');
+const remindFail=e=>window.mbDialogs.alert(e?.limit?'Досягнуто ліміту підключень до Telegram. Від’єднайте зайві.':e?.code===503?'Telegram зараз не відповідає. Спробуйте за хвилину.':e?.code===429?'Забагато повідомлень або підключень. Спробуйте за годину.':e?.code===404?'Telegram цього учня вже від’єднано.':e?.name==='TypeError'||e?.name==='TimeoutError'?'Немає зв’язку із сервером. Спробуйте ще раз.':e?.message||'Не вдалося виконати дію.',{support:e?.limit});
 const linkedCount=sid=>remindAccount===account&&remind?.links?.[sid]||0;
 
 /* ---------- Requests to move a lesson ---------- */
@@ -372,7 +372,7 @@ function withTeacher(next){
 }
 // Reminders also need the merged list from Drive, so an expired Drive access is renewed the same way.
 const withDrive=next=>{if(!signedIn()||driveReady())return withTeacher(next);dialog.close();window.mbUnifiedAccount?.open();};
-const boardError=e=>window.mbDialogs.alert(e?.code===429?'Забагато дошок або спроб. Спробуйте пізніше чи видаліть зайві записи.':e?.name==='TypeError'||e?.name==='TimeoutError'?'Немає зв’язку із сервером. Спробуйте ще раз.':e?.message||'Не вдалося відкрити дошку.');
+const boardError=e=>window.mbDialogs.alert(e?.limit?'Досягнуто ліміту постійних дошок. Видаліть ті, що вже не потрібні.':e?.code===429?'Забагато спроб. Спробуйте трохи згодом.':e?.name==='TypeError'||e?.name==='TimeoutError'?'Немає зв’язку із сервером. Спробуйте ще раз.':e?.message||'Не вдалося відкрити дошку.',{support:e?.limit});
 const markBoard=s=>s.board||change(d=>put(d,'students',{...d.students.get(s.id),board:true}));
 function startButton(s,cls=''){
  return boards()&&button('Почати урок',e=>{const b=e.currentTarget;withTeacher(async()=>{
