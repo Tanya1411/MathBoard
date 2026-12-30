@@ -231,16 +231,54 @@ with sync_playwright() as p:
     page.evaluate("() => {window.mbRoomAccess=()=>({role:'owner'})}")
     expect(page.locator("#mb-recorder")).to_be_visible()
     ctx.close()
-    # A phone has no screen capture.
-    ctx = context(browser, viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
-    ctx.add_init_script("delete MediaDevices.prototype.getDisplayMedia")
-    page = ctx.new_page()
-    page.goto(base + "/board.html", wait_until="domcontentloaded")
-    page.wait_for_function("typeof window.mb19?.selectTool==='function' && !!window.mbStudents")
-    page.wait_for_timeout(1500)
-    assert page.locator("#mb-recorder").count() == 0
+    # An iPhone gets no button. An Android phone records a smaller file; the format that it only promises is passed over.
+    agent = "Mozilla/5.0 (%s) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36"
+    for system, records in (("iPhone; CPU iPhone OS 18_0 like Mac OS X", False), ("Linux; Android 15; K", True)):
+        ctx = context(browser, viewport={"width": 360, "height": 634}, is_mobile=True, has_touch=True, user_agent=agent % system, permissions=["microphone"])
+        ctx.add_init_script("""delete MediaDevices.prototype.getDisplayMedia;
+          const real=MediaRecorder.prototype.start;window.tried=[];
+          MediaRecorder.prototype.start=function(...a){tried.push(this.mimeType);if(tried.length===1){this.onerror?.(new Event('error'));return;}return real.apply(this,a)};
+          window.locks=0;navigator.wakeLock.request=async()=>{locks++;return {released:false,release:async()=>{locks--}}}""")
+        page = ctx.new_page()
+        page.errors = []
+        page.on("pageerror", lambda e: page.errors.append(str(e)))
+        page.goto(base + "/board.html", wait_until="domcontentloaded")
+        page.wait_for_function("typeof window.mb19?.selectTool==='function' && !!window.mbStudents")
+        page.wait_for_timeout(1500)
+        button = page.locator("#mb-recorder")
+        assert button.count() == int(records)
+        if records:
+            page.click("#mb1708-toolbar [data-menu]")
+            button.click()
+            expect(button).to_contain_text("Стоп 00:0", timeout=10000)
+            # The menu closes, the stop button stays above the board, and the screen does not go out.
+            assert not page.evaluate("document.body.classList.contains('mb1708-open')") and button.is_visible()
+            page.wait_for_function("locks===1")
+            expect(page.locator("#mb-recorder-note")).to_contain_text("Не вимикайте екран")
+            page.evaluate("mb19.selectTool('line')")
+            page.mouse.move(60, 300)
+            page.mouse.down()
+            page.mouse.move(250, 400, steps=6)
+            page.mouse.up()
+            page.wait_for_timeout(5000)
+            if SHOTS:
+                page.screenshot(path=str(SHOTS / "telefon.png"))
+            with page.expect_download() as got:
+                button.click()
+            file = work / ("phone" + Path(got.value.suggested_filename).suffix)
+            got.value.save_as(file)
+            info = inspect(page, file)
+            assert (info["w"], info["h"]) == (1280, 720) and min(info["corners"]) > 500, info
+            assert info["darkest"] < 250 and info["level"] > 0.01, info
+            tried = page.evaluate("tried")
+            assert len(tried) == 3 and tried[0] != tried[1] == tried[2], tried
+            page.wait_for_function("locks===0")
+            if SHOTS:
+                shutil.copy(file, SHOTS / file.name)
+        assert not page.errors, page.errors
+        ctx.close()
     browser.close()
-    print("PASS limits for pupils and phones, refusals")
+    print("PASS limits for pupils and iPhones, refusals, recording on an Android phone")
 
     # A hissing microphone, as loud as in a real recording. The filter needs some seconds to learn the noise. Without the clean-up the noise is there, with it the recording is quiet.
     hiss = work / "hiss.wav"
