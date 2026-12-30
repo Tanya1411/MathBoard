@@ -118,6 +118,16 @@ export async function remindRequest(d,env,teacher,hookURL){
  for(const [i,r] of results.entries())if(r==='gone')await leave(env,teacher,target,chats[i]);
  return json({sent:results.filter(r=>r==='sent').length,failed:results.filter(r=>r==='retry').length});
 }
+// A pupil has handed in homework on their board. The teacher's list lends its name only if the teacher asked for names.
+export async function remindHanded(env,subject,sid,{name,work,title,again}){
+ const to=await inside(env,account(subject),'remind-chats',{me:true,about:sid});if(!to.ok)return;
+ const {chats,listed}=await to.json(),who=listed&&listed!==name?name+' ('+listed+')':name;
+ const text='✅ '+who+': домашнє здано'+(again?' ще раз':'')+'.\n'+[work,title].filter(Boolean).join(' · ')+'\n\nВідкрити: '+siteOf(env)+'/board → «Учні»';
+ for(const chat of chats){
+  let sent=await send(env,chat,text);if(sent==='retry')sent=await send(env,chat,text);
+  if(sent==='gone')await leave(env,subject,{me:true},chat);
+ }
+}
 function cleanPlan(d){
  if(typeof d.zone!=='string'||!/^[\w+/-]{1,64}$/.test(d.zone)||!valid(d.mark)||!Array.isArray(d.sids)||d.sids.length>MAX_LINKS||!d.sids.every(validSid)||!Array.isArray(d.lessons)||d.lessons.length>MAX_LESSONS)return null;
  try{local(Date.now(),d.zone)}catch{return null}
@@ -257,7 +267,7 @@ export async function remindWebhook(req,env){
   if(!joined.ok)return reply(joined.status===429?'За цим посиланням уже підключено забагато людей.':'Це посилання вже не діє. Попросіть у викладача нове.');
   if(target.me)await inside(env,linkObject(start[1]),'remind-wipe');
   const {next,zone,moves}=await joined.json();
-  return reply((target.me?'Готово! Сюди приходитимуть нагадування про ваші заняття.':'Готово! Сюди приходитимуть нагадування про заняття, домашні завдання й оплату.')+(next?'\nНаступне заняття: '+whenText(next,Date.now(),zone)+'.':'')+'\n'+(!target.me&&moves?'\nПопросити перенести заняття: /move':'')+'\nВимкнути: /stop');
+  return reply((target.me?'Готово! Сюди приходитимуть нагадування про ваші заняття й звістки про здані домашні.':'Готово! Сюди приходитимуть нагадування про заняття, домашні завдання й оплату.')+(next?'\nНаступне заняття: '+whenText(next,Date.now(),zone)+'.':'')+'\n'+(!target.me&&moves?'\nПопросити перенести заняття: /move':'')+'\nВимкнути: /stop');
  }
  if(/^\/stop(@\w+)?$/.test(m.text.trim())){
   const {links}=await (await inside(env,chatObject(chat),'remind-chat-list')).json();
@@ -398,7 +408,8 @@ export async function remindStorage(storage,action,d){
   if(used+row.chats.length>HOURLY)return err('Too many messages',429);
   await storage.put('remind',{...state,hour,used:used+row.chats.length});
   if(d.homework)await storage.put(key,{...row,homework:{...d.homework,at:now}});
-  return json({chats:row.chats});
+  const listed=d.about&&state.names&&(await storage.get('remind-plan'))?.names?.[d.about];
+  return json({chats:row.chats,...(listed?{listed}:{})});
  }
  return err('Unknown action');
 }

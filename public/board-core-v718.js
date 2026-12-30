@@ -14939,6 +14939,7 @@ function mbTeacherOnlyActions(list,add){
  if(!window.mbBoardPages?.owner())return;
  const all=[...new Set(list.flatMap(o=>mbGroupMembers(o)))],keys=new Set(all.filter(o=>o.teacherOnly).map(mbHiddenKey));
  if(window.mbNewStage)add('Етап уроку',()=>window.mbNewStage(all));
+ if(window.mbToHomework?.can(all))add('На домашнє',()=>window.mbToHomework(all));
  if(all.some(o=>!o.teacherOnly))add('Бачить лише вчитель',()=>window.mbBoardPages.hide(all));
  if(keys.size)add('Показати учневі',()=>window.mbBoardPages.reveal(keys));
 }
@@ -15063,6 +15064,18 @@ window.mbBoardPages={
   if(mbOnlineBoard){mbForgetSteps();mbBoardV3.persistLessonMeta()}else{redo=[];commitHist()}
   sel=null;v917Group?.clear();
   this.changed();msg.textContent=stage?'Етап «'+stage.name+'» закрито. Учень побачить його, коли ви відкриєте.':'Учень цього не бачить. Коли буде потрібно, натисніть «Показати учневі».';return true;
+ },
+ // Puts objects of this page into an open stage that pupils see: a new one, or `stage` when it is there already.
+ // Answers hidden from pupils stay hidden and belong to the stage from now on.
+ gatherOpen(list,name,stage){
+  if(!this.owner())return false;
+  commitText();clearTimeout(htm);commitHist();mbBoardV3.ensureLessonPages();
+  const set=items.filter(o=>list.includes(o)),key=stage||mbGroupId();if(!set.length||!set.some(o=>!o.teacherOnly||mbIsStage(o.teacherOnly)))return false;
+  for(const o of set){if(o.teacherOnly&&mbIsStage(o.teacherOnly))delete o.teacherOnly;o.lessonStage=key}
+  const m=mbPageMeta();if(!stage)m.blocks=[...this.blocks(pi,m).map(mbPlainBlock),{name,x:0,y:0,w:1,h:1,stage:key}];m.blocks=this.blocks(pi,m).map(mbPlainBlock);
+  // Pupils work with it from now on, so on a shared board undo must not take it away.
+  if(mbOnlineBoard){mbForgetSteps();mbBoardV3.persistLessonMeta()}else{redo=[];commitHist()}
+  sel=null;v917Group?.clear();this.changed();return true;
  },
  closeStage(block){return this.hide(items.filter(o=>o.lessonStage===block.stage),block)},
  // Opens a stage to pupils and brings it to the screen, theirs too, unless all of it is already there.

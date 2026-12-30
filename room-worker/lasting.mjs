@@ -2,7 +2,8 @@
 // The teacher's own storage object maps an opaque id from their private list to the room.
 // Names from that list never reach the server. The link alone opens nothing: every person signs in with
 // Google, or gives a name without it, and the teacher lets each of them in once.
-export const LASTING_ACTIONS=['lasting-open','lasting-delete','lasting-join'];
+import {handedDrop,handedRequest,handedStorage} from './handed.mjs';
+export const LASTING_ACTIONS=['lasting-open','lasting-delete','lasting-join','lasting-handed','lasting-handed-seen'];
 // JSON-safe "never". Lasting rooms and codes must not schedule an expiry alarm.
 export const PERMANENT=253402300799000;
 export const BLANK_BOARD=JSON.stringify({pi:0,pages:[[]],imgs:{}});
@@ -16,6 +17,7 @@ const account=subject=>'lasting-boards:'+subject;
 // `make` supplies secrets, `authorize` spends the teacher's hourly creation budget.
 export async function lastingRequest(d,teacher,{inside,codeInside,make,authorize}){
  if(!teacher)return err('Teacher sign-in required',401);
+ if(d.action.startsWith('lasting-handed'))return handedRequest(d,teacher,inside);
  if(!validSid(d.sid))return err('Invalid board identifier');
  const read=await inside(account(teacher),'lasting-row-read',{sid:d.sid});if(!read.ok)return read;
  let {row}=await read.json();
@@ -101,10 +103,11 @@ export const lastingPeople=s=>({people:(s.people||[]).filter(p=>p.approved&&p.su
 
 /* ---------- Inside the teacher's storage object ---------- */
 export async function lastingStorage(storage,action,d){
+ if(['lasting-row-handed','lasting-row-news','lasting-row-seen'].includes(action))return handedStorage(storage,action,d);
  const key='board:'+d.sid;
  if(action==='lasting-row-read')return json({row:await storage.get(key)||null});
  if(action==='lasting-row-list')return json({rows:[...(await storage.list({prefix:'board:'})).values()]});
- if(action==='lasting-row-delete'){await storage.delete(key);return json({deleted:true})}
+ if(action==='lasting-row-delete'){await storage.delete(key);await handedDrop(storage,d.sid);return json({deleted:true})}
  const old=await storage.get(key);
  if(action==='lasting-row-add'){
   if(old)return json({row:old});
