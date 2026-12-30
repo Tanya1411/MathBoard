@@ -12,6 +12,8 @@ LIVEKIT_MODE = "cloud"
 LIVEKIT_ENABLED = "true"
 # Exact allowlist: production and existing preview; no wildcard origins.
 # TEACHER_SESSION_SECRET (or existing ROOM_CREATE_KEY) stays in Cloudflare only.
+# Support codes of the owners of the site («Мій план»), separated by commas. Not a secret: rights come from the Google sign-in.
+OWNER_CODES = "MB-TEFKQ-MPAM9"
 GOOGLE_CLIENT_ID = "877919715862-cmoduj1c6jc1jlq43c41i99l5pna20eu.apps.googleusercontent.com"
 ALLOWED_ORIGIN = "https://mathboard.pp.ua,https://preview-v666-side-tools-mathboard.tanyushka-solod.workers.dev"
 
