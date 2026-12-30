@@ -29,8 +29,9 @@ def check_layers(browser,base):
                 click(page.locator('#mb1708-toolbar [data-menu]'))
                 click(page.locator('#v921-layer-top'))
             else:
-                click(page.locator('#mb674-view-btn'))
-                click(page.locator('#mb674-view-pop').get_by_role('button',name='Шари',exact=True))
+                box=page.locator('#c').bounding_box()
+                page.mouse.click(box['x']+box['width']*.6,box['y']+box['height']*.75,button='right')
+                click(page.get_by_text('Шари').locator('visible=true').first)
             panel.wait_for()
             assert not panel.locator('.mb151-tools').count()
         def control(name):
@@ -674,13 +675,15 @@ try:
             print('PASS personal video shortcut '+str(width)+'x'+str(height),flush=True)
         p.set_viewport_size({'width':1440,'height':900})
         p.wait_for_function("!document.body.classList.contains('mb1708-mobile')")
-        open_room_settings(p)
+        # Three actions and nothing that repeats them; the rare local exchange is folded.
+        p.locator('#mb669-menu .mb670-service').click()
+        rows=p.locator('#mb-room-panel')
+        assert rows.locator('[data-tools] button:visible').all_inner_texts()==['Створити заняття','Приєднатися за кодом','Мої заняття']
+        assert not rows.locator('[data-manage]').count() and not rows.get_by_text('Локальний обмін копіями').is_visible()
+        rows.get_by_role('button',name='Створити заняття',exact=True).click()
         gate.wait_for(state='visible')
-        assert gate.get_attribute('data-room-screen')=='home'
-        assert gate.locator('[data-room-heading]').inner_text()=='Спільна робота'
-        assert gate.locator('[data-room-home]').is_visible()
+        assert gate.get_attribute('data-room-screen')=='create'
         assert not gate.locator('[data-video-create]').is_visible()
-        gate.locator('[data-room-nav="create"]').click()
         assert gate.locator('[data-create-kind]').is_visible()
         assert gate.locator('[data-create-kind]').input_value()=='standard'
         assert not gate.locator('[data-video-demo-note]').is_visible()
@@ -1838,8 +1841,9 @@ try:
             expect_locks(pair)
             # The same layers list is reachable from the owner roster. It must respect roles.
             def open_layers_in_room(tab):
-                tab.locator('#mb674-view-btn').click(timeout=5000)
-                tab.locator('#mb674-view-pop').get_by_role('button',name='Шари',exact=True).click(timeout=5000)
+                area=tab.locator('#c').bounding_box()
+                tab.mouse.click(area['x']+area['width']*.6,area['y']+area['height']*.75,button='right')
+                tab.get_by_text('Шари').locator('visible=true').first.click(timeout=5000)
             open_layers_in_room(student)
             pupil_layers=student.locator('#mb142-lab')
             assert not pupil_layers.locator('option[value=room]').count()

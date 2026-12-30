@@ -101,7 +101,7 @@ def line(page, y):
 def pick(page, files):
     page.locator("#mb18-board-btn").click()
     with page.expect_file_chooser() as chooser:
-        page.locator("#mb18-board-pop").get_by_text("Відкрити", exact=True).click()
+        page.locator("#mb18-board-pop").locator("[data-file-row=open] button:visible").first.click()
     chooser.value.set_files(files)
 
 

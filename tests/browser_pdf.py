@@ -37,7 +37,7 @@ def check_pdf(browser,base):
     root=Path(__file__).resolve().parents[1]
     if not all((root/'public/vendor'/name).exists() for name in ('pdfjs-4.10.38/pdf.worker.js','ocr-6.0.0/core.js')):
         subprocess.run(['sh','scripts/build-pdf.sh'],cwd=root,check=True)
-    for width,height,action in [(1366,900,'Відкрити'),(390,844,'Відкрити')]:
+    for width,height in [(1366,900),(390,844)]:
         ctx=browser.new_context(viewport=dict(width=width,height=height),service_workers='block',has_touch=width<500)
         page=ctx.new_page()
         errors=[]
@@ -55,7 +55,7 @@ def check_pdf(browser,base):
         old=page.evaluate('JSON.parse(mb311RoomBoard.read()).pages')
         def choose(name,content):
             page.locator('#mb18-board-btn').click(timeout=5500)
-            command=page.locator('#mb18-board-pop').get_by_text(action,exact=True)
+            command=page.locator('#mb18-board-pop').locator('[data-file-row=open] button:visible').first
             with page.expect_file_chooser(timeout=5000) as picked:
                 command.click(timeout=4500)
             accept=picked.value.element.get_attribute('accept')
@@ -161,5 +161,5 @@ def check_pdf(browser,base):
         assert any('Example 3' in o.get('text','') for o in after[-1])
         print('PASS OCR',width,'Ukrainian/English scan, mixed selections, corrections and original',flush=True)
         assert not errors,errors
-        print('PASS PDF',width,action,'self-hosted worker, preview and selected pages, original work preserved',flush=True)
+        print('PASS PDF',width,'self-hosted worker, preview and selected pages, original work preserved',flush=True)
         ctx.close()

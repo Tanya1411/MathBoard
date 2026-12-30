@@ -85,12 +85,33 @@ try:
         page.wait_for_function("!document.body.classList.contains('mb-has-selection')")
 
         # Rare commands are in «Вигляд».
-        for name, panel in (("Шари", "#mb142-lab"), ("Доступність", "#mb159-lab"), ("Довідка", "#mb999-help")):
+        assert page.locator("#mb674-view-pop").get_by_role("button", name="Доступність", exact=True, include_hidden=True).count() == 1
+        for name, panel in (("Доступність", "#mb159-lab"), ("Довідка", "#mb999-help")):
             page.click("#mb674-view-btn")
             page.locator("#mb674-view-pop .mb-view-quick").get_by_role("button", name=name, exact=True).click()
             page.locator(panel).wait_for()
             page.keyboard.press("Escape")
             page.locator(panel).wait_for(state="hidden")
+        # The list of layers is where objects are worked with.
+        page.mouse.click(900, 600, button="right")
+        page.get_by_text("☰  Шари").click()
+        page.locator("#mb142-lab").wait_for()
+        page.keyboard.press("Escape")
+        page.locator("#mb142-lab").wait_for(state="hidden")
+        # The teacher's menu «М» is five rows; a way to open, save or export is one click.
+        page.click("#mb18-board-btn")
+        rows = page.evaluate("[...document.querySelector('#mb18-board-pop .mb18-pop-grid').children].filter(e=>e.getClientRects().length).map(e=>e.querySelector('span')?.textContent||e.textContent)")
+        assert rows == ["Відкрити", "Зберегти", "Копії та архів", "Мої проєкти", "Експорт"], rows
+        assert page.locator('[data-file-row="export"] button:visible').all_inner_texts() == ["PNG", "PDF"]
+        page.click("#mb18-board-btn")
+        # One place for the time of the lesson, and the show is a button like the others.
+        page.click("#mb18-lesson-btn")
+        lesson = page.locator("#mb18-lesson-pop")
+        assert lesson.get_by_role("button", name="Показ на весь екран", exact=True).is_visible() and "Розпочати урок" not in lesson.inner_text()
+        lesson.get_by_role("button", name="Етапи й таймер уроку", exact=True).click()
+        page.locator("#mb169-lab").wait_for()
+        page.keyboard.press("Escape")
+        page.locator("#mb169-lab").wait_for(state="hidden")
         # A hidden toolbar can be brought back with one click.
         page.click("#mb674-view-btn")
         page.locator("#mb674-view-pop").get_by_role("button", name="Панель інструментів", exact=True).click()

@@ -200,7 +200,6 @@ function open(){
 const menuButton=()=>document.getElementById(button?.closest('#mb18-lesson-pop')?'mb18-lesson-btn':'mb18-board-btn');
 function install(){
  const room=root.mbRoomReplay,on=!!room?.available();
- document.body.classList.toggle('mb-replay-only',on&&!room.owner()&&!!room.viewOnly?.());
  if(!on){if(button&&!dialog){button.remove();button=null}return}
  if(!button){
   button=el('button',{type:'button',id:'mb-replay-open',textContent:'Повтор уроку',title:'Переглянути минулий урок на дошці'});
@@ -229,7 +228,6 @@ dialog#mb-replay{position:fixed!important;inset:0!important;box-sizing:border-bo
 #mb-replay .mbr-stage p{position:absolute;inset:0;display:flex;flex-wrap:wrap;gap:10px;align-items:center;align-content:center;justify-content:center;margin:0;padding:20px;background:var(--panel,#15243a);font-size:16px;text-align:center}
 #mb-replay input{flex:1 1 80px;min-width:0;height:40px;margin:0;accent-color:#e0b93a}
 #mb-replay output{flex:none;font-variant-numeric:tabular-nums;white-space:nowrap}
-body.mb-replay-only #mb18-board-pop :is(.mb18-pop-sec:not(:has(#mb-replay-open)),.mb18-pop-grid>button:not(#mb-replay-open)){display:none!important}
 @media(max-width:600px){#mb-replay :is(header,footer){padding:6px 8px;gap:6px}#mb-replay header strong{display:none}#mb-replay footer{flex-wrap:wrap}#mb-replay footer input{order:-1;flex:1 0 100%;height:32px}#mb-replay footer output{flex:1}}
 `}));
 setInterval(install,1000);install();

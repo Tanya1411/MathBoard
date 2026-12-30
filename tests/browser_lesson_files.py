@@ -31,9 +31,9 @@ def check_lesson_files(browser,base):
         def pick():
             p.locator('#mb18-board-btn').click(timeout=6000)
             menu=p.locator('#mb18-board-pop')
-            command=menu.get_by_text('Відкрити',exact=True)
-            assert command.count()==1
-            assert menu.locator('button').evaluate_all("bs=>bs.filter(b=>b.textContent.trim().startsWith('Відкрити')).length")==1
+            command=menu.locator('[data-file-row=open] button:visible').first
+            # One row opens everything: a file here and, once connected, Google Drive beside it.
+            assert menu.locator('[data-file-row=open]').count()==1
             for previous in ['Додати фото','Відкрити урок','Відкрити PDF','Зробити фото']:
                 assert not menu.get_by_text(previous,exact=True).count()
             with p.expect_file_chooser(timeout=5000) as chooser:

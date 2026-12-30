@@ -883,13 +883,12 @@ function registerGoogleService(id,label,title,action){
   b.className='mb18-pill-btn mb-google-direct';
   b.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" style="flex:none;stroke:none!important"><g style="stroke:none!important"><rect x="1" y="2.5" width="22" height="19" rx="2" fill="#F4B400" style="stroke:none!important"/><rect x="2.5" y="4" width="19" height="16" rx="1" fill="#188038" style="stroke:none!important"/><circle cx="12" cy="9" r="2.3" fill="#E8F5E9" style="stroke:none!important"/><path d="M7.5 16.5v-1.2a4.5 3 0 0 1 9 0v1.2z" fill="#E8F5E9" style="stroke:none!important"/><circle cx="5.8" cy="10.5" r="1.4" fill="#A8DAB5" style="stroke:none!important"/><circle cx="18.2" cy="10.5" r="1.4" fill="#A8DAB5" style="stroke:none!important"/><path d="M3.6 15.4v-.7a2.2 2 0 0 1 3.3-1.7l-.6 2.4zm16.8 0v-.7a2.2 2 0 0 0-3.3-1.7l.6 2.4z" fill="#A8DAB5" style="stroke:none!important"/><rect x="16.8" y="19.3" width="3.5" height="1.2" rx=".3" fill="#E8F5E9" style="stroke:none!important"/></g></svg>';
  }else{
-  b.textContent=label;
-  if(b.parentNode!==grid){
-   const localSave=[...grid.children].find(n=>n.textContent.trim()==='Зберегти урок');
-   if(!calendar&&localSave){
-    const after=id==='mb661-google-save'?document.getElementById('mb78-google-btn')||localSave:localSave;
-    after.after(b);
-   }else grid.append(b);
+  if(!grid.contains(b)){
+   b.textContent=label;
+   // Opening and saving a file have a row each in the menu, and Google Drive is the second way in both.
+   const row=!calendar&&grid.querySelector('[data-file-row='+(id==='mb661-google-save'?'save':'open')+']');
+   if(row){b.textContent='Google Drive';b.dataset.alone=label;b.setAttribute('aria-label',title);row.append(b)}
+   else grid.append(b);
   }
  }
  b.onclick=()=>{
@@ -911,7 +910,7 @@ function registerGoogleService(id,label,title,action){
 window.mb661GoogleMenu={register:registerGoogleService};
 function install(){
  if(!badge){let host=document.getElementById('mb932-save-status');if(host){badge=document.createElement('button');badge.type='button';badge.id='mb309-cloud-badge';badge.hidden=true;badge.onclick=()=>open('settings');host.after(badge);syncUI();}}
- registerGoogleService('mb78-google-btn','Google Drive','Файли Google Drive',()=>open('lessons'));
+ registerGoogleService('mb78-google-btn','Відкрити з Google Drive','Відкрити з Google Drive',()=>open('lessons'));
  registerGoogleService('mb661-google-save','Зберегти в Google Drive','Зберегти поточну дошку в Google Drive',saveCurrentBoard);
 }
 install();allStatusSoon();for(let t of [500,1500,3200])setTimeout(()=>{install();allStatusSoon();},t);

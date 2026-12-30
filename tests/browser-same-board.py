@@ -269,6 +269,22 @@ try:
         tab(phone, "Вправи").click()
         shows(phone, "Вправи", 4)
         shot(phone, "vkladky-telefon")
+
+        # On a pupil's phone only the hand stands over the task; the rest is behind «⋯», and «М» holds what a pupil needs.
+        small = member(browser, room, guest["token"], "viewer", viewport={"width": 390, "height": 664}, has_touch=True, is_mobile=True)
+        mine, badge = small.locator("#mb-room-participant button:visible"), small.locator("#mb311-sync-badge")
+        small.locator("[data-more-mine]").wait_for()
+        assert mine.all_inner_texts() == ["✋ Рука", "⋯"] and not badge.is_visible(), mine.all_inner_texts()
+        shot(small, "telefon-uchnia")
+        small.locator("[data-more-mine]").tap()
+        badge.wait_for()
+        assert small.locator("[data-my-name]").is_visible() and small.locator("[data-ask-write]").is_visible()
+        shot(small, "telefon-uchnia-shche")
+        small.locator("#c").tap(position={"x": 200, "y": 200})
+        badge.wait_for(state="hidden")
+        assert len(mine.all_inner_texts()) == 2
+        small.locator("#mb18-board-btn").tap()
+        assert small.locator("#mb18-board-pop button:visible").all_inner_texts() == ["Експорт PDF"]
         browser.close()
     assert not errors, errors
     print("PASS a shared board has the row, the pages and the background of a personal one")
