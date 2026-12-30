@@ -8101,12 +8101,12 @@ function arrangeRibbon(){
  const box=document.createElement('div');box.id='mb-ribbon-style';ribbon.append(box);box.append(colours,size);
  for(const label of ['Дублювати','Видалити']){const b=ribbon.querySelector('.mb669-tool[aria-label="'+label+'"]');if(b)box.append(b)}
 }
-// The row of boards, or of pages on a shared board, stands right above the canvas. On a phone it is in «Меню», unless there is something to see there: several tabs, a recording, a failed save or a pupil's request.
+// The row of boards, or of pages on a shared board, stands right above the canvas. On a phone it comes with «Меню», in the same place, and stays without it when there is something to see there: several tabs, a recording, a failed save or a pupil's request.
 function placeBoards(){
  // The stages of the lesson, when there are any, are between the tabs and the canvas.
  const nav=$('mb709-board-tabs'),wrap=$('mb-stages')||$('wrap'),top=document.querySelector('.bar>.top');if(!nav||!wrap||!top)return;
  if(watched!==nav){watched=nav;watch(nav,{childList:true,subtree:true,attributes:true,attributeFilter:['data-on','data-state','hidden']})}
- const shown=!body.classList.contains('mb1708-mobile')||nav.querySelectorAll('.mb709-tab').length>1||!!nav.querySelector('#mb-recorder[data-on],#mb721-save-indicator[data-state=error]:not([hidden]),#mb-students-open[data-asked],#mb-homework-go:not([hidden])');
+ const shown=!body.classList.contains('mb1708-mobile')||body.classList.contains('mb1708-open')||nav.querySelectorAll('.mb709-tab').length>1||!!nav.querySelector('#mb-recorder[data-on],#mb721-save-indicator[data-state=error]:not([hidden]),#mb-students-open[data-asked],#mb-homework-go:not([hidden])');
  // An open name field would lose its text when moved.
  if(nav.querySelector('.mb709-name-edit'))return;
  // «Учні» and «Запис» are at the end of the toolbar where it has room for them in every state, otherwise at the end of the tabs.
@@ -8148,7 +8148,7 @@ function boot(){
  watch($('mb-teacher-menu-login'),{attributes:true,attributeFilter:['hidden','data-signed-in']});
  watch($('mb669-ribbon'),{childList:true,subtree:true,attributes:true,attributeFilter:['aria-pressed']});
  // A tool chosen in «Меню» is used on the board, so the menu closes by itself.
- $('mb1708-drawer')?.addEventListener('click',e=>{if(e.target.closest('.mb669-tool:not(.mb671-category),#mb-students-open,#mb-recorder,.mb709-plus'))body.classList.remove('mb1708-open')});
+ document.addEventListener('click',e=>{if(e.target.closest?.('#mb1708-drawer .mb669-tool:not(.mb671-category),#mb709-board-tabs :is(#mb-students-open,#mb-recorder,.mb709-plus)'))body.classList.remove('mb1708-open')});
  sync();
  if(!$('mb709-board-tabs'))watch(document.querySelector('main')||$('wrap').parentNode,{childList:true});
 }
