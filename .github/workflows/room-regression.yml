@@ -54,6 +54,7 @@ jobs:
       - run: node --check room-worker/replay.mjs
       - run: node --check room-worker/pages.mjs
       - run: node --check room-worker/poll.mjs
+      - run: node --check room-worker/handed.mjs
       - name: Validate isolated preview build scripts
         run: |
           node --check scripts/livekit-preview-config.mjs
@@ -142,6 +143,7 @@ jobs:
           tests/browser-places.py
           tests/browser-pages.py
           tests/browser-lesson-stages.py
+          tests/browser-hand-in.py
           tests/browser-same-board.py
           tests/browser-nmt.py
           tests/browser-demo-ruler.py

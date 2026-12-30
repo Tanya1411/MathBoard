@@ -306,14 +306,38 @@ function updateReminders(){
 const remindFail=e=>window.mbDialogs.alert(e?.limit?'Досягнуто ліміту підключень до Telegram. Від’єднайте зайві.':e?.code===503?'Telegram зараз не відповідає. Спробуйте за хвилину.':e?.code===429?'Забагато повідомлень або підключень. Спробуйте за годину.':e?.code===404?'Telegram цього учня вже від’єднано.':e?.name==='TypeError'||e?.name==='TimeoutError'?'Немає зв’язку із сервером. Спробуйте ще раз.':e?.message||'Не вдалося виконати дію.',{support:e?.limit});
 const linkedCount=sid=>remindAccount===account&&remind?.links?.[sid]||0;
 
+/* ---------- Homework handed in on lasting boards ---------- */
+// Kept by the server until the teacher has looked, so it is here also without Telegram.
+let handed=[],handedRead=0,handedRun=null;
+function readHanded(){
+ if(!signedIn()||!allowed()||!boards())return Promise.resolve();
+ return handedRun||=(async()=>{
+  handedRead=Date.now();const d=await window.mbTeacher.call('lasting-handed',{});
+  handed=Array.isArray(d.handed)?d.handed.slice().reverse():[];paintRequests();
+ })().catch(e=>console.warn('MathBoard homework:',e?.message)).finally(()=>{handedRun=null;});
+}
+function handedRows(){
+ return handed.map(w=>{
+  const s=data.students.get(w.sid),known=s&&!s.del?s.name:'',name=w.name+(known&&known!==w.name?' ('+known+')':'');
+  const when=new Date(w.at).toLocaleString('uk-UA',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  const act=fn=>async()=>{for(const b of box.querySelectorAll('button'))b.disabled=true;try{await fn();}catch(e){await boardError(e);}for(const b of box.querySelectorAll('button'))b.disabled=false;};
+  const box=h('section',{class:'st-request','aria-label':'Домашнє здано: '+name},
+   h('span',{},h('b',{text:name}),': домашнє здано'+(w.again?' ще раз':'')+' · '+[w.work,w.title,when].filter(Boolean).join(' · ')),
+   h('div',{class:'st-row'},button('Відкрити дошку',act(async()=>{if(await boards().start(w.sid,known||w.name)==='here')dialog.close();}),'st-main',{'aria-label':'Відкрити дошку: '+name}),
+    button('Переглянуто',act(async()=>{await window.mbTeacher.call('lasting-handed-seen',{id:w.id});handed=handed.filter(x=>x!==w);paintRequests();render();}),'',{'aria-label':'Переглянуто: '+name})));
+  return box;
+ });
+}
+window.addEventListener('mb-handed',()=>void readHanded());
+
 /* ---------- Requests to move a lesson ---------- */
 const requests=()=>remindAccount===account&&remind?.active?(remind.requests||[]).filter(m=>!m.yes&&data.students.get(m.gid)&&!data.students.get(m.gid).del):[];
 let shownRequests='';
 function paintRequests(){
- const list=requests(),n=list.length,ids=list.map(m=>m.id).join(),b=document.getElementById('mb-students-open');
+ const list=requests(),n=list.length+handed.length,ids=[...list,...handed].map(m=>m.id).join(),b=document.getElementById('mb-students-open');
  if(ids!==shownRequests){shownRequests=ids;if(view==='week')refreshView();}
  if(!b)return;
- b.textContent=n?'Учні · '+n:'Учні';b.title=n?'Просять перенести заняття: '+n:'Учні, розклад і оплати';b.toggleAttribute('data-asked',n>0);
+ b.textContent=n?'Учні · '+n:'Учні';b.title=[list.length&&'Просять перенести заняття: '+list.length,handed.length&&'Здано домашніх: '+handed.length].filter(Boolean).join('. ')||'Учні, розклад і оплати';b.toggleAttribute('data-asked',n>0);
 }
 async function answerRequest(m,yes,box){
  for(const b of box.querySelectorAll('button'))b.disabled=true;
@@ -494,7 +518,7 @@ function weekView(){
     l.topic&&h('small',{text:l.topic}),h('div',{class:'st-row'},h('span',{text:l.price?money(l.price)+(l.group?' × '+l.parts.length:''):'Без оплати'}),!l.group&&paidButton(l,l.parts[0])),
     l.group&&l.price>0&&h('div',{class:'st-row st-members'},l.parts.map(p=>paidButton(l,p,names.get(p.sid)))),day===now&&known.has(l.sid)&&startButton(known.get(l.sid),'st-main st-start')))));
  }
- return [...requestRows(),h('div',{class:'st-bar'},button('‹',go(-7),'',{'aria-label':'Попередній тиждень'}),h('strong',{text:shortDay(shownWeek)+' – '+shortDay(end)}),button('›',go(7),'',{'aria-label':'Наступний тиждень'}),
+ return [...handedRows(),...requestRows(),h('div',{class:'st-bar'},button('‹',go(-7),'',{'aria-label':'Попередній тиждень'}),h('strong',{text:shortDay(shownWeek)+' – '+shortDay(end)}),button('›',go(7),'',{'aria-label':'Наступний тиждень'}),
   shownWeek!==weekStart(now)&&button('Сьогодні',()=>{shownWeek=weekStart(today());render();}),
   button('+ Заняття',()=>startLesson(now>=shownWeek&&now<=end?now:shownWeek),'st-main')),h('div',{class:'st-week'},days)];
 }
@@ -654,7 +678,7 @@ function open(){
   for(const type of ['keydown','keyup','pointerdown','click','paste','copy','cut'])dialog.addEventListener(type,e=>e.stopPropagation());
   document.body.append(dialog);
  }
- dialog.showModal();remindRead=0;render();showToday();sync();paintRemindTab();void askForBot();
+ dialog.showModal();remindRead=0;render();void readHanded();showToday();sync();paintRemindTab();void askForBot();
 }
 function style(){
  document.head.append(h('style',{id:'mb-students-style',text:`
@@ -714,6 +738,7 @@ function install(){
   document.head.append(h('style',{text:':is(#mb709-board-tabs,#mb669-ribbon,.top)>#mb-students-open{flex:0 0 auto;order:9;margin-left:6px;min-height:28px;padding:3px 11px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:600 12px system-ui;cursor:pointer}:is(#mb709-board-tabs,#mb669-ribbon,.top)>#mb-students-open:hover,:is(#mb709-board-tabs,#mb669-ribbon,.top)>#mb-students-open[data-asked]{background:var(--accent-soft)}:is(#mb709-board-tabs,#mb669-ribbon,.top)>#mb-students-open[hidden]{display:none!important}:is(#mb709-board-tabs,#mb669-ribbon,.top)>#mb-students-open[data-asked]{border-color:var(--accent)}@media(pointer:coarse){#mb709-board-tabs>#mb-students-open{min-height:34px}}'}));
  }
  if(!b.isConnected)nav.append(b);
+ if(!handedRead)void readHanded();
  if(b.hidden===allowed())b.hidden=!allowed();
  if(dialog?.open&&!allowed())dialog.close();
 }
@@ -721,6 +746,7 @@ window.addEventListener('storage',e=>{if(dialog?.open&&(e.key===ACTIVE||e.key===
 window.addEventListener('online',()=>{if(dirty)scheduleSync(1000);});
 // Google Drive calls this after sign-in or token renewal, also when this window is closed.
 window.mbStudents={open,driveChanged(){
+ void readHanded();
  if(!driveReady()){paintSync();return;}
  // Reminders need a fresh schedule even if this window stays closed all day.
  if(!dialog?.open&&!dirty&&!(remindHint()&&!remind))return;
@@ -749,7 +775,7 @@ async openBoard({id,name},options){
 },
 sendHomework:(sid,row)=>remindCall('homework',{sid,id:row.id,title:row.title})};
 // Back from Telegram: show that the chat is connected.
-document.addEventListener('visibilitychange',()=>{if(document.hidden)return;if(dialog?.open&&view==='remind')void loadRemindView();else if(remindHint()&&signedIn()&&allowed()&&Date.now()-remindRead>60000)scheduleSync(500);});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return;if(Date.now()-handedRead>60000)void readHanded();if(dialog?.open&&view==='remind')void loadRemindView();else if(remindHint()&&signedIn()&&allowed()&&Date.now()-remindRead>60000)scheduleSync(500);});
 load();
 new MutationObserver(install).observe(document.body,{childList:true,attributes:true,attributeFilter:['class']});
 let tries=0;const timer=setInterval(()=>{install();if(document.getElementById('mb-students-open')||++tries>100)clearInterval(timer);},100);

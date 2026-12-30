@@ -44,7 +44,7 @@ document.head.append($('style',{textContent:`
 .page-card[data-closed] .page-thumb{opacity:.45}
 /* Names of pages need the room more than the words of the save state: its sign is enough, a tap tells the rest. */
 @media(max-width:700px){html body #mb709-board-tabs[data-pages]>#mb721-save-indicator{max-width:17px!important;text-overflow:clip;padding-right:0}}
-#mb709-board-tabs #mb-homework-go{flex:none;padding:4px 12px;border:1px solid var(--accent);border-radius:8px;background:var(--mm-fill,#654db5);color:#fff;font-weight:700;cursor:pointer}#mb709-board-tabs #mb-homework-go[hidden]{display:none!important}#mb709-board-tabs [data-closed]>button[role=tab]{opacity:.6;font-style:italic}#mb709-board-tabs :is(.mb709-close,.mb709-plus)[hidden]{display:none!important}
+#mb709-board-tabs #mb-homework-go{flex:none;padding:4px 12px;border:1px solid var(--accent);border-radius:8px;background:var(--mm-fill,#654db5);color:#fff;font-weight:700;cursor:pointer}#mb709-board-tabs #mb-homework-done{flex:none;padding:4px 12px;border:1px solid var(--accent);border-radius:8px;background:none;color:var(--ink);font-weight:700;cursor:pointer}#mb709-board-tabs #mb-homework-done[data-done]{border-color:#2f9e6b}#mb709-board-tabs :is(#mb-homework-go,#mb-homework-done)[hidden]{display:none!important}#mb709-board-tabs [data-closed]>button[role=tab]{opacity:.6;font-style:italic}#mb709-board-tabs :is(.mb709-close,.mb709-plus)[hidden]{display:none!important}
 #mb-page-state{background:var(--mm-fill,#654db5);color:#fff}
 #mb-page-state [data-open]{background:#fff;color:#33246f}
 #mb-stages{display:flex;align-items:center;gap:4px;flex:none;min-width:0;box-sizing:border-box;margin:5px 10px 0;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font:600 13px system-ui,sans-serif}
@@ -279,6 +279,20 @@ window.mbNewStage=list=>{
  if(blocks.length>=MOST){api.say('На сторінці може бути до '+MOST+' блоків.');return}
  if(api.hide(list,{name:freeName(blocks)}))window.mbRoomTouch?.();
 };
+// «На домашнє»: the selected tasks become the homework of this page, open to the pupil at once. Homework that has already been
+// handed in is over, so the next tasks begin a new one.
+const homeStage=()=>{const last=blocksOf(api.list()[api.page]).filter(b=>b.stage&&isHomework(b.name)).at(-1);return last&&!window.mbRoomWork?.known(workKey(api.list()[api.page].title,last))?last:null};
+window.mbToHomework=list=>{
+ if(cutOff())return;
+ const page=api.list()[api.page],blocks=blocksOf(page),old=homeStage();
+ if(old?.closed){if(api.hide(list,old)){api.say('Додано до етапу «'+old.name+'». Він ще закритий: відкрийте його, коли треба.');window.mbRoomTouch?.()}return}
+ if(!old&&blocks.length>=MOST){api.say('На сторінці може бути до '+MOST+' блоків.');return}
+ const taken=new Set(blocks.map(b=>b.name)),base=NAMES.at(-1);let name=base;for(let n=2;taken.has(name);n++)name=base+' '+n;
+ if(!api.gatherOpen(list,old?.name||name,old?.stage))return;
+ api.say(!api.shared?'Додано до домашнього.':page.closed?'Додано до домашнього. Учень побачить його, коли ви відкриєте сторінку.':'Додано до домашнього. Учень відкриє його кнопкою «Домашнє».');window.mbRoomTouch?.();
+};
+// Nothing to do for answers alone or for tasks that are there already.
+window.mbToHomework.can=list=>{const old=homeStage();return list.some(o=>!o.studentWork&&(!old||o.lessonStage!==old.stage))&&list.some(o=>!o.teacherOnly||o.teacherOnly===o.lessonStage)};
 // Objects just selected together become the next stage with one tap.
 function paintGather(){
  const p=api.picked();
@@ -354,7 +368,7 @@ function paintSteps(){
   b.hidden=!blocks.length&&!part;b.style.display=b.hidden?'none':'';b.disabled=!next&&!inside;
   const label=inside?(delta<0?'Попередня':'Наступна')+' частина: '+(part.at+1+delta)+' з '+part.of:word+' блок'+(next?': '+next.name:'');if(b.title!==label){b.title=label;b.setAttribute('aria-label',label)}
  }
- const now=tabs&&stageAt(blocks)?.stage;paintAnswers(now);
+ const now=tabs&&stageAt(blocks)?.stage;paintAnswers(now);if(pageRow&&window.mbPupil){const list=api.list();paintHandIn(homework(list),list)}
  if(tabs)for(const b of rowOf(tabs).children){if(b.dataset.stage===now)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')}
  menu?.querySelectorAll('.go').forEach((b,k)=>{if(k===at)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')});
 }
@@ -544,13 +558,15 @@ function paintPageTabs(list){
   strip.setAttribute('role','tablist');plus.setAttribute('aria-label','Нова сторінка');
   plus.onclick=()=>{if(api.addPage())window.mbRoomTouch?.()};
   const home=$('button',{type:'button',id:'mb-homework-go',textContent:'Домашнє',hidden:true});home.onclick=goHomework;
-  pageRow=$('nav',{id:'mb709-board-tabs'},strip,plus,home);pageRow.dataset.pages='';pageRow.setAttribute('aria-label','Сторінки спільної дошки');
+  const done=$('button',{type:'button',id:'mb-homework-done',hidden:true});done.onclick=handIn;
+  pageRow=$('nav',{id:'mb709-board-tabs'},strip,plus,home,done);pageRow.dataset.pages='';pageRow.setAttribute('aria-label','Сторінки спільної дошки');
   wrap.before(pageRow);
  }
  const strip=pageRow.firstChild;if(strip.querySelector('.mb709-name-edit'))return;
  const viewer=window.mbRoomAccess?.().canEdit===false;pageRow.querySelector('.mb709-plus').hidden=viewer;
  const home=pageRow.querySelector('#mb-homework-go'),work=window.mbPupil?homework(list):null;home.hidden=!work;
  if(work){home.title='Перейти до домашнього: '+work.name;home.setAttribute('aria-label',home.title)}
+ paintHandIn(work,list);
  while(strip.children.length>list.length)strip.lastChild.remove();
  list.forEach((page,i)=>{
   const item=strip.children[i]||strip.appendChild(pageTab(i)),[open,remove]=item.children,on=i===api.page;
@@ -570,10 +586,43 @@ function homework(list){
   const page=list[i];if(page.closed)continue;
   // Places of blocks are known only for the open page, their names for every one.
   const block=[...page.blocks].reverse().find(b=>b&&typeof b.name==='string'&&!b.closed&&isHomework(b.name));
-  if(block||isHomework(page.title)&&page.objects)return {i,name:block?.name||page.title,stage:block?.stage};
+  if(block||isHomework(page.title)&&page.objects)return {i,name:block?.name||page.title,stage:block?.stage,key:workKey(page.title,block)};
  }
  return null;
 }
+// room-worker/handed.mjs has the same rule and the same keys.
+const workKey=(title,block)=>block?.stage?'s:'+block.stage:'n:'+title+'|'+(block?.name||'');
+// «Здати» is there while the pupil is at the homework; the teacher is told at once.
+let sending=false;
+function paintHandIn(work,list){
+ const b=pageRow?.querySelector('#mb-homework-done');if(!b)return;
+ const room=window.mbRoomWork,here=!!work&&!!room?.available()&&work.i===api.page&&(!work.stage||stageAt(blocksOf(list[work.i]))?.stage===work.stage);
+ if(b.hidden===here)b.hidden=!here;if(!here)return;
+ const row=room.mine(work.key),text=sending?'Здаємо…':!row?'Здати':row.edited?'Здати ще раз':'✓ Здано';b.key=work.key;
+ if(b.disabled!==sending)b.disabled=sending;b.toggleAttribute('data-done',text==='✓ Здано');
+ if(b.textContent!==text){b.textContent=text;b.title=text==='✓ Здано'?'Учитель знає, що домашнє готове':'Повідомити вчителю, що домашнє готове'}
+}
+async function handIn(){
+ const b=pageRow.querySelector('#mb-homework-done'),key=b.key,room=window.mbRoomWork,row=room?.mine(key);if(sending||!room)return;
+ if(row&&!row.edited){room.say('Домашнє здано '+new Date(row.at).toLocaleString('uk-UA',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+'. Якщо щось зміните, зможете здати ще раз.');return}
+ sending=true;refresh();
+ try{
+  // Nothing written may be a slip of the finger, and the teacher would get a message for nothing.
+  if(!row&&window.mbRoomAccess?.().canEdit&&!api.pupilWork().size&&!await window.mbDialogs.confirm('На дошці ще немає вашого розв’язання. Усе одно здати?'))return;
+  await room.submit(key);room.say('Домашнє здано. Учитель отримає сповіщення.');
+ }catch(e){room.say(e?.code===409?'Учитель змінив або закрив це завдання.':e?.code===503||!e?.code&&e?.name!=='Error'?'Не вдалося здати. Перевірте інтернет і спробуйте ще раз.':e?.message||'Не вдалося здати. Спробуйте ще раз.')}
+ finally{sending=false;refresh()}
+}
+// The teacher goes to what was handed in, wherever it is on the board now.
+window.mbShowWork=key=>{
+ const list=api.list();
+ for(let i=0;i<list.length;i++){
+  const block=list[i].blocks.find(b=>b&&workKey(list[i].title,b)===key);if(!block&&workKey(list[i].title)!==key)continue;
+  if(i!==api.page&&!api.openPage(i))return false;
+  const now=block&&blocksOf(api.list()[i]).find(b=>workKey(list[i].title,b)===key);if(now)showBlock(now);window.mbRoomTouch?.();return true;
+ }
+ return false;
+};
 function goHomework(){
  const work=homework(api.list());if(!work)return;
  if(window.mbRoomOwnStep&&!window.mbRoomOwnStep()){api.say('Під час пояснення сторінку гортає вчитель.');return}

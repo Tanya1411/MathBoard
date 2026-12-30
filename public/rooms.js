@@ -709,7 +709,7 @@ async function copyTask(){await copyRoomInvite(selectedTask(),q('[data-task-link
 async function closeTask(){const d=selectedTask();if(!await window.mbDialogs.confirm('Закрити '+d.label+'? Серверну копію та історію буде видалено. Спочатку збережіть потрібний JSON.'))return;try{await call('close',{room:d.room,token:d.token})}catch(e){if(e.code!==410)throw e}writeTasks(taskList().filter(x=>x.room!==d.room));if(session?.room===d.room)save(null);roomOverview.delete(d.room);roomPreviews.delete(d.room);invalidateReview();persistReviewCache();note('Дошку закрито.');}
 
 function restore(){if(!endpoint())return;try{const d=JSON.parse(sessionStorage.getItem(key));if(d?.endpoint===endpoint()&&valid(d.room)&&valid(d.token)&&['owner','guest','editor','viewer','pending'].includes(d.role)&&d.expires>Date.now())session=d;else sessionStorage.removeItem(key)}catch{}}
-function save(d){ownBoardClosed=!d&&(session?.role==='owner'||ownBoardClosed);if(session?.room!==d?.room){videoCall=null;videoAsks=[];poll=null;pollKnown=false;roomDock?.close();waitingCount=0;editCount=0;accessFallback=false;confirmedModeRoom='';lessonState=null;modeVersion++;statusSeq++;window.mbLivekitPanel?.close?.();document.getElementById('mb-livekit-open')?.remove();pendingMerged=null;resetFeedback();presenterPage=0;followPresenter=true;sharedView=false;placedAt=ledAt=ledFrame=null;presenterBy='';roamAllowed=true;roamKnown=false;resetPresentation();taskProgressState=null;}if(!d){window.mb314RoomLocks=new Set();lockedIds=[];drawLockMarkers();stopLive();stopped=true;clearTimeout(syncTimer);syncDue=0;paintSync('Дошка від’єднана. Локальна копія залишилася.');}session=d;if(!d)setTimeout(paintStopped,1200);try{if(d){sessionStorage.setItem(key,JSON.stringify(d));if(d.role==='owner')rememberOwner(d)}else sessionStorage.removeItem(key)}catch{}}
+function save(d){ownBoardClosed=!d&&(session?.role==='owner'||ownBoardClosed);if(session?.room!==d?.room){videoCall=null;videoAsks=[];poll=null;pollKnown=false;handed=null;roomDock?.close();waitingCount=0;editCount=0;accessFallback=false;confirmedModeRoom='';lessonState=null;modeVersion++;statusSeq++;window.mbLivekitPanel?.close?.();document.getElementById('mb-livekit-open')?.remove();pendingMerged=null;resetFeedback();presenterPage=0;followPresenter=true;sharedView=false;placedAt=ledAt=ledFrame=null;presenterBy='';roamAllowed=true;roamKnown=false;resetPresentation();taskProgressState=null;}if(!d){window.mb314RoomLocks=new Set();lockedIds=[];drawLockMarkers();stopLive();stopped=true;clearTimeout(syncTimer);syncDue=0;paintSync('Дошка від’єднана. Локальна копія залишилася.');}session=d;if(!d)setTimeout(paintStopped,1200);try{if(d){sessionStorage.setItem(key,JSON.stringify(d));if(d.role==='owner')rememberOwner(d)}else sessionStorage.removeItem(key)}catch{}}
 function invitation(){const m=location.hash.match(/^#mbroom=([a-f0-9]{64})\.([a-f0-9]{64})$/);return m?{room:m[1],token:m[2]}:null}
 function clearInvite(){if(invitation()||codeLink())history.replaceState(null,'',location.pathname+location.search)}
 // Only the server can approve a request. The URL carries the room ID, never the participant credential.
@@ -1558,6 +1558,52 @@ function paintHands(hands){
   return b;
  }));
 }
+// Homework handed in on a lasting board. The room counts; this page only shows it.
+let handed=null,handedKeys=new Set();
+function receiveHanded(d){
+ if(!Array.isArray(d.handed))return;
+ const same=JSON.stringify(handed)===JSON.stringify(d.handed);handed=d.handed;handedKeys=new Set(d.handedKeys||[]);
+ if(same)return;
+ paintHanded();queueMicrotask(()=>{window.dispatchEvent(new Event('mb-pages'));if(session?.role==='owner')window.dispatchEvent(new Event('mb-handed'))});
+}
+// One tap leads to the homework and takes the note away.
+function paintHanded(){
+ let box=document.getElementById('mb-room-handed');
+ if(session?.role!=='owner'||!handed?.length){box?.remove();return}
+ const mark=JSON.stringify(handed);if(box?.dataset.mark===mark)return;
+ installParticipantStyle();
+ if(!box){box=document.createElement('div');box.id='mb-room-handed';box.setAttribute('role','status')}
+ if(!box.isConnected)document.getElementById('wrap').append(box);
+ box.dataset.mark=mark;
+ box.replaceChildren(...handed.slice(-6).map(h=>{
+  const b=document.createElement('button');b.type='button';b.textContent='✓ '+h.name+': домашнє здано'+(h.again?' ще раз':'');
+  b.title='Перейти до домашнього: '+[h.work,h.title].filter(Boolean).join(' · ');
+  b.onclick=async()=>{const target=session;b.disabled=true;
+   if(!window.mbShowWork?.(h.key))writeOwnerNote('Цього домашнього на дошці вже немає.');
+   try{const d=await call('work-seen',{...auth(),id:h.id});if(session===target){statusSeq++;modeVersion++;receiveHanded(d)}}
+   catch(e){if(e.code===404&&session===target)requestSync();b.disabled=false}};
+  return b;
+ }));
+}
+const writeOwnerNote=text=>window.mbBoardPages?.say(text);
+window.mbRoomWork=Object.freeze({
+ available:()=>handed!==null&&!!session&&!['owner','pending'].includes(session.role)&&inWorkspace()&&!stopped&&!conflicted,
+ mine:key=>handed?.find(h=>h.key===key)||null,
+ // For the teacher: has anybody handed this in?
+ known:key=>handedKeys.has(key),
+ say:writeFeedback,
+ // What is on the screen goes to the room first, so the teacher finds the last line there.
+ async submit(key){
+  const target=session,until=Date.now()+15000;
+  while(canEdit&&(baseline===null||canonical(boardNow())!==baseline)){
+   if(conflicted||stopped||session!==target)throw Error('Спочатку відновіть зв’язок із дошкою вчителя.');
+   if(Date.now()>until)throw Error('Останні записи ще не збереглися. Перевірте інтернет і спробуйте ще раз.');
+   requestSync();await new Promise(r=>setTimeout(r,200));
+  }
+  const d=await call('work-submit',{...auth(),key});if(session!==target)return;
+  statusSeq++;modeVersion++;receiveHanded(d);
+ }
+});
 // A quick vote: the teacher sees who chose what, a pupil answers with one tap and may change the answer until the end.
 let poll=null,pollKnown=false,pollClosed=0,pollWanted='',pollSending=false,pollNote='';
 const pollLetters='АБВГД',pollSizeKey='mb-poll-size';
@@ -1681,7 +1727,7 @@ async function saveParticipant(ask){
  }
  else if(target.openOnApproval)await status();
 }
-function render(){paintTeacherMenuButton();if(session?.role!=='owner')paintHands();installRoomVideo();installAccessButton();paintParticipant();paintPoll();paintCall();if(!dialog)return;for(const b of dialog.querySelectorAll('[data-members] button,[data-people] button'))b.disabled=busy;const invite=invitation(),configured=!!endpoint(),pending=session?.role==='pending';q('[data-unconfigured]').hidden=configured;q('[data-idle]').hidden=!configured||!!session||new URLSearchParams(location.search).has('mbOnlineRoom');q('[data-join]').hidden=!configured||!!session||!invite||new URLSearchParams(location.search).has('mbOnlineRoom');const ws=new URLSearchParams(location.search).has('mbOnlineRoom');q('[data-active]').hidden=!session&&!ws;q('[data-board-enter]').hidden=!session||ws||pending;q('[data-pending-wait]').hidden=!pending;q('[data-code-join]').hidden=!configured||!!session||!!invite||ws;q('[data-sync-tools]').hidden=!ws;q('[data-board-reload]').disabled=!session;q('[data-board-reload]').textContent=session?.role==='owner'?'Відкрити збережену дошку':'Відкрити дошку вчителя';q('[data-history-tools]').hidden=!ws||session?.role!=='owner';q('[data-owner]').hidden=session?.role!=='owner';q('[data-close]').hidden=!!session?.permanent;q('[data-refresh]').hidden=!session;q('[data-leave]').hidden=!session||session.role==='owner';q('[data-role]').textContent=roleLabel(session?.role)+(session?.label?' · '+session.label:session?.kind==='individual'?' · Індивідуальне завдання':session?.kind==='group'?' · Групова дошка':'');renderRoomMode();q('[data-lock-tools]').hidden=!inWorkspace();q('[data-view-tools]').hidden=!inWorkspace()||canEdit||heldByTeacher();q('[data-follow-tools]').hidden=!inWorkspace()||!sharedView;q('[data-follow-label]').hidden=q('[data-view-hint]').hidden=session?.role==='owner'||heldByTeacher();q('[data-presenter-page]').textContent='Сторінка вчителя: '+(presenterPage+1);q('[data-follow]').checked=followPresenter;q('[data-expiry]').textContent=session?.permanent?'Постійна дошка. Усе написане зберігається до наступного уроку.':session?'Діє до '+new Date(session.expires).toLocaleString('uk-UA'):'';renderRoomInvite();if(!session){q('[data-members]').replaceChildren();q('[data-members]').accessStamp=null;}for(const b of dialog.querySelectorAll('button[data-action]'))b.disabled=busy||(!session&&b.matches('[data-board-reload]'));renderTasks();renderSubmission();renderFeedback();renderRoomMenu();renderTeacherAuth();autoRoomInvite(); }
+function render(){paintTeacherMenuButton();if(session?.role!=='owner')paintHands();paintHanded();installRoomVideo();installAccessButton();paintParticipant();paintPoll();paintCall();if(!dialog)return;for(const b of dialog.querySelectorAll('[data-members] button,[data-people] button'))b.disabled=busy;const invite=invitation(),configured=!!endpoint(),pending=session?.role==='pending';q('[data-unconfigured]').hidden=configured;q('[data-idle]').hidden=!configured||!!session||new URLSearchParams(location.search).has('mbOnlineRoom');q('[data-join]').hidden=!configured||!!session||!invite||new URLSearchParams(location.search).has('mbOnlineRoom');const ws=new URLSearchParams(location.search).has('mbOnlineRoom');q('[data-active]').hidden=!session&&!ws;q('[data-board-enter]').hidden=!session||ws||pending;q('[data-pending-wait]').hidden=!pending;q('[data-code-join]').hidden=!configured||!!session||!!invite||ws;q('[data-sync-tools]').hidden=!ws;q('[data-board-reload]').disabled=!session;q('[data-board-reload]').textContent=session?.role==='owner'?'Відкрити збережену дошку':'Відкрити дошку вчителя';q('[data-history-tools]').hidden=!ws||session?.role!=='owner';q('[data-owner]').hidden=session?.role!=='owner';q('[data-close]').hidden=!!session?.permanent;q('[data-refresh]').hidden=!session;q('[data-leave]').hidden=!session||session.role==='owner';q('[data-role]').textContent=roleLabel(session?.role)+(session?.label?' · '+session.label:session?.kind==='individual'?' · Індивідуальне завдання':session?.kind==='group'?' · Групова дошка':'');renderRoomMode();q('[data-lock-tools]').hidden=!inWorkspace();q('[data-view-tools]').hidden=!inWorkspace()||canEdit||heldByTeacher();q('[data-follow-tools]').hidden=!inWorkspace()||!sharedView;q('[data-follow-label]').hidden=q('[data-view-hint]').hidden=session?.role==='owner'||heldByTeacher();q('[data-presenter-page]').textContent='Сторінка вчителя: '+(presenterPage+1);q('[data-follow]').checked=followPresenter;q('[data-expiry]').textContent=session?.permanent?'Постійна дошка. Усе написане зберігається до наступного уроку.':session?'Діє до '+new Date(session.expires).toLocaleString('uk-UA'):'';renderRoomInvite();if(!session){q('[data-members]').replaceChildren();q('[data-members]').accessStamp=null;}for(const b of dialog.querySelectorAll('button[data-action]'))b.disabled=busy||(!session&&b.matches('[data-board-reload]'));renderTasks();renderSubmission();renderFeedback();renderRoomMenu();renderTeacherAuth();autoRoomInvite(); }
 // The collaboration dock follows the room roster, independent of video admission.
 let roomDock=null;
 function toggleRoomDock(){
@@ -2468,6 +2514,7 @@ function updatePolicy(d){if(!session||!d)return;if(session.role==='owner'){
   updateWaiting(d.pendingCount,d.editRequestCount);
   if(Array.isArray(d.hands))paintHands(d.hands);
  }
+ receiveHanded(d);
  const previousIds=lockedIds;
  const before=JSON.stringify([session.role,roomMode,roamAllowed,canEdit,presenterPage,lockedIds,taskProgressState,confirmedModeRoom]);
  const wasRoaming=session.role!=='owner'&&!followPresenter&&roomMode==='demo',couldRoam=roamAllowed;
@@ -2633,7 +2680,7 @@ for(const type of ['pointerdown','mousedown','touchstart','click','dblclick','co
  if(window.mbPupil&&e.target?.closest?.('#mb18-board-btn,#mb18-board-pop,#mb935-export'))return;
  // The board takes the pointer for moving the view, so only the click tells that somebody tapped beside the menu.
  if(type==='click'&&document.getElementById('mb18-board-pop')?.hidden===false)document.getElementById('mb18-board-btn')?.click();
- if(e.target?.closest?.('#mb-lasting-entry,#mb310-rooms,#mb311-sync-badge,#mb-room-participant,#mb-room-waiting,#mb-room-hands,#mb-room-call,#mb-room-poll,#mb-page-menu,#mb-page-blocks,[data-step],#mb-homework-go,#mb-room-panel,#mb-livekit-panel,#mb-livekit-open,#mb138-room-button,.mb670-service,#mb-task-bars,#mb-video-layer,#mb1708-toolbar [data-menu],#mb1708-shade'))return;if(type==='keydown'&&['Tab','Escape'].includes(e.key))return;e.preventDefault();e.stopImmediatePropagation()},{capture:true,passive:false});
+ if(e.target?.closest?.('#mb-lasting-entry,#mb310-rooms,#mb311-sync-badge,#mb-room-participant,#mb-room-waiting,#mb-room-hands,#mb-room-call,#mb-room-poll,#mb-room-handed,#mb-page-menu,#mb-page-blocks,[data-step],#mb-homework-go,#mb-homework-done,#mb-room-panel,#mb-livekit-panel,#mb-livekit-open,#mb138-room-button,.mb670-service,#mb-task-bars,#mb-video-layer,#mb1708-toolbar [data-menu],#mb1708-shade'))return;if(type==='keydown'&&['Tab','Escape'].includes(e.key))return;e.preventDefault();e.stopImmediatePropagation()},{capture:true,passive:false});
 const bridge=()=>window.mb311RoomBoard;
 async function leaveBoard(question){
  // Everything saved and no call: leaving is one click, so nothing to ask.
@@ -3006,6 +3053,8 @@ function installParticipantStyle(){
  body.mb1708-mobile:has(#mb-room-participant:not([data-open])) #mb311-sync-badge:is([data-calm],[data-busy]){display:none}
  body.mb1708-mobile:not(.mb-rm-docked,.mb-lk-docked):has(#mb311-sync-badge:is([data-calm],[data-busy])) #mb-room-participant:not([data-open]){bottom:calc(65px + var(--mb-lift,0px))}
  #mb-room-hands{position:fixed;left:12px;bottom:calc(113px + var(--mb-lift,0px));z-index:1001;display:flex;flex-direction:column;align-items:flex-start;gap:5px;max-height:40vh;overflow:auto}
+ #mb-room-handed{position:absolute;left:12px;top:12px;z-index:18;display:flex;flex-direction:column;align-items:flex-start;gap:5px;max-width:calc(100% - 24px)}
+ #mb-room-handed button{margin:0;padding:7px 12px;min-height:40px;max-width:min(340px,100%);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 14px system-ui;background:#1f7a52;color:#fff;border:1px solid #37a876;border-radius:9px;box-shadow:0 2px 8px #070a1c26;cursor:pointer}
  #mb-room-hands button{margin:0;padding:7px 12px;min-height:40px;max-width:46vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 14px system-ui;background:#ffe27a;color:#211b0e;border:1px solid #dec150;border-radius:9px;box-shadow:0 2px 8px #070a1c26;cursor:pointer}
  #mb-room-participant [hidden]{display:none!important}
  #mb-room-places{position:fixed;right:12px;bottom:calc(113px + var(--mb-lift,0px));z-index:1001;display:flex;flex-direction:column;align-items:flex-end;gap:5px;max-width:calc(100vw - 24px)}
