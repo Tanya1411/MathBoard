@@ -469,7 +469,7 @@ function mediaError(kind,e){
 }
 async function run(fn){
  if(busy||!panel)return;const host=panel;busy=true;render();
- try{await fn();}catch(e){if(host===panel)say(e?.message||'Не вдалося виконати дію.');}
+ try{await fn();}catch(e){if(host===panel){say(e?.message||'Не вдалося виконати дію.');if(e?.limit)window.mbSupport?.offer($('[data-status]'),e.message)}}
  finally{if(host===panel){busy=false;render()}}
 }
 function schedule(){
