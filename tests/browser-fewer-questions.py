@@ -78,17 +78,22 @@ def ready(page):
     page.wait_for_timeout(800)
 
 
-def menu(page):
+def menu(page, choice, screen):
+    """A personal board offers the three actions at once; once a lesson is open they are in its settings."""
     page.locator("#mb669-menu .mb670-service").click()
     shot(page, "panel")
-    page.locator("#mb-room-panel [data-manage]").click()
+    page.locator("#mb-room-panel").wait_for()
+    if page.locator("#mb-room-panel [data-manage]").count():
+        page.locator("#mb-room-panel [data-manage]").click()
+        page.locator(f"#mb310-rooms [data-room-nav={screen}]").click()
+    else:
+        page.locator("#mb-room-panel [data-tools]").get_by_role("button", name=choice, exact=True).click()
 
 
 def create(page, name, button, kept=False, link=True):
     """From the collaboration menu to the shared board: whose it is and one click. Without a name it is a board for one time."""
-    menu(page)
+    menu(page, "Створити заняття", "create")
     dialog = page.locator("#mb310-rooms")
-    dialog.locator("[data-room-nav=create]").click()
     choice = dialog.locator("[data-create-for]")
     if not name:
         choice.select_option("once")
@@ -251,9 +256,8 @@ try:
         print("PASS a video lesson opens the board of the pupil from the schedule", flush=True)
 
         # The list of lessons opens the first board directly.
-        menu(page)
+        menu(page, "Мої заняття", "tasks")
         dialog = page.locator("#mb310-rooms")
-        dialog.locator("[data-room-nav=tasks]").click()
         dialog.locator("[data-lesson-scope]").select_option("all")
         dialog.locator(".mb318-room-card").first.click()
         dialog.locator("[data-task-open]").click()

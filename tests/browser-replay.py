@@ -234,12 +234,12 @@ try:
             record.click()
         assert os.path.getsize(saved.value.path()) > 10000
         assert not pupil.locator("#mb-recorder").is_visible()
-        # A pupil who only watches finds the replay in the same menu and nothing else there; a tap outside closes it.
+        # A pupil who only watches finds the replay and the PDF in the same menu and nothing else there; a tap outside closes it.
         pupil_id = [m for m in call(action="status", **owner)["members"] if m["role"] != "owner"][0]["id"]
         call(action="role-set", id=pupil_id, role="viewer", **owner)
         watcher = member(guest["token"], "viewer", 1366, 768)
         replay(watcher, "board")
-        assert watcher.locator("#mb18-board-pop button:visible").all_inner_texts() == ["Повтор уроку"]
+        assert watcher.locator("#mb18-board-pop button:visible").all_inner_texts() == ["Повтор уроку", "Експорт PDF"]
         shot(watcher, "watcher-menu")
         watcher.mouse.click(700, 500)
         assert not watcher.locator("#mb18-board-pop").is_visible()

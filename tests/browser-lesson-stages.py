@@ -182,6 +182,15 @@ try:
         assert names.all_inner_texts() == ["Розминка", "Відкрити: Самостійна робота", "Домашнє завдання"], names.all_inner_texts()
         assert not any(w.startswith("x =") for w in words(phone))
 
+        # The timer of the lesson takes the names from the same row.
+        teacher.click("#mb18-lesson-btn")
+        teacher.locator("#mb18-lesson-pop").get_by_role("button", name="Етапи й таймер уроку", exact=True).click()
+        plan = teacher.locator("#mb169-lab").inner_text()
+        for n, name in enumerate(teacher.evaluate("[...document.querySelectorAll('#mb-stages .list button')].map(b=>b.textContent.replace(/^Відкрити: /,''))"), 1):
+            assert f"{n}. {name} ·" in plan, (name, plan)
+        teacher.keyboard.press("Escape")
+        teacher.locator("#mb169-lab").wait_for(state="hidden")
+
         # The phone shows the stage in readable parts, and turning them does not leave the teacher.
         steps = phone.locator("#mb-block-steps")
         zoom = lambda: 390 / phone.evaluate("mb311RoomBoard.presentationView().w")

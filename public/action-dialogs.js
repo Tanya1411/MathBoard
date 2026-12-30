@@ -25,7 +25,7 @@ function show(kind,message,initial){return new Promise(resolve=>{
  title.textContent=kind==='lesson'?'Відкрити урок':kind==='alert'?'MathBoard':kind==='prompt'?'Введення даних':danger?'Підтвердження видалення':'Підтвердження дії';
  close.type='button';close.setAttribute('aria-label','Закрити');head.append(title,close);form.append(head,msg);
  let input=null;if(kind==='prompt'){input=e('input');input.type='text';input.value=String(initial??'');input.setAttribute('aria-label',String(message));form.append(input);}
- const cancel=e('button','',kind==='lesson'?'Замінити дошку':'Скасувати'),ok=e('button',danger?'mb-action-danger':'mb-action-primary',kind==='lesson'?'Додати в кінець':kind==='alert'?'Гаразд':kind==='prompt'?'Застосувати':danger?'Підтвердити':'Продовжити');cancel.type='button';ok.type='submit';if(kind!=='alert')actions.append(cancel);
+ const cancel=e('button','',kind==='lesson'?'Замінити дошку':'Скасувати'),ok=e('button',danger?'mb-action-danger':'mb-action-primary',kind==='lesson'?'Додати в кінець':kind==='alert'?'Гаразд':kind==='prompt'?'Застосувати':/^очистити/i.test(String(message))?'Очистити':danger?'Підтвердити':'Продовжити');cancel.type='button';ok.type='submit';if(kind!=='alert')actions.append(cancel);
  if(kind==='confirm'&&initial){cancel.textContent=initial.no;ok.textContent=initial.yes}
  const names=kind==='lesson'&&initial||[];
  if(names.length){const add=e('button','','Додати в кінець');add.type='button';add.onclick=()=>finish('append');actions.append(add);ok.textContent='Оновити завдання';}
