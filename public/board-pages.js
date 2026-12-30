@@ -247,7 +247,7 @@ function nameField(block){
 }
 function pickStage(stage){
  const block=blocksOf(api.list()[api.page]).find(b=>b.stage===stage);if(!block)return;
- if(block.closed&&api.shared)setStage(block,true);else{if(undo){undo=null;paintAgain()}showBlock(block,false)}
+ if(block.closed&&api.shared)setStage(block,true);else{if(undo){undo=null;paintAgain()}showBlock(block,false);/* On a personal board nothing is opened for anybody: going to a stage is how its time begins. */if(!api.shared)window.mb169?.follow(stage)}
 }
 // Pupils see nothing of a board that has lost its room, so nothing may say that they do.
 function cutOff(){
