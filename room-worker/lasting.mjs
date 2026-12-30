@@ -21,7 +21,7 @@ export async function lastingRequest(d,teacher,{inside,codeInside,make,authorize
  let {row}=await read.json();
  if(d.action==='lasting-delete')return row?remove(teacher,row,{inside,codeInside}):json({deleted:true});
  if(!row){
-  const denied=await authorize();if(denied)return denied;
+  const denied=await authorize(teacher);if(denied)return denied;
   // The list goes first. Two devices opening at once both receive the row that was saved.
   const saved=await inside(account(teacher),'lasting-row-add',{sid:d.sid,room:make.secret(),token:make.secret(),...invitation(make)});
   if(!saved.ok)return saved;

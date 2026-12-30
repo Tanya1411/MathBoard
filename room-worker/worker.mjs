@@ -5,6 +5,7 @@ import {CALL_ACTIONS,CALL_SDP_ACTIONS,callFields,callAction} from './cloudflare-
 import {HOMEWORK_ACTIONS,homeworkBodyLimit,homeworkRequest,homeworkStorage,homeworkAlarm,homeworkSent,homeworkPush,homeworkWipe} from './homework.mjs';
 import {LASTING_ACTIONS,PERMANENT,BLANK_BOARD,lastingRequest,lastingRenew,lastingWipe,lastingStorage,lastingPerson,lastingDecide,lastingWriting,lastingRow,lastingPeople,cleanName} from './lasting.mjs';
 import {REMIND_ACTIONS,remindBodyLimit,remindRequest,remindWebhook,remindStorage,remindAlarm,remindWipe} from './remind.mjs';
+import {PLAN_ACTIONS,planRequest,limitStorage,planBlocked,planBoard,planCall,planTake,planGive,planReplay,planWipe} from './limits.mjs';
 import {BoardStore,MAX_BOARD,MAX_IMAGE,expand,squeeze,tooLarge} from './board-store.mjs';
 import {REPLAY_ACTIONS,ReplayStore} from './replay.mjs';
 import {closedPages,veil,unveil,hiddenFrom,lockedObjects} from './pages.mjs';
@@ -76,7 +77,7 @@ const hash=async v=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-25
   const subject=await teacherIdentity(d.teacherToken,sessionSecret(env));
   if(!subject)return err('Teacher sign-in required',401);
   const budget=await roomInternal(env,'teacher-budget:'+subject,'teacher-budget',{});
-  return budget.ok?null:budget;
+  return budget.ok?planBlocked(env,subject):budget;
  }
 
 const CODE_ALPHABET='23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -345,11 +346,13 @@ export default {async fetch(req,env){
     origin==='https://mathboard.pp.ua'&&d.verify===true&&Object.keys(d).length===2));
    else if(HOMEWORK_ACTIONS.includes(d.action)){
     const denied=d.action==='homework-create'?await authorizeCreation(d,env):null;
-    res=denied||await homeworkRequest(d,env,sessionConfigured(env)?await teacherIdentity(d.teacherToken,sessionSecret(env)):null);
+    res=denied||await homeworkRequest(d,env,sessionConfigured(env)?await teacherIdentity(d.teacherToken,sessionSecret(env)):null,{take:planTake,give:planGive});
+   }else if(PLAN_ACTIONS.includes(d.action)){
+    res=await planRequest(d,env,sessionConfigured(env)?await teacherIdentity(d.teacherToken,sessionSecret(env)):null);
    }else if(REMIND_ACTIONS.includes(d.action)){
     res=await remindRequest(d,env,sessionConfigured(env)?await teacherIdentity(d.teacherToken,sessionSecret(env)):null,new URL('/api/telegram',req.url).href);
    }else if(LASTING_ACTIONS.includes(d.action)){
-    res=d.action==='lasting-join'?await lastingJoin(d,env):await lastingRequest(d,sessionConfigured(env)?await teacherIdentity(d.teacherToken,sessionSecret(env)):null,lastingTools(env,{authorize:()=>authorizeCreation(d,env)}));
+    res=d.action==='lasting-join'?await lastingJoin(d,env):await lastingRequest(d,sessionConfigured(env)?await teacherIdentity(d.teacherToken,sessionSecret(env)):null,lastingTools(env,{authorize:async subject=>await authorizeCreation(d,env)||planBoard(env,subject)}));
    }else if(['share-create','share-list','share-read','share-update','share-state','share-delete'].includes(d.action))res=await publicationRequest(d,env);
    else if(d.action==='google-login'){
     if(req.headers.get('X-Requested-With')!=='MathBoard')res=err('Invalid authorization request',403);
@@ -368,14 +371,14 @@ export default {async fetch(req,env){
    }else if(d.action==='account-delete'){
     if(req.headers.get('X-Requested-With')!=='MathBoard'||d.confirm!=='DELETE_ACCOUNT_DATA')res=err('Deletion confirmation required',403);
     else if(!sessionConfigured(env)||!driveConfigured(env))res=err('Google unified sign-in not configured',503);
-    else{const subject=await teacherIdentity(d.teacherToken,sessionSecret(env));if(!subject)res=err('Teacher sign-in required',401);else{res=await roomInternal(env,'drive-account:'+subject,'drive-delete-account',{subject});if(res.ok&&!await homeworkWipe(env,subject))res=err('Homework deletion not confirmed',503);if(res.ok&&!await lastingWipe(subject,lastingTools(env)))res=err('Board deletion not confirmed',503);if(res.ok&&!await remindWipe(env,subject))res=err('Reminder deletion not confirmed',503);}}
+    else{const subject=await teacherIdentity(d.teacherToken,sessionSecret(env));if(!subject)res=err('Teacher sign-in required',401);else{res=await roomInternal(env,'drive-account:'+subject,'drive-delete-account',{subject});if(res.ok&&!await homeworkWipe(env,subject))res=err('Homework deletion not confirmed',503);if(res.ok&&!await lastingWipe(subject,lastingTools(env)))res=err('Board deletion not confirmed',503);if(res.ok&&!await remindWipe(env,subject))res=err('Reminder deletion not confirmed',503);if(res.ok&&!await planWipe(env,subject))res=err('Plan deletion not confirmed',503);}}
    }else if(d.action==='teacher-login')res=await teacherLogin(d,env);
    else if(['code-create','code-join','code-revoke'].includes(d.action))res=await codeRequest(d,env);
    else if(d.action==='create'||d.action==='create-task'){
     const denied=await authorizeCreation(d,env);
     if(denied)res=denied;
     else if(d.action==='create-task'&&(!['group','individual'].includes(d.kind)||typeof d.raw!=='string'||size(d.raw)>MAX_SNAPSHOT))res=err('Invalid task',400);
-    else {const id=random();res=await env.ROOMS.get(env.ROOMS.idFromName(id)).fetch('https://room.internal/create',{method:'POST',body:JSON.stringify({id,...(d.action==='create-task'?{kind:d.kind,raw:d.raw}:d.mode==='demo'?{mode:'demo'}:{})})})}
+    else {const id=random();res=await env.ROOMS.get(env.ROOMS.idFromName(id)).fetch('https://room.internal/create',{method:'POST',body:JSON.stringify({id,teacher:await teacherIdentity(d.teacherToken,sessionSecret(env)),...(d.action==='create-task'?{kind:d.kind,raw:d.raw}:d.mode==='demo'?{mode:'demo'}:{})})})}
    }else if(!valid(d.room)||!['join','status','alias-set','edit-request','hand-set','leave','close','rotate','board-read','board-write','image-read',...REPLAY_ACTIONS,...POLL_ACTIONS,'socket-ticket','role-set','pending-reject','person-remove','mode-set','roam-set','lock-set','history-list','history-restore','page-set','task-submit','task-return','feedback-list','feedback-add','feedback-reply','feedback-resolve','feedback-delete','video-state','video-start','video-stop','video-admit','video-token','video-direct','video-ask',...CALL_ACTIONS].includes(d.action))res=err('Invalid room request');
    else res=await env.ROOMS.get(env.ROOMS.idFromName(d.room)).fetch('https://room.internal/'+d.action,{method:'POST',body:JSON.stringify({token:d.token,...(d.action==='board-read'?{known:d.known,packed:d.packed===true}:d.action==='image-read'?{ref:d.ref}:REPLAY_ACTIONS.includes(d.action)?{id:d.id,part:d.part}:POLL_ACTIONS.includes(d.action)?{id:d.id,size:d.size,answer:d.answer,right:d.right}:d.action==='board-write'?{base:d.base,raw:d.raw,merge:d.merge===true,packed:d.packed===true,presenterPage:d.presenterPage,view:d.view}:d.action==='alias-set'||d.action==='edit-request'?{id:d.id,alias:d.alias,requested:d.requested}:d.action==='role-set'?{id:d.id,role:d.role,writeNow:d.writeNow===true}:['pending-reject','person-remove'].includes(d.action)?{id:d.id}:d.action==='hand-set'?{id:d.id,raised:d.raised}:d.action==='mode-set'?{mode:d.mode}:d.action==='roam-set'?{allowed:d.allowed}:d.action==='lock-set'?{id:d.id,locked:d.locked,base:d.base}:d.action==='history-restore'?{base:d.base,revision:d.revision,packed:d.packed===true}:d.action==='page-set'?{base:d.base,page:d.page,view:d.view,by:d.by}:['task-submit','task-return'].includes(d.action)?{base:d.base}:d.action==='feedback-add'?{base:d.base,id:d.id,text:d.text}:d.action==='feedback-reply'?{thread:d.thread,text:d.text}:d.action==='feedback-resolve'?{thread:d.thread,resolved:d.resolved}:d.action==='feedback-delete'?{thread:d.thread}:d.action==='video-admit'?{id:d.id,allowed:d.allowed,generation:d.generation}:['video-stop','video-token','video-ask'].includes(d.action)?{generation:d.generation}:CALL_ACTIONS.includes(d.action)?callFields(d.action,d):d.action==='video-direct'?directFields(d):d.action==='video-start'?{provider:d.provider,direct:d.direct,admit:d.admit}:d.action==='video-state'?{attempt:d.attempt,received:d.received}:{})})});
    // A lasting link is also kept in the teacher's list, so it is replaced there and not by the room.
@@ -428,6 +431,11 @@ export class Room {
   await this.storage.put({...puts,...next.puts,room:s});next.done();
   for(const row of gone)await this.replays.erase(row);
   return next.board;
+ }
+ // A lesson is read in parts, so the plan of the teacher is remembered for a few minutes.
+ async allReplays(s,now){
+  if(!(this.replayPlan?.until>now))this.replayPlan={until:now+300000,all:await planReplay(this.env,s.lasting.subject)};
+  return this.replayPlan.all;
  }
  // Best-effort per-member HTTP token bucket. No durable writes for counters.
  // Instance eviction resets it; edge-level protection is still required before public use.
@@ -602,12 +610,13 @@ export class Room {
   }else d=await req.json();
   if(CALL_ACTIONS.includes(action))return this.call(action,d);
   if(action.startsWith('remind-'))return this.ctx.blockConcurrencyWhile(()=>remindStorage(this.storage,action,d));
+  if(action.startsWith('limit-'))return this.ctx.blockConcurrencyWhile(()=>limitStorage(this.storage,action,d));
   if(action.startsWith('homework-'))return this.ctx.blockConcurrencyWhile(()=>homeworkStorage(this.storage,action,d,id=>this.allowMember(id,Date.now(),[{id}])));if(['share-create','share-list','share-read','share-update','share-state','share-delete'].includes(action))return this.ctx.blockConcurrencyWhile(()=>publicationStorage(this.storage,action,d));if(['drive-unified-store','drive-access','drive-delete-account'].includes(action))return this.ctx.blockConcurrencyWhile(()=>driveAccount(this.storage,this.env,action,d,verifyGoogleCredential));if(action==='teacher-budget')return this.ctx.blockConcurrencyWhile(async()=>{const now=Date.now();let b=await this.storage.get('teacher-budget');if(!b||now>=b.until)b={until:now+TEACHER_WINDOW,count:0};if(b.count>=TEACHER_LIMIT)return err('Teacher creation limit',429);b.count++;await this.storage.put('teacher-budget',b);await this.storage.setAlarm(b.until);return json({allowed:true});});if(['code-store','code-enter','code-remove'].includes(action))return this.lessonCode(action,d);if(action.startsWith('lasting-row-'))return this.ctx.blockConcurrencyWhile(()=>lastingStorage(this.storage,action,d));return this.ctx.blockConcurrencyWhile(async()=>{
   const now=Date.now();let s=await this.storage.get('room');
   if(action==='create'){
    if(s)return err('Room exists',409);
    if(d.kind!==undefined){if(!['group','individual'].includes(d.kind)||typeof d.raw!=='string'||size(d.raw)>MAX_SNAPSHOT)return err('Invalid task');try{validateBoard(d.raw)}catch{return err('Invalid lesson')}}
-   const owner=random(),invite=random();s={kind:d.kind||'standard',id:d.id,expires:now+TTL,invite:await hash(invite),seq:1,mode:!d.kind&&d.mode==='demo'?'demo':'edit',locks:[],members:[{id:random(),auth:await hash(owner),label:'Власник',role:'owner',seen:now}]};
+   const owner=random(),invite=random();s={kind:d.kind||'standard',id:d.id,...(d.teacher?{teacher:d.teacher}:{}),expires:now+TTL,invite:await hash(invite),seq:1,mode:!d.kind&&d.mode==='demo'?'demo':'edit',locks:[],members:[{id:random(),auth:await hash(owner),label:'Власник',role:'owner',seen:now}]};
    await this.storage.setAlarm(s.expires);
    if(d.kind){const puts={},raw=await this.boards.shared(d.raw,puts);await this.saveBoard({revision:0},raw,s,s.members[0],now,'edit',puts);}
    else await this.storage.put('room',s);return json({room:s.id,token:owner,invite,role:'owner',kind:s.kind,mode:s.mode,expires:s.expires},201);
@@ -685,10 +694,12 @@ export class Room {
   if(member.role==='pending'&&!['status','leave'].includes(action))return err('Approval required',423);
   if(member.role==='pending'&&action==='status'){member.seen=now;await this.storage.put('room',s);return json({room:s.id,kind:s.kind,expires:s.expires,role:'pending',canEdit:false,...personalLabel(member),members:[]});}
   if(['video-state','video-start','video-stop','video-admit','video-token','video-direct','video-ask'].includes(action)){
-   const before=boardDemonstration(s);
+   const before=boardDemonstration(s),teacher=s.lasting?.subject||s.teacher;
+   // The minutes of the server are asked about only before a call. What has begun goes on.
+   const tight=action==='video-start'&&member.role==='owner'&&!s.video&&d.provider!=='cloudflare'&&teacher?await planCall(this.env,teacher):null;
    member.seen=now;await this.storage.put('room',s);
    const response=await videoAction(this.storage,s,member,action,d,this.env,now,
-    m=>({canEdit:mayWrite(s,m),requested:wantsEdit(s,m),online:now-m.seen<LIVE}));
+    m=>({canEdit:mayWrite(s,m),requested:wantsEdit(s,m),online:now-m.seen<LIVE}),tight&&await tight.json());
    // Every open panel follows the call at once, and every board its invitation.
    if(action!=='video-state')this.broadcast({type:'call'});
    if(response.ok&&action==='video-start'&&s.permanent)await this.storage.setAlarm(now+TTL);
@@ -817,8 +828,10 @@ export class Room {
   }
   if(action==='image-read'){const data=await this.boards.image(d.ref);return data?json({data}):err('Image unavailable',404);}
   if(REPLAY_ACTIONS.includes(action)){
-   if(action==='replay-list')return json({lessons:await this.replays.list(s)});
+   const every=await this.replays.list(s),whole=every.length<2||await this.allReplays(s,now);
+   if(action==='replay-list')return json(whole?{lessons:every}:{lessons:every.slice(0,1),...(member.role==='owner'?{kept:every.length-1}:{})});
    if(!Number.isSafeInteger(d.id))return err('Invalid lesson');
+   if(!whole&&d.id!==every[0].id)return err('Lesson unavailable',404);
    if(action==='replay-delete'){
     if(member.role!=='owner')return err('Owner only',403);
     if(!await this.replays.remove(s,d.id))return err('Lesson unavailable',404);
