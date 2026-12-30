@@ -76,7 +76,7 @@ const stub=(env,id)=>env.ROOMS.get(env.ROOMS.idFromName(id));
 const inside=(env,id,action,data)=>stub(env,id).fetch('https://room.internal/'+action,{method:'POST',body:JSON.stringify(data)});
 
 // Public requests. `teacher` is the verified subject or null.
-export async function homeworkRequest(d,env,teacher){
+export async function homeworkRequest(d,env,teacher,plan){
  const action=d.action,account='homework-list:'+teacher;
  if(TEACHER.includes(action)&&!teacher)return err('Teacher sign-in required',401);
  if(action==='homework-progress'){
@@ -92,9 +92,10 @@ export async function homeworkRequest(d,env,teacher){
   if(action==='homework-set-save')return inside(env,account,action,{id,title,tasks,at:now});
   // The list goes first: its limit is checked there, and an unlisted homework could not be deleted.
   const row={id,title,count:tasks.length,created:now,expires:now+LIFE,...(exam?{exam}:{})};
-  const listed=await inside(env,account,'homework-row',row);if(!listed.ok)return listed;
-  const made=await inside(env,'homework:'+id,'homework-store',{...row,owner:teacher,tasks});
-  return made.ok?json(row,201):made;
+  const what=exam?'exam':'homework',taken=await plan.take(env,teacher,what);if(taken.refusal)return taken.refusal;
+  const listed=await inside(env,account,'homework-row',row),made=listed.ok?await inside(env,'homework:'+id,'homework-store',{...row,owner:teacher,tasks}):listed;
+  if(made.ok)return json({...row,...(taken.left===undefined?{}:{left:taken.left})},201);
+  await plan.give(env,teacher,what);return made;
  }
  if(action==='homework-parent'){
   const key=nameKey(line(d.key,40));if(!key)return err('Invalid pupil');

@@ -7,6 +7,8 @@ const sdp=v=>typeof v==='string'&&v.length<=30000&&/^v=0\r?\n/.test(v);
 export const isDirect=video=>!!video?.direct&&!video.relay;
 export const directFields=d=>({generation:d.generation,op:d.op,attempt:d.attempt,to:d.to,id:d.id,sdp:d.sdp,why:d.why});
 const others=(video,member,now)=>Object.entries(video.members).filter(([id,r])=>id!==member.id&&r.allowed&&r.attempt&&now-r.seen<GONE);
+export const liveGuests=(room,now)=>others(room.video,{},now).map(([id])=>id).filter(id=>room.members.some(m=>m.id===id&&m.role!=='owner'));
+const none=video=>({error:'Plan restricted',status:402,plan:video.tight.plan});
 function forget(row){delete row.attempt;delete row.seen;delete row.offer;delete row.answer}
 export function toRelay(video,why){video.relay=true;video.relayWhy=why;for(const row of Object.values(video.members))forget(row)}
 export function directView(room,member,d,now){
@@ -27,7 +29,7 @@ export function directAction(room,member,d,now){
  if(!row?.allowed)return {error:'Video admission required',status:403};
  if(!isDirect(video))return {relay:true};
  if(d.op==='join'){
-  if(others(video,member,now).length>1){toRelay(video,'group');return {relay:true}}
+  if(others(video,member,now).length>1){if(video.tight)return none(video);toRelay(video,'group');return {relay:true}}
   forget(row);row.attempt=crypto.randomUUID();row.seen=now;return {attempt:row.attempt};
  }
  if(!text(d.attempt)||row.attempt!==d.attempt)return {error:'Joined elsewhere',status:409};
@@ -40,6 +42,7 @@ export function directAction(room,member,d,now){
  if(d.op==='relay'){
   // Somebody who has just closed the page cannot be reached either, and one person needs no server.
   if(!others(video,member,now).some(([,r])=>now-r.seen<ALIVE))return {relay:false};
+  if(video.tight)return none(video);
   // The teacher is told the kinds of routes that were tried, never an address.
   toRelay(video,'network'+(typeof d.why==='string'&&/^[a-z/, -]{1,60}$/.test(d.why)?':'+d.why:''));return {relay:true};
  }

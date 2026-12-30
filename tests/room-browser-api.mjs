@@ -83,6 +83,7 @@ const now=Date.now;let shift=0;Date.now=()=>now()+shift;
 for await(const line of createInterface({input:process.stdin})){
  const body=JSON.parse(line);
  if(body.action==='fixture-clock'){shift=body.ms;process.stdout.write('{"status":200,"body":{}}\n');continue}
+ if(body.action==='fixture-owner'){env.OWNER_CODES=body.code;process.stdout.write('{"status":200,"body":{}}\n');continue}
  // LiveKit Cloud answers every request of the server, and the test sees which ones were made.
  if(body.action==='fixture-livekit'){
   Object.assign(env,{ALLOWED_ORIGIN:'https://mathboard.pp.ua',LIVEKIT_MODE:'cloud',LIVEKIT_ENABLED:'true',LIVEKIT_URL:'wss://fixture.livekit.cloud',LIVEKIT_API_KEY:'fixture',LIVEKIT_API_SECRET:'synthetic-only-01234567890123456789'});

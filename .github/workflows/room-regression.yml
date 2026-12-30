@@ -39,7 +39,7 @@ jobs:
         run: |
           set -euo pipefail
           core=$(node -e 'const s=require("node:fs").readFileSync("public/board.html","utf8"); const m=s.match(/src="\.\/(board-core-v\d+\.js)"/); if(!m) process.exit(1); console.log(m[1]);')
-          for file in "$core" room-images.js figure-sketch.js board-video.js topic-tasks.js nmt-score.js nmt-variant.js task-check.js task-panel.js board-pages.js homework.js homework-page.js rooms.js students.js lesson-recorder.js voice-gate.js lesson-replay.js rooms-config.js livekit-video.js realtime-peer.js direct-peer.js action-dialogs.js google-config.js google-drive.js google-workspace.js site.js sw.js; do
+          for file in "$core" room-images.js figure-sketch.js board-video.js topic-tasks.js nmt-score.js nmt-variant.js task-check.js task-panel.js board-pages.js limits.js homework.js homework-page.js rooms.js students.js lesson-recorder.js voice-gate.js lesson-replay.js rooms-config.js livekit-video.js realtime-peer.js direct-peer.js action-dialogs.js google-config.js google-drive.js google-workspace.js site.js sw.js; do
             node --check "public/$file"
           done
       - run: node --check room-worker/worker.mjs
@@ -48,6 +48,7 @@ jobs:
       - run: node --check room-worker/direct-video.mjs
       - run: node --check room-worker/realtime-api.mjs
       - run: node --check room-worker/lasting.mjs
+      - run: node --check room-worker/limits.mjs
       - run: node --check room-worker/board-store.mjs
       - run: node --check room-worker/remind.mjs
       - run: node --check room-worker/replay.mjs
@@ -136,7 +137,7 @@ jobs:
           tests/browser-calm-board.py
           tests/browser-vectors.py
           tests/browser-constructions.py
-          tests/browser-homework.py
+          tests/browser-homework.py tests/browser-limits.py
           tests/browser-poll.py
           tests/browser-places.py
           tests/browser-pages.py

@@ -1,0 +1,42 @@
+{
+  "empty": {
+    "heap_mib": 5.2,
+    "dom_nodes": 7288,
+    "task_ms": 1447.12
+  },
+  "draw_seconds": 102.56,
+  "large_board": {
+    "heap_mib": 38.87,
+    "dom_nodes": 7391,
+    "task_ms": 68864.99
+  },
+  "undo_redo_after_switch": true,
+  "switches": 15,
+  "switch_seconds": 2.01,
+  "three_boards": {
+    "heap_mib": 39.16,
+    "dom_nodes": 7411,
+    "task_ms": 73508.6
+  },
+  "after_120s": {
+    "heap_mib": 38.44,
+    "dom_nodes": 7410,
+    "task_ms": 74103.07
+  },
+  "after_reload": {
+    "heap_mib": 6.83,
+    "dom_nodes": 7399,
+    "task_ms": 1411.78
+  },
+  "boards": 3,
+  "objects": 1050,
+  "pages": 12,
+  "close_recovery": {
+    "empty_active": true,
+    "empty_inactive": true,
+    "cancel_preserves": true,
+    "archive_preserved": true,
+    "remaining_boards_after_reload": 2
+  },
+  "page_errors": []
+}

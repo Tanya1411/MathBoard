@@ -1,5 +1,6 @@
 import {realtimeConfig,startCall,endCall,endCallFor,callUsage,callView} from './cloudflare-video.mjs';
-import {isDirect,directView,directAction,toRelay} from './direct-video.mjs';
+import {isDirect,directView,directAction,toRelay,liveGuests} from './direct-video.mjs';
+import {planSpend} from './limits.mjs';
 const enc=new TextEncoder();
 const b64=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const part=value=>b64(enc.encode(JSON.stringify(value)));
@@ -122,7 +123,15 @@ export async function closeVideo(storage,room,env){
  }
  // The local test server runs with auto_create disabled. A direct call may never have needed a room there.
  if(!video.direct||video.created)await service(config,'DeleteRoom',{roomCreate:true},{room:video.name},signal);
+ if(video.ms)room.spent=(room.spent||0)+video.ms;
  await forgetVideo(storage,room);
+ const teacher=room.lasting?.subject||room.teacher;
+ if(room.spent&&teacher&&await planSpend(env,teacher,room.spent)){delete room.spent;await storage.put('room',room)}
+}
+// Every open panel asks about the call every ten seconds, and that is what the minutes on the server are counted by.
+function meter(video,member,now){
+ const row=video?.members?.[member.id];if(!row?.issued)return;
+ if(row.at)video.ms=(video.ms||0)+Math.max(0,Math.min(now-row.at,90000));row.at=now;
 }
 async function forgetVideo(storage,room){
  delete room.video;
@@ -156,7 +165,8 @@ export async function leaveVideo(storage,room,member,env){
 export function boardDemonstration(room){
  return room.mode==='demo'||!!(room.video&&!room.modeSelected&&(room.kind||'standard')==='standard');
 }
-export async function videoAction(storage,room,member,action,d,env,now,boardAccess){
+export async function videoAction(storage,room,member,action,d,env,now,boardAccess,tight=null){
+ meter(room.video,member,now);
  const candidate=livekitConfig(env),owner=member.role==='owner';
  const other=trialConfig(env,room.video),current=()=>trial(room.video);
  // Both change when a call starts or ends, and the answer describes the room after that.
@@ -195,10 +205,12 @@ export async function videoAction(storage,room,member,action,d,env,now,boardAcce
  try{
   if(action==='video-start'){
    if(room.video)return err('Video already started or stopping',409);
+   // Without minutes only two browsers can talk, directly.
+   if(tight&&(!config.cloud||d.direct!==true||room.members.filter(m=>guest(m)&&Array.isArray(d.admit)&&d.admit.includes(m.id)).length>1))return json(tight,402);
    const name='mb-video-'+id(),direct=config.cloud&&d.direct===true;
    // Between two people no room at LiveKit is needed, so such a call works with a used up quota as well.
    if(!direct)await service(config,'CreateRoom',{roomCreate:true},{name,max_participants:32,empty_timeout:300,departure_timeout:20});
-   room.video={name,...(direct?{direct}:{}),...(config.cloud?{cloudUrl:config.url}:{}),members:{[member.id]:{identity:id(),allowed:true}}};letIn();
+   room.video={name,...(direct?{direct}:{}),...(tight?{tight}:{}),...(config.cloud?{cloudUrl:config.url}:{}),members:{[member.id]:{identity:id(),allowed:true}}};letIn();
    await storage.put('room',room);return state();
   }
   if(action==='video-stop'){
@@ -213,7 +225,7 @@ export async function videoAction(storage,room,member,action,d,env,now,boardAcce
   }
   if(action==='video-direct'){
    const answer=directAction(room,member,d,now);
-   if(answer.error)return err(answer.error,answer.status);
+   if(answer.error)return json({error:answer.error,...(owner&&answer.plan?{plan:answer.plan}:{})},answer.status);
    await storage.put('room',room);return json(answer);
   }
   if(action==='video-admit'){
@@ -221,6 +233,7 @@ export async function videoAction(storage,room,member,action,d,env,now,boardAcce
    if(!target||typeof d.allowed!=='boolean')return err('Invalid participant',400);
    const previous=video.members[target.id];
    if(d.allowed){
+    if(video.tight&&!previous?.allowed&&liveGuests(room,now).some(id=>id!==target.id))return json(video.tight,402);
     admit(video,target);
    }else if(video.asked?.[target.id]){
     delete video.asked[target.id];
@@ -234,12 +247,13 @@ export async function videoAction(storage,room,member,action,d,env,now,boardAcce
    if(!allowed(video,member))return err('Video admission required',403);
    const row=video.members[member.id],{identity}=row;
    // A page of an older version asks for LiveKit at once. Then the other side has to follow it there.
+   if(video.tight)return json(owner?video.tight:{error:'Plan restricted'},402);
    if(isDirect(video)){toRelay(video,'page');await storage.put('room',room)}
    if(video.direct&&!video.created){
     video.created=true;await storage.put('room',room);
     await service(config,'CreateRoom',{roomCreate:true},{name:video.name,max_participants:32,empty_timeout:300,departure_timeout:20});
    }
-   if(config.cloud&&!row.issued){row.issued=true;await storage.put('room',room);}
+   if(config.cloud&&!row.issued){row.issued=true;row.at=now;await storage.put('room',room);}
    const token=await signLivekit(config,identity,{roomJoin:true,room:video.name,canSubscribe:true,canPublish:true,canPublishSources:['camera','microphone','screen_share'],canPublishData:false,canUpdateOwnMetadata:false},now,member.label);
    return json({url:config.url,token,generation:video.name});
   }

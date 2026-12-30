@@ -165,8 +165,8 @@ function open(){
  async function list(){
   const mine=++job;say('Шукаємо уроки…');
   try{
-   lessons=await room.lessons();if(dialog!==d||mine!==job)return;
-   pick.replaceChildren(...lessons.map(l=>new Option(lessonName(l),l.id)));
+   const found=await room.lessons();if(dialog!==d||mine!==job)return;lessons=found.lessons;
+   pick.replaceChildren(...lessons.map(l=>new Option(lessonName(l),l.id)),...(found.kept?[Object.assign(new Option('Старіших уроків: '+found.kept+'. Безкоштовно доступний останній'),{disabled:true})]:[]));
    pick.hidden=!lessons.length;remove.hidden=!lessons.length||!room.owner();
    if(lessons.length)await load(lessons[0].id);else{line=null;canvas.width=canvas.height=1;for(const b of [play,seek,speed,fit])b.disabled=true;setPlaying(false);say('Збережених уроків ще немає.')}
   }catch{if(dialog===d&&mine===job)say('Немає зв’язку. ',list)}
