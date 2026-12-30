@@ -161,6 +161,23 @@ try:
             assert max(tops) - min(tops) < 1, (width, tops)
             page.context.close()
 
+        # In the menu of a phone the tools and the colour are one row whatever the tool; the line size is in the window of the colour.
+        for width in (320, 360, 430):
+            page = open_board(browser, width, 664, True, True)
+            for name in ("Вибір", "Олівець", "Гумка"):
+                page.click(f'#mb1708-toolbar [aria-label="{name}"]')
+                page.click("#mb1708-toolbar [data-menu]")
+                row = page.evaluate("[...document.querySelectorAll('#mb669-ribbon button')].filter(b=>b.checkVisibility()).map(b=>{const r=b.getBoundingClientRect();return [r.top,r.left,r.right]})")
+                assert len(row) == 7 and all(abs(r[0] - row[0][0]) < 1 for r in row), (width, name, row)
+                assert all(a[2] <= b[1] for a, b in zip(row, row[1:])) and row[-1][2] <= width, (width, name, row)
+                page.click("#mb1708-toolbar [data-menu]")
+            page.click("#mb1708-toolbar [data-menu]")
+            page.click("#mb18-style-btn")
+            size = page.locator("#mb18-style-pop input[type=range]:visible").first
+            size.fill("12")
+            assert page.evaluate("Number(mb19.getState().size)") == 12, width
+            page.context.close()
+
         # On a phone the boards are in the menu until there are several; the bin stands on the board beside an object.
         page = open_board(browser, 390, 664, True, True)
         bin_, boards = page.locator("#mb-phone-delete"), page.locator("#mb709-board-tabs")
