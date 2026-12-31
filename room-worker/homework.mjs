@@ -4,12 +4,21 @@
 import checker from '../public/task-check.js';
 import nmt from '../public/nmt-score.js';
 const DAY=86400000,LIFE=90*DAY,RESULT_LIFE=365*DAY,MAX_TASKS=30,MAX_PUPILS=60,MAX_WORKS=200,MAX_SETS=60,MAX_RESULTS=3000;
+// Photos of a notebook: in the homework's own object, so they are deleted with it. Only the teacher and the pupil who sent one can read it.
+const MAX_PHOTO=900000,MAX_PHOTOS=6,MAX_PHOTO_SPACE=40*1024*1024;
+const PHOTO=/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/;
 // A mock НМТ ends by the server's clock. The extra minute lets the page send the last answers.
 const EXAM=nmt.minutes*60000,GRACE=60000;
-const PUPIL=['homework-open','homework-join','homework-save','homework-submit','homework-progress'];
+const PUPIL=['homework-open','homework-join','homework-save','homework-submit','homework-progress','homework-photo-read','homework-photo-delete'];
 const TEACHER=['homework-create','homework-list','homework-report','homework-mark','homework-delete','homework-pupil-delete','homework-set-save','homework-set-read','homework-set-delete','homework-parent','homework-grade'];
 export const HOMEWORK_ACTIONS=[...PUPIL,...TEACHER];
 export const homeworkBodyLimit=action=>['homework-create','homework-set-save'].includes(action)?120000:['homework-save','homework-submit'].includes(action)?12000:2048;
+// A photo is large, so it goes to its homework unread, like the photos of a board.
+export async function homeworkPhoto(req,env,id){
+ const limit=MAX_PHOTO+1024;if(Number(req.headers.get('content-length')||0)>limit)return err('Photo too large',413);
+ const body=await req.arrayBuffer();if(body.byteLength>limit)return err('Photo too large',413);
+ return stub(env,'homework:'+id).fetch('https://room.internal/homework-photo-put',{method:'POST',body});
+}
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 const err=(message,status=400)=>json({error:message},status);
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
@@ -134,7 +143,7 @@ export async function homeworkRequest(d,env,teacher,plan){
   if(!gone.ok&&gone.status!==404)return gone;
   return inside(env,account,'homework-row-delete',{id:d.id});
  }
- const response=await inside(env,'homework:'+d.id,action,{owner:teacher,pupil:d.pupil,token:d.token,name:d.name,answers:d.answers,task:d.task,ok:d.ok});
+ const response=await inside(env,'homework:'+d.id,action,{owner:teacher,pupil:d.pupil,token:d.token,name:d.name,answers:d.answers,task:d.task,ok:d.ok,photo:d.photo});
  if(!response.ok||!['homework-submit','homework-mark','homework-join'].includes(action))return response;
  // Results go to the teacher's list outside of the homework's own lock.
  const {push,...rest}=await response.json();
@@ -172,7 +181,9 @@ async function nextAlarm(storage,hw){
  const ends=hw.exam?(await rows(storage,'work:')).filter(w=>!w.submitted).map(w=>w.until+GRACE):[];
  await storage.setAlarm(Math.min(hw.expires,...ends));
 }
-function handIn(hw,work,at){work.sent=work.answers.slice();work.marks=hw.tasks.map((t,i)=>mark(t,work.sent[i]));work.submitted=at;work.tries=(work.tries||0)+1}
+// With photos an empty field means «solved in the notebook», and that is for the teacher to judge.
+function handIn(hw,work,at){work.sent=work.answers.slice();work.marks=hw.tasks.map((t,i)=>{const m=mark(t,work.sent[i]);return m===''&&work.photos?.length?null:m});work.submitted=at;work.tries=(work.tries||0)+1}
+const photoIds=work=>(work.photos||[]).map(p=>p.id);
 const rows=async(storage,prefix)=>[...(await storage.list({prefix})).values()];
 export async function homeworkStorage(storage,action,d,allow){
  if(action==='homework-wipe'){await storage.deleteAll();await storage.deleteAlarm();return json({deleted:true})}
@@ -190,13 +201,17 @@ export async function homeworkStorage(storage,action,d,allow){
   if(d.owner!==hw.owner)return err('Homework unavailable',404);
   const works=await rows(storage,'work:');
   if(action==='homework-delete'){await storage.deleteAll();await storage.deleteAlarm();return json({deleted:true})}
-  if(action==='homework-work-delete'){for(const w of works)if(nameKey(w.name)===d.key)await storage.delete('work:'+w.id);return json({deleted:true})}
+  if(action==='homework-work-delete'){for(const w of works)if(nameKey(w.name)===d.key){await storage.delete('work:'+w.id);for(const p of photoIds(w))await storage.delete('photo:'+p)}return json({deleted:true})}
   if(action==='homework-report')return json({id:hw.id,title:hw.title,created:hw.created,expires:hw.expires,tasks:hw.tasks,...(hw.exam?{exam:true}:{}),
-   works:works.sort((a,b)=>a.name.localeCompare(b.name,'uk')).map(w=>({id:w.id,name:w.name,submitted:w.submitted||0,tries:w.tries||0,answers:w.submitted?w.sent:[],marks:w.submitted?marksOf(hw,w):[],...(hw.exam?{points:w.submitted?pointsOf(hw,w):[],until:w.until}:{}),filled:w.answers.filter(Boolean).length}))});
+   works:works.sort((a,b)=>a.name.localeCompare(b.name,'uk')).map(w=>({id:w.id,name:w.name,submitted:w.submitted||0,tries:w.tries||0,answers:w.submitted?w.sent:[],marks:w.submitted?marksOf(hw,w):[],photos:w.submitted?photoIds(w):[],...(hw.exam?{points:w.submitted?pointsOf(hw,w):[],until:w.until}:{}),filled:w.answers.filter(Boolean).length}))});
   const work=works.find(w=>w.id===d.pupil);
   if(hw.exam||!work?.submitted||!Number.isInteger(d.task)||!hw.tasks[d.task]||typeof d.ok!=='boolean')return err('Invalid mark');
   work.manual={...work.manual,[d.task]:d.ok};await storage.put('work:'+work.id,work);
   return json({marks:marksOf(hw,work),push:{owner:hw.owner,...resultOf(hw,work)}});
+ }
+ if(action==='homework-photo-read'&&d.owner===hw.owner){
+  const shown=(await rows(storage,'work:')).some(w=>w.submitted&&photoIds(w).includes(d.photo));
+  return shown?json({data:await storage.get('photo:'+d.photo)}):err('Photo unavailable',404);
  }
  // The paper is shown only after the start, so nobody can read it before the time runs.
  // The topic of a task is a hint, so `ref` appears only with the result.
@@ -204,7 +219,7 @@ export async function homeworkStorage(storage,action,d,allow){
   ...(work?{tasks:hw.tasks.map(({text,fig,kind,options,rows,ref})=>({text,kind,...(options?{options}:{}),...(rows?{rows}:{}),...(fig?{fig}:{}),...(ref&&work.submitted?{ref}:{})})),
    name:work.name,answers:work.answers,submitted:work.submitted||0,tries:work.tries||0,sent:work.sent||[],left:Math.max(0,work.until-now),marks:work.submitted?marksOf(hw,work):[],points:work.submitted?pointsOf(hw,work):[]}:{})});
  const open=work=>hw.exam?openExam(work):({id:hw.id,title:hw.title,expires:hw.expires,tasks:hw.tasks.map(({text,hint,fig,ref})=>({text,hint,...(fig?{fig}:{}),...(ref?{ref}:{})})),
-  ...(work?{name:work.name,answers:work.answers,submitted:work.submitted||0,tries:work.tries||0,sent:work.sent||[],marks:work.submitted?marksOf(hw,work):[]}:{})});
+  ...(work?{name:work.name,answers:work.answers,submitted:work.submitted||0,tries:work.tries||0,sent:work.sent||[],marks:work.submitted?marksOf(hw,work):[],photos:photoIds(work)}:{})});
  if(!allow(valid(d.pupil)?d.pupil:'guest'))return err('Too many requests',429);
  if(action==='homework-join'){
   const name=pupilName(d.name);if(!name)return err('Invalid name');
@@ -221,15 +236,28 @@ export async function homeworkStorage(storage,action,d,allow){
  }
  if(action==='homework-open')return json(open(work));
  if(!work)return err('Work unavailable',403);
+ if(action.startsWith('homework-photo-')){
+  if(hw.exam)return err('No photos in an exam');
+  if(action==='homework-photo-put'){
+   if(typeof d.data!=='string'||d.data.length>MAX_PHOTO||!PHOTO.test(d.data))return err('Invalid photo');
+   const used=(await rows(storage,'work:')).reduce((n,w)=>n+(w.photos||[]).reduce((m,p)=>m+p.n,0),0);
+   if(photoIds(work).length>=MAX_PHOTOS||used+d.data.length>MAX_PHOTO_SPACE)return err('Photo limit',413);
+   const id=random();work.photos=[...(work.photos||[]),{id,n:d.data.length}];work.repictured=true;
+   await storage.put({['photo:'+id]:d.data,['work:'+work.id]:work});return json({photo:id},201);
+  }
+  if(!photoIds(work).includes(d.photo))return err('Photo unavailable',404);
+  if(action==='homework-photo-read')return json({data:await storage.get('photo:'+d.photo)});
+  work.photos=work.photos.filter(p=>p.id!==d.photo);await storage.put('work:'+work.id,work);await storage.delete('photo:'+d.photo);return json({deleted:true});
+ }
  // An exam is handed in once; after its time only the answers saved before count.
  if(hw.exam&&work.submitted)return action==='homework-save'?err('Exam is over',409):json(open(work));
  const late=hw.exam&&now>=work.until+GRACE;
  if(late&&action==='homework-save')return err('Exam is over',409);
  if(!late)work.answers=cleanAnswers(d.answers,hw.tasks);
  if(action==='homework-save'){await storage.put('work:'+work.id,work);return json({saved:true})}
- // Handing in: a changed answer loses the teacher's manual mark.
+ // Handing in: a changed answer loses the teacher's manual mark. So does an empty one that was refused, once there is a new photo.
  const before=work.sent||[];
- work.manual=Object.fromEntries(Object.entries(work.manual||{}).filter(([i])=>before[i]===work.answers[i]));
+ work.manual=Object.fromEntries(Object.entries(work.manual||{}).filter(([i,ok])=>before[i]===work.answers[i]&&(ok||work.answers[i]||!work.repictured)));delete work.repictured;
  handIn(hw,work,hw.exam?Math.min(now,work.until):now);
  await storage.put('work:'+work.id,work);
  return json({...open(work),push:{owner:hw.owner,...resultOf(hw,work)}});

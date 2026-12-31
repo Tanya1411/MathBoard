@@ -4,8 +4,8 @@
 const nmt=window.mbNmt,lib=window.mbTopicTasks,checker=window.mbTaskCheck,main=document.getElementById('main'),heading=document.getElementById('title');
 const $=(tag,props={},...children)=>{const el=Object.assign(document.createElement(tag),props);el.append(...children.filter(c=>c!==null&&c!==undefined));return el};
 const plural=(n,one,few,many)=>n+' '+(n%10===1&&n%100!==11?one:n%10>1&&n%10<5&&(n%100<10||n%100>20)?few:many);
-async function call(action,data){
- let r;try{r=await fetch(window.MB_ROOMS_CONFIG.endpoint+'/api/rooms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,action:'homework-'+action}),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000)})}
+async function call(action,data,path='',wait=15000){
+ let r;try{r=await fetch(window.MB_ROOMS_CONFIG.endpoint+'/api/rooms'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,action:'homework-'+action}),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(wait)})}
  catch{throw Object.assign(Error('Немає зв’язку. Перевірте інтернет і спробуйте ще раз.'),{code:0})}
  const d=await r.json().catch(()=>({}));
  if(!r.ok)throw Object.assign(Error(r.status===429?'Забагато запитів. Зачекайте хвилину.':'Не вдалося виконати дію. Спробуйте ще раз.'),{code:r.status});
@@ -52,7 +52,7 @@ function taskCard(task,i,value,onInput){
  input.onfocus=()=>{active=input;for(const k of document.querySelectorAll('.keys'))k.hidden=k!==keys};
  input.oninput=()=>{setMark('');onInput(input.value)};
  function setMark(m){
-  const [kind,text]=m===true?['ok','✓ Правильно']:m===false?['bad','✗ Поки що неправильно. Спробуйте ще раз.']:m===null?['wait','Учитель перевірить цю відповідь']:['',''];
+  const [kind,text]=m===true?['ok','✓ Правильно']:m===false?['bad','✗ Поки що неправильно. Спробуйте ще раз.']:m===null?['wait',input.value.trim()?'Учитель перевірить цю відповідь':'Учитель перевірить за фото']:['',''];
   card.dataset.mark=kind;badge.className='badge '+kind;badge.textContent=text;badge.hidden=!text;
  }
  return {card,input,setMark};
@@ -102,6 +102,67 @@ function practice(wrong,back){
   return c.card;
  });
  show($('p',{textContent:'Схожі задачі для тренування. Учитель їх не бачить.'}),...own,$('div',{className:'row'},$('button',{textContent:'Інші задачі',onclick:()=>practice(wrong,back)}),$('button',{className:'main',textContent:'Повернутися до роботи',onclick:()=>{back();scrollTo(0,0)}})));scrollTo(0,0);
+}
+
+/* ---------- Photos of the notebook ---------- */
+const MAX_PHOTOS=6,PHOTO_SIZE=890000;
+// A new JPEG is drawn from the photo, so the place and the time it was taken stay on the phone.
+async function smallPhoto(file){
+ const url=URL.createObjectURL(file),im=new Image(),c=document.createElement('canvas');
+ try{
+  im.src=url;await im.decode();
+  let k=Math.min(1,2000/Math.max(im.naturalWidth,im.naturalHeight));
+  for(let i=0;i<8;i++,k*=.8){
+   c.width=Math.max(1,Math.round(im.naturalWidth*k));c.height=Math.max(1,Math.round(im.naturalHeight*k));
+   const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);
+   const data=c.toDataURL('image/jpeg',.8);if(data.length<=PHOTO_SIZE)return data;
+  }
+  throw Error();
+ }catch{throw Error('Не вдалося відкрити «'+file.name+'». Оберіть фото у форматі JPG або PNG.')}
+ finally{c.width=c.height=1;URL.revokeObjectURL(url)}
+}
+function photoCard(ids,ask,handedIn){
+ const list=$('div',{className:'photos'}),status=$('p',{className:'soft'}),pick=$('input',{type:'file',accept:'image/*',multiple:true,hidden:true}),add=$('button',{type:'button',onclick:()=>pick.click()});
+ status.setAttribute('role','status');
+ let tiles=[],queue=Promise.resolve();
+ const paint=()=>{add.textContent=tiles.length?'Додати ще фото':'Додати фото';add.hidden=tiles.length>=MAX_PHOTOS;list.hidden=!tiles.length;tiles.forEach((t,i)=>{t.img.alt='Фото '+(i+1);t.drop.setAttribute('aria-label','Прибрати фото '+(i+1))})};
+ const forget=t=>{tiles=tiles.filter(x=>x!==t);t.gone=true;t.element.remove();paint()};
+ function tile(id){
+  const t={id,img:$('img'),drop:$('button',{type:'button',className:'drop',textContent:'×'}),again:$('button',{type:'button',className:'again',textContent:'Надіслати ще раз',hidden:true})};
+  t.element=$('figure',{},t.img,t.again,t.drop);
+  t.again.onclick=()=>send(t);
+  t.drop.onclick=async()=>{
+   if(!t.id)return forget(t);
+   t.drop.disabled=true;status.textContent='';
+   try{await ask('photo-delete',{photo:t.id});forget(t)}catch(e){if(e.code===404)forget(t);else status.textContent=e.message}finally{t.drop.disabled=false}
+  };
+  tiles.push(t);list.append(t.element);paint();return t;
+ }
+ function send(t){
+  t.again.hidden=true;t.failed=false;t.element.classList.add('busy');status.textContent='Надсилаємо фото…';
+  queue=queue.then(async()=>{
+   if(t.gone)return;
+   try{
+    const {photo}=await ask('photo-put',{data:t.img.src});t.id=photo;
+    // Removed while it was on its way.
+    if(t.gone)return ask('photo-delete',{photo}).catch(()=>{});
+    status.textContent=handedIn()?'Фото додано. Натисніть «Здати ще раз», щоб учитель його перевірив.':'Фото додано. Учитель побачить його, коли ви здасте роботу.';
+   }catch(e){t.failed=true;t.again.hidden=false;status.textContent=e.code===413?'Для цієї роботи більше фото додати не можна.':e.message}
+   finally{t.element.classList.remove('busy')}
+  });
+ }
+ pick.onchange=async()=>{
+  const files=[...pick.files];pick.value='';status.textContent='';
+  for(const file of files){
+   if(tiles.length>=MAX_PHOTOS){status.textContent='Можна додати до '+MAX_PHOTOS+' фото.';break}
+   try{const data=await smallPhoto(file);if(tiles.length<MAX_PHOTOS){const t=tile('');t.img.src=data;send(t)}}catch(e){status.textContent=e.message;break}
+  }
+ };
+ for(const id of ids){const t=tile(id);ask('photo-read',{photo:id}).then(d=>{t.img.src=d.data},()=>{})}
+ paint();
+ return {card:$('section',{className:'card'},$('h2',{textContent:'Розв’язання із зошита'}),$('p',{className:'soft',textContent:'Сфотографуйте сторінки, щоб учитель побачив хід думок. Інші учні й батьки фото не бачать.'}),list,$('div',{className:'row'},add),pick,status),
+  // True when everything that was chosen has reached the server.
+  ready:async()=>{await queue;return !tiles.some(t=>t.failed)}};
 }
 
 /* ---------- Pupil ---------- */
@@ -189,6 +250,7 @@ function pupil(id){
   const save=()=>{clearTimeout(timer);const sent=answers.slice();
    sending=sending.then(()=>call('save',{id,pupil:me.pupil,token:me.token,answers:sent})).then(()=>{if(sent.every((v,i)=>v===answers[i])){delete me.draft;keep();status.textContent='Збережено'}},e=>{status.textContent=e.code===0?'Немає зв’язку. Відповіді збережено на цьому пристрої.':e.message})};
   const cards=d.tasks.map((t,i)=>taskCard(t,i,answers[i],v=>{answers[i]=v;me.draft=answers.slice();keep();paint();status.textContent='';clearTimeout(timer);timer=setTimeout(save,1500)}));
+  const photos=photoCard(d.photos||[],(action,data)=>action==='photo-put'?call(action,{pupil:me.pupil,token:me.token,...data},'/photo/'+id,90000):call(action,{id,pupil:me.pupil,token:me.token,...data}),()=>!!d.submitted);
   const marks=()=>cards.forEach((c,i)=>c.setMark(d.submitted&&d.sent[i]===answers[i].trim()?d.marks[i]:''));
   const prize=()=>{
    result.hidden=!d.submitted;if(!d.submitted)return;
@@ -202,11 +264,12 @@ function pupil(id){
    const missing=answers.findIndex(v=>!v.trim());
    if(missing>=0&&submit.dataset.sure!=='1'){submit.dataset.sure='1';status.textContent='Задача '+(missing+1)+' без відповіді. Натисніть ще раз, щоб здати так.';cards[missing].input.focus();return}
    delete submit.dataset.sure;clearTimeout(timer);submit.disabled=true;status.textContent='Надсилаємо…';
-   try{await sending;d=await call('submit',{id,pupil:me.pupil,token:me.token,answers});delete me.draft;keep();marks();prize();paint();status.textContent='Здано';result.scrollIntoView({block:'start',behavior:'smooth'})}
+   try{await sending;if(!await photos.ready()){status.textContent='Не всі фото надіслано. Надішліть їх ще раз або приберіть.';photos.card.scrollIntoView({block:'center',behavior:'smooth'});return}
+    d=await call('submit',{id,pupil:me.pupil,token:me.token,answers});delete me.draft;keep();marks();prize();paint();status.textContent='Здано';result.scrollIntoView({block:'start',behavior:'smooth'})}
    catch(e){status.textContent=e.code===404?'Цієї роботи вже немає. '+gone:e.message}
    finally{submit.disabled=false}
   };
-  const view=()=>show($('p',{className:'soft',textContent:d.name+', відповіді зберігаються самі.'}),result,...cards.map(c=>c.card),$('div',{className:'bottom'},$('div',{},$('span',{},count,status),submit)));
+  const view=()=>show($('p',{className:'soft',textContent:d.name+', відповіді зберігаються самі.'}),result,...cards.map(c=>c.card),photos.card,$('div',{className:'bottom'},$('div',{},$('span',{},count,status),submit)));
   paint();marks();prize();view();
   if(me.draft)save();
   addEventListener('online',()=>{if(me.draft)save()});

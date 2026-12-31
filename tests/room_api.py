@@ -9,4 +9,6 @@ def request_json(request):
     # room-browser-api.mjs repeats the compressed form, so that the real Worker code unpacks it.
     if "/api/rooms/board/" in request.url:
         data["fixture-packed"] = True
+    if "/api/rooms/photo/" in request.url:
+        data["fixture-photo"] = request.url.rsplit("/", 1)[1]
     return data

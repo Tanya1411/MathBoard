@@ -2,7 +2,7 @@ import {driveConfigured,driveAccount,unifiedGoogleGrant} from './drive.mjs';
 import {boardDemonstration,videoAction,admit,callPolicy,closeVideo,leaveVideo,cloudVideoOrigin,videoAvailability,trialConfig} from './livekit.mjs';
 import {directFields} from './direct-video.mjs';
 import {CALL_ACTIONS,CALL_SDP_ACTIONS,callFields,callAction} from './cloudflare-video.mjs';
-import {HOMEWORK_ACTIONS,homeworkBodyLimit,homeworkRequest,homeworkStorage,homeworkAlarm,homeworkSent,homeworkPush,homeworkWipe} from './homework.mjs';
+import {HOMEWORK_ACTIONS,homeworkBodyLimit,homeworkRequest,homeworkPhoto,homeworkStorage,homeworkAlarm,homeworkSent,homeworkPush,homeworkWipe} from './homework.mjs';
 import {LASTING_ACTIONS,PERMANENT,BLANK_BOARD,lastingRequest,lastingRenew,lastingWipe,lastingStorage,lastingPerson,lastingDecide,lastingWriting,lastingRow,lastingPeople,cleanName} from './lasting.mjs';
 import {REMIND_ACTIONS,remindBodyLimit,remindRequest,remindWebhook,remindStorage,remindAlarm,remindWipe} from './remind.mjs';
 import {PLAN_ACTIONS,planRequest,limitStorage,planBlocked,planBoard,planCall,planTake,planGive,planReplay,planWipe} from './limits.mjs';
@@ -330,12 +330,14 @@ export default {async fetch(req,env){
  let res;
  try{
   const packed=req.method==='POST'&&new URL(req.url).pathname.match(/^\/api\/rooms\/board\/([a-f0-9]{64})$/);
+  const photo=req.method==='POST'&&new URL(req.url).pathname.match(/^\/api\/rooms\/photo\/([a-f0-9]{64})$/);
   // Boards and photos are large. They go to the room unread, because the outer Worker has very little processor time.
   if(packed){
    if(Number(req.headers.get('content-length')||0)>MAX_PACKED)throw Error('Body too large');
    const body=await req.arrayBuffer();if(!body.byteLength||body.byteLength>MAX_PACKED)throw Error('Body too large');
    res=await env.ROOMS.get(env.ROOMS.idFromName(packed[1])).fetch('https://room.internal/packed',{method:'POST',body});
-  }else if(req.method!=='POST')res=err('Method not allowed',405);
+  }else if(photo)res=await homeworkPhoto(req,env,photo[1]);
+  else if(req.method!=='POST')res=err('Method not allowed',405);
   else if(new URL(req.url).pathname!=='/api/rooms')res=err('Not found',404);
   else {
    const d=await smallJSON(req);

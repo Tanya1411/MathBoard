@@ -88,6 +88,36 @@ assert.deepEqual((await call({action:'homework-list',teacherToken})).pupils.map(
  const w=(await call({action:'homework-report',teacherToken,id:own.id})).works[0];await call({action:'homework-mark',teacherToken,id:own.id,pupil:w.id,task:0,ok:false});
  assert.deepEqual(await topicsOf('Лев'),{'Доведення':[0,1]});
 }
+// Photos of the notebook: only the teacher and the pupil who sent them.
+{
+ const jpeg='data:image/jpeg;base64,/9j/'+'A'.repeat(4000);
+ const put=async(id,body,expect=201)=>{const r=await worker.fetch(new Request('https://rooms.example/api/rooms/photo/'+id,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)}),env),d=await r.json();assert.equal(r.status,expect,JSON.stringify(d));return d};
+ const hw=await call({action:'homework-create',teacherToken,title:'Зошит',tasks},201),a=await call({action:'homework-join',id:hw.id,name:'Аня'}),b=await call({action:'homework-join',id:hw.id,name:'Богдан'});
+ const anna={pupil:a.pupil,token:a.token},bob={pupil:b.pupil,token:b.token},map=objects.get('homework:'+hw.id).storage.map,kept=()=>[...map.keys()].filter(k=>k.startsWith('photo:')).length;
+ assert.deepEqual(a.photos,[]);
+ const {photo}=await put(hw.id,{...anna,data:jpeg});
+ await put(hw.id,{...anna,token:b.token,data:jpeg},403);await put(hw.id,{data:jpeg},403);await put('f'.repeat(64),{...anna,data:jpeg},404);
+ for(const data of ['','data:image/svg+xml;base64,PHN2Zz4=','data:image/jpeg;base64,/9j/"><script>',jpeg+'A'.repeat(896000),null])await put(hw.id,{...anna,data},400);
+ await put(hw.id,{...anna,data:jpeg+'A'.repeat(910000)},413);
+ const read=(who,expect,id=photo)=>call({action:'homework-photo-read',id:hw.id,photo:id,...who},expect);
+ assert.equal((await read(anna)).data,jpeg);await read(bob,404);await read({},403);await read({teacherToken:other},403);
+ // The teacher sees the work, photos included, only after it is handed in.
+ await read({teacherToken},404);assert.deepEqual((await call({action:'homework-report',teacherToken,id:hw.id})).works[0].photos,[]);
+ const handed=await call({action:'homework-submit',id:hw.id,...anna,answers:['3/4','','']});
+ assert.deepEqual(handed.marks,[true,null,null],'an empty field with a photo waits for the teacher');assert.deepEqual(handed.photos,[photo]);
+ const work=(await call({action:'homework-report',teacherToken,id:hw.id})).works.find(w=>w.name==='Аня');
+ assert.deepEqual(work.photos,[photo]);assert.equal((await read({teacherToken})).data,jpeg);await read({teacherToken:other},403);
+ const mark=(task,ok)=>call({action:'homework-mark',teacherToken,id:hw.id,pupil:work.id,task,ok});await mark(1,false);await mark(2,true);
+ const again=()=>call({action:'homework-submit',id:hw.id,...anna,answers:['3/4','','']});
+ assert.deepEqual((await again()).marks,[true,false,true]);
+ for(let i=0;i<5;i++)await put(hw.id,{...anna,data:jpeg});await put(hw.id,{...anna,data:jpeg},413);
+ assert.deepEqual((await again()).marks,[true,null,true],'a new photo asks for another look at a refused task');
+ const {token}=await call({action:'homework-parent',teacherToken,key:'Аня'});assert(!/photo/.test(JSON.stringify(await call({action:'homework-progress',token}))));
+ await call({action:'homework-photo-delete',id:hw.id,photo,...bob},404);await call({action:'homework-photo-delete',id:hw.id,photo,teacherToken},403);assert.equal(kept(),6);
+ await call({action:'homework-photo-delete',id:hw.id,photo,...anna});assert.equal(kept(),5);await read({teacherToken},404);
+ await put(hw.id,{...bob,data:jpeg});await call({action:'homework-pupil-delete',teacherToken,key:'Аня'});assert.equal(kept(),1,'photos go with the pupil');
+ await call({action:'homework-delete',teacherToken,id:hw.id});assert.equal(map.size,0);
+}
 // Deleting, expiry and the end of the account.
 const second=await call({action:'homework-create',teacherToken,title:'Друга',tasks},201);
 await call({action:'homework-delete',teacherToken:other,id:second.id});await call({action:'homework-open',id:second.id}); // Another teacher removes nothing.

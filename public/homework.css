@@ -64,3 +64,10 @@ main:has(.exam){padding-bottom:170px}
 .bottom .time{font-size:20px;font-variant-numeric:tabular-nums}.bottom .hurry{color:var(--bad)}
 .score{font-size:52px;font-weight:800;line-height:1.1}
 @media(max-width:560px){.grid{grid-template-columns:minmax(0,1fr)}.letters button{flex:1}}
+
+.photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.photos figure{position:relative;margin:0;aspect-ratio:3/4;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--bg)}
+.photos img{width:100%;height:100%;object-fit:cover;display:block}.photos img:not([src]){visibility:hidden}
+.photos .busy img{opacity:.45}
+.photos .drop{position:absolute;top:0;right:0;width:44px;padding:0;font-size:24px;line-height:1;background:var(--card);border-radius:0 0 0 10px}
+.photos .again{position:absolute;inset:auto 6px 6px;padding:4px;font-size:15px;background:var(--card)}
