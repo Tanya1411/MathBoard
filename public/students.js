@@ -324,7 +324,7 @@ function handedRows(){
   const box=h('section',{class:'st-request','aria-label':'Домашнє здано: '+name},
    h('span',{},h('b',{text:name}),': домашнє здано'+(w.again?' ще раз':'')+' · '+[w.work,w.title,when].filter(Boolean).join(' · ')),
    h('div',{class:'st-row'},button('Відкрити дошку',act(async()=>{if(await boards().start(w.sid,known||w.name)==='here')dialog.close();}),'st-main',{'aria-label':'Відкрити дошку: '+name}),
-    button('Оцінити',()=>window.mbHomework?.grade({id:w.id,name:w.name}),'',{'aria-label':'Оцінити домашнє: '+name}),
+    button('Оцінити',()=>window.mbHomework?.grade({id:w.id,name:w.name,sid:w.sid}),'',{'aria-label':'Оцінити домашнє: '+name}),
     button('Переглянуто',act(async()=>{await window.mbTeacher.call('lasting-handed-seen',{id:w.id});handed=handed.filter(x=>x!==w);paintRequests();render();}),'',{'aria-label':'Переглянуто: '+name})));
   return box;
  });
@@ -448,7 +448,7 @@ function remindView(){
   h('div',{class:'st-row'},button('Увійти через Google',()=>withDrive(()=>{open();view='remind';render();void loadRemindView();}),'st-main'))];
  if(remindAccount!==account||!remind?.leads.length)return [h('p',{class:'st-empty',text:remindError?'Немає зв’язку із сервером.':'Завантаження…'}),remindError&&button('Спробувати ще раз',()=>{remindError='';void loadRemindView();})].filter(Boolean);
  if(!remind.bot.name)return [h('p',{class:'st-empty',text:remind.bot.problem==='invalid'?'Telegram не приймає ключ бота. Перевірте секрет TELEGRAM_BOT_TOKEN у Cloudflare.':'Telegram зараз не відповідає. Спробуйте за хвилину.'}),remindButton('Спробувати ще раз',reloadReminders)];
- const save=async change=>{const next={leads:remind.leads,names:remind.names,moves:remind.moves,...change};await remindCall('set',next);await reloadReminders();};
+ const save=async change=>{const next={leads:remind.leads,names:remind.names,moves:remind.moves,again:remind.again,...change};await remindCall('set',next);await reloadReminders();};
  const toggle=key=>{const box=h('input',{type:'checkbox',checked:remind[key]});
   box.onchange=async()=>{box.disabled=true;try{await save({[key]:box.checked});}catch(e){box.checked=!box.checked;await remindFail(e);}finally{box.disabled=false;}};return box;};
  const list=people();
@@ -465,6 +465,7 @@ function remindView(){
    return remindButton(text,async()=>{const leads=on?remind.leads.filter(x=>x!==lead):[...remind.leads,lead];if(!leads.length){await window.mbDialogs.alert('Залиште хоча б один час нагадування.');return;}await save({leads});},'st-chip',{'aria-pressed':String(on)});})),
   h('small',{text:'Учням бот пише щоразу, вам — лише '+(LEADS.findLast(([lead])=>remind.leads.includes(lead))?.[1].toLowerCase()||'')+' до заняття.'}),
   h('label',{class:'st-check'},toggle('moves'),h('span',{text:'Учні й батьки можуть попросити перенести заняття'})),
+  h('label',{class:'st-check'},toggle('again'),h('span',{text:'Повертати помилки: через 3 дні після домашнього бот надсилає учневі 2–3 схожі задачі'})),
   h('label',{class:'st-check'},toggle('names'),h('span',{text:'Писати мені імена учнів (тоді їх зберігатиме й сервер дошки)'})),
   h('strong',{text:'Учні та батьки'}),
   h('small',{text:'Надішліть учневі його посилання. Він відкриє його в Telegram і натисне «Почати». Те саме посилання підходить батькам і всій групі.'}),
@@ -757,7 +758,7 @@ window.mbStudents={open,driveChanged(){
 async telegramPupils(){
  if(!signedIn()||!driveReady())return [];
  if(remindAccount!==account||!remind?.leads.length)await readReminders();
- return remind?.active?people().filter(s=>linkedCount(s.id)).map(s=>({id:s.id,name:s.name})):[];
+ return remind?.active?people().filter(s=>linkedCount(s.id)).map(s=>({id:s.id,name:s.name,group:activeMembers(s,today()).length>0})):[];
 },
 // The window for shared boards offers the same list, so every shared board is kept under a name from it.
 boardChoices:()=>allowed()&&!inRoom()&&boards()?people().map(s=>({id:s.id,name:s.name,board:s.board===true})):[],
@@ -774,7 +775,7 @@ async openBoard({id,name},options){
  if(s.del)throw Error('Цього запису вже немає у списку.');
  const first=!s.board;markBoard(s);await boards().start(s.id,s.name,{...options,welcome:first});
 },
-sendHomework:(sid,row)=>remindCall('homework',{sid,id:row.id,title:row.title})};
+sendHomework:(s,row)=>remindCall('homework',{sid:s.id,id:row.id,title:row.title,...(s.group?{}:{solo:true})})};
 // Back from Telegram: show that the chat is connected.
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;if(Date.now()-handedRead>60000)void readHanded();if(dialog?.open&&view==='remind')void loadRemindView();else if(remindHint()&&signedIn()&&allowed()&&Date.now()-remindRead>60000)scheduleSync(500);});
 load();

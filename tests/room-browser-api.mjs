@@ -95,6 +95,7 @@ for await(const line of createInterface({input:process.stdin})){
   let reply;
   if(body.press)reply=await worker.fetch(new Request(hook.url,{method:'POST',headers:{'Content-Type':'application/json','X-Telegram-Bot-Api-Secret-Token':hook.secret_token},body:JSON.stringify({callback_query:{id:'1',data:body.press,message:{message_id:1,chat:{id:body.chat,type:'private'}}}})}),env);
   if(body.text)await worker.fetch(new Request(hook.url,{method:'POST',headers:{'Content-Type':'application/json','X-Telegram-Bot-Api-Secret-Token':hook.secret_token},body:JSON.stringify({message:{chat:{id:body.chat,type:'private'},text:body.text}})}),env);
+  if(body.alarm)for(const [id,room] of rooms)if(id.startsWith('reminders:'))await room.alarm();
   process.stdout.write(JSON.stringify({status:200,body:{messages:telegram.splice(0),...(reply?.status===200?{reply:await reply.json().catch(()=>null)}:{}),stored:JSON.stringify([...maps].filter(([id])=>id.startsWith('remind')).map(([id,map])=>[id,...map]))}})+'\n');continue;
  }
  // A board as the previous version of the Worker stored it: whole, with photos and points inside.

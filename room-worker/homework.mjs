@@ -3,7 +3,8 @@
 // before a pupil hands the work in, and the teacher is known only as a hashed subject.
 import checker from '../public/task-check.js';
 import nmt from '../public/nmt-score.js';
-const DAY=86400000,LIFE=90*DAY,RESULT_LIFE=365*DAY,MAX_TASKS=30,MAX_PUPILS=60,MAX_WORKS=200,MAX_SETS=60,MAX_RESULTS=3000;
+import {missOf} from './again.mjs';
+const DAY=86400000,LIFE=90*DAY,RESULT_LIFE=365*DAY,MAX_TASKS=30,MAX_PUPILS=60,MAX_WORKS=200,AGAIN_LIFE=14*DAY,MAX_AGAIN=60,MAX_SETS=60,MAX_RESULTS=3000;
 // A mock НМТ ends by the server's clock. The extra minute lets the page send the last answers.
 const EXAM=nmt.minutes*60000,GRACE=60000;
 const PUPIL=['homework-open','homework-join','homework-save','homework-submit','homework-progress'];
@@ -14,6 +15,8 @@ const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control
 const err=(message,status=400)=>json({error:message},status);
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
 const valid=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
+// Set by the bot's link: which connected pupil opened it. Only the reminders of the teacher can tell who that is.
+const validFrom=v=>typeof v==='string'&&/^[a-f0-9]{12}$/.test(v);
 const hash=async v=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v))),x=>x.toString(16).padStart(2,'0')).join('');
 const line=(v,max)=>typeof v==='string'?v.normalize('NFC').trim().replace(/[ \t]+/g,' ').slice(0,max):'';
 const pupilName=v=>{const name=line(v,40);return /^[\p{L}\p{N}][\p{L}\p{M}\p{N} .’ʼ'–-]*$/u.test(name)?name:''};
@@ -72,8 +75,13 @@ function mark(task,typed){
  return checker.check(typed,task.answer,task.text);
 }
 const marksOf=(hw,work)=>hw.tasks.map((_,i)=>typeof work.manual?.[i]==='boolean'?work.manual[i]:work.marks?.[i]===undefined?'':work.marks[i]);
+// A mistake counts even if it was corrected on the next try; an empty answer only while it stays empty.
+function missesOf(hw,work){
+ const marks=marksOf(hw,work);
+ return [...new Set(hw.tasks.filter((_,i)=>marks[i]===''||work.missed?.includes(i)).map(missOf).filter(Boolean))];
+}
 function resultOf(hw,work){
- const marks=marksOf(hw,work),topics={},at={id:hw.id,title:hw.title,name:work.name,key:nameKey(work.name),at:work.submitted};
+ const marks=marksOf(hw,work),topics={},at={id:hw.id,title:hw.title,name:work.name,key:nameKey(work.name),at:work.submitted,...(work.from?{again:{id:work.id,from:work.from,miss:missesOf(hw,work)}}:{})};
  if(hw.exam){
   const points=pointsOf(hw,work);
   hw.tasks.forEach((t,i)=>{const row=topics[t.topic||'Інші задачі']??=[0,0];row[0]+=points[i];row[1]+=nmt.worth(t.kind)});
@@ -112,7 +120,11 @@ export async function homeworkRequest(d,env,teacher,plan){
  if(action==='homework-grade'){
   const name=pupilName(d.name),topics=cleanTopics(d.topics);if(!name)return err('Invalid name');if(!topics)return err('Invalid topics');
   const sum=i=>Object.values(topics).reduce((n,t)=>n+t[i],0);
-  return inside(env,account,action,{id:valid(d.work)?d.work:random(),title:'Домашнє, оцінене вчителем',name,key:nameKey(name),at:Date.now(),right:sum(0),wait:0,total:sum(1),topics});
+  const id=valid(d.work)?d.work:random();
+  const saved=await inside(env,account,action,{id,title:'Домашнє, оцінене вчителем',name,key:nameKey(name),at:Date.now(),right:sum(0),wait:0,total:sum(1),topics});
+  if(!saved.ok||typeof d.sid!=='string')return saved;
+  const miss=Object.entries(topics).filter(([,[right,total]])=>right<total).map(([topic])=>missOf({topic})).filter(Boolean);
+  return json({saved:true,again:await comeBack(env,teacher,{id,sid:d.sid,miss})});
  }
  if(action==='homework-parent'){
   const key=nameKey(line(d.key,40));if(!key)return err('Invalid pupil');
@@ -123,8 +135,9 @@ export async function homeworkRequest(d,env,teacher,plan){
  if(action==='homework-pupil-delete'){
   const key=nameKey(line(d.key,40));if(!key)return err('Invalid pupil');
   const gone=await inside(env,account,action,{key});if(!gone.ok)return gone;
-  const {works,token}=await gone.json();
-  for(const id of works)await inside(env,'homework:'+id,'homework-work-delete',{owner:teacher,key});
+  const {works,token,graded}=await gone.json(),drop=[...graded];
+  for(const id of works){const r=await inside(env,'homework:'+id,'homework-work-delete',{owner:teacher,key});if(r.ok)drop.push(...(await r.json()).works)}
+  await comeBack(env,teacher,{drop});
   if(token)await inside(env,'homework-parent:'+token,'homework-wipe',{});
   return json({deleted:true});
  }
@@ -134,7 +147,7 @@ export async function homeworkRequest(d,env,teacher,plan){
   if(!gone.ok&&gone.status!==404)return gone;
   return inside(env,account,'homework-row-delete',{id:d.id});
  }
- const response=await inside(env,'homework:'+d.id,action,{owner:teacher,pupil:d.pupil,token:d.token,name:d.name,answers:d.answers,task:d.task,ok:d.ok});
+ const response=await inside(env,'homework:'+d.id,action,{owner:teacher,pupil:d.pupil,token:d.token,name:d.name,answers:d.answers,task:d.task,ok:d.ok,from:d.from});
  if(!response.ok||!['homework-submit','homework-mark','homework-join'].includes(action))return response;
  // Results go to the teacher's list outside of the homework's own lock.
  const {push,...rest}=await response.json();
@@ -167,12 +180,28 @@ export async function homeworkAlarm(storage){
 export async function homeworkSent(storage,ids){
  for(const id of ids){const work=await storage.get('work:'+id);if(work?.unsent){delete work.unsent;await storage.put('work:'+id,work)}}
 }
-export const homeworkPush=(env,data)=>inside(env,'homework-list:'+data.owner,'homework-result',data);
+export async function homeworkPush(env,{again,...data}){
+ const response=await inside(env,'homework-list:'+data.owner,'homework-result',data);
+ if(again&&response.ok&&(await response.clone().json()).saved)await comeBack(env,data.owner,again);
+ return response;
+}
+// Mistakes wait in the teacher's reminders. Returns the time of the message, or 0 when the pupil will not get it;
+// the homework itself is saved in any case.
+async function comeBack(env,owner,data){
+ try{const r=await inside(env,'reminders:'+owner,'remind-again',data);return r.ok&&(await r.json()).at||0}catch{return 0}
+}
+// Similar tasks made by the bot. They are not a homework of the teacher, so no limit of the plan is spent.
+export async function homeworkAgain(env,owner,{title,tasks}){
+ const now=Date.now(),row={id:random(),title:line(title,80),count:tasks.length,created:now,expires:now+AGAIN_LIFE,again:true};
+ const listed=await inside(env,'homework-list:'+owner,'homework-row',row);if(!listed.ok)return null;
+ const made=await inside(env,'homework:'+row.id,'homework-store',{...row,owner,tasks:cleanTasks(tasks)});return made.ok?{id:row.id,count:row.count}:null;
+}
 async function nextAlarm(storage,hw){
  const ends=hw.exam?(await rows(storage,'work:')).filter(w=>!w.submitted).map(w=>w.until+GRACE):[];
  await storage.setAlarm(Math.min(hw.expires,...ends));
 }
-function handIn(hw,work,at){work.sent=work.answers.slice();work.marks=hw.tasks.map((t,i)=>mark(t,work.sent[i]));work.submitted=at;work.tries=(work.tries||0)+1}
+function handIn(hw,work,at){work.sent=work.answers.slice();work.marks=hw.tasks.map((t,i)=>mark(t,work.sent[i]));work.submitted=at;work.tries=(work.tries||0)+1;missed(work,work.marks.flatMap((m,i)=>m===false?[i]:[]))}
+function missed(work,add,gone=-1){work.missed=[...new Set([...work.missed||[],...add])].filter(i=>i!==gone)}
 const rows=async(storage,prefix)=>[...(await storage.list({prefix})).values()];
 export async function homeworkStorage(storage,action,d,allow){
  if(action==='homework-wipe'){await storage.deleteAll();await storage.deleteAlarm();return json({deleted:true})}
@@ -190,12 +219,12 @@ export async function homeworkStorage(storage,action,d,allow){
   if(d.owner!==hw.owner)return err('Homework unavailable',404);
   const works=await rows(storage,'work:');
   if(action==='homework-delete'){await storage.deleteAll();await storage.deleteAlarm();return json({deleted:true})}
-  if(action==='homework-work-delete'){for(const w of works)if(nameKey(w.name)===d.key)await storage.delete('work:'+w.id);return json({deleted:true})}
+  if(action==='homework-work-delete'){const own=works.filter(w=>nameKey(w.name)===d.key).map(w=>w.id);for(const id of own)await storage.delete('work:'+id);return json({deleted:true,works:own})}
   if(action==='homework-report')return json({id:hw.id,title:hw.title,created:hw.created,expires:hw.expires,tasks:hw.tasks,...(hw.exam?{exam:true}:{}),
    works:works.sort((a,b)=>a.name.localeCompare(b.name,'uk')).map(w=>({id:w.id,name:w.name,submitted:w.submitted||0,tries:w.tries||0,answers:w.submitted?w.sent:[],marks:w.submitted?marksOf(hw,w):[],...(hw.exam?{points:w.submitted?pointsOf(hw,w):[],until:w.until}:{}),filled:w.answers.filter(Boolean).length}))});
   const work=works.find(w=>w.id===d.pupil);
   if(hw.exam||!work?.submitted||!Number.isInteger(d.task)||!hw.tasks[d.task]||typeof d.ok!=='boolean')return err('Invalid mark');
-  work.manual={...work.manual,[d.task]:d.ok};await storage.put('work:'+work.id,work);
+  work.manual={...work.manual,[d.task]:d.ok};missed(work,d.ok?[]:[d.task],d.ok?d.task:-1);await storage.put('work:'+work.id,work);
   return json({marks:marksOf(hw,work),push:{owner:hw.owner,...resultOf(hw,work)}});
  }
  // The paper is shown only after the start, so nobody can read it before the time runs.
@@ -211,7 +240,7 @@ export async function homeworkStorage(storage,action,d,allow){
   const works=await rows(storage,'work:');
   if(works.some(w=>nameKey(w.name)===nameKey(name)))return err('Name taken',409);
   if(works.length>=MAX_PUPILS)return err('Homework is full',429);
-  const token=random(),work={id:random(),auth:await hash(token),name,joined:now,answers:cleanAnswers([],hw.tasks),...(hw.exam?{until:now+EXAM}:{})};
+  const token=random(),work={id:random(),auth:await hash(token),name,joined:now,answers:cleanAnswers([],hw.tasks),...(validFrom(d.from)?{from:d.from}:{}),...(hw.exam?{until:now+EXAM}:{})};
   await storage.put('work:'+work.id,work);if(hw.exam)await nextAlarm(storage,hw);return json({pupil:work.id,token,...open(work)});
  }
  let work=null;
@@ -221,6 +250,7 @@ export async function homeworkStorage(storage,action,d,allow){
  }
  if(action==='homework-open')return json(open(work));
  if(!work)return err('Work unavailable',403);
+ if(!work.from&&validFrom(d.from))work.from=d.from;
  // An exam is handed in once; after its time only the answers saved before count.
  if(hw.exam&&work.submitted)return action==='homework-save'?err('Exam is over',409):json(open(work));
  const late=hw.exam&&now>=work.until+GRACE;
@@ -239,7 +269,7 @@ async function accountStorage(storage,action,d){
  if(action==='homework-row'){
   let list=await rows(storage,'hw:');
   for(const row of list)if(row.expires<=now)await storage.delete('hw:'+row.id);
-  list=list.filter(r=>r.expires>now);if(list.length>=MAX_WORKS)return err('Homework limit',429);
+  list=list.filter(r=>r.expires>now&&!r.again===!d.again);if(list.length>=(d.again?MAX_AGAIN:MAX_WORKS))return err('Homework limit',429);
   await storage.put('hw:'+d.id,d);return json({saved:true});
  }
  if(action==='homework-row-delete'){await storage.delete('hw:'+d.id);return json({deleted:true})}
@@ -276,7 +306,7 @@ async function accountStorage(storage,action,d){
  if(action==='homework-pupil-delete'){
   const works=(await rows(storage,'hw:')).map(r=>r.id),token=await storage.get('parent:'+d.key)||null;
   for(const r of results)if(r.key===d.key)await storage.delete('result:'+r.id+':'+r.key);
-  await storage.delete('parent:'+d.key);return json({works,token});
+  await storage.delete('parent:'+d.key);return json({works,token,graded:results.filter(r=>r.key===d.key&&!works.includes(r.id)).map(r=>r.id)});
  }
  if(action==='homework-forget'){
   const answer={works:(await rows(storage,'hw:')).map(r=>r.id),parents:await rows(storage,'parent:')};

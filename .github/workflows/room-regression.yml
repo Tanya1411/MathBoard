@@ -51,6 +51,7 @@ jobs:
       - run: node --check room-worker/limits.mjs
       - run: node --check room-worker/board-store.mjs
       - run: node --check room-worker/remind.mjs
+      - run: node --check room-worker/again.mjs
       - run: node --check room-worker/replay.mjs
       - run: node --check room-worker/pages.mjs
       - run: node --check room-worker/poll.mjs
