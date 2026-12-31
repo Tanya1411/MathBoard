@@ -119,6 +119,18 @@ def place(page, n, mark=False):
       const y=ys[ys.length>>1];return [r.left+(x-v.x)*z+r.width/2,r.top+(y-v.y)*z+r.height/2]}""", [exercise(page), n, mark])
 
 
+def settled(page):
+    """A board that has just opened covers itself for a moment and then moves its view: wait until the exercise can be tapped where it stands."""
+    before = None
+    for _ in range(60):
+        now = place(page, 1)
+        if now == before and page.evaluate("([x,y])=>document.elementFromPoint(x,y)?.id==='c'", now):
+            return
+        before = now
+        page.wait_for_timeout(150)
+    raise AssertionError("the board does not come to rest")
+
+
 def picked(page, wanted):
     page.wait_for_function("w=>JSON.stringify(JSON.parse(mb311RoomBoard.read()).pages[0].find(o=>o.kind==='find-error')?.errorPicks)===w", arg=json.dumps(wanted, separators=(",", ":")), timeout=8000)
 
@@ -169,6 +181,7 @@ try:
         phone.pop("device_scale_factor")
         pupil = member(browser, room, guest["token"], "editor", **phone)
         pupil.wait_for_function("window.mbPupil&&JSON.parse(mb311RoomBoard.read()).pages[0].length===1")
+        settled(pupil)
         shot(pupil, "pupil-new")
         pupil.touchscreen.tap(*place(pupil, 3))
         picked(pupil, [3])
