@@ -34,4 +34,8 @@ assert.match(api.message(chain,[3]),/раніше/);
 assert.match(api.message(apart,[4]),/Рівність 4 правильна/);
 assert.match(api.message(chain,[1,2]),/помилка в рядку 2/);
 assert.equal(api.find('constructor'),null);
+// For the warm-up only the first tap counts, also after a line was tapped again.
+assert.deepEqual([undefined,[],[2],[1],[1,2],api.pick(chain,[1,3],1)].map(v=>api.result(chain,v)),[null,null,true,false,false,false]);
+const titles=createRequire(import.meta.url)('../public/topic-tasks.js').topics.map(t=>t.title);
+for(const e of api.exercises)assert.equal(titles.filter(t=>t===e.skill).length,1,e.id+': '+e.skill);
 console.log('Find the mistake: '+api.exercises.length+' exercises OK');

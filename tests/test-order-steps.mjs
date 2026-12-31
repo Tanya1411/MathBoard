@@ -22,6 +22,11 @@ assert.deepEqual(api.press(id,[1,2,4,3],false,'check'),{rows:[1,2,4,3],checked:t
 assert.equal(api.press(id,[1,2,4,3],true,'check'),null);
 assert.equal(api.press(id,[1,2,3,4],true,'again').checked,false);
 assert.equal(api.press('constructor',[1],false,'check'),null);
+// For the warm-up a wrong order that was checked stays a mistake.
+assert.equal(api.result(ex,[2,1,3,4],false),null);assert.equal(api.result(ex,[2,1,3,4],true),false);
+assert.equal(api.result(ex,[1,2,3,4],true),true);assert.equal(api.result(ex,[1,2,3,4],true,true),false);assert.equal(api.result(ex,[1,2,3,4],false,true),false);
+const titles=createRequire(import.meta.url)('../public/topic-tasks.js').topics.map(t=>t.title);
+for(const e of api.exercises)assert.equal(titles.filter(t=>t===e.skill).length,1,e.id+': '+e.skill);
 assert.match(api.message([1,2,4,3],true),/Перші 2 рядки/);
 assert.match(api.message([2,1,3,4],true),/Першим має/);
 assert.match(api.message([1,2,3,4],true),/правильний/);

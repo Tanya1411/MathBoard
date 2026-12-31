@@ -154,21 +154,33 @@ async function grade({id='',name='',sid=''}={}){
 }
 /* ---------- Warm-up from the weakest topics ---------- */
 // A pupil signs homework with any name, so the teacher says once whose results belong to a permanent board.
-const WARM='mb-warmup-pupils-v1';
+const WARM='mb-warmup-pupils-v1',ALONE='*';
 const warmMemory=()=>{try{return JSON.parse(localStorage.getItem(WARM))||{}}catch{return {}}};
-async function warmup(key=''){
+// «Знайди помилку» and «Склади розв’язок» on the pupil's own permanent board, whichever board is open now.
+// On the board of a group nobody knows whose answers these are.
+async function exercisesOf(name){
+ const same=v=>v.trim().toLocaleLowerCase('uk'),list=window.mbStudents?.pupils?.()||[],named=list.filter(s=>same(s.name)===same(name)),here=window.mbLasting?.sid?.()||'';
+ const sid=named.length===1?named[0].id:named.some(s=>s.id===here)||!named.length?here:'',s=list.find(x=>x.id===sid);
+ if(!sid||s?.group||sid!==here&&!s?.board||!window.mbExerciseTopics)return {};
+ // Without the board the results of homework are still worth a warm-up.
+ try{const saved=await window.mbLasting.read(sid);return saved?window.mbExerciseTopics(saved.raw):{}}catch(e){console.warn('MathBoard warm-up:',e?.message);return {}}
+}
+function together(a,b){const out={...a};for(const [topic,[right,total]] of Object.entries(b)){const [r,t]=out[topic]||[0,0];out[topic]=[r+right,t+total]}return out}
+// `alone`: only the exercises of the open board, when its pupil has no results of homework yet.
+async function warmup(key='',alone=false){
  const say=(...children)=>{dialog();body('Розминка зі слабких тем',...children)};
  if(!window.mbTeacher?.active()){dialog();signedIn(()=>warmup(key));return}
  try{
   const {pupils:rows}=await call('list'),board=window.mbLasting?.name()||'',known=warmMemory();
-  if(!rows.length)return say($('p',{textContent:'Розминка складається за результатами домашніх. Поки їх немає: учень має здати роботу за посиланням, або оцініть домашнє самі.'}),$('div',{className:'mbh-row'},button('Оцінити домашнє',()=>grade({name:window.mbLasting?.name()||''}),true)));
-  const find=k=>rows.find(p=>p.key===k),p=key?find(key):board?find(known[board])||find(board.trim().toLocaleLowerCase('uk')):rows.length===1?rows[0]:null;
-  if(!p)return say($('p',{textContent:'Чиї результати взяти?'+(board?' Для цієї дошки вибір запам’ятається.':'')}),$('div',{className:'mbh-row'},...rows.map(r=>button(r.name,()=>warmup(r.key)))));
-  if(key&&board)try{localStorage.setItem(WARM,JSON.stringify({...known,[board]:key}))}catch{}
-  const {weak,tasks}=window.mbTopicTasks.warmup(p.topics);
+  const find=k=>rows.find(p=>p.key===k),row=key?find(key):alone?null:board?find(known[board])||find(board.trim().toLocaleLowerCase('uk')):rows.length===1?rows[0]:null;
+  const done=row||board?await exercisesOf(row?.name||board):{},some=Object.keys(done).length>0,p=row||(some&&(alone||!rows.length||known[board]===ALONE)?{name:board,topics:{}}:null);
+  if(!p&&!rows.length)return say($('p',{textContent:'Розминка складається за результатами домашніх і вправ на постійній дошці учня. Поки їх немає: учень має здати роботу за посиланням або виконати вправу, або оцініть домашнє самі.'}),$('div',{className:'mbh-row'},button('Оцінити домашнє',()=>grade({name:window.mbLasting?.name()||''}),true)));
+  if(!p)return say($('p',{textContent:'Чиї результати взяти?'+(board?' Для цієї дошки вибір запам’ятається.':'')}),$('div',{className:'mbh-row'},...rows.map(r=>button(r.name,()=>warmup(r.key))),some?button('Лише вправи з цієї дошки',()=>warmup('',true)):null));
+  if((key||alone)&&board)try{localStorage.setItem(WARM,JSON.stringify({...known,[board]:key||ALONE}))}catch{}
+  const {weak,tasks}=window.mbTopicTasks.warmup(together(p.topics,done));
   if(!tasks.length)return say($('p',{textContent:p.name+': слабких тем немає. У розминку йдуть теми з розділу «Задачі», де правильних відповідей менше ніж 80 %.'}));
-  const done=window.mbTaskPanel?.putAll(tasks,'Розминка, '+p.name+': '+weak.map(w=>w.title+' ('+w.right+' з '+w.total+')').join(', ')+'.');
-  if(!done)return say($('p',{textContent:'Зараз поставити задачі на дошку не можна.'}));
+  const shown=window.mbTaskPanel?.putAll(tasks,'Розминка, '+p.name+': '+weak.map(w=>w.title+' ('+w.right+' з '+w.total+')').join(', ')+'.'+(weak.some(w=>done[w.title])?' Враховано вправи з дошки.':''));
+  if(!shown)return say($('p',{textContent:'Зараз поставити задачі на дошку не можна.'}));
   if(box?.open)box.close();
  }catch(e){say();fail(e)}
 }

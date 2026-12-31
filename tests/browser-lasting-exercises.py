@@ -202,6 +202,9 @@ try:
         shot(phone, "lasting-order")
 
         # The page is locked, yet the pupil answers. The exercise itself stays in its place.
+        # A wrong order that was checked is remembered also after it is corrected.
+        phone.touchscreen.tap(*order_spot(phone, "check"))
+        wait_for(lambda: thing(None, "order-steps").get("orderMissed") is True, phone)
         (x, y), (_, top) = order_spot(phone, 1), order_spot(phone, 2)
         drag(phone, (x, y), (x, top - 8))
         wait_for(lambda: thing(None, "order-steps")["orderRows"] == [1, 2, 3], phone)
@@ -245,12 +248,24 @@ try:
         wait_for(lambda: any(o.get("text") == "Розминка, нова" for o in stored()["pages"][0]), teacher)
         assert thing(None, "order-steps")["orderRows"] == [1, 2, 3] and thing(None, "order-steps")["orderChecked"] is True
         assert thing(None, "find-error")["errorPicks"] == [1]
+        # The warm-up knows the topic of the mistake, although the pupil has no results of homework.
+        assert thing(None, "order-steps")["orderMissed"] is True
+        # The board opened from «Учні» is remembered in this browser under the pupil's entry.
+        teacher.evaluate("room=>localStorage.setItem('mb-own-lasting-v1',JSON.stringify([{room,sid:'s1',label:'Андрій'}]))", room["room"])
+        teacher.click("#mb-topic-tasks-btn")
+        teacher.locator(".mbtt-warm").click()
+        teacher.wait_for_function("mbTaskBoard.view().tasks.length===3")
+        said = teacher.locator(".mbtt-status").inner_text()
+        assert "Андрій: Раціональні дроби (1 з 2). Враховано вправи з дошки." in said, said
+        assert all(ref.startswith("8|Раціональні дроби|") for ref in teacher.evaluate("mbTaskBoard.view().tasks.map(t=>t.ref)"))
+        shot(teacher, "lasting-warmup")
+        print("PASS a mistake in an exercise gives a warm-up on its topic", flush=True)
         teacher.evaluate("void mbBoardPages.clearPupilWork()")
         ask.wait_for()
         assert "спочатку" in ask.inner_text()
         ask.locator("button").last.click()
         wait_for(lambda: thing(None, "find-error")["errorPicks"] == [], teacher)
-        assert thing(None, "order-steps")["orderRows"][0] != 1 and "orderTouched" not in thing(None, "order-steps")
+        assert thing(None, "order-steps")["orderRows"][0] != 1 and not {"orderTouched", "orderMissed"} & set(thing(None, "order-steps"))
         print("PASS a corrected lesson keeps the answers, clearing starts them again", flush=True)
         assert not errors, errors
         browser.close()

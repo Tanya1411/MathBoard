@@ -176,6 +176,34 @@ try:
         board.wait_for_function(on_board + "===9")
         assert "Іван: Теорема Вієта (0 з 1)" in board.locator(".mbtt-status").inner_text()
 
+        # Exercises on the pupil's own permanent board join the homework; on the board of a group nobody knows whose they are.
+        board.evaluate("""()=>{const wrong=k=>({kind:'find-error',errorTask:k,errorPicks:[mbFindError.find(k).bad===1?2:1]}),raw=JSON.stringify({pages:[[wrong('fraction-add')],[wrong('fraction-cancel'),{kind:'find-error',errorTask:'power-minus',errorPicks:[]}]]});
+          window.realLasting=mbLasting;window.realPupils=mbStudents.pupils;window.mbLasting={...mbLasting,sid:()=>'s9',read:async()=>({raw})}}""")
+        board.click(".mbtt-warm")
+        board.wait_for_function(on_board + "===13")
+        said = board.locator(".mbtt-status").inner_text()
+        assert "Іван: Раціональні дроби (0 з 2), Теорема Вієта (0 з 1). Враховано вправи з дошки." in said, said
+        board.evaluate("mbStudents.pupils=()=>[{id:'s9',name:'Ваня, 8 клас',board:true,group:true}]")
+        board.click(".mbtt-warm")
+        board.wait_for_function(on_board + "===16")
+        assert "дроби" not in board.locator(".mbtt-status").inner_text()
+        # From another board: the pupil is found by name, and only a pupil who has a board.
+        board.evaluate("mbStudents.pupils=()=>[{id:'s7',name:'Іван',board:true,group:false}];mbLasting={...mbLasting,sid:()=>'',name:()=>''}")
+        board.evaluate("mbHomework.warmup('іван')")
+        board.wait_for_function(on_board + "===20")
+        board.evaluate("mbStudents.pupils=()=>[{id:'s7',name:'Іван',board:false,group:false}]")
+        board.evaluate("mbHomework.warmup('іван')")
+        board.wait_for_function(on_board + "===23")
+        # Nobody's homework belongs to this board: its exercises are enough, and the choice is remembered.
+        board.evaluate("mbStudents.pupils=()=>[];mbLasting={...mbLasting,sid:()=>'s9',name:()=>'Новий'}")
+        board.click(".mbtt-warm")
+        home.get_by_role("button", name="Лише вправи з цієї дошки").click()
+        board.wait_for_function(on_board + "===26")
+        board.click(".mbtt-warm")
+        board.wait_for_function(on_board + "===29")
+        assert "Новий: Раціональні дроби (0 з 2)" in board.locator(".mbtt-status").inner_text()
+        board.evaluate("mbStudents.pupils=realPupils;mbLasting={...realLasting,name:()=>'Ваня, 8 клас'}")
+
         # Own tasks: a topic in the form, or for all of them when the homework is made.
         board.click('#mb-topic-tasks [data-tab="own"]')
         for words, topic in (("Моя перша", "Площі фігур"), ("Моя друга", ""), ("Моя третя", "")):

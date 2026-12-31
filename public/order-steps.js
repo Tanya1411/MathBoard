@@ -7,24 +7,24 @@ const {gallery,wrap,fit}=typeof module==='object'&&module.exports?require('./fin
 const NAME='#1d4ed8',GOOD='#15803d',BAD='#b91c1c',INK='#0f172a',GREY='#475569',LINE='#cbd5e1';
 const SANS='px "Segoe UI",system-ui,sans-serif',PAD=16,HEAD=38,SIZE=24,MARK=17,GAP=8,AGAIN=112,CHECK=122,FOOT=36;
 
-// Formulas are written as in ref-cards.js. The lines stand here in their right order, and no other order is right.
+// Formulas are written as in ref-cards.js. The lines stand here in their right order, and no other order is right. `skill` is the title of a topic in topic-tasks.js, as in find-error.js.
 const exercises=[
-{id:'square-and-difference',topic:'Формули скороченого множення',ask:'Спростити вираз',given:'(x+4)^2−(x−1)(x+1)',
+{id:'square-and-difference',topic:'Формули скороченого множення',skill:'Формули скороченого множення',ask:'Спростити вираз',given:'(x+4)^2−(x−1)(x+1)',
  rows:['=x^2+2 · x · 4+4^2−(x^2−1^2)','=x^2+8x+16−(x^2−1)','=x^2+8x+16−x^2+1','=8x+17'],
  why:'Спочатку формули, потім обчислення, далі розкриваємо дужки з мінусом і зводимо подібні доданки.'},
-{id:'square-of-difference',topic:'Формули скороченого множення',ask:'Спростити вираз',given:'(2a−3)^2+12a',
+{id:'square-of-difference',topic:'Формули скороченого множення',skill:'Формули скороченого множення',ask:'Спростити вираз',given:'(2a−3)^2+12a',
  rows:['=(2a)^2−2 · 2a · 3+3^2+12a','=4a^2−12a+9+12a','=4a^2+9'],
  why:'Спочатку записуємо формулу, потім обчислюємо кожен доданок і зводимо подібні.'},
-{id:'factor-difference',topic:'Формули скороченого множення',ask:'Розкласти на множники',given:'3x^2−12',
+{id:'factor-difference',topic:'Формули скороченого множення',skill:'Розкладання на множники',ask:'Розкласти на множники',given:'3x^2−12',
  rows:['=3(x^2−4)','=3(x^2−2^2)','=3(x−2)(x+2)'],
  why:'Спочатку виносимо спільний множник, а вже потім шукаємо формулу.'},
-{id:'factor-square',topic:'Формули скороченого множення',ask:'Розкласти на множники',given:'x^3+6x^2+9x',
+{id:'factor-square',topic:'Формули скороченого множення',skill:'Розкладання на множники',ask:'Розкласти на множники',given:'x^3+6x^2+9x',
  rows:['=x(x^2+6x+9)','=x(x^2+2 · x · 3+3^2)','=x(x+3)^2'],
  why:'Після винесення x у дужках видно квадрат суми.'},
-{id:'cancel-common',topic:'Раціональні дроби',ask:'Скоротити дріб',given:'{x^2−9|x^2+3x}',
+{id:'cancel-common',topic:'Раціональні дроби',skill:'Раціональні дроби',ask:'Скоротити дріб',given:'{x^2−9|x^2+3x}',
  rows:['={x^2−3^2|x(x+3)}','={(x−3)(x+3)|x(x+3)}','={x−3|x}'],
  why:'Скорочуємо лише тоді, коли чисельник і знаменник розкладено на множники.'},
-{id:'cancel-square',topic:'Раціональні дроби',ask:'Скоротити дріб',given:'{a^2−10a+25|a^2−25}',
+{id:'cancel-square',topic:'Раціональні дроби',skill:'Раціональні дроби',ask:'Скоротити дріб',given:'{a^2−10a+25|a^2−25}',
  rows:['={a^2−2 · a · 5+5^2|a^2−5^2}','={(a−5)^2|(a−5)(a+5)}','={a−5|a+5}'],
  why:'У чисельнику квадрат різниці, у знаменнику різниця квадратів. Спільний множник a − 5.'},
 {id:'subtract-same',topic:'Раціональні дроби',skill:'Раціональні дроби',ask:'Виконати віднімання',given:'{7x+1|x+1}−{2x−4|x+1}',
@@ -33,34 +33,34 @@ const exercises=[
 {id:'subtract-numbers',topic:'Раціональні дроби',skill:'Раціональні дроби',ask:'Виконати віднімання',given:'{x+3|2}−{x−1|5}',
  rows:['={5(x+3)|10}−{2(x−1)|10}','={5(x+3)−2(x−1)|10}','={5x+15−2x+2|10}','={3x+17|10}'],
  why:'Спільний знаменник 10. Чисельники множимо на додаткові множники 5 і 2, далі розкриваємо дужки.'},
-{id:'add-fractions',topic:'Раціональні дроби',ask:'Виконати додавання',given:'{3|x}+{2|x−4}',
+{id:'add-fractions',topic:'Раціональні дроби',skill:'Раціональні дроби',ask:'Виконати додавання',given:'{3|x}+{2|x−4}',
  rows:['={3(x−4)|x(x−4)}+{2x|x(x−4)}','={3(x−4)+2x|x(x−4)}','={3x−12+2x|x(x−4)}','={5x−12|x(x−4)}'],
  why:'Спільний знаменник, один дріб, дужки, подібні доданки.'},
-{id:'subtract-fractions',topic:'Раціональні дроби',ask:'Виконати віднімання',given:'{2|x−3}−{12|x^2−9}',
+{id:'subtract-fractions',topic:'Раціональні дроби',skill:'Раціональні дроби',ask:'Виконати віднімання',given:'{2|x−3}−{12|x^2−9}',
  rows:['={2|x−3}−{12|(x−3)(x+3)}','={2(x+3)−12|(x−3)(x+3)}','={2x−6|(x−3)(x+3)}','={2(x−3)|(x−3)(x+3)}','={2|x+3}'],
  why:'Спочатку розкладаємо знаменник, щоб знайти спільний. Наприкінці перевіряємо, чи дріб скорочується.'},
-{id:'multiply-fractions',topic:'Раціональні дроби',ask:'Виконати множення',given:'{x^2−4|6x} · {3x^2|x+2}',
+{id:'multiply-fractions',topic:'Раціональні дроби',skill:'Раціональні дроби',ask:'Виконати множення',given:'{x^2−4|6x} · {3x^2|x+2}',
  rows:['={(x^2−4) · 3x^2|6x(x+2)}','={(x−2)(x+2) · 3x^2|6x(x+2)}','={(x−2) · 3x^2|6x}','={x(x−2)|2}'],
  why:'Записуємо один дріб, розкладаємо на множники і скорочуємо крок за кроком.'},
-{id:'divide-fractions',topic:'Раціональні дроби',ask:'Виконати ділення',given:'{a+1|a^2}:{a^2−1|a}',
+{id:'divide-fractions',topic:'Раціональні дроби',skill:'Раціональні дроби',ask:'Виконати ділення',given:'{a+1|a^2}:{a^2−1|a}',
  rows:['={a+1|a^2} · {a|a^2−1}','={a(a+1)|a^2(a^2−1)}','={a(a+1)|a^2(a−1)(a+1)}','={1|a(a−1)}'],
  why:'Ділення замінюємо множенням на обернений дріб, далі розкладаємо на множники і скорочуємо.'},
-{id:'equation-one-fraction',topic:'Рівняння',ask:'Розв’язати рівняння, x ≠ 1',given:'{2x+3|x−1}=3',equation:true,
+{id:'equation-one-fraction',topic:'Рівняння',skill:'Лінійні рівняння',ask:'Розв’язати рівняння, x ≠ 1',given:'{2x+3|x−1}=3',equation:true,
  rows:['2x+3=3(x−1)','2x+3=3x−3','3+3=3x−2x','x=6'],
  why:'Число 6 підходить, бо при x = 6 знаменник не дорівнює нулю.'},
-{id:'equation-two-fractions',topic:'Рівняння',ask:'Розв’язати рівняння, x ≠ −2, x ≠ 0',given:'{5|x+2}={3|x}',equation:true,
+{id:'equation-two-fractions',topic:'Рівняння',skill:'Лінійні рівняння',ask:'Розв’язати рівняння, x ≠ −2, x ≠ 0',given:'{5|x+2}={3|x}',equation:true,
  rows:['5x=3(x+2)','5x=3x+6','5x−3x=6','2x=6','x=3'],
  why:'Перший крок: добуток крайніх членів пропорції дорівнює добутку середніх.'},
-{id:'powers-letters',topic:'Степені',ask:'Спростити вираз',given:'(a^3)^4 · a^{−5}:a^4',
+{id:'powers-letters',topic:'Степені',skill:'Степінь із цілим показником',ask:'Спростити вираз',given:'(a^3)^4 · a^{−5}:a^4',
  rows:['=a^{12} · a^{−5}:a^4','=a^{12−5}:a^4','=a^{7−4}','=a^3'],
  why:'Степінь степеня: показники множимо. Множення: додаємо. Ділення: віднімаємо.'},
-{id:'powers-one-base',topic:'Степені',ask:'Обчислити',given:'{2^7 · 8^2|4^5}',
+{id:'powers-one-base',topic:'Степені',skill:'Степінь з натуральним показником',ask:'Обчислити',given:'{2^7 · 8^2|4^5}',
  rows:['={2^7 · (2^3)^2|(2^2)^5}','={2^7 · 2^6|2^{10}}','=2^{13−10}','=2^3','=8'],
  why:'Спочатку зводимо всі степені до однієї основи 2.'},
-{id:'powers-monomial',topic:'Степені',ask:'Спростити вираз',given:'(3x^2y)^2 · 2xy^3',
+{id:'powers-monomial',topic:'Степені',skill:'Степінь з натуральним показником',ask:'Спростити вираз',given:'(3x^2y)^2 · 2xy^3',
  rows:['=3^2 · (x^2)^2 · y^2 · 2xy^3','=9x^4y^2 · 2xy^3','=18x^5y^5'],
  why:'До степеня підносимо кожен множник у дужках, а потім додаємо показники однакових букв.'},
-{id:'powers-negative',topic:'Степені',ask:'Обчислити',given:'6 · 3^{−2}+3^0',
+{id:'powers-negative',topic:'Степені',skill:'Степінь із цілим показником',ask:'Обчислити',given:'6 · 3^{−2}+3^0',
  rows:['=6 · {1|3^2}+1','=6 · {1|9}+1','={2|3}+1','={5|3}'],
  why:'Від’ємний показник дає обернений дріб, а нульовий дає 1.'},
 {id:'powers-standard',topic:'Степені',skill:'Степінь із цілим показником',ask:'Записати в стандартному вигляді',given:'(4 · 10^5) · (6 · 10^{−2})',
@@ -77,6 +77,8 @@ function order(ex,value){
 // How many lines from the top already stand in their places.
 const ready=rows=>{const i=rows.findIndex((n,k)=>n!==k+1);return i<0?rows.length:i};
 const solved=rows=>ready(rows)===rows.length;
+// For the warm-up: a wrong order that was checked stays a mistake after it is corrected; null until something is checked.
+const result=(ex,value,checked,missed)=>missed?false:checked?solved(order(ex,value)):null;
 function shuffle(id,random=Math.random){
  const rows=answer(id);if(rows.length<2)return rows;
  // The first line is never at once in its place, so there is always something to think about.
@@ -195,6 +197,6 @@ function draw(c,id,value,checked,{x,y,w,h},formula,again=false,drag=null){
 
 const open=gallery({id:'mb-order-steps',title:'Склади розв’язок',exercises,caption:ex=>'Рядків: '+ex.rows.length,
  add:id=>root.mb19.addOrderSteps(id),preview:(...args)=>root.mb19.previewOrderSteps(...args)});
-const api={exercises,find,answer,order,solved,shuffle,move,message,press,size,partAt,drop,draw,open};
+const api={exercises,find,answer,order,solved,result,shuffle,move,message,press,size,partAt,drop,draw,open};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.mbOrderSteps=api;
 })(typeof window==='object'?window:globalThis);
