@@ -180,21 +180,30 @@ function toggle(open=!panel||panel.hidden){
 let layer=null,dots=null,seen='',opened=new Map(),lastPage=-1;
 const bars=new Map();
 function tool(name,label,action){const b=$('button',{type:'button',title:label,innerHTML:icon(icons[name])});b.setAttribute('aria-label',label);b.onclick=action;return b}
+// A typed answer with a slash is shown once more with a fraction bar.
+function pretty(list,plain=false){return list.map(v=>{
+ if(typeof v==='string')return plain?v:v.replace(/-/g,'−').replace(/\*/g,'·').replace(/\^\(?(−?[\da-z]+)\)?/g,(m,p)=>[...p].map(c=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[c]||({'−':'⁻',n:'ⁿ',x:'ˣ'})[c]||'').join('')||m);
+ if(v.p)return $('span',{className:'mbta-group'},'(',...pretty(v.p,plain),')');
+ return $('span',{className:'mbta-frac'},$('span',{},...pretty(v.n,plain)),$('span',{},...pretty(v.d,plain)));
+})}
 function bar(id){
  const input=$('input',{type:'text',placeholder:'Відповідь',maxLength:120,autocomplete:'off',spellcheck:false});
  const verdict=$('b'),note=$('p');note.setAttribute('role','status');
- const send=()=>{const t=bars.get(id)?.task;if(!t||input.value.trim()===t.reply)return;if(window.mbTaskBoard.reply(id,input.value))tick(true);else{input.value=t.reply;note.textContent='Зараз змінити відповідь не можна.'}};
+ const view=$('div',{className:'mbta-view',hidden:true});view.setAttribute('aria-hidden','true');
+ const look=()=>{if(view.dataset.text===input.value)return;view.dataset.text=input.value;const list=checker.fractions(input.value.trim());view.hidden=list.every(v=>typeof v==='string');view.replaceChildren(...(view.hidden?[]:pretty(list)))};
+ input.oninput=look;
+ const send=()=>{const t=bars.get(id)?.task;if(!t||input.value.trim()===t.reply)return;if(window.mbTaskBoard.reply(id,input.value))tick(true);else{input.value=t.reply;note.dataset.text='';note.textContent='Зараз змінити відповідь не можна.'}};
  input.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();input.blur()}if(e.key==='Escape'){input.value=bars.get(id).task.reply;input.blur()}};
  input.onblur=send;
  const open=what=>()=>{opened.set(id,opened.get(id)===what?'':what);tick(true)};
  const key=tool('key','Показати відповідь',open('key')),bulb=tool('bulb','Підказка',open('hint'));
  const again=tool('again','Схожа задача',()=>{const t=bars.get(id).task,task=lib.similar(t.ref,t.text);if(task)window.mbTaskBoard.insert(task,freeArea(),id);tick(true)});
  const space=tool('space','Більше місця для розв’язання',()=>{window.mbTaskBoard.space(id);tick(true)});
- const row=$('div',{className:'mbta-row'},input,verdict,bulb,key,again,space),root=$('div',{className:'mbta'},row,note);
+ const row=$('div',{className:'mbta-row'},input,verdict,bulb,key,again,space),root=$('div',{className:'mbta'},row,view,note);
  for(const type of ['pointerdown','mousedown','touchstart','dblclick','paste'])root.addEventListener(type,e=>e.stopPropagation(),{passive:true});
  root.addEventListener('keydown',e=>e.stopPropagation());
  layer.append(root);
- return {root,input,verdict,note,key,bulb,again,space,task:null};
+ return {root,input,look,verdict,note,key,bulb,again,space,task:null};
 }
 function verdictOf(t){
  if(!t.reply)return '';
@@ -221,13 +230,13 @@ function tick(force=false){
   const v=verdictOf(t),what=opened.get(t.id)||'',edit=write&&!t.locked,answer=write&&!t.answerLocked;
   b.root.style.transform='translate('+Math.round(Math.max(4,Math.min(t.x,c.width-(teacher?300:210))))+'px,'+Math.round(t.bottom+4)+'px)';
   b.root.dataset.verdict=v;
-  if(document.activeElement!==b.input)b.input.value=t.reply;
+  if(document.activeElement!==b.input)b.input.value=t.reply;b.look();
   b.input.readOnly=!answer;b.input.hidden=!answer&&!t.reply;b.input.setAttribute('aria-label','Відповідь до задачі '+t.number);
   b.verdict.textContent=v==='ok'?'✓':v==='bad'?'✗':'';b.verdict.title=v==='ok'?'Правильно':v==='bad'?'Неправильно':'';
   b.key.hidden=!teacher||!t.answer;b.bulb.hidden=!t.hint;b.again.hidden=!teacher||!edit||!t.ref;b.space.hidden=!teacher||!edit||t.last;
   b.key.setAttribute('aria-expanded',String(what==='key'));b.bulb.setAttribute('aria-expanded',String(what==='hint'));
   const text=what==='key'&&teacher?'Відповідь: '+t.answer:what==='hint'?t.hint:v==='bad'?'Поки що неправильно. Спробуйте ще раз.':'';
-  if(b.note.textContent!==text)b.note.textContent=text;
+  if(b.note.dataset.text!==text){b.note.dataset.text=text;const list=checker.fractions(text);b.note.replaceChildren(...(what&&list.some(v=>typeof v!=='string')?pretty(list,true):[text]))}
  }
  for(const [id,b] of bars)if(!live.has(id)){if(document.activeElement===b.input)b.input.blur();b.root.remove();bars.delete(id)}
  paintDots(view,c);
@@ -309,6 +318,11 @@ const css=`
 #mb-task-bars .mbta button:is(:hover,[aria-expanded=true]){background:#dfe7f5;color:#172033}
 #mb-task-bars [data-verdict=ok] input{background:#d9f3e0}#mb-task-bars [data-verdict=ok] b{color:#137a3c}
 #mb-task-bars [data-verdict=bad] input{background:#fde3e1}#mb-task-bars [data-verdict=bad] b{color:#b3261e}
+#mb-task-bars .mbta-view{display:flex;align-items:center;gap:2px;margin:3px 0 0;padding:4px 10px;width:fit-content;max-width:100%;box-sizing:border-box;overflow:hidden;border:1px solid #b9c3d6;border-radius:8px;background:#fffffff5;color:#172033;font-size:17px;white-space:pre}
+#mb-task-bars :is(.mbta-frac,.mbta-group){display:inline-flex;align-items:center;vertical-align:middle}
+#mb-task-bars .mbta-frac{flex-direction:column;margin:0 2px}
+#mb-task-bars .mbta-frac>span{display:flex;align-items:center;padding:0 4px;line-height:1.25}
+#mb-task-bars .mbta-frac>span+span{border-top:1.5px solid;align-self:stretch;justify-content:center}
 #mb-task-bars .mbta p{margin:3px 0 0;padding:5px 9px;width:fit-content;max-width:100%;box-sizing:border-box;border:1px solid #b9c3d6;border-radius:8px;background:#fffffff5;color:#172033}
 #mb-task-bars .mbta p:empty{display:none}
 #mb-task-dots{position:absolute;top:8px;left:50%;transform:translateX(-50%);display:flex;gap:3px;max-width:calc(100% - 24px);overflow-x:auto;padding:3px;border:1px solid #b9c3d6;border-radius:10px;background:#fffffff0;pointer-events:auto;scrollbar-width:none}

@@ -23,4 +23,11 @@ T('constructor','x','',false);
 T('2*3*25','2 · 3 · 5 · 5','',false);T('5*2*3*5','2 · 3 · 5 · 5','',true);T('(-7;3)','(−7; 3)','Розв’яжіть нерівність',true);T('-7;3','(−7; 3)','Розв’яжіть нерівність',false);T('[-7;3]','(−7; 3)','Розв’яжіть нерівність',false);
 T('(5;2),(2;5)','(2; 5), (5; 2)','Розв’яжіть систему',true);T('4x²+12x+9','4x² + 12x + 9','Піднесіть до квадрата: (2x + 3)²',true);T('(2x+3)(2x+3)','4x² + 12x + 9','Піднесіть до квадрата: (2x + 3)²',false);T('x²-9','(x − 3)(x + 3)','Розкладіть на множники: x² − 9',false);T('6*10^6','6 · 10⁶','',true);T('cos^2 α','cos² α','',true);T('16а^6b^8','16a⁶b⁸','',true)
 T('3;-3','x = −3; x = 3','',true);T('2;1','x = 1; y = 2','',false);
+// Fractions of a text for drawing: {n|d}, and ⟦⟧ for brackets that grow with a fraction inside.
+const {fractions,words}=load('task-check.js');
+const shape=list=>list.map(v=>typeof v==='string'?v:v.p?'⟦'+shape(v.p)+'⟧':'{'+shape(v.n)+'|'+shape(v.d)+'}').join('');
+for(const [text,expected] of [['3/x + 1/(4x)','{3|x} + {1|4x}'],['(x² − 4)/x · 5x/(x + 2)','{x² − 4|x} · {5x|x + 2}'],['(5x²/y)²','⟦{5x²|y}⟧²'],['4/(a(a − 2))','{4|a(a − 2)}'],['Знайдіть 1/2.','Знайдіть {1|2}.'],
+ ['(1 − cos² α) / sin α','{1 − cos² α|sin α}'],['17 км/год і 3 м/с','17 км/год і 3 м/с'],['1/','1/'],['3/4/5','3/4/5'],['(x+1','(x+1'],['','']])assert.equal(shape(fractions(text)),expected,text);
+for(const text of ['1. Обчисліть: (6x + 5)/(x + 2) − 1/2.','a  b ','(5x²/y)² і 3'])assert.equal(words(text).join(''),text);
+assert(words('Дріб (6x + 5)/(x + 2) тут').includes('(6x + 5)/(x + 2) '));
 console.log(`PASS ${automatic} answers checked automatically, ${manual} left to the teacher`);

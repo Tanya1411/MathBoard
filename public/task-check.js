@@ -112,6 +112,48 @@ function check(typed,answer,question=''){
   return compared>1;
  }catch{return false}
 }
-const api={check,kind};
+// Where a typed text has fractions: a list of strings, {n,d} for a fraction and {p} for brackets with a fraction inside.
+// The text itself keeps its slash: it is what is compared, searched and edited. Units such as км/год stay as they are.
+const RUN=/(?:(?:sin|cos|tg|ctg|log|ln|lg)[²³]? ?)?[\dA-Za-zα-ωπ√∛°⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺ⁿˣ₀-₉^]+(?:[.,]\d+)?/y,UP=/(?:[⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺ⁿˣ]+|\^\(?-?[\da-z]+\)?)/y;
+function closing(s,i){let d=0;for(let k=i;k<s.length;k++){if(s[k]==='(')d++;else if(s[k]===')'&&!--d)return k}return -1}
+// A factor or a product written without signs, such as 5x² or 3(x − 1)², from the place i; returns its end.
+function operand(s,i){
+ let k=i;
+ for(;;){
+  if(s[k]==='('){const e=closing(s,k);if(e<0)break;k=e+1;UP.lastIndex=k;const m=UP.exec(s);if(m)k+=m[0].length;continue}
+  RUN.lastIndex=k;const m=RUN.exec(s);if(!m)break;k+=m[0].length;
+ }
+ return k;
+}
+const bare=s=>s[0]==='('&&closing(s,0)===s.length-1?s.slice(1,-1):s;
+function fractions(text){
+ const s=String(text),out=[];let i=0,buf='';
+ const flush=()=>{if(buf){out.push(buf);buf=''}},letter=c=>!!c&&/[А-Яа-яІіЇїЄєҐґ]/.test(c);
+ if(!s.includes('/'))return s?[s]:[];
+ while(i<s.length){
+  const end=letter(s[i-1])||s[i-1]==='/'?i:operand(s,i);
+  if(end>i){
+   const slash=/^ ?\/ ?/.exec(s.slice(end)),from=slash?end+slash[0].length:0,sign=slash&&/^[−-]/.test(s.slice(from))?1:0,to=slash?operand(s,from+sign):0;
+   if(slash&&to>from+sign&&!letter(s[to])&&s[to]!=='/'){flush();out.push({n:fractions(bare(s.slice(i,end))),d:fractions(bare(s.slice(from,to))),size:to-i});i=to;continue}
+   if(s[i]==='('){
+    const e=closing(s,i),inside=fractions(s.slice(i+1,e));
+    if(inside.some(v=>typeof v!=='string')){flush();out.push({p:inside,size:e+1-i});i=e+1;continue}
+   }
+   // The rest of a product may still hold a fraction in brackets.
+   const step=s[i]==='('?closing(s,i)+1:(RUN.lastIndex=i,i+RUN.exec(s)[0].length);buf+=s.slice(i,step);i=step;continue;
+  }
+  buf+=s[i++];
+ }
+ flush();return out;
+}
+// Words for wrapping a line: a fraction, with what touches it, is never torn.
+function words(line){
+ const out=[];let word='';
+ const put=(v,whole)=>{if(whole){word+=v;return}for(const part of v.match(/\s+|\S+/g)||[]){word+=part;if(/\s/.test(part)){out.push(word);word=''}}};
+ for(const v of pieces(line))put(v.raw,v.whole);
+ if(word)out.push(word);return out;
+}
+const pieces=line=>{const out=[];let at=0;for(const v of fractions(line)){const raw=typeof v==='string'?v:line.slice(at,at+v.size);out.push({raw,whole:typeof v!=='string'});at+=raw.length}return out};
+const api={check,kind,fractions,words};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.mbTaskCheck=api;
 })(typeof window==='object'?window:globalThis);
