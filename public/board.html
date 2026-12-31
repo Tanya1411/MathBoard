@@ -445,6 +445,7 @@ body.mb1708-mobile.mb1708-open:not(.lesson-presenting):not(.mb939-classroom) #mb
 <script src="./ref-cards.js"></script>
 <script src="./textbook.js"></script>
 <script src="./find-error.js"></script>
+<script src="./order-steps.js"></script>
 <script src="./step-check.js"></script>
 <script src="./flash-cards.js"></script>
 <script src="./solid-combos.js"></script>
@@ -7185,7 +7186,7 @@ function init(){
  const view=$('mb674-view-btn');move(view,nav);
  const lesson=$('mb18-lesson-btn');move(lesson,nav);
  const helpMark=document.createComment('mb674-help-position');nav.append(helpMark);
- menu('Математика',[['Підручник',()=>window.mbTextbook.open(),()=>({disabled:!!window.mbPupil})],['Довідкові картки',()=>window.mbRefCards.open(),()=>({disabled:!!window.mbPupil})],['Картки для запам’ятовування',()=>window.mbFlashCards.open()],['Знайди помилку',()=>window.mbFindError.open(),()=>({disabled:!!window.mbPupil})],['Розв’язання по рядках',()=>window.mbSteps.open()],['Комбінації тіл',()=>window.mbSolidCombos.open()],['Практика побудов',()=>document.querySelector('[data-mb278]')?.click()],['LaTeX / розв’язання',()=>click('mb133-button')],['Покрокова алгебра',()=>click('mb156-button')],['Майстерня формул',()=>click('mb164-button')],['Математичні інструменти',()=>click('mbRelease112-tools')]]);
+ menu('Математика',[['Підручник',()=>window.mbTextbook.open(),()=>({disabled:!!window.mbPupil})],['Довідкові картки',()=>window.mbRefCards.open(),()=>({disabled:!!window.mbPupil})],['Картки для запам’ятовування',()=>window.mbFlashCards.open()],['Знайди помилку',()=>window.mbFindError.open(),()=>({disabled:!!window.mbPupil})],['Склади розв’язок',()=>window.mbOrderSteps.open(),()=>({disabled:!!window.mbPupil})],['Розв’язання по рядках',()=>window.mbSteps.open()],['Комбінації тіл',()=>window.mbSolidCombos.open()],['Практика побудов',()=>document.querySelector('[data-mb278]')?.click()],['LaTeX / розв’язання',()=>click('mb133-button')],['Покрокова алгебра',()=>click('mb156-button')],['Майстерня формул',()=>click('mb164-button')],['Математичні інструменти',()=>click('mbRelease112-tools')]]);
  const helpMenu=nav.lastElementChild;
  const serviceButton=document.createElement('button');
  serviceButton.type='button';serviceButton.className='mb670-service';serviceButton.textContent='Спільна робота';
