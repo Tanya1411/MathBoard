@@ -46,12 +46,48 @@ const exercises=[
 {id:'cube-of-sum',topic:'Куби',ask:'Спростити вираз',given:'(a+2)^3−8',
  rows:['=a^3+3a^2 · 2+3a · 2^2+2^3−8','=a^3+6a^2+6a+8−8','=a^3+6a^2+6a'],bad:2,fix:'=a^3+6a^2+12a+8−8',
  why:'Спочатку підносимо до степеня, потім множимо: 3a · 2² = 3a · 4 = 12a.'},
-{id:'equation-transfer',topic:'Рівняння і дроби',ask:'Розв’язати рівняння',given:'(x+2)^2−x^2=12',equation:true,
+{id:'equation-transfer',topic:'Рівняння',ask:'Розв’язати рівняння',given:'(x+2)^2−x^2=12',equation:true,
  rows:['x^2+4x+4−x^2=12','4x+4=12','4x=12+4','x=4'],bad:3,fix:'4x=12−4',
  why:'Коли переносимо доданок в іншу частину рівняння, змінюємо його знак. Тоді x = 2.'},
-{id:'fraction-cancel',topic:'Рівняння і дроби',ask:'Скоротити дріб',given:'{x^2−16|x^2+4x}',
+{id:'equation-denominator',topic:'Рівняння',ask:'Розв’язати рівняння, x ≠ 2',given:'{x+6|x−2}=3',equation:true,
+ rows:['x+6=3x−2','6+2=3x−x','8=2x','x=4'],bad:1,fix:'x+6=3(x−2)',
+ why:'Число 3 множимо на весь знаменник, тому x − 2 беремо в дужки. Тоді x = 6.'},
+{id:'fraction-cancel',topic:'Раціональні дроби',ask:'Скоротити дріб',given:'{x^2−16|x^2+4x}',
  rows:['={(x−4)(x+4)|x(x+4)}','={x−4|x}','=−4'],bad:3,fix:'={x−4|x}',
- why:'Скорочувати можна лише множники. У чисельнику x є доданком, тому дріб (x − 4)/x уже нескоротний.'}
+ why:'Скорочувати можна лише множники. У чисельнику x є доданком, тому дріб (x − 4)/x уже нескоротний.'},
+{id:'which-cancel',topic:'Раціональні дроби',ask:'Чотири рівності, одна з них хибна',separate:true,
+ rows:['{3a|6b}={a|2b}','{x^2|x^5}={1|x^3}','{a+5|b+5}={a|b}','{4(x−1)|x(x−1)}={4|x}'],bad:3,fix:'{5a|5b}={a|b}',
+ why:'Скорочувати можна лише спільний множник. У виразах a + 5 і b + 5 число 5 є доданком.'},
+{id:'fraction-opposite',topic:'Раціональні дроби',ask:'Скоротити дріб',given:'{x^2−25|5−x}',
+ rows:['={(x−5)(x+5)|5−x}','={(x−5)(x+5)|x−5}','=x+5'],bad:2,fix:'={(x−5)(x+5)|−(x−5)}',
+ why:'5 − x = −(x − 5). Мінус загублено, а відповідь має бути −(x + 5).'},
+{id:'fraction-subtract',topic:'Раціональні дроби',ask:'Виконати віднімання',given:'{5x|x−2}−{3x+4|x−2}',
+ rows:['={5x−3x+4|x−2}','={2x+4|x−2}','={2(x+2)|x−2}'],bad:1,fix:'={5x−(3x+4)|x−2}',
+ why:'Мінус стосується всього чисельника 3x + 4, тому беремо його в дужки. Тоді відповідь 2.'},
+{id:'fraction-add',topic:'Раціональні дроби',ask:'Виконати додавання',given:'{2|x}+{3|x+1}',
+ rows:['={2(x+1)+3|x(x+1)}','={2x+2+3|x(x+1)}','={2x+5|x(x+1)}'],bad:1,fix:'={2(x+1)+3x|x(x+1)}',
+ why:'Знаменник другого дробу домножили на x, тож і чисельник 3 треба домножити на x.'},
+{id:'fraction-divide',topic:'Раціональні дроби',ask:'Виконати ділення',given:'{x^2|x+3}:{x|6}',
+ rows:['={x^2|x+3} · {x|6}','={x^3|6(x+3)}','={x^3|6x+18}'],bad:1,fix:'={x^2|x+3} · {6|x}',
+ why:'Щоб поділити на дріб, множимо на обернений до нього: x/6 перевертаємо.'},
+{id:'power-multiply',topic:'Степені',ask:'Спростити вираз',given:'a^3 · a^4:a^2',
+ rows:['=a^{12}:a^2','=a^{12−2}','=a^{10}'],bad:1,fix:'=a^7:a^2',
+ why:'Під час множення степенів з однаковою основою показники додаємо, а не множимо: 3 + 4 = 7.'},
+{id:'power-of-power',topic:'Степені',ask:'Спростити вираз',given:'(a^2)^5 · a^{−4}',
+ rows:['=a^7 · a^{−4}','=a^{7−4}','=a^3'],bad:1,fix:'=a^{10} · a^{−4}',
+ why:'Під час піднесення степеня до степеня показники множимо: 2 · 5 = 10.'},
+{id:'power-minus',topic:'Степені',ask:'Спростити вираз',given:'(‒2x^3)^2 · x',
+ rows:['=(‒2)^2 · (x^3)^2 · x','=‒4x^6 · x','=‒4x^7'],bad:2,fix:'=4x^6 · x',
+ why:'Парний степінь від’ємного числа додатний: (−2)² = 4.'},
+{id:'power-negative',topic:'Степені',ask:'Обчислити',given:'4 · 2^{−3}+1',
+ rows:['=4 · (‒8)+1','=‒32+1','=‒31'],bad:1,fix:'=4 · {1|8}+1',
+ why:'Від’ємний показник означає обернений дріб, а не від’ємне число: 2⁻³ = 1/8.'},
+{id:'which-power',topic:'Степені',ask:'Чотири рівності, одна з них хибна',separate:true,
+ rows:['x^6:x^2=x^4','(3b)^2=9b^2','5^0=0','y^{−1}={1|y}'],bad:3,fix:'5^0=1',
+ why:'Будь-яке число, крім нуля, у нульовому степені дорівнює 1.'},
+{id:'power-standard',topic:'Степені',ask:'Записати в стандартному вигляді',given:'(3 · 10^4) · (5 · 10^{−2})',
+ rows:['=3 · 5 · 10^{4−2}','=15 · 10^2','=1,5 · 10'],bad:3,fix:'=1,5 · 10^3',
+ why:'15 = 1,5 · 10, тому показник збільшуємо на 1: 10 · 10² = 10³.'}
 ];
 const find=id=>exercises.find(e=>e.id===id)||null;
 // Lines tapped so far, in order, without anything a damaged file could bring.
@@ -147,24 +183,27 @@ function draw(c,id,value,x,y,w,h,formula,again=false){
  c.save();c.setLineDash([]);c.strokeStyle=LINE;c.lineWidth=1.4;c.beginPath();c.roundRect(x,y,w,h,r);c.stroke();c.restore();
 }
 
-/* Window with the exercises, for the teacher */
+/* Window with exercises, for the teacher. order-steps.js opens its own one with the same look. */
+function gallery({id,title,exercises,caption,add,preview}){
 let dialog=null;
 function build(){
- const style=document.createElement('style');style.textContent=`
-#mb-find-error{width:min(820px,94vw);max-height:88dvh;overflow:auto;box-sizing:border-box;padding:14px 16px 16px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);font:14px/1.4 system-ui,sans-serif}
-#mb-find-error::backdrop{background:#0006}
-#mb-find-error header{display:flex;align-items:center;justify-content:space-between;gap:10px}
-#mb-find-error h2{margin:0;font-size:18px}
-#mb-find-error h3{margin:14px 0 8px;font-size:15px}
-#mb-find-error header button{width:40px;height:40px;padding:0;border:0;background:none;color:inherit;font-size:24px;line-height:1;cursor:pointer}
-#mb-find-error .mbfe-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:10px}
-#mb-find-error .mbfe-list button{display:grid;gap:6px;padding:8px;height:auto;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:inherit;font:13px/1.3 system-ui,sans-serif;text-align:left;cursor:pointer}
-#mb-find-error .mbfe-list button:is(:hover,:focus-visible){border-color:var(--accent)}
-#mb-find-error :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-#mb-find-error canvas{display:block;width:100%;height:190px;border-radius:8px;background:#f1f5f9}`;
+ if(!document.getElementById('mbfe-style')){
+ const style=document.createElement('style');style.id='mbfe-style';style.textContent=`
+.mbfe-window{width:min(820px,94vw);max-height:88dvh;overflow:auto;box-sizing:border-box;padding:14px 16px 16px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);font:14px/1.4 system-ui,sans-serif}
+.mbfe-window::backdrop{background:#0006}
+.mbfe-window header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.mbfe-window h2{margin:0;font-size:18px}
+.mbfe-window h3{margin:14px 0 8px;font-size:15px}
+.mbfe-window header button{width:40px;height:40px;padding:0;border:0;background:none;color:inherit;font-size:24px;line-height:1;cursor:pointer}
+.mbfe-window .mbfe-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:10px}
+.mbfe-window .mbfe-list button{display:grid;gap:6px;padding:8px;height:auto;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:inherit;font:13px/1.3 system-ui,sans-serif;text-align:left;cursor:pointer}
+.mbfe-window .mbfe-list button:is(:hover,:focus-visible){border-color:var(--accent)}
+.mbfe-window :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.mbfe-window canvas{display:block;width:100%;height:190px;border-radius:8px;background:#f1f5f9}`;
  document.head.append(style);
- dialog=document.createElement('dialog');dialog.id='mb-find-error';dialog.setAttribute('aria-label','Знайди помилку');
- dialog.innerHTML='<header><h2>Знайди помилку</h2><button type="button" aria-label="Закрити">×</button></header>';
+ }
+ dialog=document.createElement('dialog');dialog.id=id;dialog.className='mbfe-window';dialog.setAttribute('aria-label',title);
+ dialog.innerHTML='<header><h2>'+title+'</h2><button type="button" aria-label="Закрити">×</button></header>';
  dialog.querySelector('header button').onclick=()=>dialog.close();
  dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()});
  dialog.addEventListener('keydown',e=>e.stopPropagation());
@@ -173,8 +212,8 @@ function build(){
   for(const ex of exercises.filter(e=>e.topic===topic)){
    const button=document.createElement('button'),view=document.createElement('canvas');
    button.type='button';button.dataset.exercise=ex.id;view.setAttribute('aria-hidden','true');
-   button.append(view,(ex.separate?'Хибна рівність ':'Помилка в рядку ')+ex.bad);
-   button.onclick=()=>{dialog.close();root.mb19.addFindError(ex.id)};
+   button.append(view,caption(ex));
+   button.onclick=()=>{dialog.close();add(ex.id)};
    list.append(button);
   }
   dialog.append(title,list);
@@ -187,9 +226,13 @@ function open(){
  dialog.showModal();
  for(const button of dialog.querySelectorAll('[data-exercise]')){
   const view=button.querySelector('canvas'),w=view.clientWidth,h=view.clientHeight,k=Math.min(3,Math.max(2,root.devicePixelRatio||1));
-  view.width=w*k;view.height=h*k;const c=view.getContext('2d');c.scale(k,k);root.mb19.previewFindError(c,button.dataset.exercise,w,h);
+  view.width=w*k;view.height=h*k;const c=view.getContext('2d');c.scale(k,k);preview(c,button.dataset.exercise,w,h);
  }
 }
-const api={exercises,find,picks,pick,solved,message,size,lineAt,draw,open};
+return open;
+}
+const open=gallery({id:'mb-find-error',title:'Знайди помилку',exercises,caption:ex=>(ex.separate?'Хибна рівність ':'Помилка в рядку ')+ex.bad,
+ add:id=>root.mb19.addFindError(id),preview:(...args)=>root.mb19.previewFindError(...args)});
+const api={exercises,find,picks,pick,solved,message,size,lineAt,draw,open,gallery,wrap,fit};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.mbFindError=api;
 })(typeof window==='object'?window:globalThis);

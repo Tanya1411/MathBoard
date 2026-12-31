@@ -1,5 +1,5 @@
 /* Flash cards: a pupil sees one side of a formula, recalls the other one and turns the card.
-   The formulas are the rows of the reference card in ref-cards.js. The progress stays in this browser. */
+   The formulas are the rows of the reference cards in ref-cards.js. The progress stays in this browser. */
 (function(root){
 'use strict';
 const lib=typeof module==='object'&&module.exports?require('./ref-cards.js'):root.mbRefCards;
@@ -7,19 +7,23 @@ const MEMORY='mb-flash-cards-v1',ROUND=12,KNOWN=3;
 // How many turns later a card returns: after a mistake, then after each right answer.
 const GAPS=[3,5,10,20];
 
+// Seen from the right, these have more than one answer: a = …, 1 = …, a/b = …
+const ONE_WAY=['a^0','a^1','{ac|bc}'];
 // A card is remembered by its formula, so the order of the rows may change.
-const cards=back=>lib.find('short-multiplication').rows.map(([name,text])=>{
+const cards=(topic,back)=>lib.find(topic).rows.map(([name,text])=>{
  const at=text.indexOf('='),left=text.slice(0,at),right=text.slice(at+1);
  return back?{id:'r:'+left,name,front:right,back:left}:{id:left,name,front:left,back:right};
-});
-const decks={direct:cards(false),reverse:cards(true)};
+}).filter(card=>!back||!ONE_WAY.includes(card.back));
+const topics={'short-multiplication':'Скорочене множення',fractions:'Дроби',powers:'Степені'};
+const decks=Object.fromEntries(Object.keys(topics).map(topic=>[topic,{direct:cards(topic,false),reverse:cards(topic,true)}]));
+const all=Object.values(decks).flatMap(deck=>[...deck.direct,...deck.reverse]);
 const fresh=()=>({turn:0,last:'',cards:{}});
 const count=(v,max=1e9)=>Number.isInteger(v)&&v>=0&&v<=max;
 function clean(raw){
  const out=fresh();if(!raw||typeof raw!=='object')return out;
  if(count(raw.turn))out.turn=raw.turn;
  if(typeof raw.last==='string')out.last=raw.last;
- for(const card of [...decks.direct,...decks.reverse]){
+ for(const card of all){
   const c=raw.cards?.[card.id];if(c&&count(c.level,KNOWN)&&count(c.due))out.cards[card.id]={level:c.level,due:Math.min(c.due,out.turn+GAPS[KNOWN])};
  }
  return out;
@@ -35,23 +39,31 @@ function answer(state,id,right){
  return {turn,last:id,cards:{...state.cards,[id]:{level,due:turn+GAPS[level]}}};
 }
 const learned=(deck,state)=>deck.filter(card=>state.cards[card.id]?.level===KNOWN).length;
-const api={decks,fresh,clean,next,answer,learned,ROUND};
+const api={topics,decks,fresh,clean,next,answer,learned,ROUND};
 if(typeof module==='object'&&module.exports){module.exports=api;return}
 
 const $=(tag,props={},...children)=>{const el=Object.assign(document.createElement(tag),props);el.append(...children.filter(Boolean));return el};
-const spaced=text=>text.replace(/[+−=]/g,' $& ');
+// The tree of a formula from ref-cards.js; signs in a power stand close to the letters.
+function paint(tree,tight){
+ return tree.flatMap(n=>{
+  if(n.t==='f')return [$('span',{className:'mbfc-frac'},...n.s.map(part=>$('span',{},...paint(part,tight))))];
+  if(n.t==='pa')return [$('span',{className:'mbfc-tall',textContent:'('}),...paint(n.s[0],tight),$('span',{className:'mbfc-tall',textContent:')'})];
+  if(n.t==='pw')return [...paint(n.s[0],tight),$('sup',{},...paint(n.s[1],true))];
+  if(n.t==='up')return [$('sup',{className:'mbfc-high'},...paint(n.s[0],true))];
+  if(/[a-z]/.test(n.v))return [$('i',{textContent:n.v})];
+  return [n.v==='‒'?'−':!tight&&/[+−=:]/.test(n.v)?' '+n.v+' ':n.v];
+ });
+}
+const spoken=text=>text.replace(/\^2/g,'²').replace(/\^3/g,'³').replace(/\^\{([^{}]*)\}/g,' у степені ($1)').replace(/\^(\w)/g,' у степені $1').replace(/\{([^{}|]*)\|([^{}|]*)\}/g,'($1)/($2)').replace(/\[/g,'(').replace(/\]/g,')').replace(/[+−=]/g,' $& ');
 function formula(text,className){
- const el=$('span',{className});el.setAttribute('role','img');
- el.setAttribute('aria-label',spaced(text).replace(/\^2/g,'²').replace(/\^3/g,'³'));
- for(const part of spaced(text).split(/(\^\d|[a-z])/))if(part)el.append(part[0]==='^'?$('sup',{textContent:part[1]}):/^[a-z]$/.test(part)?$('i',{textContent:part}):part);
- return el;
+ const el=$('span',{className},...paint(lib.parse(text)));el.setAttribute('role','img');el.setAttribute('aria-label',spoken(text));return el;
 }
 const css=`
 .mbfc{display:grid;gap:12px;color:var(--ink);font:16px/1.4 system-ui,sans-serif}
 .mbfc p{margin:0}
 .mbfc button{min-height:46px;height:auto;padding:8px 12px;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:inherit;font:600 16px/1.25 system-ui,sans-serif;cursor:pointer}
 .mbfc .mbfc-ways,.mbfc .mbfc-marks{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.mbfc .mbfc-ways [aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.mbfc :is(.mbfc-ways,.mbfc-topics) [aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .mbfc .mbfc-card{display:grid;align-content:center;justify-items:center;gap:14px;width:100%;min-height:230px;padding:18px 12px;border:1px solid #cbd5e1;border-radius:16px;background:#fff;color:#0f172a;text-align:center;box-shadow:0 4px 16px #0002;animation:mbfc-in .18s}
 .mbfc .mbfc-card.turned{animation:mbfc-turn .28s}
 .mbfc .mbfc-card:focus{outline:0}
@@ -60,6 +72,13 @@ const css=`
 .mbfc .mbfc-back{color:#15803d}
 .mbfc .turned .mbfc-front{font-size:clamp(19px,5.5vw,26px)}
 .mbfc sup{font-size:.65em;line-height:0}
+.mbfc .mbfc-frac{display:inline-flex;flex-direction:column;vertical-align:middle;margin:0 .12em;line-height:1.25;text-align:center}
+.mbfc .mbfc-frac>span{padding:0 .15em;white-space:nowrap}
+.mbfc .mbfc-frac>span:first-child{border-bottom:.06em solid}
+.mbfc .mbfc-tall{display:inline-block;transform:scaleY(2);vertical-align:middle;line-height:1}
+.mbfc .mbfc-high{vertical-align:1.7em}
+.mbfc .mbfc-topics{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr) minmax(0,1fr);gap:8px}
+.mbfc .mbfc-topics button{padding:6px 4px;font-size:15px}
 .mbfc small{color:#475569;font-size:15px;font-weight:400}
 .mbfc .mbfc-marks button{min-height:54px}
 .mbfc .mbfc-no{border-color:#b91c1c;background:#fff;color:#b91c1c}
@@ -78,31 +97,37 @@ const css=`
 #mb-flash-cards h2{margin:0;font:700 18px/1.3 system-ui,sans-serif}
 #mb-flash-cards header button{width:44px;height:44px;padding:0;border:0;background:none;color:inherit;font-size:24px;line-height:1;cursor:pointer}`;
 
-function mount(place,{close,share}={}){
+function mount(place,{close,share,topic:asked}={}){
  if(!document.getElementById('mb-flash-cards-style'))document.head.append($('style',{id:'mb-flash-cards-style',textContent:css}));
- let state=fresh(),way='direct',shown=0,wrong=new Map();
- try{const raw=JSON.parse(localStorage.getItem(MEMORY));state=clean(raw);if(raw?.way==='reverse')way='reverse'}catch{}
- const keep=()=>{try{localStorage.setItem(MEMORY,JSON.stringify({...state,way}))}catch{}};
- const deck=()=>decks[way];
+ let state=fresh(),way='direct',topic='short-multiplication',shown=0,wrong=new Map();
+ try{const raw=JSON.parse(localStorage.getItem(MEMORY));state=clean(raw);if(raw?.way==='reverse')way='reverse';if(Object.hasOwn(topics,raw?.topic))topic=raw.topic}catch{}
+ if(Object.hasOwn(topics,asked||''))topic=asked;
+ const keep=()=>{try{localStorage.setItem(MEMORY,JSON.stringify({...state,way,topic}))}catch{}};
+ const deck=()=>decks[topic][way];
  const ways=$('div',{className:'mbfc-ways'},...[['direct','Зліва направо'],['reverse','Справа наліво']].map(([id,text])=>{
   const b=$('button',{type:'button',textContent:text,onclick:()=>{way=id;keep();start()}});b.dataset.way=id;return b;
  }));
  ways.setAttribute('role','group');ways.setAttribute('aria-label','Який бік формули показати');
+ const subjects=$('div',{className:'mbfc-topics'},...Object.entries(topics).map(([id,text])=>{
+  const b=$('button',{type:'button',textContent:text,onclick:()=>{topic=id;keep();start()}});b.dataset.topic=id;return b;
+ }));
+ subjects.setAttribute('role','group');subjects.setAttribute('aria-label','Тема карток');
  const count=$('p',{className:'mbfc-count'}),body=$('div',{className:'mbfc'});
- const view=$('div',{className:'mbfc'},ways,count,body);
+ const view=$('div',{className:'mbfc'},subjects,ways,count,body);
  if(share){
   const link=$('button',{type:'button',className:'mbfc-link',textContent:'Скопіювати посилання для учня'}),said=$('p');said.setAttribute('role','status');
-  link.onclick=async()=>{try{await navigator.clipboard.writeText(share);said.textContent='Посилання скопійовано. Учень відкриє картки без входу на дошку.'}catch{said.textContent=share}};
+  link.onclick=async()=>{const url=share+'#'+topic;try{await navigator.clipboard.writeText(url);said.textContent='Посилання скопійовано. Учень відкриє картки «'+topics[topic]+'» без входу на дошку.'}catch{said.textContent=url}};
   view.append(link,said);
  }
- function paint(){count.textContent='Картка '+(shown+1)+' з '+ROUND+' · добре знаю '+learned(deck(),state)+' з '+deck().length}
+ function tally(){count.textContent='Картка '+(shown+1)+' з '+ROUND+' · добре знаю '+learned(deck(),state)+' з '+deck().length}
  function start(){
   shown=0;wrong=new Map();
   for(const b of ways.children)b.setAttribute('aria-pressed',String(b.dataset.way===way));
+  for(const b of subjects.children)b.setAttribute('aria-pressed',String(b.dataset.topic===topic));
   ask();
  }
  function ask(focus=false){
-  const card=next(deck(),state);paint();
+  const card=next(deck(),state);tally();
   const side=$('button',{type:'button',className:'mbfc-card'},way==='direct'?$('span',{className:'mbfc-name',textContent:card.name}):null,formula(card.front+'=','mbfc-front'),$('small',{textContent:'Пригадайте й натисніть, щоб перевернути'}));
   side.onclick=()=>turn(card);body.replaceChildren(side);if(focus)side.focus({preventScroll:true});
  }
@@ -139,5 +164,5 @@ function open(){
  dialog.showModal();dialog.querySelector('.mbfc-card').focus({preventScroll:true});
 }
 root.mbFlashCards={...api,mount,open};
-const page=document.getElementById('mb-flash-page');if(page)mount(page);
+const page=document.getElementById('mb-flash-page');if(page){const show=()=>mount(page,{topic:location.hash.slice(1)});show();root.addEventListener('hashchange',show)}
 })(typeof window==='object'?window:globalThis);

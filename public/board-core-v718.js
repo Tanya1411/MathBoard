@@ -11550,7 +11550,14 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     window.mbFindError.draw(c, it.errorTask, it.errorPicks, b.x, b.y, b.w, b.h, refFormula, !window.mbPupil && !NOUI);
   }
 
-  mb40TeacherRenderers=Object.assign(Object.create(null),{'sticky-note':mb19DrawSticky,'answer-cover':mb19DrawCover,'teacher-stamp':mb19DrawStamp,'trig-circle':mb19DrawTrigCircle,'ref-card':mbDrawRefCard,'find-error':mbDrawFindError});
+  /* "Put the solution in order": the exercises, their picture and the window are in order-steps.js */
+  var orderDrag = null;
+  function mbDrawOrderSteps(c, it){
+    var b = mbErrorBox(it), held = orderDrag?.moved && (orderDrag.it === it || it._id && orderDrag.it._id === it._id) ? orderDrag : null;
+    window.mbOrderSteps.draw(c, it.orderTask, it.orderRows, it.orderChecked === true, b, refFormula, !window.mbPupil && !NOUI, held);
+  }
+
+  mb40TeacherRenderers=Object.assign(Object.create(null),{'sticky-note':mb19DrawSticky,'answer-cover':mb19DrawCover,'teacher-stamp':mb19DrawStamp,'trig-circle':mb19DrawTrigCircle,'ref-card':mbDrawRefCard,'find-error':mbDrawFindError,'order-steps':mbDrawOrderSteps});
   var prevDrawItem19 = drawItem;
   drawItem = function(c, it){
     if (it && it.type === 'model') {
@@ -11560,6 +11567,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
       if (it.kind === 'teacher-stamp') return mb19DrawStamp(c, it);
       if (it.kind === 'ref-card')      return mbDrawRefCard(c, it);
       if (it.kind === 'find-error')    return mbDrawFindError(c, it);
+      if (it.kind === 'order-steps')   return mbDrawOrderSteps(c, it);
     }
     return prevDrawItem19.apply(this, arguments);
   };
@@ -11807,6 +11815,68 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     }
   });
 
+  /* Lines of a "put the solution in order" exercise are dragged by the grip; with the arrow, by any place of the line.
+     The heading and the task still move the whole exercise. */
+  function orderPartAt(p){
+    for (var i = items.length - 1; i >= 0; i--) {
+      var it = items[i];
+      if (layerHidden(it)) continue;
+      if (it.type === 'model' && (it.kind === 'order-steps' || it.kind === 'find-error')) {
+        var b = mbErrorBox(it);
+        if (p.x < b.x || p.x > b.x + b.w || p.y < b.y || p.y > b.y + b.h) continue;
+        var part = it.kind !== 'order-steps' || mb65Locked(it) ? null : window.mbOrderSteps.partAt(ctx, it.orderTask, it.orderRows, it.orderChecked === true, b, p, refFormula, !window.mbPupil);
+        return part && { it: it, ...part };
+      }
+      if (mb664Opaque(it)) {
+        var o = mb664OpaqueBounds(it);
+        if (p.x >= o.x && p.x <= o.x + o.w && p.y >= o.y && p.y <= o.y + o.h) return null;
+      }
+    }
+    return null;
+  }
+  window.addEventListener('pointerdown', function(e){
+    if (orderDrag) { orderDrag = null; draw(); return; } // a second finger moves the page
+    if (e.target !== cv || e.button !== 0 || !e.isPrimary || spaceHeld) return;
+    var watching = new URLSearchParams(location.search).has('mbOnlineRoom') && window.mbRoomAccess?.().canEdit !== true;
+    if (watching || NOUI) return;
+    var free = !handMode && tool === 'select';
+    if (!free && !handMode && tool !== 'pen' && tool !== 'marker') return;
+    var p = pos(e, false), part = orderPartAt(p);
+    if (!part || !free && !part.mark) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    commitText();
+    orderDrag = { ...part, id: e.pointerId, sx: e.clientX, sy: e.clientY, page: items, free: free, y: p.y, moved: false };
+  }, true);
+  window.addEventListener('pointermove', function(e){
+    var d = orderDrag;
+    if (!d || d.id !== e.pointerId) return;
+    e.stopImmediatePropagation();
+    if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) <= 6) return;
+    d.moved = true; d.y = pos(e, false).y;
+    if (d.row) draw();
+  }, true);
+  window.addEventListener('pointercancel', function(){ if (orderDrag) { orderDrag = null; draw(); } }, true);
+  window.addEventListener('pointerup', function(e){
+    var d = orderDrag;
+    if (!d || d.id !== e.pointerId) return;
+    e.stopImmediatePropagation();
+    orderDrag = null;
+    // A shared board may have replaced the object during the drag.
+    var it = items.includes(d.it) ? d.it : items.find(function(o){ return d.it._id && o._id === d.it._id && o.kind === 'order-steps'; });
+    if (items !== d.page && !d.it._id || !it || mb65Locked(it)) { draw(); return; }
+    if (d.row && !d.moved && d.free) { sel = it; window.mathboardRefreshInspector?.(); }
+    var next = d.row ? d.moved && window.mbOrderSteps.drop(ctx, it.orderTask, it.orderRows, it.orderChecked === true, mbErrorBox(it), refFormula, d)
+      : !d.moved && window.mbOrderSteps.press(it.orderTask, it.orderRows, it.orderChecked === true, d.button);
+    if (next) {
+      commitHist();
+      it.orderRows = next.rows; it.orderChecked = next.checked;
+      redo = [];
+      commitHist();
+      window.mathboardRefreshPageStrip?.();
+    }
+    draw();
+  }, true);
+
   /* A tap on a line of a "find the mistake" exercise. A press that moves drags the exercise as usual.
      The round number of a line answers to the pen and the marker too, so a pupil need not change the tool. */
   var errorTap = null;
@@ -11998,6 +12068,9 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
   function addFindError(id){
     return placeCard(window.mbFindError.size(ctx, id, refFormula), { kind: 'find-error', errorTask: id, errorPicks: [], layerName: 'Знайди помилку' });
   }
+  function addOrderSteps(id){
+    return placeCard(window.mbOrderSteps.size(ctx, id, refFormula), { kind: 'order-steps', orderTask: id, orderRows: window.mbOrderSteps.shuffle(id), orderChecked: false, layerName: 'Склади розв’язок' });
+  }
   function placeCard(natural, fields){
     if (!natural) return null;
     commitText(); commitHist();
@@ -12052,6 +12125,12 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     var it = { kind: id, refCard: id, trigDeg: 30, a: { x: 0, y: 0 }, b: { x: natural.w, y: natural.h } };
     if (id === 'trig-circle') mb19DrawTrigCircle(c, it); else mbDrawRefCard(c, it);
     c.restore();
+  }
+
+  // The teacher sees the lines in their right order.
+  function previewOrderSteps(c, id, w, h){
+    var natural = window.mbOrderSteps.size(c, id, refFormula), k = Math.min((w - 12) / natural.w, (h - 12) / natural.h);
+    window.mbOrderSteps.draw(c, id, window.mbOrderSteps.answer(id), true, { x: (w - natural.w * k) / 2, y: (h - natural.h * k) / 2, w: natural.w * k, h: natural.h * k }, refFormula);
   }
 
   function previewFindError(c, id, w, h){
@@ -12687,6 +12766,8 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     previewRefCard: previewRefCard,
     addFindError: addFindError,
     previewFindError: previewFindError,
+    addOrderSteps: addOrderSteps,
+    previewOrderSteps: previewOrderSteps,
     addSolidCombo: addSolidCombo,
     addStamp: addStamp,
     ensurePlane: mb19EnsurePlane,

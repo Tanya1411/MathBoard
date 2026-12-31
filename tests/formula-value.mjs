@@ -1,0 +1,19 @@
+// The value of a formula written as in ref-cards.js, to check that the exercises and the cards are right.
+import assert from 'node:assert/strict';
+const LETTERS={a:1.7,b:2.9,c:3.7,d:1.3,m:5,n:3,x:2.3,y:1.9};
+export function value(text,shift=0){
+ let js=text.replace(/\^\{([^{}]*)\}/g,'^($1)').replace(/\[/g,'(').replace(/\]/g,')').replace(/,/g,'.');
+ js=js.replace(/\{([^{}|]*)\|([^{}|]*)\}/g,'(($1)/($2))').replace(/ /g,'').replace(/[−‒]/g,'-').replace(/·/g,'*').replace(/:/g,'/');
+ js=js.replace(/([\da-z)])(?=[a-z(])/g,'$1*').replace(/\^\*?/g,'**');
+ assert.match(js,/^[\d.a-z+\-*/()]+$/,text);
+ return Function(...Object.keys(LETTERS),'return '+js)(...Object.values(LETTERS).map(v=>v+shift));
+}
+const near=(a,b)=>Math.abs(a-b)<1e-6*Math.max(1,Math.abs(a),Math.abs(b));
+export const same=(a,b)=>[0,.6,-7.1].every(s=>near(value(a,s),value(b,s)));
+export const sides=text=>{const parts=text.split('=');assert.equal(parts.length,2,text);return parts};
+// The root of a linear equation with x. An equation with x in a denominator is not linear: check its root with `holds`.
+export function root(text){
+ const [l,r]=sides(text),f=x=>value(l,x-LETTERS.x)-value(r,x-LETTERS.x),k=f(1)-f(0);
+ assert(near(f(5)-f(4),k),text);return -f(0)/k;
+}
+export function holds(text,x){const [l,r]=sides(text);return near(value(l,x-LETTERS.x),value(r,x-LETTERS.x))}
