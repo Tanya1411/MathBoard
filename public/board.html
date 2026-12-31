@@ -443,6 +443,7 @@ body.mb1708-mobile.mb1708-open:not(.lesson-presenting):not(.mb939-classroom) #mb
 <script src="./room-images.js"></script>
 <script src="./figure-sketch.js"></script>
 <script src="./ref-cards.js"></script>
+<script src="./textbook.js"></script>
 <script src="./find-error.js"></script>
 <script src="./flash-cards.js"></script>
 <script src="./board-video.js"></script>
@@ -2887,7 +2888,8 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
       ['PNG', 'Експорт PNG', 'Експорт PNG', () => $('save')?.click()],
       ['PDF', 'Експорт PDF', 'Експорт PDF', () => findMenuBtn('Експорт PDF')?.click()]
     ]);
-    // A computer has these two outside the menu: «+ Додати» and the toolbar.
+    // A computer has these outside the menu: «+ Додати» and the toolbar.
+    menuButton(gridFile, 'Підручник', () => window.mbTextbook.open()).classList.add('mb-phone-only', 'mb-textbook-open');
     menuButton(gridFile, 'Відео YouTube', () => window.mbBoardVideo?.ask()).classList.add('mb-phone-only');
     menuButton(gridFile, 'Очистити дошку', () => $('clear')?.click()).classList.add('mb18-danger');
     // Google Drive comes and goes with the board and the account: a way that is left alone takes the whole row.
@@ -4177,6 +4179,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
       ['🗒', 'Стікер', () => window.mb19.addSticky()],
       ['▓', 'Шторка', () => window.mb19.addCover()],
       ['▤', 'Довідкові картки', () => window.mbRefCards.open()],
+      ['▥', 'Підручник', () => window.mbTextbook.open()],
       ['▶', 'Відео YouTube', () => window.mbBoardVideo?.ask()],
       ['⌖', 'Лазерна указка', () => { window.mb19.selectTool('laser'); syncDock(); }]
     ].forEach(([ic, tip, fn]) => {
@@ -4185,6 +4188,7 @@ body:is(.lesson-presenting, .mb939-classroom, .mb128-student-mode) #mb18-page-pi
       if (ic === '⌖') b.dataset.dtool = 'laser';
       if(tip==='Стікер'){b.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3.5h16.5V14l-6.5 6.5H4z"/><path d="M14 20.5V14h6.5M7.5 8h9M7.5 11.5h5"/></svg>';b.setAttribute('aria-label',tip);}else if(tip==='Шторка'){b.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="3.5" rx="1.5"/><path d="M5 6.5v12h14v-12M5 18.5h14M12 18.5V21"/><circle cx="12" cy="21.5" r="0.7"/></svg>';b.setAttribute('aria-label',tip);}else b.textContent = ic;
       if (ic === '▤') { b.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 8.500h18M7 12.500h4M9 10.500v4M14 12.500h4M7 17h11"/></svg>'; b.setAttribute('aria-label',tip); }
+      if (ic === '▥') { b.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.500C10 5 6.500 4.500 3 5v13.500c3.500-.5 7 0 9 1.500 2-1.500 5.500-2 9-1.500V5c-3.500-.5-7 0-9 1.500zM12 6.500V20"/></svg>'; b.setAttribute('aria-label',tip); }
       if (ic === '▶') { b.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="4"/><path d="M10 9v6l5-3z" fill="currentColor"/></svg>'; b.setAttribute('aria-label',tip); }
       b.title = tip;
       b.onclick = fn;
@@ -5598,19 +5602,31 @@ async function extraDocument(file,ext){
   return text.replace(/\[\[MB:/g,'［［MB:');
  }catch{throw Error('Не вдалося прочитати '+ext.toUpperCase()+'. Перевірте файл або збережіть його як PDF.')}
 }
-async function loadPDF(file){
+// A large file is read in parts, straight from the disk or the browser's storage.
+function pdfRanges(lib,file){
+ const source=new lib.PDFDataRangeTransport(file.size,null);
+ source.requestDataRange=(begin,end)=>{file.slice(begin,end).arrayBuffer().then(data=>source.onDataRange(begin,new Uint8Array(data)),()=>source.failed?.())};
+ return source;
+}
+async function loadPDF(file,book=false){
  if(!isPDF(file)){
   if(file.size>MAX||!file.size)throw Error('Виберіть непорожній документ до 25 МБ.');
   return (await extended()).scannedBook(file,fileKind(file));
  }
- if(file.size>MAX)throw Error('Розмір PDF перевищує 25 МБ. Виберіть менший файл або збережіть потрібні сторінки окремо.');
+ if(file.size>MAX&&!book)throw Error('Розмір PDF перевищує 25 МБ. Додайте його в меню «Математика», «Підручник».');
  if(!file.size)throw Error('Файл порожній. Виберіть інший PDF.');
  const root=new URL('./vendor/pdfjs-4.10.38/',location.href).href;
  let lib;
  try{lib=await import(root+'pdf.js')}
  catch{throw Error('Не вдалося завантажити модуль PDF. Перевірте з’єднання та оновіть дошку.')}
  lib.GlobalWorkerOptions.workerSrc=root+'pdf.worker.js';
- return lib.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,enableXfa:false,cMapUrl:root+'cmaps/',cMapPacked:true,standardFontDataUrl:root+'standard_fonts/',maxImageSize:24000000});
+ const range=book?pdfRanges(lib,file):null;
+ const task=lib.getDocument({...(range?{range,disableAutoFetch:true,disableStream:true}:{data:new Uint8Array(await file.arrayBuffer())}),isEvalSupported:false,enableXfa:false,cMapUrl:root+'cmaps/',cMapPacked:true,standardFontDataUrl:root+'standard_fonts/',maxImageSize:book?60000000:24000000});
+ if(!range)return task;
+ // PDF.js waits for a part that cannot be read forever, so the book reports it itself.
+ const broken=new Promise((_,reject)=>{range.failed=()=>reject(Error('Не вдалося прочитати файл підручника. Додайте його ще раз.'))});
+ broken.catch(()=>{});
+ return {promise:Promise.race([task.promise,broken]),broken,destroy:()=>task.destroy()};
 }
 function pdfError(e){
  if(e?.name==='PasswordException')return 'PDF захищено паролем. Виберіть доступну копію документа без пароля.';
@@ -6015,7 +6031,7 @@ function open(initialFile){if(!allowed())return;let guard;try{guard=window.mb54B
  async function readFile(f){if(!f)return;reading?.abort();reading=new AbortController();lastFile=f;q('pdf-reload').hidden=!isPaged(f);let token=++serial;busy=true;render();status('Читання документа…');try{let r=await parse(f,{ocr:q('ocr').checked,signal:reading.signal,progress:t=>{if(token===serial&&d.open)status(t)}});if(token===serial&&d.open)load(r)}catch(e){if(token===serial&&d.open)status((e.message||'Не вдалося прочитати файл.')+(parts.length?' Попередній розподіл збережено.':''))}finally{if(token===serial){busy=false;render()}}}
  q('filter').onclick=()=>{let ids=new Set();for(let token of q('range').value.split(',')){let m=token.trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/);if(!m){status('Некоректний діапазон');return}let a=+m[1],b=+(m[2]||m[1]);if(a<1||b<a||b>parts.length){status('Номер поза межами сторінок');return}for(let i=a;i<=b;i++)ids.add(i-1)}if(!ids.size)return;parts=parts.filter((_,i)=>ids.has(i));q('range').value='';render();status('Залишено сторінок: '+parts.length)};q('file').onchange=()=>readFile(q('file').files[0]);q('pdf-reload').onclick=async()=>{if(!lastFile||busy||!isPaged(lastFile))return;if(parts.length&&!await window.mbDialogs.confirm('Повторне читання замінить попередній розподіл та внесені в нього зміни. Продовжити?'))return;readFile(lastFile);};
  q('parse').onclick=()=>{reading?.abort();serial++;busy=false;lastFile=null;q('pdf-reload').hidden=true;try{let p=split(q('paste').value,'Матеріал уроку');if(!p.length)throw Error('Вставте текст.');window.mb54Board.validateParts(p);load({parts:p,title:'Вставлений текст',warn:[]})}catch(e){status(e.message);render()}};q('add').onclick=()=>{if(busy||parts.length>=150)return;parts.push({title:'Нова частина',kind:'Матеріал',body:'',notes:''});render();q('list').lastElementChild?.scrollIntoView({block:'nearest'})};q('commit').onclick=()=>{try{if(busy)return;window.mb54Board.assertImportEdit(d);guard();if(parts.some(p=>!p.title.trim()))throw Error('Заповніть назви сторінок.');if(parts.reduce((n,p)=>n+p.body.length,0)>MAXTEXT)throw Error('Забагато тексту.');let r=window.mb54Board.add(parts,source);d.close();}catch(e){status(e.message)}};q('close').onclick=()=>d.close();d.onclose=()=>{reading?.abort();serial++;d.remove()};d.showModal();render();if(initialFile instanceof File)readFile(initialFile);else{q('paste').closest('details').open=true;q('paste').focus()}}
-window.mb54Import={parse,split,hints,open,pickPDF:pickFile,isPDF,fileKind,isPhoto,photoData,lessonAccept,viewFile,needsDetection,detectFile};
+window.mb54Import={openBook:file=>loadPDF(file,true),bookPage:(doc,name,n)=>pdfParts(doc,{name},null,[n]),pdfError,parse,split,hints,open,pickPDF:pickFile,isPDF,fileKind,isPhoto,photoData,lessonAccept,viewFile,needsDetection,detectFile};
 })();
 
 </script>
@@ -7167,7 +7183,7 @@ function init(){
  const view=$('mb674-view-btn');move(view,nav);
  const lesson=$('mb18-lesson-btn');move(lesson,nav);
  const helpMark=document.createComment('mb674-help-position');nav.append(helpMark);
- menu('Математика',[['Довідкові картки',()=>window.mbRefCards.open(),()=>({disabled:!!window.mbPupil})],['Картки для запам’ятовування',()=>window.mbFlashCards.open()],['Знайди помилку',()=>window.mbFindError.open(),()=>({disabled:!!window.mbPupil})],['Практика побудов',()=>document.querySelector('[data-mb278]')?.click()],['LaTeX / розв’язання',()=>click('mb133-button')],['Покрокова алгебра',()=>click('mb156-button')],['Майстерня формул',()=>click('mb164-button')],['Математичні інструменти',()=>click('mbRelease112-tools')]]);
+ menu('Математика',[['Підручник',()=>window.mbTextbook.open(),()=>({disabled:!!window.mbPupil})],['Довідкові картки',()=>window.mbRefCards.open(),()=>({disabled:!!window.mbPupil})],['Картки для запам’ятовування',()=>window.mbFlashCards.open()],['Знайди помилку',()=>window.mbFindError.open(),()=>({disabled:!!window.mbPupil})],['Практика побудов',()=>document.querySelector('[data-mb278]')?.click()],['LaTeX / розв’язання',()=>click('mb133-button')],['Покрокова алгебра',()=>click('mb156-button')],['Майстерня формул',()=>click('mb164-button')],['Математичні інструменти',()=>click('mbRelease112-tools')]]);
  const helpMenu=nav.lastElementChild;
  const serviceButton=document.createElement('button');
  serviceButton.type='button';serviceButton.className='mb670-service';serviceButton.textContent='Спільна робота';
@@ -7651,9 +7667,9 @@ html body .mb-stamp-dock-pop .mb20-grid>button{font-family:inherit!important;fon
 @media(pointer:coarse){html body .mb-stamp-dock-pop .mb20-grid>button{min-height:44px!important}}
 </style>
 <style id="mb-sticky-note-icon">
-html body #mb19-quick-dock button:is([aria-label="Стікер"],[aria-label="Шторка"],[aria-label="Довідкові картки"],[aria-label="Відео YouTube"]){display:inline-grid;place-items:center}
+html body #mb19-quick-dock button:is([aria-label="Стікер"],[aria-label="Шторка"],[aria-label="Довідкові картки"],[aria-label="Підручник"],[aria-label="Відео YouTube"]){display:inline-grid;place-items:center}
 html body button:is([data-mb92-insert="sticky"],[data-mb92-insert="cover"]){display:inline-flex;align-items:center;justify-content:center;gap:5px}
-html body :is(#mb19-quick-dock button[aria-label="Стікер"],#mb19-quick-dock button:is([aria-label="Шторка"],[aria-label="Довідкові картки"],[aria-label="Відео YouTube"]),button[data-mb92-insert="sticky"],button[data-mb92-insert="cover"])>svg{width:22px;height:22px;flex:none;pointer-events:none}
+html body :is(#mb19-quick-dock button[aria-label="Стікер"],#mb19-quick-dock button:is([aria-label="Шторка"],[aria-label="Довідкові картки"],[aria-label="Підручник"],[aria-label="Відео YouTube"]),button[data-mb92-insert="sticky"],button[data-mb92-insert="cover"])>svg{width:22px;height:22px;flex:none;pointer-events:none}
 </style>
 <style id="mb-stamp-icon">
 html body button[data-mb-stamp-icon]{display:inline-flex;align-items:center;justify-content:center;gap:5px}
@@ -8107,7 +8123,7 @@ body.mb-signed-out #mb721-save-indicator[data-state=idle]{display:none!important
 .mb-view-quick .mb-support-row{grid-column:1/-1}
 body.mb-pupil .mb-support-row{display:none!important}
 /* A pupil on the teacher's board does not run the lesson. */
-body.mb-pupil :is(#mb18-lesson-btn,#mb669-ribbon .mb669-tool[aria-label="Очистити дошку"],#mb19-quick-dock [aria-label="Шторка"],#mb19-quick-dock [aria-label="Довідкові картки"],#mb19-quick-dock [aria-label="Відео YouTube"]){display:none!important}
+body.mb-pupil :is(#mb18-lesson-btn,.mb-textbook-open,#mb19-quick-dock [aria-label="Підручник"],#mb669-ribbon .mb669-tool[aria-label="Очистити дошку"],#mb19-quick-dock [aria-label="Шторка"],#mb19-quick-dock [aria-label="Довідкові картки"],#mb19-quick-dock [aria-label="Відео YouTube"]){display:none!important}
 body.mb1708-mobile #mb669-ribbon#mb669-ribbon .mb669-tool[aria-label="Видалити"]{display:none!important}
 #mb-phone-delete{position:absolute;z-index:46;top:10px;right:54px;display:grid;place-items:center;width:36px;height:36px;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);cursor:pointer;touch-action:manipulation}
 body:not(.mb1708-mobile.mb-has-selection) #mb-phone-delete,body:is(.lesson-presenting,.mb939-classroom,.mb128-student-mode) #mb-phone-delete{display:none}
