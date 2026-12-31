@@ -71,6 +71,23 @@ await call({action:'homework-progress',token:'e'.repeat(64)},404);
 await call({action:'homework-pupil-delete',teacherToken,key:'Оля К.'});
 await call({action:'homework-progress',token},404);await call({action:'homework-open',...me},403);
 assert.deepEqual((await call({action:'homework-list',teacherToken})).pupils.map(p=>p.name),['Іван']);
+// The teacher's own result joins the pupil's progress; the same work graded again is replaced.
+{
+ const work='c'.repeat(64),topicsOf=async name=>(await call({action:'homework-list',teacherToken})).pupils.find(p=>p.name===name)?.topics;
+ const before=(await topicsOf('Іван'))['Квадратні корені']||[0,0];
+ await call({action:'homework-grade',teacherToken,work,name:'Іван',topics:{'Квадратні корені':[1,5]}});
+ await call({action:'homework-grade',teacherToken,work,name:'Іван',topics:{'Квадратні корені':[2,5]}});
+ assert.deepEqual((await topicsOf('Іван'))['Квадратні корені'],[before[0]+2,before[1]+5]);
+ await call({action:'homework-grade',teacherToken,name:'Новий',topics:{'Функції':[0,1]}});assert.deepEqual(await topicsOf('Новий'),{'Функції':[0,1]});
+ await call({action:'homework-grade',name:'Іван',topics:{'Функції':[0,1]}},401);
+ for(const bad of [{},null,[],{'Функції':[2,1]},{'Функції':[0,0]},{'Функції':[.5,1]},{'':[0,1]}])await call({action:'homework-grade',teacherToken,name:'Іван',topics:bad},400);
+ await call({action:'homework-grade',teacherToken,name:'<b>',topics:{'Функції':[0,1]}},400);
+ // An answer that waits for the teacher does not count against the topic.
+ const own=await call({action:'homework-create',teacherToken,title:'Власна',tasks:[{text:'Доведіть',answer:'',topic:'Доведення'}]},201),kid=await call({action:'homework-join',id:own.id,name:'Лев'});
+ await call({action:'homework-submit',id:own.id,pupil:kid.pupil,token:kid.token,answers:['так']});assert.deepEqual(await topicsOf('Лев'),{});
+ const w=(await call({action:'homework-report',teacherToken,id:own.id})).works[0];await call({action:'homework-mark',teacherToken,id:own.id,pupil:w.id,task:0,ok:false});
+ assert.deepEqual(await topicsOf('Лев'),{'Доведення':[0,1]});
+}
 // Deleting, expiry and the end of the account.
 const second=await call({action:'homework-create',teacherToken,title:'Друга',tasks},201);
 await call({action:'homework-delete',teacherToken:other,id:second.id});await call({action:'homework-open',id:second.id}); // Another teacher removes nothing.

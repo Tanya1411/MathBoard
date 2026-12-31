@@ -7,7 +7,7 @@ const DAY=86400000,LIFE=90*DAY,RESULT_LIFE=365*DAY,MAX_TASKS=30,MAX_PUPILS=60,MA
 // A mock НМТ ends by the server's clock. The extra minute lets the page send the last answers.
 const EXAM=nmt.minutes*60000,GRACE=60000;
 const PUPIL=['homework-open','homework-join','homework-save','homework-submit','homework-progress'];
-const TEACHER=['homework-create','homework-list','homework-report','homework-mark','homework-delete','homework-pupil-delete','homework-set-save','homework-set-read','homework-set-delete','homework-parent'];
+const TEACHER=['homework-create','homework-list','homework-report','homework-mark','homework-delete','homework-pupil-delete','homework-set-save','homework-set-read','homework-set-delete','homework-parent','homework-grade'];
 export const HOMEWORK_ACTIONS=[...PUPIL,...TEACHER];
 export const homeworkBodyLimit=action=>['homework-create','homework-set-save'].includes(action)?120000:['homework-save','homework-submit'].includes(action)?12000:2048;
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
@@ -19,6 +19,16 @@ const line=(v,max)=>typeof v==='string'?v.normalize('NFC').trim().replace(/[ \t]
 const pupilName=v=>{const name=line(v,40);return /^[\p{L}\p{N}][\p{L}\p{M}\p{N} .’ʼ'–-]*$/u.test(name)?name:''};
 const nameKey=name=>name.toLocaleLowerCase('uk');
 
+function cleanTopics(v){
+ const list=v&&typeof v==='object'&&!Array.isArray(v)?Object.entries(v):[];if(!list.length||list.length>10)return null;
+ const out={};
+ for(const [topic,row] of list){
+  const name=line(topic,80);if(!name||name==='__proto__'||!Array.isArray(row)||row.length!==2)return null;
+  const [right,total]=row;if(!Number.isInteger(right)||!Number.isInteger(total)||total<1||total>1000||right<0||right>total)return null;
+  out[name]=[right,total];
+ }
+ return out;
+}
 function cleanFigure(fig){
  if(!fig||typeof fig!=='object')return null;
  const part=(list,max,size)=>{
@@ -69,7 +79,8 @@ function resultOf(hw,work){
   hw.tasks.forEach((t,i)=>{const row=topics[t.topic||'Інші задачі']??=[0,0];row[0]+=points[i];row[1]+=nmt.worth(t.kind)});
   return {...at,exam:true,right:points.reduce((n,p)=>n+p,0),wait:0,total:nmt.total,topics};
  }
- hw.tasks.forEach((t,i)=>{const name=t.topic||'Інші задачі',row=topics[name]??=[0,0];if(marks[i]===true)row[0]++;row[1]++});
+ // What still waits for the teacher is neither right nor wrong.
+ hw.tasks.forEach((t,i)=>{if(marks[i]===null)return;const name=t.topic||'Інші задачі',row=topics[name]??=[0,0];if(marks[i]===true)row[0]++;row[1]++});
  return {...at,right:marks.filter(m=>m===true).length,wait:marks.filter(m=>m===null).length,total:hw.tasks.length,topics};
 }
 const stub=(env,id)=>env.ROOMS.get(env.ROOMS.idFromName(id));
@@ -96,6 +107,12 @@ export async function homeworkRequest(d,env,teacher,plan){
   const listed=await inside(env,account,'homework-row',row),made=listed.ok?await inside(env,'homework:'+id,'homework-store',{...row,owner:teacher,tasks}):listed;
   if(made.ok)return json({...row,...(taken.left===undefined?{}:{left:taken.left})},201);
   await plan.give(env,teacher,what);return made;
+ }
+ // The teacher's own word about work the board cannot check. The same handed-in work is replaced, not added twice.
+ if(action==='homework-grade'){
+  const name=pupilName(d.name),topics=cleanTopics(d.topics);if(!name)return err('Invalid name');if(!topics)return err('Invalid topics');
+  const sum=i=>Object.values(topics).reduce((n,t)=>n+t[i],0);
+  return inside(env,account,action,{id:valid(d.work)?d.work:random(),title:'Домашнє, оцінене вчителем',name,key:nameKey(name),at:Date.now(),right:sum(0),wait:0,total:sum(1),topics});
  }
  if(action==='homework-parent'){
   const key=nameKey(line(d.key,40));if(!key)return err('Invalid pupil');
@@ -161,7 +178,7 @@ export async function homeworkStorage(storage,action,d,allow){
  if(action==='homework-wipe'){await storage.deleteAll();await storage.deleteAlarm();return json({deleted:true})}
  if(action==='homework-link-store'){await storage.put('homework-link',{owner:d.owner,key:d.key});return json({saved:true})}
  if(action==='homework-link-read'){const link=await storage.get('homework-link');return link?json(link):err('Link invalid',404)}
- if(['homework-row','homework-row-delete','homework-list','homework-result','homework-child','homework-parent-row','homework-pupil-delete','homework-set-save','homework-set-read','homework-set-delete','homework-forget'].includes(action))return accountStorage(storage,action,d);
+ if(['homework-row','homework-grade','homework-row-delete','homework-list','homework-result','homework-child','homework-parent-row','homework-pupil-delete','homework-set-save','homework-set-read','homework-set-delete','homework-forget'].includes(action))return accountStorage(storage,action,d);
 
  const now=Date.now();let hw=await storage.get('homework');
  if(action==='homework-store'){
@@ -226,10 +243,10 @@ async function accountStorage(storage,action,d){
   await storage.put('hw:'+d.id,d);return json({saved:true});
  }
  if(action==='homework-row-delete'){await storage.delete('hw:'+d.id);return json({deleted:true})}
- if(action==='homework-result'){
+ if(action==='homework-result'||action==='homework-grade'){
   const {owner,...result}=d;
   // A result that arrives after the account was erased must not bring the list back.
-  if(!await storage.get('hw:'+d.id))return json({saved:false});
+  if(action==='homework-result'&&!await storage.get('hw:'+d.id))return json({saved:false});
   const old=await storage.list({prefix:'result:'});
   for(const [k,r] of old)if(r.at<now-RESULT_LIFE)await storage.delete(k);
   if(old.size>=MAX_RESULTS)return err('Result limit',429);

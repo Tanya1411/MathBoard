@@ -324,6 +324,7 @@ function handedRows(){
   const box=h('section',{class:'st-request','aria-label':'Домашнє здано: '+name},
    h('span',{},h('b',{text:name}),': домашнє здано'+(w.again?' ще раз':'')+' · '+[w.work,w.title,when].filter(Boolean).join(' · ')),
    h('div',{class:'st-row'},button('Відкрити дошку',act(async()=>{if(await boards().start(w.sid,known||w.name)==='here')dialog.close();}),'st-main',{'aria-label':'Відкрити дошку: '+name}),
+    button('Оцінити',()=>window.mbHomework?.grade({id:w.id,name:w.name}),'',{'aria-label':'Оцінити домашнє: '+name}),
     button('Переглянуто',act(async()=>{await window.mbTeacher.call('lasting-handed-seen',{id:w.id});handed=handed.filter(x=>x!==w);paintRequests();render();}),'',{'aria-label':'Переглянуто: '+name})));
   return box;
  });

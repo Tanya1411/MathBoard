@@ -47,17 +47,27 @@ function linkBox(url,text){
   try{await navigator.clipboard.writeText(url);b.textContent='Скопійовано'}catch{field.focus();field.select();note('Натисніть Ctrl+C, щоб скопіювати.')}
  },true),$('a',{href:'https://t.me/share/url?url='+encodeURIComponent(url)+'&text='+encodeURIComponent(text),target:'_blank',rel:'noopener noreferrer',textContent:'Telegram'}));
 }
-const send=t=>({text:t.text,answer:t.answer||'',hint:t.hint||'',topic:t.topic||'',ref:t.ref||'',...(t.fig?{fig:t.fig}:{})});
+// A task taken from the library names its topic in `ref`; the teacher chooses one for own tasks.
+const topicOf=t=>t.topic||String(t.ref||'').split('|')[1]||'';
+function topicSelect(value='',none='Без теми'){
+ const groups=new Map();
+ for(const t of window.mbTopicTasks.topics){if(!groups.has(t.grade))groups.set(t.grade,$('optgroup',{label:t.grade+' клас'}));groups.get(t.grade).append(new Option(t.title,t.title))}
+ const select=$('select',{},new Option(none,''),...groups.values());select.value=value;if(select.selectedIndex<0)select.value='';select.setAttribute('aria-label','Тема');return select;
+}
+const send=t=>({text:t.text,answer:t.answer||'',hint:t.hint||'',topic:topicOf(t),ref:t.ref||'',...(t.fig?{fig:t.fig}:{})});
 
 function create(tasks,done){
  dialog();
  if(!signedIn(()=>create(tasks,done)))return;
  const limit=30,used=tasks.slice(0,limit).map(send),topics=[...new Set(used.map(t=>t.topic).filter(Boolean))];
  const title=$('input',{maxLength:80,value:topics.length===1?topics[0]:'Домашня робота, '+date(Date.now())});title.setAttribute('aria-label','Назва роботи');
- const list=$('ol',{},...used.map(t=>$('li',{textContent:t.text})));
+ // Own tasks without a topic: the first choice fills the rest, and each can still be changed.
+ const bare=used.filter(t=>!t.topic).map(t=>{const select=topicSelect();select.onchange=()=>{t.topic=select.value;for(const x of bare)if(!x.t.topic)x.t.topic=x.select.value=select.value};return {t,select}});
+ const list=$('ol',{},...used.map(t=>$('li',{},t.text,bare.find(x=>x.t===t)?.select)));
  const silent=used.filter(t=>!t.answer).length;
  body('Нова домашня робота',$('label',{},'Назва',title),list,
   tasks.length>limit?$('p',{textContent:'В одній роботі може бути до 30 задач, решту не додано.'}):null,
+  bare.length?$('p',{textContent:'Оберіть тему власних задач, щоб вони враховувалися в прогресі учня й у розминці.'}):null,
   silent?$('p',{textContent:plural(silent,'задача','задачі','задач')+' без відповіді: їх перевірите ви.'}):null,
   $('div',{className:'mbh-row'},button('Отримати посилання',async()=>{
    const made=await call('create',{title:title.value,tasks:used});done?.();ready(made);
@@ -113,6 +123,30 @@ function sets(rows){
   button('Задати',async()=>{const set=await call('set-read',{set:r.id}),made=await call('create',{title:set.title,tasks:set.tasks});ready(made)},true),
   button('Видалити',async()=>{if(!await window.mbDialogs.confirm('Видалити набір «'+r.title+'»? Уже задані роботи залишаться.'))return;await call('set-delete',{set:r.id});await open('sets')}))));
 }
+/* ---------- The result of work that the board cannot check ---------- */
+// Homework on a permanent board, on paper or in a photo: the teacher says how many tasks of a topic were right.
+async function grade({id='',name=''}={}){
+ dialog();if(!signedIn(()=>grade({id,name})))return;
+ let rows;body('Оцінити домашнє',$('p',{textContent:'Завантаження…'}));
+ try{rows=(await call('list')).pupils}catch(e){body('Оцінити домашнє',button('Спробувати ще раз',()=>grade({id,name})));return fail(e)}
+ const who=$('input',{maxLength:40,value:name}),known=$('datalist',{id:'mbh-pupils'},...rows.map(r=>new Option(r.name)));who.setAttribute('list',known.id);
+ const place=$('div',{className:'mbh-list'}),count=(label,value)=>{const n=$('input',{type:'number',min:0,max:100,step:1,inputMode:'numeric',value});n.setAttribute('aria-label',label);return n};
+ const line=()=>{const row={topic:topicSelect('','Оберіть тему'),right:count('Правильно',''),total:count('Усього задач','')};
+  row.element=$('div',{className:'mbh-grade'},row.topic,$('span',{textContent:'правильно'}),row.right,$('span',{textContent:'з'}),row.total);place.append(row.element);return row};
+ const lines=[line()];
+ body('Оцінити домашнє',$('label',{},'Учень',who),known,rows.length?$('p',{textContent:'Якщо учень уже здавав роботи за посиланням, оберіть те саме ім’я, щоб результати склалися разом.'}):null,place,
+  $('div',{className:'mbh-row'},button('Зберегти',async()=>{
+   const used=lines.filter(l=>l.topic.value||l.right.value||l.total.value),topics={};
+   if(!who.value.trim())return note('Впишіть ім’я учня.');
+   for(const l of used){
+    const right=Number(l.right.value),total=Number(l.total.value);
+    if(!l.topic.value||l.right.value===''||!Number.isInteger(right)||!Number.isInteger(total)||total<1||total>100||right<0||right>total)return note('Для кожної теми вкажіть, скільки задач правильно і скільки всього.');
+    const sum=topics[l.topic.value]??=[0,0];sum[0]+=right;sum[1]+=total;
+   }
+   if(!used.length)return note('Оберіть тему.');
+   await call('grade',{...(id?{work:id}:{}),name:who.value,topics});await open('pupils');note('Результат збережено.');
+  },true),button('Ще тема',()=>{if(lines.length<10)lines.push(line())})));
+}
 /* ---------- Warm-up from the weakest topics ---------- */
 // A pupil signs homework with any name, so the teacher says once whose results belong to a permanent board.
 const WARM='mb-warmup-pupils-v1';
@@ -122,7 +156,7 @@ async function warmup(key=''){
  if(!window.mbTeacher?.active()){dialog();signedIn(()=>warmup(key));return}
  try{
   const {pupils:rows}=await call('list'),board=window.mbLasting?.name()||'',known=warmMemory();
-  if(!rows.length)return say($('p',{textContent:'Розминка складається за результатами домашніх робіт, які учні здають за посиланням. Поки ніхто не здав жодної.'}));
+  if(!rows.length)return say($('p',{textContent:'Розминка складається за результатами домашніх. Поки їх немає: учень має здати роботу за посиланням, або оцініть домашнє самі.'}),$('div',{className:'mbh-row'},button('Оцінити домашнє',()=>grade({name:window.mbLasting?.name()||''}),true)));
   const find=k=>rows.find(p=>p.key===k),p=key?find(key):board?find(known[board])||find(board.trim().toLocaleLowerCase('uk')):rows.length===1?rows[0]:null;
   if(!p)return say($('p',{textContent:'Чиї результати взяти?'+(board?' Для цієї дошки вибір запам’ятається.':'')}),$('div',{className:'mbh-row'},...rows.map(r=>button(r.name,()=>warmup(r.key)))));
   if(key&&board)try{localStorage.setItem(WARM,JSON.stringify({...known,[board]:key}))}catch{}
@@ -140,14 +174,15 @@ function topicBars(topics){
  }));
 }
 function pupils(rows){
- if(!rows.length)return empty('Тут буде прогрес кожного учня за темами, щойно хтось здасть роботу.');
- return rows.map(p=>{
+ const add=$('div',{className:'mbh-row'},button('Оцінити домашнє',()=>grade()));
+ if(!rows.length)return [add,...empty('Тут буде прогрес кожного учня за темами, щойно хтось здасть роботу або ви оціните домашнє самі.')];
+ return [add,...rows.map(p=>{
   const place=$('div');
   return $('details',{},$('summary',{},$('strong',{textContent:p.name}),$('span',{textContent:'здано робіт: '+p.works.length})),topicBars(p.topics),$('div',{className:'mbh-row'},
    button('Розминка на дошку',()=>warmup(p.key)),
    button('Посилання для батьків',async()=>{const {token}=await call('parent',{key:p.key});place.replaceChildren($('p',{textContent:'За цим посиланням видно лише прогрес цього учня.'}),linkBox(page('batky='+token),'Прогрес з математики: '+p.name))}),
    button('Видалити учня',async()=>{if(!await window.mbDialogs.confirm('Видалити всі роботи й результати учня «'+p.name+'»? Повернути їх не можна.'))return;await call('pupil-delete',{key:p.key});await open('pupils')})),place);
- });
+ })];
 }
 async function report(id){
  const turn=++step;let d;try{d=await call('report',{id})}catch(e){return fail(e)}
@@ -198,7 +233,7 @@ const css=`
 #mb-homework h3{margin:8px 0;font-size:16px}
 #mb-homework p{margin:8px 0}
 #mb-homework header button{border:0;background:none;font-size:22px;width:40px;padding:0}
-#mb-homework :where(button,input,a){font:inherit;color:inherit;min-height:40px;box-sizing:border-box;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:6px 12px}
+#mb-homework :where(button,input,select,a){font:inherit;color:inherit;min-height:40px;box-sizing:border-box;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:6px 12px}
 #mb-homework button{cursor:pointer}#mb-homework button:disabled{opacity:.6}
 #mb-homework a{display:inline-flex;align-items:center;text-decoration:none}
 #mb-homework .main,#mb-homework .mbh-tabs [aria-pressed=true]{background:var(--mm-fill,var(--accent));border-color:var(--mm-fill,var(--accent));color:#fff;font-weight:700}
@@ -215,6 +250,8 @@ const css=`
 #mb-homework .mbh-open{display:grid;width:100%;text-align:left;border:0;padding:0;background:none}
 #mb-homework .mbh-open span,#mb-homework summary span{opacity:.75;font-size:13px}
 #mb-homework summary{cursor:pointer;min-height:28px}#mb-homework summary span{margin-left:8px}
+#mb-homework li select{display:block;max-width:100%;margin-top:4px}
+#mb-homework .mbh-grade{display:flex;flex-wrap:wrap;align-items:center;gap:8px}#mb-homework .mbh-grade select{flex:1 1 220px;min-width:0}#mb-homework .mbh-grade input{width:72px}@media(max-width:560px){#mb-homework .mbh-grade select{flex-basis:100%}}
 #mb-homework .mbh-topics{list-style:none;margin:10px 0;padding:0;display:grid;gap:7px}
 #mb-homework .mbh-topics li{display:grid;grid-template-columns:minmax(0,1fr) 100px 60px;gap:8px;align-items:center}
 #mb-homework .mbh-topics b{text-align:right;font-weight:600;font-size:13px}
@@ -233,5 +270,5 @@ const css=`
 #mb-homework .mbh-note:empty{display:none}
 #mb-homework .mbh-note{color:var(--ink);font-weight:600}
 #mb-homework :focus-visible{outline:2px solid var(--accent);outline-offset:2px}`;
-window.mbHomework={open:()=>open('works'),create,exam,warmup};
+window.mbHomework={open:()=>open('works'),create,exam,warmup,grade,topicSelect};
 })();

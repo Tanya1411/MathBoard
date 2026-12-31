@@ -68,7 +68,7 @@ function warmButton(){
 const sameTask=(a,b)=>a.text===b.text;
 function toggleOwn(task){
  const i=own.findIndex(t=>sameTask(t,task));
- if(i<0)own.unshift({text:task.text,answer:task.answer||'',hint:task.hint||'',...(task.ref?{ref:task.ref}:{}),...(task.fig?{fig:task.fig}:{})});else own.splice(i,1);
+ if(i<0)own.unshift({text:task.text,answer:task.answer||'',hint:task.hint||'',...(task.topic?{topic:task.topic}:{}),...(task.ref?{ref:task.ref}:{}),...(task.fig?{fig:task.fig}:{})});else own.splice(i,1);
  if(!store(ownMemory,own))status('Не вдалося зберегти: у браузері немає місця.');
 }
 function status(text){panel.querySelector('.mbtt-status').textContent=text}
@@ -96,8 +96,9 @@ function paintBasket(){
 function ownForm(){
  const text=$('textarea',{rows:2,maxLength:600,placeholder:'Умова своєї задачі'}),answer=$('input',{maxLength:120,placeholder:'Відповідь, наприклад 12 або 3/4'});
  text.setAttribute('aria-label','Умова своєї задачі');answer.setAttribute('aria-label','Відповідь до своєї задачі');
- const form=$('form',{className:'mbtt-own'},text,answer,$('button',{type:'submit',textContent:'Додати свою задачу'}));
- form.onsubmit=e=>{e.preventDefault();const task={text:text.value.trim(),answer:answer.value.trim()};if(!task.text)return text.focus();
+ const topic=window.mbHomework?.topicSelect?.()||'';
+ const form=$('form',{className:'mbtt-own'},text,answer,topic,$('button',{type:'submit',textContent:'Додати свою задачу'}));
+ form.onsubmit=e=>{e.preventDefault();const task={text:text.value.trim(),answer:answer.value.trim(),...(topic.value?{topic:topic.value}:{})};if(!task.text)return text.focus();
   if(!own.some(t=>sameTask(t,task)))toggleOwn(task);show()};
  return form;
 }

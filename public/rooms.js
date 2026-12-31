@@ -1559,30 +1559,35 @@ function paintHands(hands){
  }));
 }
 // Homework handed in on a lasting board. The room counts; this page only shows it.
-let handed=null,handedKeys=new Set();
+let handed=null,handedKeys=new Set(),toGrade=[];
 function receiveHanded(d){
  if(!Array.isArray(d.handed))return;
  const same=JSON.stringify(handed)===JSON.stringify(d.handed);handed=d.handed;handedKeys=new Set(d.handedKeys||[]);
  if(same)return;
  paintHanded();queueMicrotask(()=>{window.dispatchEvent(new Event('mb-pages'));if(session?.role==='owner')window.dispatchEvent(new Event('mb-handed'))});
 }
-// One tap leads to the homework and takes the note away.
+// One tap leads to the homework and takes the note away; then the teacher may write down the result.
 function paintHanded(){
  let box=document.getElementById('mb-room-handed');
- if(session?.role!=='owner'||!handed?.length){box?.remove();return}
- const mark=JSON.stringify(handed);if(box?.dataset.mark===mark)return;
+ if(session?.role!=='owner'||!handed?.length&&!toGrade.length){box?.remove();return}
+ const mark=JSON.stringify([handed,toGrade]);if(box?.dataset.mark===mark)return;
  installParticipantStyle();
  if(!box){box=document.createElement('div');box.id='mb-room-handed';box.setAttribute('role','status')}
  if(!box.isConnected)document.getElementById('wrap').append(box);
  box.dataset.mark=mark;
- box.replaceChildren(...handed.slice(-6).map(h=>{
+ const graded=h=>{toGrade=toGrade.filter(x=>x!==h);paintHanded()};
+ box.replaceChildren(...(handed||[]).slice(-6).map(h=>{
   const b=document.createElement('button');b.type='button';b.textContent='✓ '+h.name+': домашнє здано'+(h.again?' ще раз':'');
   b.title='Перейти до домашнього: '+[h.work,h.title].filter(Boolean).join(' · ');
   b.onclick=async()=>{const target=session;b.disabled=true;
    if(!window.mbShowWork?.(h.key))writeOwnerNote('Цього домашнього на дошці вже немає.');
-   try{const d=await call('work-seen',{...auth(),id:h.id});if(session===target){statusSeq++;modeVersion++;receiveHanded(d)}}
+   try{const d=await call('work-seen',{...auth(),id:h.id});if(session===target){if(window.mbHomework?.grade)toGrade=[...toGrade.filter(x=>x.name!==h.name),{id:h.id,name:h.name}].slice(-3);statusSeq++;modeVersion++;receiveHanded(d);paintHanded()}}
    catch(e){if(e.code===404&&session===target)requestSync();b.disabled=false}};
   return b;
+ }),...toGrade.map(h=>{
+  const row=document.createElement('div'),b=document.createElement('button'),x=document.createElement('button');row.dataset.grade='';
+  b.type=x.type='button';b.textContent='Оцінити домашнє: '+h.name;b.title='Записати, скільки задач правильно, для прогресу й розминки';b.onclick=()=>{graded(h);window.mbHomework.grade(h)};
+  x.textContent='×';x.setAttribute('aria-label','Не оцінювати: '+h.name);x.onclick=()=>graded(h);row.append(b,x);return row;
  }));
 }
 const writeOwnerNote=text=>window.mbBoardPages?.say(text);
@@ -3054,6 +3059,7 @@ function installParticipantStyle(){
  body.mb1708-mobile:not(.mb-rm-docked,.mb-lk-docked):has(#mb311-sync-badge:is([data-calm],[data-busy])) #mb-room-participant:not([data-open]){bottom:calc(65px + var(--mb-lift,0px))}
  #mb-room-hands{position:fixed;left:12px;bottom:calc(113px + var(--mb-lift,0px));z-index:1001;display:flex;flex-direction:column;align-items:flex-start;gap:5px;max-height:40vh;overflow:auto}
  #mb-room-handed{position:absolute;left:12px;top:12px;z-index:18;display:flex;flex-direction:column;align-items:flex-start;gap:5px;max-width:calc(100% - 24px)}
+ #mb-room-handed [data-grade]{display:flex;gap:4px;max-width:100%}#mb-room-handed [data-grade] button{background:#24304d;border-color:#5a6b95}
  #mb-room-handed button{margin:0;padding:7px 12px;min-height:40px;max-width:min(340px,100%);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 14px system-ui;background:#1f7a52;color:#fff;border:1px solid #37a876;border-radius:9px;box-shadow:0 2px 8px #070a1c26;cursor:pointer}
  #mb-room-hands button{margin:0;padding:7px 12px;min-height:40px;max-width:46vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 14px system-ui;background:#ffe27a;color:#211b0e;border:1px solid #dec150;border-radius:9px;box-shadow:0 2px 8px #070a1c26;cursor:pointer}
  #mb-room-participant [hidden]{display:none!important}
