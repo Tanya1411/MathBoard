@@ -54,6 +54,8 @@
   Cache-Control: no-cache
 /ref-cards.js
   Cache-Control: no-cache
+/find-error.js
+  Cache-Control: no-cache
 /flash-cards.js
   Cache-Control: no-cache
 /kartky
