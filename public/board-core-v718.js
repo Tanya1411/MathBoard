@@ -908,8 +908,11 @@ function vLabs(c,it,mh,P){var b=box3(it),X=mh.X,L=[],al='ABCDEFGH',sub='₁',i;
  if(X.bd){for(i=0;i<4;i++){L.push([i,al.charAt(i)]);L.push([i+4,al.charAt(i)+sub])}}
  else{var n=X.B.length;if(X.apex>=0)L.push([X.apex,'S']);X.B.forEach(function(v){L.push([v,mb80Name(it,mh,v)])});if(X.apex<0)for(i=0;i<n;i++)L.push([X.B[i]+n,mb80Name(it,mh,X.B[i]+n)])}
  L.forEach(function(q){var p=P[q[0]],dx=p.x-b.cx,dy=p.y-b.cy,l=Math.hypot(dx,dy)||1;mb18v19Emit(c,q[1],p,{x:p.x+dx/l*18,y:p.y+dy/l*18},true,null,null,'solid:'+q[0])})}
-function drawSolid(c,it){if(it.type==='sph'||it.type==='cyl'||it.type==='cone'||it.type==='fcone')drawCurved(c,it);else drawMesh(c,it)}
+function drawSolid(c,it){if(it.type==='combo')mbDrawCombo(c,it);else if(it.type==='sph'||it.type==='cyl'||it.type==='cone'||it.type==='fcone')drawCurved(c,it);else drawMesh(c,it)}
+// Ready combinations of solids: the shapes and the window are in solid-combos.js
+function mbDrawCombo(c,it){window.mbSolidCombos?.draw(c,it,(text,p,at,point,role)=>mb18v19Emit(c,text,p,at,point,null,null,role))}
 function facesOf(it){var out=[];
+ if(it.type==='combo')return out;
  if(PK[it.type]){out.push({i:0,poly:verts(it),vis:true});return out}
  if(it.type==='cyl'||it.type==='fcone'){var g=curvG(it),pl=[];for(var k=0;k<48;k++){var a=k*Math.PI/24;pl.push({x:g.cx+g.rx*g.ts*Math.cos(a),y:g.ty+g.ry*g.ts*Math.sin(a)})}out.push({i:0,poly:pl,vis:true});return out}
  if(S3[it.type]&&it.type!=='sph'&&it.type!=='cone'){var mh=mesh(it),r=prj(it,mh);mh.F.forEach(function(f,i){out.push({i:i,poly:f.map(function(q){var p=r.P[q];return{x:p.x,y:p.y,m:[p.x3,p.y3,p.z]}}),vis:mb90Front(r.fv[i])})})}
@@ -952,6 +955,17 @@ function mbPaintPartNow(it,color){commitText();clearTimeout(htm);commitHist();if
  },true);
 })();
 function mb80FaceGuard(){if(NOUI)return;if(mbEdgePick&&(!mb80Valid(mbEdgePick)||sel!==mbEdgePick.s||!mbSolidEdges(mbEdgePick.s).some(e=>e.key===mbEdgePick.key)))mbEdgePick=null;if(FACE&&(!mb80Valid(FACE)||mb80Poly(FACE.s)&&!mb80Visible(FACE))){FACE=null;msg.textContent='Режим побудови на грані завершено: грань невидима або недоступна.'}if(mb80FacePreview&&(!mb80Valid(mb80FacePreview)||!mb80Faces(mb80FacePreview.s)[mb80FacePreview.i]||sel!==mb80FacePreview.s&&FACE?.s!==mb80FacePreview.s))mb80FacePreview=null}
+function mbComboPanel(host,it){
+ if(it.type!=='combo'||!window.mbSolidCombos?.find(it.combo))return;
+ const panel=document.createElement('section'),row=document.createElement('div'),other=document.createElement('input');
+ panel.id='mb-combo-inner';panel.className='oi-geometry-metrics';row.className='mb-part-colors';row.setAttribute('role','group');row.setAttribute('aria-label','Колір внутрішнього тіла');
+ const sync=()=>{const now=window.mbSolidCombos.innerColor(it);other.value=now;for(const b of row.querySelectorAll('[data-color]')){const on=b.dataset.color===now;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on))}};
+ const paint=color=>{if(sel!==it||!mb80Valid({s:it}))return;commitText();clearTimeout(htm);commitHist();it.innerColor=color;redo=[];draw();commitHist();window.mathboardRefreshPageStrip?.();sync()};
+ for(const color of palette){const b=document.createElement('button');b.type='button';b.className='mb19-ctx-swatch';b.dataset.color=color;b.style.background=color;b.title='Колір '+color;b.setAttribute('aria-label',b.title);b.onclick=()=>paint(color);row.append(b)}
+ other.type='color';other.title='Інший колір';other.setAttribute('aria-label','Інший колір внутрішнього тіла');other.onchange=()=>paint(other.value);row.append(other);
+ if(mb65Locked(it))for(const b of row.children)b.disabled=true;
+ panel.append(row);host.prepend(panel);sync();
+}
 var mb81FaceVertexChoice=new WeakMap();
 function mb80FacePanel(host,it){if(!mb80Poly(it))return;let panel=document.createElement('section');panel.id='mb80-face-panel';panel.className='oi-geometry-metrics';panel.innerHTML='<div class="mb-parts"><label class="oi-field">Ребро<select aria-label="Вибрати ребро" data-mb80-edge></select></label><label class="oi-field">Грань<select aria-label="Вибрати грань" data-mb80-face></select></label></div><div class="oi-note" data-mb80-status role="status"></div><div class="mb-part-colors" data-mb80-paint role="group" hidden></div><button type="button" data-mb80-clear>Скинути вибір</button><button type="button" data-mb80-turn>Повернути до грані</button><button type="button" data-mb80-build>Будувати на грані</button><div data-mb81-tools hidden><strong style="font-size:12px">Малювання на грані</strong><div style="display:flex;flex-wrap:wrap;gap:5px;margin:6px 0"><button type="button" data-mb81-tool="pen">Олівець</button><button type="button" data-mb81-tool="line">Відрізок</button><button type="button" data-mb81-tool="text">Текст</button></div><div class="oi-note" data-mb81-tip></div></div><div data-mb81-aux-label hidden><strong style="font-size:12px">Готові геометричні побудови</strong></div><label class="oi-field" data-mb81-vertex-wrap hidden><span>Одна лінія від вершини</span><select aria-label="Одна лінія від вершини" data-mb81-vertex></select></label><div data-mb80-aux style="display:flex;flex-wrap:wrap;gap:5px"></div><label class="oi-field" style="display:flex;align-items:center;gap:7px;flex-wrap:wrap"><input type="checkbox" data-mb80-hidden style="width:auto;min-width:0">Пунктир на невидимих гранях</label><label class="oi-field">Ракурс<select aria-label="Ракурс просторової фігури" data-mb80-view><option value="above">Згори · звичайний</option><option value="below">Знизу · огляд основи</option></select></label>';
  let q=k=>panel.querySelector('[data-mb80-'+k+']'),select=q('face');panel._mb80It=it;
@@ -1120,6 +1134,7 @@ function buildAux(f,k,vertex){msg.textContent='';if(!f||!items.includes(f)||laye
 var MB_SECTIONS=[
   ['build','Побудови','.mb961-context,#mb18v24-show'],
   ['faces','Ребра і грані','#mb80-face-panel'],
+  ['inner','Внутрішнє тіло','#mb-combo-inner'],
   ['data',it=>it.type==='func'?'Точки й таблиця значень':'Розмір і графік','.oi-data'],
   ['measure','Вимірювання','#oi-geometry-metrics,.oi-measure'],
   ['size',it=>mb302Typed(it)?'Точні розміри':'Рівні сторони, прямий кут','.oi-constraints'],
@@ -1387,7 +1402,7 @@ function mbValidateLesson(raw){
   var ids=new Set();for(var pg of d.pages)for(var it of pg){if(!it||typeof it!=='object'||Array.isArray(it)||typeof it.type!=='string')throw new Error('Некоректний об’єкт дошки.');if(it._id!=null){if(!Number.isSafeInteger(it._id)||it._id<1||ids.has(it._id))throw new Error('Некоректні або повторні ідентифікатори.');ids.add(it._id)}}
   // V9.9.8: validate the required geometry before touching the current lesson.
   // Unknown future object types remain compatible; only known drawing contracts are checked.
-  var boxTypes=new Set(['line','arrow','circle','ellipse','img','plane','model','value-table','tri','rtri','scal','eq','rect','sq','par','rhomb','trap','rtrap','kite','pent','hex','oct','ngon','cube','cuboid','prism','pyr','fpyr','cyl','cone','fcone','sph']);
+  var boxTypes=new Set(['line','arrow','circle','ellipse','img','plane','model','value-table','tri','rtri','scal','eq','rect','sq','par','rhomb','trap','rtrap','kite','pent','hex','oct','ngon','cube','cuboid','prism','pyr','fpyr','cyl','cone','fcone','sph','combo']);
   var pointOK=p=>p&&typeof p==='object'&&!Array.isArray(p)&&Number.isFinite(p.x)&&Number.isFinite(p.y);
   for(var pageNo=0;pageNo<d.pages.length;pageNo++)for(var objNo=0;objNo<d.pages[pageNo].length;objNo++){
    var ob=d.pages[pageNo][objNo],t=ob.type,valid=true;
@@ -1806,7 +1821,7 @@ function drawLink(){if(NOUI||tool!=='link')return;var f=LK?LK.f:(LKq&&figAt(LKq)
  if(LK){var a=epos(f,LK.e),t=h?h.p:LKq;ctx.fillStyle='#f08c00';ctx.beginPath();ctx.arc(a.x,a.y,6,0,7);ctx.fill();if(t){ctx.strokeStyle='#f08c00';ctx.setLineDash([6,4]);ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(t.x,t.y);ctx.stroke()}}
  ctx.restore()}
 function drawFaceHL(){const edge=mbEdgePick&&mb80Valid(mbEdgePick)&&mbSolidEdges(mbEdgePick.s).find(e=>e.key===mbEdgePick.key);if(edge){ctx.save();ctx.lineCap='round';ctx.strokeStyle='rgba(124,92,214,.38)';ctx.lineWidth=(mbEdgePick.s.size||3)+10/Math.max(.05,viewZoom);ctx.beginPath();ctx.moveTo(edge.a.x,edge.a.y);ctx.lineTo(edge.b.x,edge.b.y);ctx.stroke();ctx.strokeStyle=mbSolidColor(mbEdgePick.s.edgeColors,edge.key)||mbEdgePick.s.color||'#1d2433';ctx.lineWidth=mbEdgePick.s.size||3;ctx.setLineDash(edge.vis?[]:[7,5]);ctx.stroke();ctx.restore()}let ref=FACE||mb80FacePreview;if(!mb80Valid(ref))return;var pl=facePoly(ref);if(!pl)return;let visible=!mb80Poly(ref.s)||mb80Visible(ref),active=FACE===ref;ctx.save();pathPoly(ctx,pl);if(visible){ctx.fillStyle=active?'rgba(124,92,214,.26)':'rgba(124,92,214,.15)';ctx.fill()}ctx.strokeStyle=visible?'#7c5cd6':'#94a3b8';ctx.lineWidth=2;ctx.setLineDash(active&&visible?[]:[6,4]);ctx.stroke();ctx.restore()}
-var S3={cube:1,cuboid:1,prism:1,pyr:1,fpyr:1,cyl:1,cone:1,fcone:1,sph:1};
+var S3={cube:1,cuboid:1,prism:1,pyr:1,fpyr:1,cyl:1,cone:1,fcone:1,sph:1,combo:1};
 function av3(t,k){var m={cube:['diag','dg'],cuboid:['diag','dg'],prism:['alt'],pyr:['alt','apo'],fpyr:['alt'],cyl:['alt','rad','diam','gen'],cone:['alt','rad','diam','gen'],fcone:['alt','rad','gen'],sph:['rad','diam']};return(m[t]||[]).indexOf(k)>=0}
 function drawSolidOld(c,it){var x0=Math.min(it.a.x,it.b.x),x1=Math.max(it.a.x,it.b.x),y0=Math.min(it.a.y,it.b.y),y1=Math.max(it.a.y,it.b.y),w=x1-x0,h=y1-y0,cx=(x0+x1)/2,t=it.type,A=it.aux||{},i,P=function(x,y){return{x:x,y:y}};
  if(w<2||h<2)return;
@@ -2355,6 +2370,7 @@ cv.addEventListener('dblclick',function(e){if(tool==='formula')return;var h=hit(
   car.hidden=true;car.tabIndex=-1;car.setAttribute('aria-hidden','true');
   car.onclick=function(e){e.stopPropagation();main.click()};
   btns.forEach(function(b){b.addEventListener('click',closeAll);pop.appendChild(b)});
+  if(cap==='Просторові фігури'){var combos=document.createElement('button');combos.type='button';combos.className='mb-combos-open';combos.textContent='Комбінації тіл';combos.onclick=function(){closeAll();window.mbSolidCombos?.open()};pop.appendChild(combos)}
   dd.appendChild(main);dd.appendChild(car);dd.appendChild(pop);its.insertBefore(dd,its.firstChild);
   dds.push({main:main,tools:tools,labels:labels})});
  var _st2=setTool;setTool=function(t){_st2(t);dds.forEach(function(d){var i=d.tools.indexOf(t);if(i>=0){d.main.dataset.tool=t;d.main.textContent=d.labels[i]}d.main.classList.toggle('on',i>=0)})};
@@ -2693,7 +2709,7 @@ function initBoardV3(){
   wrap.appendChild(inspector);
   inspector.querySelector('.oi-close').addEventListener('click',function(){inspector.classList.remove('open')});
   var oiContent=inspector.querySelector('.oi-content');
-  function typeName(it){if(it?.mb306Metric)return 'Динамічний запис';if(it?.type==='circle'&&it.disc)return 'Круг';if(it?.type==='line'&&it.infinite===true)return 'Пряма';if(mb18v22Segment(it))return 'Відрізок';var names={pyr:'Піраміда',fpyr:'Зрізана піраміда',prism:'Призма',cube:'Куб',cuboid:'Паралелепіпед','value-table':'Таблиця значень',pen:'Малювання',marker:'Маркер',eraser:'Гумка',line:'Відрізок',arrow:'Вектор',rect:'Прямокутник',tri:'Трикутник',rtri:'Прямокутний трикутник',ellipse:'Еліпс',circle:'Коло',text:'Текст',formula:'Формула',func:'Графік функції',plane:'Координатна площина',pt:'Точка',model:'Математична модель',img:'Зображення',angle:'Кут',seg:'Допоміжний відрізок'};if(it.type==='model'&&it.kind==='quad-lab')return'Дослідник чотирикутника';if(it.type==='model'&&it.kind==='algebra-workshop')return'Майстерня алгебраїчних плиток';if(it.type==='model'&&it.kind==='algebra-lab')return'Лабораторія алгебраїчних перетворень';if(it.type==='model'&&it.kind==='equation-lab')return'Баланс рівнянь';if(it.type==='model'&&it.kind==='inequality-lab')return'Лабораторія нерівностей';if(it.type==='model'&&it.kind==='rational-lab')return'Раціональні рівняння';if(it.type==='model'&&it.kind==='inequality-system')return'Система нерівностей';if(it.type==='model'&&it.kind==='quadratic-equation')return'Квадратне рівняння';if(it.type==='model'&&it.kind==='quadratic-inequality')return'Квадратна нерівність';if(it.type==='model'&&it.kind==='rational-inequality')return'Раціональна нерівність';if(it.type==='model'&&it.kind==='quadratic-system')return'Лабораторія систем рівнянь';return names[it.type]||window.mb18v24?.titleFor(it)||'Геометричний об’єкт'}
+  function typeName(it){if(it?.type==='combo')return window.mbSolidCombos?.find(it.combo)?.title||'Комбінація тіл';if(it?.mb306Metric)return 'Динамічний запис';if(it?.type==='circle'&&it.disc)return 'Круг';if(it?.type==='line'&&it.infinite===true)return 'Пряма';if(mb18v22Segment(it))return 'Відрізок';var names={pyr:'Піраміда',fpyr:'Зрізана піраміда',prism:'Призма',cube:'Куб',cuboid:'Паралелепіпед','value-table':'Таблиця значень',pen:'Малювання',marker:'Маркер',eraser:'Гумка',line:'Відрізок',arrow:'Вектор',rect:'Прямокутник',tri:'Трикутник',rtri:'Прямокутний трикутник',ellipse:'Еліпс',circle:'Коло',text:'Текст',formula:'Формула',func:'Графік функції',plane:'Координатна площина',pt:'Точка',model:'Математична модель',img:'Зображення',angle:'Кут',seg:'Допоміжний відрізок'};if(it.type==='model'&&it.kind==='quad-lab')return'Дослідник чотирикутника';if(it.type==='model'&&it.kind==='algebra-workshop')return'Майстерня алгебраїчних плиток';if(it.type==='model'&&it.kind==='algebra-lab')return'Лабораторія алгебраїчних перетворень';if(it.type==='model'&&it.kind==='equation-lab')return'Баланс рівнянь';if(it.type==='model'&&it.kind==='inequality-lab')return'Лабораторія нерівностей';if(it.type==='model'&&it.kind==='rational-lab')return'Раціональні рівняння';if(it.type==='model'&&it.kind==='inequality-system')return'Система нерівностей';if(it.type==='model'&&it.kind==='quadratic-equation')return'Квадратне рівняння';if(it.type==='model'&&it.kind==='quadratic-inequality')return'Квадратна нерівність';if(it.type==='model'&&it.kind==='rational-inequality')return'Раціональна нерівність';if(it.type==='model'&&it.kind==='quadratic-system')return'Лабораторія систем рівнянь';return names[it.type]||window.mb18v24?.titleFor(it)||'Геометричний об’єкт'}
   function oiField(label,html){return '<label class="oi-field"><span>'+label+'</span>'+html+'</label>'}
   // V8.1: exact teaching models for quadratic equations and inequalities.
   function v81Number(v){return fmtNum(Math.abs(Number(v)||0));}
@@ -2826,8 +2842,9 @@ function initBoardV3(){
     inspector.dataset.objectKey=inspectorObjectKey;
     var html=mb18v14Eligible(it)?'<section id="mb18v14-record"></section>':'';
  html+=mb306Panel(it);
-    if(['prism','pyr','fpyr'].includes(it.type)){
-      var baseBlock=mb18BaseBlocked(it),baseN=Number(it.m)||4;
+    var comboBase=it.type==='combo'&&!!window.mbSolidCombos?.find(it.combo)?.base;
+    if(['prism','pyr','fpyr'].includes(it.type)||comboBase){
+      var baseBlock=mb18BaseBlocked(it),baseN=comboBase?window.mbSolidCombos.baseOf(it):Number(it.m)||4;
       html+='<div class="oi-geometry-metrics"><strong>Основа просторової фігури</strong>'+oiField('Кількість вершин основи','<select data-mb18-base aria-label="Кількість вершин основи" '+(baseBlock?'disabled':'')+'>'+[3,4,5,6,7,8].map(n=>'<option value="'+n+'" '+(n===baseN?'selected':'')+'>'+n+' — '+({3:'трикутна',4:'чотирикутна',5:'п’ятикутна',6:'шестикутна',7:'семикутна',8:'восьмикутна'})[n]+'</option>').join('')+'</select>')+'<div class="oi-note" data-mb18-base-note>'+ (baseBlock||'')+'</div></div>';
     }
     var axisPlane=it.type==='plane'?it:it.type==='func'?it.pl:null;
@@ -3084,7 +3101,7 @@ function initBoardV3(){
     if(!html)html='<div class="oi-empty">Цей об’єкт можна перемістити, дублювати або видалити.</div>';
     oiContent.innerHTML=html;
     mb18v14Panel(oiContent.querySelector('#mb18v14-record'),it);
-    window.mb18v24?.mount(oiContent,it);mbMarks.mount(oiContent,it);mb80FacePanel(oiContent,it);mb86Inspector(oiContent,it);
+    window.mb18v24?.mount(oiContent,it);mbMarks.mount(oiContent,it);mb80FacePanel(oiContent,it);mbComboPanel(oiContent,it);mb86Inspector(oiContent,it);
     var baseSelect=oiContent.querySelector('[data-mb18-base]');if(baseSelect)baseSelect.onchange=function(){var n=Number(baseSelect.value),why=mb18BaseBlocked(it);if(why||!Number.isInteger(n)||n<3||n>8){baseSelect.value=String(it.m||4);msg.textContent=why||'Оберіть від 3 до 8 вершин.';return}if(n===it.m)return;clearTimeout(htm);commitHist();it.m=n;delete it.edgeColors;delete it.faceColors;FACE=null;mb80FacePreview=null;mbEdgePick=null;redo=[];draw();commitHist();refreshInspector();renderPageStrip();};
     if(axisPlane&&items.includes(axisPlane)){oiContent.querySelectorAll('[data-axis-step]').forEach(input=>{input.onchange=()=>mb18AxisApply(axisPlane,input.dataset.axisStep,input);input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();input.blur()}}});let reset=oiContent.querySelector('[data-axis-reset]');if(reset)reset.onclick=()=>{if(!items.includes(axisPlane)||mb18AxisLocked(axisPlane))return;commitHist();axisPlane.sx=axisPlane.sy=1;AP=axisPlane;redo=[];draw();commitHist();mb18AxisSync();refreshInspector();renderPageStrip();window.mathboardStandardGraphs?.refresh()}}
     var extentSelect=oiContent.querySelector('[data-geo-extent]');if(extentSelect)extentSelect.addEventListener('change',function(){commitHist();if(extentSelect.value==='manual'){var q=mb18v13Data(it);if(q)it.geoManualExtent={lo:q.lo,hi:q.hi}}else delete it.geoManualExtent;it.geoExtent=extentSelect.value;redo=[];draw();commitHist();renderPageStrip()});
@@ -12004,6 +12021,28 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     window.mathboardRefreshPageStrip?.();
     return it;
   }
+  // A ready combination of solids stands in the middle of the view, or beside the work that is already there.
+  function addSolidCombo(id){
+    var made = window.mbSolidCombos?.find(id);
+    if (!made) return null;
+    commitText(); commitHist();
+    var side = Math.max(120, Math.min(380, W - 24, H - 130)), taken = items.filter(function(o){ return !layerHidden(o); }).map(bbox).filter(function(b){ return b && b.every(Number.isFinite); });
+    var places = [(W - side) / 2, W - side - 12, 12].map(function(x){
+      var a = screenToWorld({ x: x, y: 56 }), b = screenToWorld({ x: x + side, y: 56 + side });
+      return { a: { x: Math.round(a.x), y: Math.round(a.y) }, b: { x: Math.round(b.x), y: Math.round(b.y) } };
+    });
+    var box = places.find(function(q){
+      return !taken.some(function(b){ return b[0] < q.b.x && b[2] > q.a.x && b[1] < q.b.y && b[3] > q.a.y; });
+    }) || places[0];
+    var it = mbNewShape('combo', box.a);
+    it.b = box.b; it.combo = id; it.dash = it.fill = false;
+    if (made.base) it.m = made.base; else delete it.m;
+    if (made.yaw) it.yaw = made.yaw;
+    items.push(it); sel = it; redo = [];
+    setTool('select'); draw(); commitHist();
+    window.mathboardRefreshPageStrip?.();
+    return it;
+  }
   function previewRefCard(c, id, w, h){
     var natural = id === 'trig-circle' ? { w: 330, h: 372 } : window.mbRefCards.size(c, id, refFormula);
     var k = Math.min((w - 12) / natural.w, (h - 12) / natural.h);
@@ -12648,6 +12687,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     previewRefCard: previewRefCard,
     addFindError: addFindError,
     previewFindError: previewFindError,
+    addSolidCombo: addSolidCombo,
     addStamp: addStamp,
     ensurePlane: mb19EnsurePlane,
     addQuickPlane: function(){
@@ -13057,6 +13097,7 @@ const mbMarks=(function(){
  function list(o){
   const t=o.type;let out=[];
   if(PK[t])out=polygon(o);
+  else if(t==='combo')out=[field(o,'vl','Назви точок'),field(o,'comboSizes','Висота й радіуси')];
   else if(S3[t])out=[field(o,'vl',t==='sph'?'Назва центра':isMesh(o)?'Назви вершин':'Назви точок')];
   else if(mbVec.isVec(o))out=[
    {key:'names',label:'Назва',on:!!o.vecName&&!o.namesOff,set(v){mbVec.setName(o,v)}},
