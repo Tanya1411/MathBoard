@@ -148,7 +148,7 @@ await grade({[F]:[2,5]},{work:'1'.repeat(64)});assert.equal(waiting().length,1);
 await call({action:'remind-set',teacherToken,leads:[60],names:false,again:false});assert.deepEqual(waiting(),[]);
 await call({action:'remind-set',teacherToken,leads:[60],names:false});assert.equal((await read()).again,false);assert.equal((await grade({[F]:[2,5]},{work:'2'.repeat(64)})).again,0);
 await call({action:'remind-set',teacherToken,leads:[60],names:false,again:'так'},400);await call({action:'remind-set',teacherToken,leads:[60],names:false,again:true});
-await grade({[F]:[2,5]},{work:'3'.repeat(64)});await call({action:'remind-unlink',teacherToken,sid:a});assert.deepEqual(waiting(),[]);
+await grade({[F]:[2,5]},{work:'3'.repeat(64)});await call({action:'remind-link',teacherToken,sid:a,parent:true});await call({action:'remind-unlink',teacherToken,sid:a,parent:true});assert.equal(waiting().length,1,'parents leaving change nothing for the pupil');await call({action:'remind-unlink',teacherToken,sid:a});assert.deepEqual(waiting(),[]);
 await call({action:'remind-off',teacherToken});assert.equal(home().storage.map.size,0);assert.equal(home().storage.alarm,0);
 Date.now=clock;
 console.log('Mistakes come back: choice of tasks, time, repeats, graded work, failures, switching off and removal work.');

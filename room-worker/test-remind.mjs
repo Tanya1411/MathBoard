@@ -205,6 +205,30 @@ assert.equal((await call({action:'remind-answer',teacherToken,id:group[0].id,yes
 await press(1,'t:'+mark2+':1:2');await press(1,'мотлох');await press(1,own2,'group');await press(1,'d:'+mark2+':'+at('2027-02-03T19:00')+':2027-99-99');
 await call({action:'remind-unlink',teacherToken,sid:b});
 
+// Parents have a link of their own: only summaries come there, and the pupil does not get them.
+const family=token((await call({action:'remind-link',teacherToken,sid:a,parent:true})).url);
+assert.notEqual(family,token((await call({action:'remind-link',teacherToken,sid:a})).url));
+answer=await say(20,'/start '+family);assert.match(answer.text,/підсумок/);assert.doesNotMatch(answer.text,/Наступне заняття|\/move/);
+assert.deepEqual((await read()).parents,{[a]:{n:1,told:0}});assert.equal((await read()).links[a],1);
+const brief={action:'remind-summary',teacherToken,sid:a,at:Math.floor(time/MIN),text:'Підсумок заняття\n\n📘 Тема:  Різниця \t квадратів\n\n\n\n📝 Домашнє: № 5'};
+sent=[];assert.deepEqual(await call(brief),{sent:1,failed:0});assert.deepEqual(sent,[[20,'Підсумок заняття\n\n📘 Тема: Різниця квадратів\n\n📝 Домашнє: № 5']]);
+assert.equal((await read()).parents[a].told,brief.at);
+assert.ok(!JSON.stringify([...objects].filter(([id])=>id.startsWith('remind')).map(([,o])=>[...o.storage.map])).includes('квадратів'),'the text is not kept');
+await call({...brief,text:' \n '},400);await call({...brief,at:0},400);await call({...brief,sid:b},404);await call({...brief,teacherToken:undefined},401);
+// No reminders, homework, payments or moves for parents.
+sent=[];
+await plan2([[0,at('2027-02-10T16:00'),60]]);assert.ok((await until('2027-02-10T15:00')).every(([c])=>c!==20));
+sent=[];await call({action:'remind-homework',teacherToken,sid:a,id:mark('c'),title:'Дроби'});await call({action:'remind-pay',teacherToken,sid:a,sum:5});assert.ok(sent.length&&sent.every(([c])=>c!==20));
+assert.match((await say(20,'/move')).text,/лише нагадує/);
+// An outage does not count as sent; a parent who blocked the bot is forgotten, the pupil stays.
+fate={20:'down'};assert.deepEqual(await call({...brief,at:brief.at+1}),{sent:0,failed:1});assert.equal((await read()).parents[a].told,brief.at);
+fate={20:'blocked'};assert.deepEqual(await call(brief),{sent:0,failed:0});fate={};assert.equal((await read()).parents[a].n,0);assert.equal((await read()).links[a],1);
+// One chat may hold both links; /stop and unlinking work for each.
+await say(1,'/start '+family);assert.equal((await read()).parents[a].n,1);
+await call({action:'remind-unlink',teacherToken,sid:a,parent:true});assert.deepEqual([(await read()).parents,(await read()).links[a]],[{},1]);
+assert.match((await say(20,'/start '+family)).text,/не діє/);
+const family2=token((await call({action:'remind-link',teacherToken,sid:a,parent:true})).url);await say(20,'/start '+family2);await say(20,'/stop');assert.equal((await read()).parents[a].n,0);await say(20,'/start '+family2);
+
 // Another teacher sees nothing of this; turning reminders off leaves nothing behind.
 const other='two';assert.equal((await call({action:'remind-read',teacherToken:other})).active,false);
 await call({action:'remind-unlink',teacherToken:other,sid:a});assert.equal((await call({action:'remind-read',teacherToken})).links[a],1);

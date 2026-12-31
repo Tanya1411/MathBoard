@@ -73,6 +73,20 @@ try:
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             seen.add(turn(page, lambda name: True))
         assert len(seen) == 7
+
+        # Another topic: it opens by its own link, and its formulas fit a narrow phone.
+        page.emulate_media(reduced_motion="reduce")
+        page.goto(base + "/kartky.html#fractions")
+        page.wait_for_selector("[data-topic=fractions][aria-pressed=true]")
+        page.click("[data-way=direct]")
+        for topic in ("fractions", "powers"):
+            page.click(f"[data-topic={topic}]")
+            for n in range(8):
+                turn(page, lambda name: True) if n else page.click(".mbfc-card")
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                if not n:
+                    shot(page, "phone-" + topic)
+                    page.click(".mbfc-yes")
         ctx.close()
 
         # The window on the board: for the teacher with a link, for a pupil without it.

@@ -139,6 +139,31 @@ export function unveil(sent,base){
  if(b.imgs)for(const o of b.pages.flat())if(o.type==='img'&&hidden.has(o._id)&&b.imgs[o.iid]!==undefined){(d.imgs||={});d.imgs[o.iid]=b.imgs[o.iid]}
  return JSON.stringify(d);
 }
+// Exercises a pupil answers on a locked page: kind → has nothing but the answer changed?
+const rest=(o,keys)=>{const {...own}=o;for(const k of keys)delete own[k];return JSON.stringify(Object.keys(own).sort().map(k=>[k,own[k]]))};
+const onlyAnswer=(keys,fits)=>(a,b)=>rest(a,keys)===rest(b,keys)&&fits(b);
+const numbers=v=>Array.isArray(v)&&v.length<=30&&v.every(n=>Number.isInteger(n)&&n>0&&n<=30);
+const flag=v=>v===undefined||typeof v==='boolean';
+const typed=r=>r&&typeof r==='object'&&typeof r.expr==='string'&&r.expr.length<=180&&Object.keys(r).every(k=>k==='expr'||k==='own'&&r.own===true||k==='reason'&&typeof r.reason==='string'&&r.reason.length<=160);
+const ANSWERS={
+ // A solution line by line: the first line is the task, and the card grows with the lines.
+ steps113:(a,b)=>{
+  const x=a.steps113,y=b.steps113,rows=y?.rows;
+  return rest(a,['steps113','b'])===rest(b,['steps113','b'])&&x?.rows?.length>0&&Array.isArray(rows)&&rows.length>0&&rows.length<=20&&rows.every(typed)
+   &&rest(x,['rows'])===rest(y,['rows'])&&same(x.rows[0],rows[0])&&Number.isFinite(b.b?.x)&&Number.isFinite(b.b?.y)&&Object.keys(b.b).length===2;
+ },
+ 'find-error':onlyAnswer(['errorPicks'],o=>numbers(o.errorPicks)),
+ 'order-steps':onlyAnswer(['orderRows','orderChecked','orderTouched'],o=>numbers(o.orderRows)&&flag(o.orderChecked)&&flag(o.orderTouched))
+};
+// Objects that only the lock of their page protects and in which only the answer is new.
+export function exercisesAnswered(before,after){
+ if(before===after||!marked(before))return [];
+ const a=JSON.parse(before),now=new Map();JSON.parse(after).pages.forEach((page,i)=>{for(const o of page)now.set(o._id,[i,o])});
+ return a.pages.flatMap((page,i)=>!isLocked(a,i)?[]:page.filter(o=>{
+  const [at,next]=now.get(o._id)||[];
+  return at===i&&o.type==='model'&&o.studentLocked!==true&&Object.hasOwn(ANSWERS,o.kind)&&ANSWERS[o.kind](o,next);
+ }).map(o=>o._id));
+}
 // Objects a pupil may look at but not change: marked one by one, or everything on a locked page
 // except what pupils wrote there themselves.
 export function lockedObjects(raw){
