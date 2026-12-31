@@ -167,6 +167,11 @@ async function warmup(key=''){
   if(box?.open)box.close();
  }catch(e){say();fail(e)}
 }
+// For the summary of a lesson: what the pupil has handed in since the last one, weak topics and homework given meanwhile.
+async function results({name,since,from,to}){
+ const {pupils:rows,works}=await call('list'),p=rows.find(r=>r.key===warmMemory()[name])||rows.find(r=>r.key===name.trim().toLocaleLowerCase('uk'));
+ return {done:p?p.works.filter(w=>w.at>=since).reverse():[],weak:p?window.mbTopicTasks.warmup(p.topics).weak.map(w=>w.title):[],given:works.filter(w=>w.created>=from&&w.created<to).map(w=>w.title)};
+}
 function topicBars(topics){
  return $('ul',{className:'mbh-topics'},...Object.entries(topics).sort((a,b)=>a[1][0]/a[1][1]-b[1][0]/b[1][1]).map(([name,[right,total]])=>{
   const p=share(right,total),bar=$('i');bar.style.setProperty('--part',p+'%');bar.className=p>=80?'good':p>=50?'fair':'weak';
@@ -270,5 +275,5 @@ const css=`
 #mb-homework .mbh-note:empty{display:none}
 #mb-homework .mbh-note{color:var(--ink);font-weight:600}
 #mb-homework :focus-visible{outline:2px solid var(--accent);outline-offset:2px}`;
-window.mbHomework={open:()=>open('works'),create,exam,warmup,grade,topicSelect};
+window.mbHomework={open:()=>open('works'),create,exam,warmup,grade,results,topicSelect};
 })();

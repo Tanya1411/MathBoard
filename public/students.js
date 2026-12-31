@@ -2,7 +2,7 @@
    Data stays in this browser and, after Google sign-in, in one private file on the teacher's own Drive.
    Nothing here is sent to the MathBoard server, to rooms or into lesson files, except the random id
    of an entry when the teacher opens its lasting board, and, once Telegram reminders are connected, the
-   times of coming lessons. An entry may be one pupil or a whole group. A group either pays as one entry
+   times of coming lessons; a summary for parents only passes through it. An entry may be one pupil or a whole group. A group either pays as one entry
    or has members from the same list, and then every member pays the price of the lesson separately. */
 (()=>{'use strict';
 const KINDS=['students','lessons','payments'];
@@ -291,6 +291,7 @@ function updateReminders(){
    refreshView();if(moved)return;
   }
   for(const sid of Object.keys(remind.links))if(data.students.get(sid)?.del){await remindCall('unlink',{sid});delete remind.links[sid];}
+  for(const sid of Object.keys(remind.parents||{}))if(data.students.get(sid)?.del){await remindCall('unlink',{sid,parent:true});delete remind.parents[sid];}
   if(!data.students.size)return;
   const plan={...reminderPlan(data,localDay(new Date()),remind.names),zone:Intl.DateTimeFormat().resolvedOptions().timeZone||'Europe/Kyiv'};
   const mark=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(plan)))),x=>x.toString(16).padStart(2,'0')).join('');
@@ -305,6 +306,7 @@ function updateReminders(){
 }
 const remindFail=e=>window.mbDialogs.alert(e?.limit?'Досягнуто ліміту підключень до Telegram. Від’єднайте зайві.':e?.code===503?'Telegram зараз не відповідає. Спробуйте за хвилину.':e?.code===429?'Забагато повідомлень або підключень. Спробуйте за годину.':e?.code===404?'Telegram цього учня вже від’єднано.':e?.name==='TypeError'||e?.name==='TimeoutError'?'Немає зв’язку із сервером. Спробуйте ще раз.':e?.message||'Не вдалося виконати дію.',{support:e?.limit});
 const linkedCount=sid=>remindAccount===account&&remind?.links?.[sid]||0;
+const parentsOf=sid=>remindAccount===account&&remind?.parents?.[sid]||{n:0,told:0};
 
 /* ---------- Homework handed in on lasting boards ---------- */
 // Kept by the server until the teacher has looked, so it is here also without Telegram.
@@ -335,7 +337,7 @@ window.addEventListener('mb-handed',()=>void readHanded());
 const requests=()=>remindAccount===account&&remind?.active?(remind.requests||[]).filter(m=>!m.yes&&data.students.get(m.gid)&&!data.students.get(m.gid).del):[];
 let shownRequests='';
 function paintRequests(){
- const list=requests(),n=list.length+handed.length,ids=[...list,...handed].map(m=>m.id).join(),b=document.getElementById('mb-students-open');
+ const list=requests(),n=list.length+handed.length,ids=[...list,...handed].map(m=>m.id).join()+Object.entries(remind?.parents||{}).map(([sid,p])=>account+sid+p.told).join(),b=document.getElementById('mb-students-open');
  if(ids!==shownRequests){shownRequests=ids;if(view==='week')refreshView();}
  if(!b)return;
  b.textContent=n?'Учні · '+n:'Учні';b.title=[list.length&&'Просять перенести заняття: '+list.length,handed.length&&'Здано домашніх: '+handed.length].filter(Boolean).join('. ')||'Учні, розклад і оплати';b.toggleAttribute('data-asked',n>0);
@@ -467,7 +469,7 @@ function remindView(){
   h('label',{class:'st-check'},toggle('moves'),h('span',{text:'Учні й батьки можуть попросити перенести заняття'})),
   h('label',{class:'st-check'},toggle('names'),h('span',{text:'Писати мені імена учнів (тоді їх зберігатиме й сервер дошки)'})),
   h('strong',{text:'Учні та батьки'}),
-  h('small',{text:'Надішліть учневі його посилання. Він відкриє його в Telegram і натисне «Почати». Те саме посилання підходить батькам і всій групі.'}),
+  h('small',{text:'Надішліть учневі його посилання. Він відкриє його в Telegram і натисне «Почати». Те саме посилання підходить усій групі. За посиланням для батьків приходять лише підсумки занять.'}),
   list.length?h('div',{class:'st-people'},list.map(s=>{
    const n=linkedCount(s.id),field=h('input',{readonly:true,hidden:true,'aria-label':'Посилання на бота: '+s.name,onclick:()=>field.select()});
    return h('section',{class:'st-remind-row'},h('span',{class:'st-name',text:s.name}),h('span',{class:'st-chip'+(n?' st-paid':''),text:n?'✓ Підключено: '+n:'Не підключено'}),
@@ -475,7 +477,8 @@ function remindView(){
      const {url}=await remindCall('link',{sid:s.id});remind.active=true;remind.links[s.id]??=0;void updateReminders();
      field.value=url;try{await navigator.clipboard.writeText(url);b.textContent='Скопійовано';}catch{field.hidden=false;field.focus();field.select();}
     },n?'':'st-main',{'aria-label':'Скопіювати посилання: '+s.name}),
-    n>0&&remindButton('Від’єднати',async()=>{if(!await window.mbDialogs.confirm('Від’єднати Telegram: «'+s.name+'»? Старе посилання теж перестане діяти.'))return;await remindCall('unlink',{sid:s.id});await reloadReminders();},'',{'aria-label':'Від’єднати: '+s.name}),field);
+    n>0&&remindButton('Від’єднати',async()=>{if(!await window.mbDialogs.confirm('Від’єднати Telegram: «'+s.name+'»? Старе посилання теж перестане діяти.'))return;await remindCall('unlink',{sid:s.id});await reloadReminders();},'',{'aria-label':'Від’єднати: '+s.name}),
+    remind.parents&&parentLink(s),parentsOf(s.id).n>0&&remindButton('Від’єднати батьків: '+parentsOf(s.id).n,async()=>{if(!await window.mbDialogs.confirm('Від’єднати батьків: «'+s.name+'»? Їхнє посилання теж перестане діяти.'))return;await remindCall('unlink',{sid:s.id,parent:true});await reloadReminders();},'',{'aria-label':'Від’єднати батьків: '+s.name}),field);
   })):h('p',{class:'st-empty',text:'Спершу додайте учня у вкладці «Учні та оплати».'}),
   h('div',{class:'st-row st-actions'},remindButton('Оновити',reloadReminders),remind.active&&remindButton('Вимкнути всі нагадування',async()=>{
    if(!await window.mbDialogs.confirm('Вимкнути нагадування для вас і всіх учнів? Щоб увімкнути їх знову, доведеться надіслати нові посилання.'))return;await remindCall('off');await reloadReminders();},'st-danger'))];
@@ -484,6 +487,105 @@ async function loadRemindView(){
  if(signedIn()&&driveReady()){try{await readReminders();}catch(e){remindError=e?.message||'error';}}
  paintRemindTab();if(view==='remind')render();
 }
+/* ---------- Summary of a lesson for parents ---------- */
+// The board proposes what it knows, the teacher edits it and sends. Without Telegram the same text can be copied.
+let summary=null;
+const PARTS=[['topic','Тема','📘 Тема',200],['well','Що вийшло','✅ Що вийшло',800],['repeat','Що повторити','🔁 Що повторити',800],['homework','Домашнє','📝 Домашнє',800]];
+const startOf=l=>new Date(l.date+'T'+l.time).getTime();
+const summaryDay=l=>dayDate(l.date).toLocaleDateString('uk-UA',{day:'numeric',month:'long'});
+const told=l=>{const at=Math.floor(startOf(l)/60000),sids=payers(data,l).sids;return sids.length>0&&sids.every(sid=>parentsOf(sid).told>=at);};
+function summaryText(s){
+ const parts=PARTS.map(([key,,title])=>[title,s[key].trim()]).filter(([,v])=>v);if(!parts.length)return '';
+ return ['Підсумок заняття, '+summaryDay(s.lesson)+(s.name.trim()?'\n'+s.name.trim():''),...parts.map(([title,v])=>title+(v.includes('\n')?':\n':': ')+v)].join('\n\n');
+}
+function startSummary(l,sid='',old=null){
+ const {group,sids}=payers(data,l),known=sids.filter(id=>{const s=data.students.get(id);return s&&!s.del;});if(!known.length)return;
+ const who=known.includes(sid)?sid:known[0],s=data.students.get(who);
+ // The topic and the homework are the same for the whole group; the rest belongs to one pupil.
+ const kept=old?{topic:old.topic,homework:old.homework}:{topic:l.topic||'',homework:''};
+ summary={lesson:l,sid:who,sids:known,group,name:s.name,well:'',repeat:'',...kept,typed:new Set(old?['topic','homework'].filter(k=>old.typed.has(k)):l.topic?['topic']:[]),back:old?.back||view,note:''};
+ view='summary';render();dialog.querySelector('[data-st-body]').scrollTop=0;void fillSummary(summary);
+}
+async function fillSummary(now){
+ const l=now.lesson,start=startOf(l),well=[],repeat=new Set(),homework=[];
+ const show=()=>{
+  if(summary!==now)return;
+  for(const [key,value] of [['topic',topic],['well',well.join('\n')],['repeat',[...repeat].join('\n')],['homework',homework.join('\n')]]){
+   if(now.typed.has(key)||!value)continue;
+   now[key]=value;const box=dialog?.querySelector('[data-part='+key+']');if(box&&view==='summary')box.value=value;
+  }
+ };
+ let topic='';
+ // The lasting board of this very pupil or group, whichever board is open now.
+ const readBoard=async()=>{
+  const here=boards()?.sid?.()===l.sid;if(!here&&!(boards()?.read&&signedIn()&&data.students.get(l.sid)?.board))return;
+  const saved=await boards().read(l.sid),facts=saved&&window.mbLessonFacts?.(saved.raw,saved.page);if(!facts)return;
+  topic=facts.title;if(facts.homework)homework.push('На дошці: '+facts.homework);
+  if(facts.stages.length)well.unshift('На занятті: '+facts.stages.join(', ').toLocaleLowerCase('uk'));
+  // On the board of a group nobody knows whose answers these are.
+  if(!now.group){well.splice(facts.stages.length?1:0,0,...facts.results);for(const t of facts.weak)repeat.add(t);}
+  show();
+ };
+ const fail=e=>console.warn('MathBoard summary:',e?.message),tools=signedIn()&&window.mbHomework;
+ await Promise.all([readBoard().catch(fail),
+  tools&&(async()=>{
+   const before=occurrences(data,addDays(l.date,-60),l.date).filter(x=>x.sid===l.sid&&startOf(x)<start).at(-1),next=occurrences(data,l.date,l.date).find(x=>x.sid!==l.sid&&startOf(x)>start);
+   const d=await tools.results({name:data.students.get(now.sid).name,since:before?startOf(before):start-14*DAY,from:start-15*60000,to:next?startOf(next):start+DAY});
+   if(!now.group)for(const w of handed.filter(w=>w.sid===l.sid&&(!before||w.at>=startOf(before))))well.push('Домашнє на дошці здано'+(w.title?': '+w.title:''));
+   for(const w of d.done)well.push((w.title==='Домашнє, оцінене вчителем'?'Домашнє':'«'+w.title+'»')+': правильно '+w.right+' з '+w.total+(w.wait?', ще перевіряється: '+w.wait:''));
+   for(const title of d.weak.slice(0,3))repeat.add(title);
+   for(const title of d.given)homework.push('«'+title+'»');
+   show();
+  })().catch(fail),
+  tools&&driveReady()&&loadSummaryPeople(now)]);
+}
+async function loadSummaryPeople(now){
+ try{await readReminders();now.failed=false;}catch{now.failed=true;}
+ if(summary===now&&view==='summary')dialog.querySelector('[data-send]')?.replaceWith(summarySend());
+}
+function parentLink(s,cls=''){
+ const field=h('input',{readonly:true,hidden:true,'aria-label':'Посилання для батьків: '+s.name,onclick:()=>field.select()});
+ return [remindButton('Посилання для батьків',async b=>{
+  const {url}=await remindCall('link',{sid:s.id,parent:true});remind.active=true;(remind.parents??={})[s.id]??={n:0,told:0};void updateReminders();
+  field.value=url;try{await navigator.clipboard.writeText(url);b.textContent='Посилання скопійовано';}catch{field.hidden=false;field.focus();field.select();}
+ },cls,{'aria-label':'Скопіювати посилання для батьків: '+s.name}),field];
+}
+// Kept apart from the fields, so that news from the server never touches what is being typed.
+function summarySend(){
+ const now=summary,s=data.students.get(now.sid),{n,told:last}=parentsOf(now.sid),at=Math.floor(startOf(now.lesson)/60000),ready=signedIn()&&driveReady(),loaded=remindAccount===account&&!!remind?.leads.length;
+ const box=h('div',{'data-send':true,class:'st-send'}),again=()=>box.isConnected&&box.replaceWith(summarySend());
+ const text=()=>{const v=summaryText(now);if(!v)void window.mbDialogs.alert('Впишіть хоча б тему або домашнє.');return v;};
+ const copy=button('Скопіювати текст',async()=>{const v=text();if(!v)return;try{await navigator.clipboard.writeText(v);copy.textContent='Скопійовано';}catch{await window.mbDialogs.alert('Браузер не дозволив скопіювати текст.');}});
+ const back=button('Назад',()=>{view=now.back;summary=null;render();});
+ const bot=loaded&&remind.bot.name&&remind.parents;
+ let main=null,note=now.note;
+ if(!ready){main=button('Увійти через Google',()=>withDrive(()=>{open();summary=now;view='summary';render();void fillSummary(now);}),'st-main');note='Щоб надіслати підсумок у Telegram, увійдіть через Google. Текст можна скопіювати й без входу.';}
+ else if(!loaded)note=now.failed?'Немає зв’язку із сервером. Текст можна скопіювати й надіслати самостійно.':'Перевіряємо, чи підключено батьків…';
+ else if(!bot)note='Бот у Telegram зараз недоступний. Текст можна скопіювати й надіслати самостійно.';
+ else if(!n)note='Батьків ще не підключено. Надішліть їм посилання: вони відкриють його в Telegram і натиснуть «Почати». Учень підсумків не отримує.';
+ else{
+  note||=last>=at?'✓ Підсумок цього заняття вже надіслано.':'Отримають: '+n+'. Учень підсумків не отримує.';
+  main=remindButton(last>=at?'Надіслати ще раз':'Надіслати батькам',async()=>{
+   const v=text();if(!v)return;
+   const {sent,failed}=await remindCall('summary',{sid:now.sid,at,text:v});
+   if(sent)remind.parents[now.sid]={n,told:Math.max(last,at)};
+   now.note=sent?'✓ Надіслано: '+sent+(failed?'. Не доставлено: '+failed:'')+'.':'Не доставлено. Можливо, батьки вимкнули бота.';again();
+  },'st-main');
+ }
+ box.append(h('small',{role:'status',text:note}),h('div',{class:'st-row st-actions'},main,bot&&!n&&parentLink(s,'st-main'),copy,back));return box;
+}
+function summaryView(){
+ const now=summary,input=(key,label,node)=>{node.value=now[key];node.oninput=()=>{now[key]=node.value;now.typed.add(key);};return field(label,node);};
+ return [h('div',{class:'st-form st-summary'},h('strong',{text:'Підсумок для батьків'}),h('small',{text:summaryDay(now.lesson)+', '+now.lesson.time+'. Перевірте текст: частину дошка заповнює сама.'}),
+  now.group&&h('div',{class:'st-chips',role:'group','aria-label':'Про кого підсумок'},now.sids.map(id=>button(data.students.get(id).name,()=>{if(id!==now.sid)startSummary(now.lesson,id,now);},'st-chip',{'aria-pressed':String(id===now.sid)}))),
+  input('name','Ім’я в повідомленні',h('input',{maxlength:80,autocomplete:'off'})),
+  PARTS.map(([key,label,,max])=>input(key,label,key==='topic'?h('input',{maxlength:max,autocomplete:'off','data-part':key}):h('textarea',{maxlength:max,rows:2,'data-part':key}))),
+  summarySend())];
+}
+function summaryButton(l,cls='',sid=''){
+ return button(told(l)?'✓ Підсумок':'Підсумок батькам',()=>startSummary(l,sid),cls,{title:told(l)?'Підсумок уже надіслано':'Надіслати батькам тему, результат і домашнє'});
+}
+
 function payReminder(s,debt){
  return debt>0&&linkedCount(s.id)>0&&signedIn()&&remindButton('Нагадати про оплату',async b=>{
   if(!await window.mbDialogs.confirm('Надіслати в Telegram «'+s.name+'» нагадування про оплату '+money(debt)+'?'))return;
@@ -517,7 +619,8 @@ function weekView(){
     button('',()=>editLesson(l),'st-open',{'aria-label':'Змінити: '+names.get(l.sid)+', '+l.time}),
     h('b',{text:l.time+'–'+endTime(l.time,l.min)}),h('span',{class:'st-name',text:(l.rule?'↻ ':'')+names.get(l.sid)}),
     l.topic&&h('small',{text:l.topic}),h('div',{class:'st-row'},h('span',{text:l.price?money(l.price)+(l.group?' × '+l.parts.length:''):'Без оплати'}),!l.group&&paidButton(l,l.parts[0])),
-    l.group&&l.price>0&&h('div',{class:'st-row st-members'},l.parts.map(p=>paidButton(l,p,names.get(p.sid)))),day===now&&known.has(l.sid)&&startButton(known.get(l.sid),'st-main st-start')))));
+    l.group&&l.price>0&&h('div',{class:'st-row st-members'},l.parts.map(p=>paidButton(l,p,names.get(p.sid)))),day===now&&known.has(l.sid)&&startButton(known.get(l.sid),'st-main st-start'),
+    l.held&&day>=addDays(now,-1)&&known.has(l.sid)&&l.parts.length>0&&summaryButton(l,'st-start')))));
  }
  return [...handedRows(),...requestRows(),h('div',{class:'st-bar'},button('‹',go(-7),'',{'aria-label':'Попередній тиждень'}),h('strong',{text:shortDay(shownWeek)+' – '+shortDay(end)}),button('›',go(7),'',{'aria-label':'Наступний тиждень'}),
   shownWeek!==weekStart(now)&&button('Сьогодні',()=>{shownWeek=weekStart(today());render();}),
@@ -558,7 +661,7 @@ function memberBox(s){
 }
 function studentDetails(s,b){
  const grouped=activeMembers(s,today()).length>0;
- const p=b.people.get(s.id),mine=b.lessons.filter(l=>l.sid===s.id||l.parts.some(x=>x.sid===s.id)),next=mine.find(l=>!l.held);
+ const p=b.people.get(s.id),mine=b.lessons.filter(l=>l.sid===s.id||l.parts.some(x=>x.sid===s.id)),next=mine.find(l=>!l.held),held=mine.filter(l=>l.held&&l.parts.some(x=>x.sid===s.id)).at(-1);
  const saveField=(key,input,read)=>{input.onchange=()=>{const value=read(input.value);if(value===''&&key==='name'){input.value=s.name;return;}change(d=>put(d,'students',{...d.students.get(s.id),[key]:value}));render();};return input;};
  const amount=h('input',{type:'number',min:1,max:10000000,step:1,required:true,inputmode:'numeric',value:String(p.debt||s.price||''),placeholder:'Сума, ₴','aria-label':'Сума оплати, ₴'});
  const when=h('input',{type:'date',value:today(),required:true,'aria-label':'Дата оплати'});
@@ -567,6 +670,7 @@ function studentDetails(s,b){
   boards()&&linkRow(s),
   (!grouped||p.debt>0)&&h('form',{class:'st-pay',onsubmit:e=>{e.preventDefault();change(d=>put(d,'payments',{id:uid(),sid:s.id,date:when.value,amount:Number(amount.value),lid:''}));render();}},amount,when,h('button',{type:'submit',class:'st-main',text:'Записати оплату'}),payReminder(s,p.debt)),
   h('div',{class:'st-row'},h('span',{text:next?'Наступне заняття: '+dayTitle(next.date)+', '+next.time:'Занять не заплановано'}),button('+ Заняття',()=>startLesson(today(),s.id))),
+  !grouped&&held&&h('div',{class:'st-row'},h('span',{text:'Останнє заняття: '+dayTitle(held.date)+', '+held.time}),summaryButton(held,'',s.id)),
   memberBox(s),
   h('div',{class:'st-grid'},
    field('Ім’я або назва групи',saveField('name',h('input',{value:s.name,maxlength:80}),v=>line(v,80))),
@@ -661,11 +765,11 @@ function render(){
  if(!dialog?.open)return;
  for(const b of dialog.querySelectorAll('[data-st-tab]'))b.setAttribute('aria-pressed',String(b.dataset.stTab===(['people','remind'].includes(view)?view:'week')));
  const body=dialog.querySelector('[data-st-body]'),scroll=body.scrollTop;
- body.replaceChildren(...(view==='form'?formView():view==='people'?peopleView():view==='remind'?remindView():weekView()).flat());
+ body.replaceChildren(...(view==='form'?formView():view==='summary'?summaryView():view==='people'?peopleView():view==='remind'?remindView():weekView()).flat());
  if(view!=='form')body.scrollTop=scroll;paintSync();
 }
 // A background sync must not wipe what the teacher is typing.
-function refreshView(){if(view!=='form'&&!dialog?.querySelector('[data-st-body]')?.contains(document.activeElement?.closest?.('input')))render();}
+function refreshView(){if(!['form','summary'].includes(view)&&!dialog?.querySelector('[data-st-body]')?.contains(document.activeElement?.closest?.('input')))render();}
 // On a phone the week is a list, so start from today.
 function showToday(){const day=dialog.querySelector('.st-today'),body=dialog.querySelector('[data-st-body]');if(day&&matchMedia('(max-width:900px)').matches)body.scrollTop+=day.getBoundingClientRect().top-body.getBoundingClientRect().top-8;}
 function open(){
@@ -697,6 +801,7 @@ function style(){
 #mb-students .st-danger{border-color:#dc6262}#mb-students .st-x{width:40px;padding:0;font-size:20px}
 #mb-students .st-link{min-height:24px;padding:0;border:0;text-decoration:underline;font-size:12px;color:var(--accent)}
 #mb-students input:not([type=checkbox]){width:100%;min-width:0;min-height:40px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:inherit;font:16px/1.2 system-ui,sans-serif}
+#mb-students textarea{width:100%;min-height:60px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:inherit;font:16px/1.4 system-ui,sans-serif;resize:vertical;field-sizing:content;max-height:240px}#mb-students textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}#mb-students label textarea{color:var(--ink)}#mb-students .st-summary label input{color:var(--ink)}#mb-students .st-send{display:grid;gap:8px}
 #mb-students label{display:grid;gap:4px;font-size:12px;color:var(--muted)}#mb-students label input{color:var(--ink)}
 #mb-students .st-check{display:flex;align-items:center;gap:9px;min-height:40px;font-size:14px;color:inherit}#mb-students .st-check input{width:20px;height:20px;margin:0;accent-color:var(--mm-focus,var(--accent))}
 #mb-students .st-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#mb-students .st-bar .st-main{margin-left:auto}
@@ -776,7 +881,7 @@ async openBoard({id,name},options){
 },
 sendHomework:(sid,row)=>remindCall('homework',{sid,id:row.id,title:row.title})};
 // Back from Telegram: show that the chat is connected.
-document.addEventListener('visibilitychange',()=>{if(document.hidden)return;if(Date.now()-handedRead>60000)void readHanded();if(dialog?.open&&view==='remind')void loadRemindView();else if(remindHint()&&signedIn()&&allowed()&&Date.now()-remindRead>60000)scheduleSync(500);});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return;if(Date.now()-handedRead>60000)void readHanded();if(dialog?.open&&view==='remind')void loadRemindView();else if(dialog?.open&&view==='summary'&&signedIn()&&driveReady())void loadSummaryPeople(summary);else if(remindHint()&&signedIn()&&allowed()&&Date.now()-remindRead>60000)scheduleSync(500);});
 load();
 new MutationObserver(install).observe(document.body,{childList:true,attributes:true,attributeFilter:['class']});
 let tries=0;const timer=setInterval(()=>{install();if(document.getElementById('mb-students-open')||++tries>100)clearInterval(timer);},100);

@@ -131,6 +131,7 @@ jobs:
           tests/browser-performance-baseline.py
           tests/browser-replay.py
           tests/browser-remind.py
+          tests/browser-summary.py
           tests/browser-recorder-call.py
           tests/browser-students.py
           tests/browser-drive-folder.py
