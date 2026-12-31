@@ -61,7 +61,7 @@ function putAll(list,text){
 }
 let warming=false;
 function warmButton(){
- const b=$('button',{type:'button',className:'mbtt-warm',textContent:'Розминка зі слабких тем',title:'Поставити на дошку 3–5 задач із тем, де в домашніх найбільше помилок'});
+ const b=$('button',{type:'button',className:'mbtt-warm',textContent:'Розминка зі слабких тем',title:'Поставити на дошку 3–5 задач із тем, де в домашніх і вправах найбільше помилок'});
  b.onclick=async()=>{if(warming)return;warming=true;b.disabled=true;status('');try{await window.mbHomework.warmup()}finally{warming=false;b.disabled=false}};
  return b;
 }

@@ -153,7 +153,7 @@ const ANSWERS={
    &&rest(x,['rows'])===rest(y,['rows'])&&same(x.rows[0],rows[0])&&Number.isFinite(b.b?.x)&&Number.isFinite(b.b?.y)&&Object.keys(b.b).length===2;
  },
  'find-error':onlyAnswer(['errorPicks'],o=>numbers(o.errorPicks)),
- 'order-steps':onlyAnswer(['orderRows','orderChecked','orderTouched'],o=>numbers(o.orderRows)&&flag(o.orderChecked)&&flag(o.orderTouched))
+ 'order-steps':onlyAnswer(['orderRows','orderChecked','orderTouched','orderMissed'],o=>numbers(o.orderRows)&&flag(o.orderChecked)&&flag(o.orderTouched)&&flag(o.orderMissed))
 };
 // The answer typed under a ready task.
 const REPLY=onlyAnswer(['mbTaskReply'],o=>o.mbTaskReply===undefined||typeof o.mbTaskReply==='string'&&o.mbTaskReply.length<=120);
