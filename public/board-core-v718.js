@@ -11515,7 +11515,16 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     window.mbRefCards.draw(c, it.refCard, Math.min(it.a.x, it.b.x), Math.min(it.a.y, it.b.y), Math.max(40, Math.abs(it.b.x - it.a.x)), Math.max(30, Math.abs(it.b.y - it.a.y)), refFormula);
   }
 
-  mb40TeacherRenderers=Object.assign(Object.create(null),{'sticky-note':mb19DrawSticky,'answer-cover':mb19DrawCover,'teacher-stamp':mb19DrawStamp,'trig-circle':mb19DrawTrigCircle,'ref-card':mbDrawRefCard});
+  /* "Find the mistake": the exercises, their picture and the window are in find-error.js */
+  function mbErrorBox(it){
+    return { x: Math.min(it.a.x, it.b.x), y: Math.min(it.a.y, it.b.y), w: Math.max(40, Math.abs(it.b.x - it.a.x)), h: Math.max(30, Math.abs(it.b.y - it.a.y)) };
+  }
+  function mbDrawFindError(c, it){
+    var b = mbErrorBox(it);
+    window.mbFindError.draw(c, it.errorTask, it.errorPicks, b.x, b.y, b.w, b.h, refFormula, !window.mbPupil && !NOUI);
+  }
+
+  mb40TeacherRenderers=Object.assign(Object.create(null),{'sticky-note':mb19DrawSticky,'answer-cover':mb19DrawCover,'teacher-stamp':mb19DrawStamp,'trig-circle':mb19DrawTrigCircle,'ref-card':mbDrawRefCard,'find-error':mbDrawFindError});
   var prevDrawItem19 = drawItem;
   drawItem = function(c, it){
     if (it && it.type === 'model') {
@@ -11524,6 +11533,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
       if (it.kind === 'trig-circle')   return mb19DrawTrigCircle(c, it);
       if (it.kind === 'teacher-stamp') return mb19DrawStamp(c, it);
       if (it.kind === 'ref-card')      return mbDrawRefCard(c, it);
+      if (it.kind === 'find-error')    return mbDrawFindError(c, it);
     }
     return prevDrawItem19.apply(this, arguments);
   };
@@ -11771,6 +11781,58 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     }
   });
 
+  /* A tap on a line of a "find the mistake" exercise. A press that moves drags the exercise as usual.
+     The round number of a line answers to the pen and the marker too, so a pupil need not change the tool. */
+  var errorTap = null;
+  function errorLineAt(p){
+    for (var i = items.length - 1; i >= 0; i--) {
+      var it = items[i];
+      if (layerHidden(it)) continue;
+      if (it.type === 'model' && it.kind === 'find-error') {
+        var b = mbErrorBox(it);
+        if (p.x < b.x || p.x > b.x + b.w || p.y < b.y || p.y > b.y + b.h) continue;
+        var line = mb65Locked(it) ? null : window.mbFindError.lineAt(ctx, it.errorTask, b, p, refFormula, !window.mbPupil && !!it.errorPicks?.length);
+        return line && { it: it, n: line.n, mark: line.mark };
+      }
+      if (mb664Opaque(it)) {
+        var o = mb664OpaqueBounds(it);
+        if (p.x >= o.x && p.x <= o.x + o.w && p.y >= o.y && p.y <= o.y + o.h) return null;
+      }
+    }
+    return null;
+  }
+  window.addEventListener('pointerdown', function(e){
+    if (errorTap) { errorTap = null; return; } // a second finger moves the page
+    if (e.target !== cv || e.button !== 0 || !e.isPrimary || spaceHeld) return;
+    var watching = new URLSearchParams(location.search).has('mbOnlineRoom') && window.mbRoomAccess?.().canEdit !== true;
+    if (watching || NOUI) return;
+    var free = handMode || tool === 'select', writes = !handMode && (tool === 'pen' || tool === 'marker');
+    if (!free && !writes) return;
+    var line = errorLineAt(pos(e, false));
+    if (!line || writes && !line.mark) return;
+    errorTap = { id: e.pointerId, x: e.clientX, y: e.clientY, it: line.it, page: items, n: line.n };
+    if (writes) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+  window.addEventListener('pointercancel', function(){ errorTap = null; }, true);
+  window.addEventListener('pointerup', function(e){
+    var tap = errorTap;
+    if (!tap || tap.id !== e.pointerId) return;
+    errorTap = null;
+    if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 8) return;
+    // After the board has finished its own work with this press. A shared board may have replaced the object by then.
+    setTimeout(function(){
+      if (items !== tap.page && !tap.it._id) return;
+      var it = items.includes(tap.it) ? tap.it : items.find(function(o){ return tap.it._id && o._id === tap.it._id && o.kind === 'find-error'; });
+      var task = it && !mb65Locked(it) && window.mbFindError.find(it.errorTask), next = task && window.mbFindError.pick(task, it.errorPicks, tap.n);
+      if (!next) return;
+      commitHist();
+      it.errorPicks = next;
+      redo = [];
+      draw(); commitHist();
+      window.mathboardRefreshPageStrip?.();
+    });
+  }, true);
+
   /* 4. Auto-Create Coordinate Plane in 1 Click (CleverMaths workflow) */
   function mb19CreatePlane(centerWorld){
     var c = centerWorld || screenToWorld({ x: W / 2, y: H / 2 });
@@ -11905,7 +11967,12 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
 
   // Beside the work already on the board: the first free place of the right, the left and the middle.
   function addRefCard(id){
-    var natural = window.mbRefCards.size(ctx, id, refFormula);
+    return placeCard(window.mbRefCards.size(ctx, id, refFormula), { kind: 'ref-card', refCard: id, layerName: window.mbRefCards.find(id)?.title });
+  }
+  function addFindError(id){
+    return placeCard(window.mbFindError.size(ctx, id, refFormula), { kind: 'find-error', errorTask: id, errorPicks: [], layerName: 'Знайди помилку' });
+  }
+  function placeCard(natural, fields){
     if (!natural) return null;
     commitText(); commitHist();
     var k = Math.min(1.1, (W - 24) / natural.w, (H - 130) / natural.h), w = natural.w * k, h = natural.h * k;
@@ -11918,11 +11985,10 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
       return !taken.some(function(b){ return b[0] < q.b.x && b[2] > q.a.x && b[1] < q.b.y && b[3] > q.a.y; });
     }) || places[0];
     var it = {
-      type: 'model', kind: 'ref-card',
+      type: 'model',
       a: box.a, b: box.b,
       color: '#1d4ed8', size: 2,
-      refCard: id,
-      layerName: window.mbRefCards.find(id).title
+      ...fields
     };
     items.push(it); sel = it; redo = [];
     setTool('select'); draw(); commitHist();
@@ -11938,6 +12004,11 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     var it = { kind: id, refCard: id, trigDeg: 30, a: { x: 0, y: 0 }, b: { x: natural.w, y: natural.h } };
     if (id === 'trig-circle') mb19DrawTrigCircle(c, it); else mbDrawRefCard(c, it);
     c.restore();
+  }
+
+  function previewFindError(c, id, w, h){
+    var natural = window.mbFindError.size(c, id, refFormula), k = Math.min((w - 12) / natural.w, (h - 12) / natural.h);
+    window.mbFindError.draw(c, id, [], (w - natural.w * k) / 2, (h - natural.h * k) / 2, natural.w * k, natural.h * k, refFormula);
   }
 
   function addStamp(stampIdx, atWorld){
@@ -12057,7 +12128,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     return [
       it._id || items.indexOf(it), it.type, it.kind || '', it.color || '',
       !!it.dash, !!it.fill, !!it.vl, !!it.showLengths, !!it.showAngles, !!it.showMarks,
-      !!it.measureCm, !!it.revealed, it.trigDeg ?? '', it.trigShow || '', it.stickyTheme ?? '',
+      !!it.measureCm, !!it.revealed, it.trigDeg ?? '', it.trigShow || '',  it.stickyTheme ?? '',
       it.b ? 1 : 0, it.i ? 1 : 0, it.fs || '', it.expr || '', it.X ?? '', it.Y ?? '',
       inspectorPinned ? 1 : 0
     ].join('|');
@@ -12566,6 +12637,8 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     addRefCard: addRefCard,
     turning: function(){ return directDrag && directDrag.kind === 'trig' ? directDrag.it : null; },
     previewRefCard: previewRefCard,
+    addFindError: addFindError,
+    previewFindError: previewFindError,
     addStamp: addStamp,
     ensurePlane: mb19EnsurePlane,
     addQuickPlane: function(){
