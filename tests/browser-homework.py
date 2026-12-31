@@ -148,6 +148,34 @@ try:
         family.goto(base + "/homework.html#broken")
         family.get_by_text("Посилання неповне").wait_for()
 
+        # Warm-up: one button puts tasks from the weak topic of the only pupil on the page.
+        home.locator("[data-close]").click()
+        on_board = "mbTaskBoard.view().tasks.length"
+        assert board.evaluate(on_board) == 0
+        board.click(".mbtt-warm")
+        board.wait_for_function(on_board + "===3")
+        said = board.locator(".mbtt-status").inner_text()
+        assert "Оля К." in said and "Теорема Піфагора (2 з 3)" in said, said
+        seen = board.evaluate("mbTaskBoard.view().tasks.map(t=>[t.ref,t.y])")
+        assert all(ref.startswith("8|Теорема Піфагора|") for ref, _ in seen) and 0 < seen[0][1] < 300, seen
+        shot(board, "warmup")
+        # With two pupils the teacher chooses; a permanent board remembers the choice.
+        made = exchange({"action": "homework-create", "teacherToken": "fixture", "title": "Вієта", "tasks": [{"text": "x² = 4", "answer": "2", "topic": "Теорема Вієта", "ref": "8|Теорема Вієта|0"}]})["body"]
+        join = exchange({"action": "homework-join", "id": made["id"], "name": "Іван"})["body"]
+        assert exchange({"action": "homework-submit", "id": made["id"], "pupil": join["pupil"], "token": join["token"], "answers": ["5"]})["status"] == 200
+        board.click(".mbtt-warm")
+        home.get_by_role("button", name="Іван").wait_for()
+        shot(board, "warmup-choice")
+        board.evaluate("window.mbLasting={...mbLasting,name:()=>'Ваня, 8 клас'}")
+        home.locator("[data-close]").click()
+        board.click(".mbtt-warm")
+        home.get_by_role("button", name="Іван").click()
+        board.wait_for_function(on_board + "===6")
+        assert not home.is_visible()
+        board.click(".mbtt-warm")
+        board.wait_for_function(on_board + "===9")
+        assert "Іван: Теорема Вієта (0 з 1)" in board.locator(".mbtt-status").inner_text()
+
         # Without a teacher session the board asks to sign in instead of losing the tasks.
         guest = context(320, 640)
         phone_board = guest.new_page()
@@ -157,6 +185,9 @@ try:
         phone_board.click("#mb1708-toolbar [data-menu]")
         phone_board.click("#mb-topic-tasks-btn")
         phone_board.click("[data-homework]")
+        phone_board.locator("#mb-homework .main", has_text="Увійти через Google").wait_for()
+        phone_board.locator("#mb-homework [data-close]").click()
+        phone_board.click(".mbtt-warm")
         phone_board.locator("#mb-homework .main", has_text="Увійти через Google").wait_for()
         shot(phone_board, "guest")
         phone_board.locator("#mb-homework .main").click()
