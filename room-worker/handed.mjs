@@ -5,6 +5,8 @@
 import {veil} from './pages.mjs';
 import {remindHanded} from './remind.mjs';
 import {MAX_PHOTO,MAX_PHOTOS,PHOTO} from './homework.mjs';
+import {missOf} from './again.mjs';
+import checker from '../public/task-check.js';
 export const WORK_ACTIONS=['work-submit','work-seen'];
 // Photos of the pupil's notebook. The room keeps them apart from the board, so they are never sent with it.
 export const PHOTO_ACTIONS=['work-photo-put','work-photo-read','work-photo-delete'];
@@ -22,16 +24,24 @@ function works(d){
  d.pages.forEach((objects,page)=>{
   const m=d.lessonV4?.pages?.[page];if(!m||typeof m!=='object'||m.access==='closed')return;
   const title=typeof m.title==='string'?m.title:'';
-  for(const b of Array.isArray(m.blocks)?m.blocks:[])if(b&&typeof b.name==='string'&&isHomework(b.name)&&(!b.stage||objects.some(o=>o.lessonStage===b.stage)))out.push({key:keyOf(title,b),page,name:b.name,title});
+  for(const b of Array.isArray(m.blocks)?m.blocks:[])if(b&&typeof b.name==='string'&&isHomework(b.name)&&(!b.stage||objects.some(o=>o.lessonStage===b.stage)))out.push({key:keyOf(title,b),page,name:b.name,title,block:b});
   if(isHomework(title)&&objects.length)out.push({key:keyOf(title),page,name:title,title:''});
  });
  return out;
 }
 
+// Ready tasks of this homework whose typed answer is wrong, as in public/task-panel.js. Writing by hand is for the teacher to judge.
+const open=v=>{try{return new TextDecoder().decode(Uint8Array.from(atob(v),c=>c.charCodeAt(0)))}catch{return ''}};
+const belongs=(o,b)=>!b||(b.stage?o.lessonStage===b.stage:o.a?.x>=b.x&&o.a.x<=b.x+b.w&&o.a.y>=b.y&&o.a.y<=b.y+b.h);
+function mistakes(d,{page,block}){
+ const wrong=d.pages[page].filter(o=>o.mbTask&&typeof o.text==='string'&&typeof o.mbTaskReply==='string'&&typeof o.mbTaskKey==='string'&&belongs(o,block)&&checker.check(o.mbTaskReply,open(o.mbTaskKey),o.text.replace(/^\d+\. /,''))===false);
+ return [...new Set(wrong.map(o=>missOf({ref:String(o.mbTaskRef||'')})).filter(Boolean))].slice(0,30);
+}
+
 /* ---------- Inside the room ---------- */
 export const handedView=(s,m)=>{
  const all=s.handed||[],ids=h=>photosOf(s,h.person,h.key).map(p=>p.id);
- return m.role==='owner'?{handed:all.filter(h=>!h.seen).map(({id,key,name,work,title,at,again})=>({id,key,name,work,title,at,...(again?{again}:{})})),handedKeys:[...new Set(all.map(h=>h.key))],
+ return m.role==='owner'?{handed:all.filter(h=>!h.seen).map(({id,key,name,work,title,at,again})=>({id,sid:s.lasting.sid,key,name,work,title,at,...(again?{again}:{})})),handedKeys:[...new Set(all.map(h=>h.key))],
    workPhotos:all.map(h=>({key:h.key,name:h.name,ids:ids(h)})).filter(h=>h.ids.length)}
   :{handed:all.filter(h=>h.person===m.person).map(({key,at,edited})=>({key,at,...(edited?{edited}:{})})),workPhotos:(s.workPhotos||[]).filter(p=>p.person===m.person).map(({id,key})=>({id,key}))};
 };
@@ -72,14 +82,16 @@ export function handedChange(s,member,action,d,raw,now,random){
   row.seen=true;return {push:{...about,seen:row.id}};
  }
  if(member.role==='owner'||!member.person)return {error:err('Participants only',403)};
- const work=typeof d.key==='string'&&works(JSON.parse(veil(raw))).find(w=>w.key===d.key);
+ const seen=typeof d.key==='string'&&JSON.parse(veil(raw)),work=seen&&works(seen).find(w=>w.key===d.key);
  if(!work)return {error:err('Homework unavailable',409)};
  let row=s.handed?.find(h=>h.person===member.person&&h.key===work.key);
+ // The same homework from two people means a group: its chat does not get the mistakes of one of them.
+ const others=(s.handed||[]).filter(h=>h.key===work.key&&h.person!==member.person).map(h=>h.id),wrong=others.length?{drop:others}:{miss:mistakes(seen,work)};
  // A second press changes nothing; it only repeats a message that may have been lost on the way.
- if(row&&!row.edited)return row.seen?{}:{push:{...about,row:news(s,row)}};
+ if(row&&!row.edited)return row.seen?{}:{push:{...about,row:news(s,row),...wrong}};
  const again=!!row;s.handed=(s.handed||[]).filter(h=>h!==row).slice(1-MAX_ROWS);
  row={id:random(),person:member.person,key:work.key,name:member.alias||member.label,work:word(work.name),title:word(work.title),at:now,...(again?{again}:{})};
- s.handed.push(row);return {push:{...about,row:news(s,row)}};
+ s.handed.push(row);return {push:{...about,row:news(s,row),...wrong}};
 }
 const news=(s,{id,person,key,name,work,title,at,again})=>{const photos=photosOf(s,person,key).map(p=>p.id);return {id,name,work,title,at,...(again?{again}:{}),...(photos.length?{photos}:{})}};
 // What a pupil changes on the page after handing in may be handed in again. The last touches of a line settle by themselves.
@@ -106,6 +118,8 @@ export async function handedFollow(env,answer,inside){
  // The pupil is told only what is true: without this record the teacher would not hear of it.
  if(!kept.ok)return err('Teacher not told',503);
  if((await kept.json()).fresh)try{await remindHanded(env,push.subject,push.sid,push.row)}catch{/* It is in «Учні» all the same. */}
+ // Similar tasks will come to the pupil in some days, also when the teacher has no time to grade the work.
+ if(push.drop||push.miss?.length)try{await inside('reminders:'+push.subject,'remind-again',push.drop?{drop:push.drop}:{sid:push.sid,id:push.row.id,miss:push.miss})}catch{/* The work is handed in all the same. */}
  return json(rest);
 }
 export async function handedRequest(d,teacher,inside){

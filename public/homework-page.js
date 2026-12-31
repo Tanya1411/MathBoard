@@ -106,7 +106,7 @@ function practice(wrong,back){
 
 /* ---------- Pupil ---------- */
 function pupil(id){
- const memory='mb-homework:'+id;let me=null;
+ const memory='mb-homework:'+id,from=new URLSearchParams(location.search).get('u')||undefined;let me=null;
  try{me=JSON.parse(localStorage.getItem(memory))}catch{}
  const keep=()=>{try{localStorage.setItem(memory,JSON.stringify(me))}catch{}};
  const gone='Можливо, учитель видалив її або минув термін. Попросіть нове посилання.';
@@ -127,7 +127,7 @@ function pupil(id){
   const go=$('button',{className:'main',textContent:'Почати'});
   const form=$('form',{className:'card'},d.exam?$('p',{textContent:plural(d.count,'завдання','завдання','завдань')+' на '+d.minutes+' хвилин, як на НМТ. Час піде, щойно ви натиснете «Почати», і зупинити його не можна. Коли він вийде, робота здасться сама.'}):null,$('h2',{textContent:'Як вас звати?'}),$('p',{className:'soft',textContent:(d.exam?'':plural(d.tasks.length,'задача','задачі','задач')+'. ')+'Ім’я побачить лише вчитель. Можна вписати псевдонім, про який ви домовилися.'}),name,go,status);
   form.onsubmit=async e=>{e.preventDefault();if(!name.value.trim())return name.focus();go.disabled=true;status.textContent='';
-   try{const joined=await call('join',{id,name:name.value});me={pupil:joined.pupil,token:joined.token};keep();begin(joined)}
+   try{const joined=await call('join',{id,name:name.value,from});me={pupil:joined.pupil,token:joined.token};keep();begin(joined)}
    catch(x){status.textContent=x.code===409?'Таке ім’я вже є в цій роботі. Додайте першу літеру прізвища.':x.code===400?'Використайте літери, цифри, пробіл, крапку, апостроф чи дефіс.':x.message}
    finally{go.disabled=false}};
   show(form);name.focus();
@@ -204,7 +204,7 @@ function pupil(id){
    if(missing>=0&&submit.dataset.sure!=='1'){submit.dataset.sure='1';status.textContent='Задача '+(missing+1)+' без відповіді. Натисніть ще раз, щоб здати так.';cards[missing].input.focus();return}
    delete submit.dataset.sure;clearTimeout(timer);submit.disabled=true;status.textContent='Надсилаємо…';
    try{await sending;if(!await photos.ready()){status.textContent='Не всі фото надіслано. Надішліть їх ще раз або приберіть.';photos.card.scrollIntoView({block:'center',behavior:'smooth'});return}
-    d=await call('submit',{id,pupil:me.pupil,token:me.token,answers});delete me.draft;keep();marks();prize();paint();status.textContent='Здано';result.scrollIntoView({block:'start',behavior:'smooth'})}
+    d=await call('submit',{id,pupil:me.pupil,token:me.token,answers,from});delete me.draft;keep();marks();prize();paint();status.textContent='Здано';result.scrollIntoView({block:'start',behavior:'smooth'})}
    catch(e){status.textContent=e.code===404?'Цієї роботи вже немає. '+gone:e.message}
    finally{submit.disabled=false}
   };

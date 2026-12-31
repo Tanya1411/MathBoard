@@ -1,7 +1,7 @@
 // Closed pages never reach a pupil, and what a pupil sends back never harms them. Locked pages stay as the teacher made them.
 import assert from 'node:assert/strict';
 import worker,{Room,signTeacherSession} from './worker.mjs';
-import {veil,unveil,lockedObjects} from './pages.mjs';
+import {veil,unveil,lockedObjects,exercisesAnswered} from './pages.mjs';
 const origin='https://mathboard.example',secret='test-secret-only-0123456789',rooms=new Map(),stores=new Map();
 const RealResponse=globalThis.Response;
 globalThis.Response=class extends RealResponse{constructor(body,opts={}){super(opts.status===101?null:body,opts.status===101?{status:200,headers:opts.headers}:opts);if(opts.status===101)this.webSocket=opts.webSocket}};
@@ -22,6 +22,16 @@ const plan=(...pages)=>({title:'Урок',pages:pages.map((m,i)=>({title:'Уро
 const board=(pages,metas,imgs={})=>JSON.stringify({pi:0,pages,lessonV4:plan(...metas),imgs});
 const photo='data:image/png;base64,U0VDUkVU';
 
+// A solution line by line on a locked page takes the pupil's lines and nothing else.
+{
+ const card=(id,rows,more={})=>({_id:id,type:'model',kind:'steps113',a:{x:0,y:0},b:{x:480,y:240},steps113:{rows,hide:false},...more}),task={expr:'2x=6'};
+ const raw=board([[card(1,[task]),card(2,[task],{studentLocked:true})],[card(3,[task])]],[{studentLocked:true},{}]);
+ const after=change=>{const d=JSON.parse(raw);change(d.pages[0][0],d);return [...exercisesAnswered(raw,JSON.stringify(d))]};
+ const fill=o=>{o.steps113.rows.push({expr:'x=3',own:true});o.b={x:480,y:300}};
+ assert.deepEqual(after(fill),[1]);assert.deepEqual(after((o,d)=>fill(d.pages[0][1])),[1],'an exercise locked itself is not answered');
+ for(const spoil of [o=>{o.steps113.rows[0].expr='2x=8'},o=>{o.steps113.hide=true},o=>{o.a.x=5},o=>{o.size=9},o=>{o.studentLocked=true},o=>{o.steps113.rows=[]},o=>{o.steps113.rows.push({expr:'1',html:'x'})},o=>{o.b.z=1},(o,d)=>{d.pages[0].shift()}])assert(!after((o,d)=>{fill(o);spoil(o,d)}).includes(1),String(spoil));
+}
+
 // The two transformations on their own.
 {
  const raw=board([[point(1),{_id:7,type:'label',of:{$id:5}},point(2)],[point(5),{_id:6,type:'img',iid:'i6'}],[point(8)]],[{},{notes:'SECRET',access:'closed'},{}],{i6:photo}),seen=veil(raw),d=JSON.parse(seen);
@@ -34,6 +44,18 @@ const photo='data:image/png;base64,U0VDUkVU';
  const back=JSON.parse(unveil(JSON.stringify(extra),raw));assert.equal(back.pages.length,4);assert.deepEqual(back.lessonV4.pages[3],{title:''},'only the teacher closes and locks');
  const plain=board([[point(1)]],[{}]);assert.equal(veil(plain),plain);assert.equal(unveil(plain,plain),plain);
  assert.deepEqual(lockedObjects(board([[point(1),point(2,{studentWork:true})],[point(3),point(4,{studentLocked:true})]],[{studentLocked:true},{}])),[1,4]);
+}
+
+// On a locked page a pupil answers the exercises, and changes nothing else in them.
+{
+ const order={_id:1,type:'model',kind:'order-steps',orderTask:'t',orderRows:[2,1,3],orderChecked:false,a:{x:0,y:0},b:{x:9,y:9}},find={_id:2,type:'model',kind:'find-error',errorTask:'e',errorPicks:[],a:{x:0,y:0},b:{x:9,y:9}};
+ const raw=board([[order,find,{...find,_id:3,studentLocked:true},point(4)],[{...find,_id:5}]],[{studentLocked:true},{}]);
+ const after=change=>{const d=JSON.parse(raw);change(d.pages[0],d);return exercisesAnswered(raw,JSON.stringify(d))};
+ assert.deepEqual(after(p=>{p[0].orderRows=[1,2,3];p[0].orderChecked=true;p[0].orderTouched=true;p[1].errorPicks=[2]}),[1,2]);
+ assert.deepEqual(after(p=>{p[0].orderRows=[1,2,3];p[0].a.x=5;p[1].errorTask='other'}),[]);
+ assert.deepEqual(after(p=>{p[0].orderRows='x'.repeat(99);p[1].errorPicks=[{big:1}]}),[]);
+ assert(!after(p=>{p[2].errorPicks=[1];p[3].x=7}).some(id=>id>2),'an object locked by itself stays locked');
+ assert.deepEqual(after((p,d)=>{d.pages[1].push(p.shift())}).filter(id=>id===1),[]);
 }
 
 // Notes of the teacher: never sent, and never lost, whatever a pupil does with the pages.

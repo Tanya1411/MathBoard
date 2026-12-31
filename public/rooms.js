@@ -372,6 +372,13 @@ async function openLasting(sid){
 window.mbLasting=Object.freeze({
  available:()=>!!endpoint()&&!sharedCopyMode(),
  async link(sid){return joinURL((await openLasting(sid)).code)},
+ // The entry of the teacher's list whose board is open.
+ sid:()=>inWorkspace()&&session?.role==='owner'&&session.permanent&&ownLasting()?.sid||'',
+ // What is on a lasting board, also while another one is open. Photos stay behind.
+ async read(sid){
+  if(this.sid()===sid&&bridge())return {raw:bridge().read(),page:window.mbBoardPages?.page};
+  const d=await openLasting(sid),board=await call('board-read',{room:d.room,token:d.token,packed:true});return board.raw?{raw:board.raw}:null;
+ },
  // Files made from this board carry the same name.
  name:()=>inWorkspace()&&session?.role==='owner'&&session.permanent&&session.label||'',
  // bring: the storage key of the personal board whose pages join this one.
@@ -1581,7 +1588,7 @@ function paintHanded(){
   b.title='Перейти до домашнього: '+[h.work,h.title].filter(Boolean).join(' · ');
   b.onclick=async()=>{const target=session;b.disabled=true;
    if(!window.mbShowWork?.(h.key))writeOwnerNote('Цього домашнього на дошці вже немає.');
-   try{const d=await call('work-seen',{...auth(),id:h.id});if(session===target){if(window.mbHomework?.grade)toGrade=[...toGrade.filter(x=>x.name!==h.name),{id:h.id,name:h.name}].slice(-3);statusSeq++;modeVersion++;receiveHanded(d);paintHanded()}}
+   try{const d=await call('work-seen',{...auth(),id:h.id});if(session===target){if(window.mbHomework?.grade)toGrade=[...toGrade.filter(x=>x.name!==h.name),{id:h.id,name:h.name,sid:h.sid}].slice(-3);statusSeq++;modeVersion++;receiveHanded(d);paintHanded()}}
    catch(e){if(e.code===404&&session===target)requestSync();b.disabled=false}};
   return b;
  }),...toGrade.map(h=>{

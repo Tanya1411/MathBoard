@@ -503,7 +503,7 @@ function paintMenu(){
  // Somebody else's change must not take away the field with a half-written name.
  if(menu.contains(document.activeElement)&&document.activeElement.type==='text'&&menu.dataset.page===String(i))return;
  // The board repaints often. Buttons replaced for no reason would lose a press that is under way.
- const now=JSON.stringify([i,page.title,owner,page.closed,page.locked,blocks,renaming,list.map(p=>p.closed),owner&&api.pupilWork().size>0]);
+ const now=JSON.stringify([i,page.title,owner,page.closed,page.locked,blocks,renaming,list.map(p=>p.closed),owner&&api.hasWork()]);
  if(menu.childElementCount&&now===drawn)return;
  drawn=now;
  const same=menu.dataset.page===String(i),scrolled=same?menu.querySelector('.list')?.scrollTop||0:0;
@@ -519,7 +519,7 @@ function paintMenu(){
    all.onclick=()=>{mark(later.map(({k})=>[k,{closed:open.length>0}]))};
    menu.append(all);
   }
-  if(api.pupilWork().size){
+  if(api.hasWork()){
    const clear=$('button',{type:'button',textContent:'Очистити роботу учня'});clear.dataset.all='';clear.dataset.clear='';
    clear.onclick=async()=>{if(await api.clearPupilWork())window.mbRoomTouch?.()};menu.append(clear);
   }
@@ -591,6 +591,40 @@ function homework(list){
  }
  return null;
 }
+// What a saved board tells about the lesson, for the summary for parents: `page` is the open page. Without it the lesson
+// is the last open page when later ones are still closed, or else the page on which the board was saved.
+window.mbLessonFacts=(raw,page=-1)=>{
+ const d=JSON.parse(raw),plan=d.lessonV4?.pages||[],closed=i=>plan[i]?.access==='closed';
+ if(!d.pages[page])page=d.pages.some((_,i)=>closed(i))?d.pages.findLastIndex((pg,i)=>!closed(i)&&pg.length):Number.isInteger(d.pi)&&d.pages[d.pi]?d.pi:0;
+ if(page<0)return null;
+ const title=i=>/^Сторінка \d+$/.test(plan[i]?.title||'')?'':plan[i]?.title||'';
+ // A stage counts when pupils have seen it; a plain block has no such mark.
+ const blocks=i=>(plan[i]?.blocks||[]).filter(b=>b&&typeof b.name==='string'&&(!b.stage||d.pages[i].some(o=>o.lessonStage===b.stage)&&!d.pages[i].some(o=>o.lessonStage===b.stage&&o.teacherOnly===b.stage)));
+ let homework='';
+ for(let i=page;i<d.pages.length&&!homework;i++){
+  if(closed(i))continue;
+  const block=blocks(i).findLast(b=>isHomework(b.name));
+  if(block||isHomework(title(i))&&d.pages[i].length)homework=[title(i),block?.name].filter((v,n,all)=>v&&all.indexOf(v)===n).join(', ');
+ }
+ const stages=[...new Set(blocks(page).filter(b=>b.stage&&!isHomework(b.name)).map(b=>b.name.replace(/\s*\d+$/,'')))];
+ const show=v=>{try{return new TextDecoder().decode(Uint8Array.from(atob(v),c=>c.charCodeAt(0)))}catch{return ''}};
+ // Everything on the page that the board itself can judge: [what, right, all].
+ const count={tasks:[0,0],errors:[0,0],order:[0,0],steps:[0,0]},weak=new Set(),add=(key,ok)=>{count[key][1]++;if(ok)count[key][0]++};
+ for(const o of d.pages[page]){
+  if(o.mbTask&&o.mbTaskKey&&o.mbTaskReply){
+   const ok=window.mbTaskCheck?.check(o.mbTaskReply,show(o.mbTaskKey),String(o.text||'').replace(/^\d+\. /,''));if(typeof ok!=='boolean')continue;
+   add('tasks',ok);const topic=String(o.mbTaskRef||'').split('|')[1];if(!ok&&topic)weak.add(topic);
+  }else if(o.kind==='find-error'&&o.errorPicks?.length){const ex=window.mbFindError?.find(o.errorTask);if(ex)add('errors',window.mbFindError.solved(ex,o.errorPicks))}
+  else if(o.kind==='order-steps'&&o.orderChecked===true&&Array.isArray(o.orderRows)&&window.mbOrderSteps)add('order',window.mbOrderSteps.solved(o.orderRows));
+  else if(o.kind==='steps113'&&o.steps113?.rows?.length>1&&window.mbSteps){
+   const states=window.mbSteps.check(window.mbSteps.norm(o.steps113).rows).map(r=>r.s);
+   // A line the board cannot read is judged by the teacher.
+   if(states.includes('bad'))add('steps',false);else if(!states.includes('unknown'))add('steps',true);
+  }
+ }
+ return {title:title(page),homework,stages,weak:[...weak],
+  results:[['tasks','Задачі на дошці: правильно'],['errors','«Знайди помилку»: знайдено'],['order','«Склади розв’язок»: правильно'],['steps','Розв’язання по рядках: без помилок']].filter(([k])=>count[k][1]).map(([k,text])=>text+' '+count[k][0]+' з '+count[k][1])};
+};
 // room-worker/handed.mjs has the same rule and the same keys.
 const workKey=(title,block)=>block?.stage?'s:'+block.stage:'n:'+title+'|'+(block?.name||'');
 // «Здати» is there while the pupil is at the homework; the teacher is told at once.
@@ -622,7 +656,7 @@ async function handIn(){
  sending=true;refresh();
  try{
   // Nothing written may be a slip of the finger, and the teacher would get a message for nothing.
-  if(!row&&window.mbRoomAccess?.().canEdit&&!api.pupilWork().size&&!window.mbRoomPhotos?.mine(key).length&&!await window.mbDialogs.confirm('На дошці ще немає вашого розв’язання. Усе одно здати?'))return;
+  if(!row&&window.mbRoomAccess?.().canEdit&&!api.hasWork()&&!window.mbRoomPhotos?.mine(key).length&&!await window.mbDialogs.confirm('На дошці ще немає вашого розв’язання. Усе одно здати?'))return;
   await room.submit(key);room.say('Домашнє здано. Учитель отримає сповіщення.');
  }catch(e){room.say(e?.code===409?'Учитель змінив або закрив це завдання.':e?.code===503||!e?.code&&e?.name!=='Error'?'Не вдалося здати. Перевірте інтернет і спробуйте ще раз.':e?.message||'Не вдалося здати. Спробуйте ще раз.')}
  finally{sending=false;refresh()}

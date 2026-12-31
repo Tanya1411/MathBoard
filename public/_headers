@@ -60,6 +60,10 @@
   Cache-Control: no-cache
 /find-error.js
   Cache-Control: no-cache
+/order-steps.js
+  Cache-Control: no-cache
+/step-check.js
+  Cache-Control: no-cache
 /flash-cards.js
   Cache-Control: no-cache
 /solid-combos.js

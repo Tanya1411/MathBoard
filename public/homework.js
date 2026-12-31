@@ -95,7 +95,7 @@ function telegram(row){
  window.mbStudents?.telegramPupils?.().then(list=>{
   if(!list.length)return;
   place.append($('span',{textContent:'Надіслати через бота:'}),...list.map(s=>button(s.name,async b=>{
-   const {sent}=await window.mbStudents.sendHomework(s.id,row);
+   const {sent}=await window.mbStudents.sendHomework(s,row);
    if(sent){b.textContent='✓ '+s.name;note('Надіслано. Бот нагадає про роботу перед наступним заняттям.')}else note('Не доставлено: '+s.name+'. Можливо, учень вимкнув бота.');
   })));
  }).catch(()=>{});
@@ -125,10 +125,10 @@ function sets(rows){
 }
 /* ---------- The result of work that the board cannot check ---------- */
 // Homework on a permanent board, on paper or in a photo: the teacher says how many tasks of a topic were right.
-async function grade({id='',name=''}={}){
- dialog();if(!signedIn(()=>grade({id,name})))return;
+async function grade({id='',name='',sid=''}={}){
+ dialog();if(!signedIn(()=>grade({id,name,sid})))return;
  let rows;body('Оцінити домашнє',$('p',{textContent:'Завантаження…'}));
- try{rows=(await call('list')).pupils}catch(e){body('Оцінити домашнє',button('Спробувати ще раз',()=>grade({id,name})));return fail(e)}
+ try{rows=(await call('list')).pupils}catch(e){body('Оцінити домашнє',button('Спробувати ще раз',()=>grade({id,name,sid})));return fail(e)}
  const who=$('input',{maxLength:40,value:name}),known=$('datalist',{id:'mbh-pupils'},...rows.map(r=>new Option(r.name)));who.setAttribute('list',known.id);
  const place=$('div',{className:'mbh-list'}),count=(label,value)=>{const n=$('input',{type:'number',min:0,max:100,step:1,inputMode:'numeric',value});n.setAttribute('aria-label',label);return n};
  const line=()=>{const row={topic:topicSelect('','Оберіть тему'),right:count('Правильно',''),total:count('Усього задач','')};
@@ -144,7 +144,12 @@ async function grade({id='',name=''}={}){
     const sum=topics[l.topic.value]??=[0,0];sum[0]+=right;sum[1]+=total;
    }
    if(!used.length)return note('Оберіть тему.');
-   await call('grade',{...(id?{work:id}:{}),name:who.value,topics});await open('pupils');note('Результат збережено.');
+   // The bot returns the topics with mistakes to the pupil whose work or name this is.
+   const same=v=>v.trim().toLocaleLowerCase('uk'),list=window.mbStudents?.pupils?.()||[],known=list.find(s=>s.id===sid),named=list.filter(s=>same(s.name)===same(who.value));
+   // A permanent board names its pupil also in a browser that has no list. The server knows who is connected to the bot.
+   const target=sid&&!known?.group?sid:named.length===1&&!named[0].group?named[0].id:'';
+   const {again}=await call('grade',{...(id?{work:id}:{}),name:who.value,topics,...(target?{sid:target}:{})});
+   await open('pupils');note('Результат збережено.'+(again?' Схожі задачі бот надішле учневі '+date(again)+'.':''));
   },true),button('Ще тема',()=>{if(lines.length<10)lines.push(line())})));
 }
 /* ---------- Warm-up from the weakest topics ---------- */
@@ -166,6 +171,11 @@ async function warmup(key=''){
   if(!done)return say($('p',{textContent:'Зараз поставити задачі на дошку не можна.'}));
   if(box?.open)box.close();
  }catch(e){say();fail(e)}
+}
+// For the summary of a lesson: what the pupil has handed in since the last one, weak topics and homework given meanwhile.
+async function results({name,since,from,to}){
+ const {pupils:rows,works}=await call('list'),p=rows.find(r=>r.key===warmMemory()[name])||rows.find(r=>r.key===name.trim().toLocaleLowerCase('uk'));
+ return {done:p?p.works.filter(w=>w.at>=since).reverse():[],weak:p?window.mbTopicTasks.warmup(p.topics).weak.map(w=>w.title):[],given:works.filter(w=>w.created>=from&&w.created<to).map(w=>w.title)};
 }
 function topicBars(topics){
  return $('ul',{className:'mbh-topics'},...Object.entries(topics).sort((a,b)=>a[1][0]/a[1][1]-b[1][0]/b[1][1]).map(([name,[right,total]])=>{
@@ -284,5 +294,5 @@ const css=`
 #mb-homework .mbh-note:empty{display:none}
 #mb-homework .mbh-note{color:var(--ink);font-weight:600}
 #mb-homework :focus-visible{outline:2px solid var(--accent);outline-offset:2px}`;
-window.mbHomework={open:()=>open('works'),create,exam,warmup,grade,topicSelect};
+window.mbHomework={open:()=>open('works'),create,exam,warmup,grade,results,topicSelect};
 })();
