@@ -9097,22 +9097,12 @@ function open(){if(document.getElementById('mb112-lab'))return;let page=items,ex
 drawItem=function(c,it){if(it?.type!=='model'||it.kind!==K)return previous(c,it);if(!it.a||!it.b)return;let x=Math.min(it.a.x,it.b.x),y=Math.min(it.a.y,it.b.y),w=Math.abs(it.a.x-it.b.x),h=Math.abs(it.a.y-it.b.y);if(w<=0||h<=0)return;c.save();c.translate(x,y);paint(c,it.expr112,w,h,['dark','green'].includes(document.documentElement.dataset.boardTheme));c.restore()};let b=document.createElement('button');b.id='mb112-button';b.textContent='Дерево математичного виразу';b.onclick=open;setTimeout(()=>document.getElementById('mb111-button')?.after(b),0);const edit=window.mb110.edit;window.mb110.edit=()=>sel?.kind===K?(open(),true):edit();window.mb112={parse,repr,value,replace,layout,open};
 })();
 
+// A solution line by line: the check, the picture and the window are in step-check.js
 (function(){
 const K='steps113',previous=drawItem;
-const gcd=(a,b)=>b?gcd(b,a%b):a<0n?-a:a;
-function R(n,d=1n){if(!d)throw Error('Ділення на нуль.');let g=gcd(n,d);if(d<0n)g=-g;let r=[n/g,d/g];if(r.some(x=>String(x).length>160))throw Error('Завелике число.');return r}
-const add=(a,b)=>R(a[0]*b[1]+b[0]*a[1],a[1]*b[1]),neg=a=>R(-a[0],a[1]),mul=(a,b)=>R(a[0]*b[0],a[1]*b[1]),div=(a,b)=>R(a[0]*b[1],a[1]*b[0]),zero=()=>R(0n),eq=(a,b)=>a[0]===b[0]&&a[1]===b[1],fmt=a=>a[1]===1n?String(a[0]):a.join('/');
-function trim(p){while(p.length>1&&!p.at(-1)[0])p.pop();return p}
-function sum(a,b,sign=1){return trim(Array.from({length:Math.max(a.length,b.length)},(_,i)=>add(a[i]||zero(),sign===1?(b[i]||zero()):neg(b[i]||zero()))))}
-function prod(a,b){if(a.length+b.length>22)throw Error('Підтримуються многочлени до степеня 20.');let p=Array.from({length:a.length+b.length-1},zero);a.forEach((x,i)=>b.forEach((y,j)=>p[i+j]=add(p[i+j],mul(x,y))));return trim(p)}
-function poly(n){let op=n.op;if(op==='num'){let [a,b='']=n.v.split('.');return [R(BigInt(a+b),10n**BigInt(b.length))]}if(op==='var'){if(n.v!=='x')throw Error('Підтримується лише змінна x.');return [zero(),R(1n)]}let a=poly(n.kids[0]);if(op==='group')return a;if(op==='neg')return a.map(neg);if(op==='sqrt')throw Error('Корені поки не підтримуються точною перевіркою.');let b=poly(n.kids[1]);if(op==='+')return sum(a,b);if(op==='-')return sum(a,b,-1);if(op==='*')return prod(a,b);if(op==='/'){if(b.length!==1||!b[0][0])throw Error('Допускається ділення лише на ненульове число; ОДЗ дробових виразів не перевіряється.');return a.map(x=>div(x,b[0]))}if(op==='^'){if(b.length!==1||b[0][1]!==1n||b[0][0]<0n||b[0][0]>20n)throw Error('Показник має бути цілим від 0 до 20.');let p=[R(1n)];for(let i=0n;i<b[0][0];i++)p=prod(p,a);return p}throw Error('Непідтримувана операція.')}
-function expression(s){s=String(s).replace(/(\d|\))\s*(?=x\b|\()/g,'$1*').replace(/\bx\s*(?=\()/g,'x*');return poly(window.mb112.parse(s))}
-function analyze(s){let parts=String(s).split('=');if(parts.length===1)return {type:'expr',p:expression(parts[0])};if(parts.length!==2)throw Error('Запишіть одне рівняння.');let p=sum(expression(parts[0]),expression(parts[1]),-1);if(p.length>2)throw Error('Перевірка рівнянь підтримує лише лінійні рівняння після спрощення.');return {type:'equation',kind:p.length===2?'one':p[0][0]?'none':'all',root:p.length===2?div(neg(p[0]),p[1]):null}}
-function compare(a,b){try{let x=analyze(a),y=analyze(b);if(x.type!==y.type)return {ok:false,note:'Вираз і рівняння не можна порівнювати як один тип.'};let ok=x.type==='expr'?x.p.length===y.p.length&&x.p.every((r,i)=>eq(r,y.p[i])):x.kind===y.kind&&(x.kind!=='one'||eq(x.root,y.root));return {ok,note:x.type==='expr'?(ok?'Коефіцієнти многочленів збігаються точно.':'Коефіцієнти многочленів відрізняються.'):(ok?'Множини розв’язків збігаються.':'Множини розв’язків відрізняються.')+' Початкове: '+(x.kind==='one'?'x = '+fmt(x.root):x.kind==='all'?'усі дійсні числа':'немає розв’язків')+'; нове: '+(y.kind==='one'?'x = '+fmt(y.root):y.kind==='all'?'усі дійсні числа':'немає розв’язків')+'.'}}catch(e){return {ok:null,note:e.message}}}
-function norm(s){let rows=Array.isArray(s?.rows)?s.rows.slice(0,12).filter(x=>typeof x?.expr==='string').map(x=>({expr:x.expr.slice(0,180),reason:String(x.reason||'').slice(0,160)})):[];return {rows:rows.length?rows:[{expr:'3(x-2)=2x+5',reason:'Вихідне рівняння'}],hide:s?.hide===true}}
-function paint(c,raw,w,h,dark){let s=norm(raw);c.save();c.scale(w/640,h/420);c.fillStyle=dark?'#18252d':'#fff';c.fillRect(0,0,640,420);c.fillStyle=dark?'#f1f5f9':'#243449';c.font='bold 20px system-ui';c.fillText('Журнал алгебраїчних перетворень',18,29,604);let rh=Math.min(62,365/s.rows.length);s.rows.forEach((r,i)=>{let y=49+i*rh,q=i?compare(s.rows[i-1].expr,r.expr):null;c.fillStyle=dark?'#f1f5f9':'#243449';c.font='17px system-ui';c.fillText((i+1)+'. '+(s.hide&&i?'…':r.expr),18,y+16,580);if(!s.hide){c.font='12px system-ui';c.fillStyle=q?(q.ok===true?'#0d9488':q.ok===false?'#dc2626':'#d97706'):(dark?'#cbd5e1':'#64748b');c.fillText((q?(q.ok===true?'✓ ':q.ok===false?'✗ ':'? '):'')+(r.reason||q?.note||''),24,y+31,590)}});c.restore()}
-function open(){if(document.getElementById('mb113-lab'))return;let page=items,existing=sel?.kind===K?sel:null;if(existing?.layerLocked)return;let s=norm(existing?.steps113),d=document.createElement('dialog');d.id='mb113-lab';d.style.cssText='width:min(780px,94vw);max-height:90dvh;overflow:auto;box-sizing:border-box;padding:16px';document.body.append(d);function el(t,v,p=d){let n=document.createElement(t);if(v!==null)n.textContent=v;p.append(n);return n}function button(t,fn,p=d){let b=el('button',t,p);b.type='button';b.onclick=fn;return b}el('h2','Журнал рівносильних перетворень');el('p','Точна перевірка многочленів від x та лінійних рівнянь. Дозволено +, −, *, / на число, ^, дужки. Наприклад: 3(x-2)=2x+5.');let list=el('section',null),status=el('p','');status.setAttribute('aria-live','polite');let input=el('input',null);input.placeholder='Наступний крок';input.setAttribute('aria-label','Наступний крок');input.style.width='100%';let reason=el('input',null);reason.placeholder='Пояснення дії (необов’язково)';reason.style.width='100%';function render(){list.replaceChildren();s.rows.forEach((r,i)=>{let row=el('article',null,list);row.style.cssText='border-bottom:1px solid #94a3b855;padding:8px 0;overflow-wrap:anywhere';el('strong',(i+1)+'. '+r.expr,row);if(r.reason)el('div',r.reason,row);if(i){let q=compare(s.rows[i-1].expr,r.expr);el('small',(q.ok===true?'✓ ':q.ok===false?'✗ ':'? ')+q.note,row)}})}let initial=el('input',null);initial.value=s.rows[0].expr;initial.setAttribute('aria-label','Початковий вираз або рівняння');initial.style.width='100%';button('Нова задача',()=>{try{analyze(initial.value);s.rows=[{expr:initial.value,reason:'Вихідний запис'}];status.textContent='';render()}catch(e){status.textContent=e.message}});button('Перевірити і додати крок',()=>{if(s.rows.length>=12){status.textContent='До 12 записів у журналі.';return}let q=compare(s.rows.at(-1).expr,input.value);status.textContent=q.note;if(q.ok===true){s.rows.push({expr:input.value,reason:reason.value});input.value='';reason.value='';render()}});button('Скасувати останній крок',()=>{if(s.rows.length>1)s.rows.pop();render()});let l=el('label',null),cb=el('input',null,l);cb.type='checkbox';cb.checked=s.hide;l.append(' Приховати кроки на полотні');cb.onchange=()=>s.hide=cb.checked;button('На полотно / оновити',()=>{if(page!==items||existing&&(!items.includes(existing)||existing.layerLocked))return;try{analyze(s.rows[0].expr)}catch(e){status.textContent=e.message;return}commitHist();let o=existing;if(!o){let sw=Math.min(640,Math.max(1,W-32),Math.max(1,H-32)*640/420),sh=sw*420/640,x=(W-sw)/2,y=(H-sh)/2;o={type:'model',kind:K,a:screenToWorld({x,y}),b:screenToWorld({x:x+sw,y:y+sh}),size:2,color:'#0f766e'};items.push(o)}Object.assign(o,{steps113:norm(s),layerName:'Журнал перетворень'});sel=o;redo=[];setTool('select');commitHist();d.close();draw();window.mathboardRefreshInspector?.();window.mathboardRefreshPageStrip?.()});button('Закрити',()=>d.close());d.onclose=()=>d.remove();render();d.showModal()}
-drawItem=function(c,it){if(it?.type!=='model'||it.kind!==K)return previous(c,it);if(!it.a||!it.b)return;let x=Math.min(it.a.x,it.b.x),y=Math.min(it.a.y,it.b.y),w=Math.abs(it.a.x-it.b.x),h=Math.abs(it.a.y-it.b.y);if(w<=0||h<=0)return;c.save();c.translate(x,y);paint(c,it.steps113,w,h,['dark','green'].includes(document.documentElement.dataset.boardTheme));c.restore()};let b=document.createElement('button');b.id='mb113-button';b.textContent='Журнал рівносильних перетворень';b.onclick=open;setTimeout(()=>document.getElementById('mb112-button')?.after(b),0);const edit=window.mb110.edit;window.mb110.edit=()=>sel?.kind===K?(open(),true):edit();window.mb113={analyze,compare,norm,open,paint};
+const editable=it=>it?.type==='model'&&it.kind===K&&!mb65Locked(it)&&(!new URLSearchParams(location.search).has('mbOnlineRoom')||window.mbRoomAccess?.().canEdit===true);
+function open(){if(sel?.kind!==K)window.mbSteps.open();else if(editable(sel))window.mbSteps.open(sel)}
+drawItem=function(c,it){if(it?.type!=='model'||it.kind!==K)return previous(c,it);if(!it.a||!it.b)return;let x=Math.min(it.a.x,it.b.x),y=Math.min(it.a.y,it.b.y),w=Math.abs(it.a.x-it.b.x),h=Math.abs(it.a.y-it.b.y);if(w<=0||h<=0)return;window.mbSteps.draw(c,it.steps113,x,y,w,h,!NOUI&&editable(it));if(!NOUI)window.mbSteps.changed(it)};let b=document.createElement('button');b.id='mb113-button';b.textContent='Журнал рівносильних перетворень';b.onclick=open;setTimeout(()=>document.getElementById('mb112-button')?.after(b),0);const edit=window.mb110.edit;window.mb110.edit=()=>sel?.kind===K?(open(),true):edit();window.mb113={norm:window.mbSteps.norm,open,editable};
 })();
 
 (function(){
@@ -11807,7 +11797,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     }
   });
 
-  /* A tap on a line of a "find the mistake" exercise. A press that moves drags the exercise as usual.
+  /* A tap on a line of a "find the mistake" exercise, or on the button of a solution line by line (step-check.js). A press that moves drags the exercise as usual.
      The round number of a line answers to the pen and the marker too, so a pupil need not change the tool. */
   var errorTap = null;
   function errorLineAt(p){
@@ -11819,6 +11809,11 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
         if (p.x < b.x || p.x > b.x + b.w || p.y < b.y || p.y > b.y + b.h) continue;
         var line = mb65Locked(it) ? null : window.mbFindError.lineAt(ctx, it.errorTask, b, p, refFormula, !window.mbPupil && !!it.errorPicks?.length);
         return line && { it: it, n: line.n, mark: line.mark };
+      }
+      if (it.type === 'model' && it.kind === 'steps113') {
+        var s = mbErrorBox(it);
+        if (p.x < s.x || p.x > s.x + s.w || p.y < s.y || p.y > s.y + s.h) continue;
+        return window.mb113.editable(it) && window.mbSteps.writeAt(ctx, it.steps113, s, p) ? { it: it, mark: true, steps: true } : null;
       }
       if (mb664Opaque(it)) {
         var o = mb664OpaqueBounds(it);
@@ -11836,7 +11831,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     if (!free && !writes) return;
     var line = errorLineAt(pos(e, false));
     if (!line || writes && !line.mark) return;
-    errorTap = { id: e.pointerId, x: e.clientX, y: e.clientY, it: line.it, page: items, n: line.n };
+    errorTap = { id: e.pointerId, x: e.clientX, y: e.clientY, it: line.it, page: items, n: line.n, steps: line.steps };
     if (writes) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
   window.addEventListener('pointercancel', function(){ errorTap = null; }, true);
@@ -11848,6 +11843,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     // After the board has finished its own work with this press. A shared board may have replaced the object by then.
     setTimeout(function(){
       if (items !== tap.page && !tap.it._id) return;
+      if (tap.steps) { var card = stepCard(tap.it); if (card) window.mbSteps.open(card); return; }
       var it = items.includes(tap.it) ? tap.it : items.find(function(o){ return tap.it._id && o._id === tap.it._id && o.kind === 'find-error'; });
       var task = it && !mb65Locked(it) && window.mbFindError.find(it.errorTask), next = task && window.mbFindError.pick(task, it.errorPicks, tap.n);
       if (!next) return;
@@ -11997,6 +11993,27 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
   }
   function addFindError(id){
     return placeCard(window.mbFindError.size(ctx, id, refFormula), { kind: 'find-error', errorTask: id, errorPicks: [], layerName: 'Знайди помилку' });
+  }
+  function addSteps(steps){
+    return placeCard(window.mbSteps.size(ctx, steps), { kind: 'steps113', steps113: window.mbSteps.norm(steps), layerName: 'Розв’язання по рядках' });
+  }
+  // The solution as it is now: a shared board may have replaced the object since the window was opened.
+  function stepCard(it){
+    return !it ? null : items.includes(it) ? it : it._id && items.find(function(o){ return o._id === it._id && o.kind === 'steps113'; }) || null;
+  }
+  function saveSteps(it, steps){
+    var now = stepCard(it);
+    if (!now || !window.mb113.editable(now)) return false;
+    commitHist();
+    var b = mbErrorBox(now), before = window.mbSteps.size(ctx, now.steps113), next = window.mbSteps.size(ctx, steps), k = Math.min(b.w / before.w, b.h / before.h);
+    now.steps113 = window.mbSteps.norm(steps);
+    // The card grows downwards with its lines, the letters keep their size.
+    now.a = { x: b.x, y: b.y };
+    now.b = { x: Math.round(b.x + next.w * k), y: Math.round(b.y + next.h * k) };
+    redo = [];
+    draw(); commitHist();
+    window.mathboardRefreshPageStrip?.();
+    return true;
   }
   function placeCard(natural, fields){
     if (!natural) return null;
@@ -12686,6 +12703,9 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     turning: function(){ return directDrag && directDrag.kind === 'trig' ? directDrag.it : null; },
     previewRefCard: previewRefCard,
     addFindError: addFindError,
+    addSteps: addSteps,
+    stepCard: stepCard,
+    saveSteps: saveSteps,
     previewFindError: previewFindError,
     addSolidCombo: addSolidCombo,
     addStamp: addStamp,
@@ -15193,7 +15213,7 @@ window.mb311RoomBoard={
  lockPositions(ids){const set=new Set(ids),r=cv.getBoundingClientRect(),out=[];if(!W||!H)return out;for(const it of items){if(!set.has(it._id)||layerHidden(it))continue;try{const b=bbox(it);if(!b||!b.every(Number.isFinite))continue;const q=worldToScreen({x:b[2],y:b[1]});const x=q.x*r.width/W,y=q.y*r.height/H;if(x>=0&&y>=0&&x<r.width&&y<r.height)out.push({id:it._id,x:Math.min(x,r.width-20),y:Math.max(0,y-22)})}catch{}}return out},
  cursorView(){const r=cv.getBoundingClientRect();return {page:pi,left:r.left,top:r.top,width:r.width,height:r.height}},
  cursorProject(p){const r=cv.getBoundingClientRect();if(!W||!H||p.page!==pi)return null;const q=worldToScreen(p);return {x:q.x*r.width/W,y:q.y*r.height/H}},
- idle(){return !window.mb645Drag?.active?.()&&!geoConstructionState&&!LK&&!odrag&&!cur&&!drag&&!panDrag&&!idrag&&!rdrag&&!edrag&&!cdrag&&!pdrag&&!kdrag&&!fdrag&&!adrag&&!tp&&!mbRecoveryBlocked&&!mb67Conflict&&!document.querySelector('dialog[open]:not(#mb310-rooms):not(#mb-replay), [contenteditable="true"]:focus')&&!document.activeElement?.matches(':is(input,textarea,select):not(#mb-replay *)')&&!document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom')},
+ idle(){return !window.mb645Drag?.active?.()&&!geoConstructionState&&!LK&&!odrag&&!cur&&!drag&&!panDrag&&!idrag&&!rdrag&&!edrag&&!cdrag&&!pdrag&&!kdrag&&!fdrag&&!adrag&&!tp&&!mbRecoveryBlocked&&!mb67Conflict&&!document.querySelector('dialog[open]:not(#mb310-rooms):not(#mb-replay):not(#mb-steps), [contenteditable="true"]:focus')&&!document.activeElement?.matches(':is(input,textarea,select):not(#mb-replay *):not(#mb-steps *)')&&!document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom')},
  read(){return full()},
  pageClosed(i=pi){return mbPageClosed(i)},
  // Writing on this page that a pupil's eraser leaves alone.
