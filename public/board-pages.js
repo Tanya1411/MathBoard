@@ -503,7 +503,7 @@ function paintMenu(){
  // Somebody else's change must not take away the field with a half-written name.
  if(menu.contains(document.activeElement)&&document.activeElement.type==='text'&&menu.dataset.page===String(i))return;
  // The board repaints often. Buttons replaced for no reason would lose a press that is under way.
- const now=JSON.stringify([i,page.title,owner,page.closed,page.locked,blocks,renaming,list.map(p=>p.closed),owner&&api.pupilWork().size>0]);
+ const now=JSON.stringify([i,page.title,owner,page.closed,page.locked,blocks,renaming,list.map(p=>p.closed),owner&&api.hasWork()]);
  if(menu.childElementCount&&now===drawn)return;
  drawn=now;
  const same=menu.dataset.page===String(i),scrolled=same?menu.querySelector('.list')?.scrollTop||0:0;
@@ -519,7 +519,7 @@ function paintMenu(){
    all.onclick=()=>{mark(later.map(({k})=>[k,{closed:open.length>0}]))};
    menu.append(all);
   }
-  if(api.pupilWork().size){
+  if(api.hasWork()){
    const clear=$('button',{type:'button',textContent:'Очистити роботу учня'});clear.dataset.all='';clear.dataset.clear='';
    clear.onclick=async()=>{if(await api.clearPupilWork())window.mbRoomTouch?.()};menu.append(clear);
   }
@@ -608,7 +608,7 @@ async function handIn(){
  sending=true;refresh();
  try{
   // Nothing written may be a slip of the finger, and the teacher would get a message for nothing.
-  if(!row&&window.mbRoomAccess?.().canEdit&&!api.pupilWork().size&&!await window.mbDialogs.confirm('На дошці ще немає вашого розв’язання. Усе одно здати?'))return;
+  if(!row&&window.mbRoomAccess?.().canEdit&&!api.hasWork()&&!await window.mbDialogs.confirm('На дошці ще немає вашого розв’язання. Усе одно здати?'))return;
   await room.submit(key);room.say('Домашнє здано. Учитель отримає сповіщення.');
  }catch(e){room.say(e?.code===409?'Учитель змінив або закрив це завдання.':e?.code===503||!e?.code&&e?.name!=='Error'?'Не вдалося здати. Перевірте інтернет і спробуйте ще раз.':e?.message||'Не вдалося здати. Спробуйте ще раз.')}
  finally{sending=false;refresh()}
