@@ -184,7 +184,7 @@ function bar(id){
  const input=fractions.field(),verdict=$('b'),note=$('p');note.setAttribute('role','status');
  const say=text=>{note.dataset.text='';note.textContent=text};
  const send=()=>{const b=bars.get(id),t=b?.task;if(!t||input.value.trim()===t.reply)return;
-  if(input.unfinished){b.draft=true;return say('Допишіть дріб.')}
+  if(input.unfinished){b.draft=true;tick(true);return}
   b.draft=false;if(window.mbTaskBoard.reply(id,input.value))tick(true);else{input.value=t.reply;say('Зараз змінити відповідь не можна.')}};
  input.root.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();input.blur()}if(e.key==='Escape'){const b=bars.get(id);b.draft=false;input.value=b.task.reply;input.blur()}});
  // Repainting moves the focus from one part of the answer to another: only leaving the whole field sends it.

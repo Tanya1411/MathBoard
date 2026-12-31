@@ -108,6 +108,7 @@ with sync_playwright() as pw:
         assert bar.get_by_label("Чисельник").input_value() == "x-1"
         bar.get_by_label("Знаменник").click()
         page.keyboard.type("2")
+        page.wait_for_function("!document.querySelector('.mbta p').textContent")
         if SHOTS:
             page.screenshot(path=f"{SHOTS}/vvedennia-{'telefon' if phone else 'komp'}.png")
         page.keyboard.press("Enter")
