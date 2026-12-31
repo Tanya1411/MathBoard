@@ -144,7 +144,14 @@ const rest=(o,keys)=>{const {...own}=o;for(const k of keys)delete own[k];return 
 const onlyAnswer=(keys,fits)=>(a,b)=>rest(a,keys)===rest(b,keys)&&fits(b);
 const numbers=v=>Array.isArray(v)&&v.length<=30&&v.every(n=>Number.isInteger(n)&&n>0&&n<=30);
 const flag=v=>v===undefined||typeof v==='boolean';
+const typed=r=>r&&typeof r==='object'&&typeof r.expr==='string'&&r.expr.length<=180&&Object.keys(r).every(k=>k==='expr'||k==='own'&&r.own===true||k==='reason'&&typeof r.reason==='string'&&r.reason.length<=160);
 const ANSWERS={
+ // A solution line by line: the first line is the task, and the card grows with the lines.
+ steps113:(a,b)=>{
+  const x=a.steps113,y=b.steps113,rows=y?.rows;
+  return rest(a,['steps113','b'])===rest(b,['steps113','b'])&&x?.rows?.length>0&&Array.isArray(rows)&&rows.length>0&&rows.length<=20&&rows.every(typed)
+   &&rest(x,['rows'])===rest(y,['rows'])&&same(x.rows[0],rows[0])&&Number.isFinite(b.b?.x)&&Number.isFinite(b.b?.y)&&Object.keys(b.b).length===2;
+ },
  'find-error':onlyAnswer(['errorPicks'],o=>numbers(o.errorPicks)),
  'order-steps':onlyAnswer(['orderRows','orderChecked','orderTouched'],o=>numbers(o.orderRows)&&flag(o.orderChecked)&&flag(o.orderTouched))
 };

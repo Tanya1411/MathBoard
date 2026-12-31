@@ -22,6 +22,16 @@ const plan=(...pages)=>({title:'Урок',pages:pages.map((m,i)=>({title:'Уро
 const board=(pages,metas,imgs={})=>JSON.stringify({pi:0,pages,lessonV4:plan(...metas),imgs});
 const photo='data:image/png;base64,U0VDUkVU';
 
+// A solution line by line on a locked page takes the pupil's lines and nothing else.
+{
+ const card=(id,rows,more={})=>({_id:id,type:'model',kind:'steps113',a:{x:0,y:0},b:{x:480,y:240},steps113:{rows,hide:false},...more}),task={expr:'2x=6'};
+ const raw=board([[card(1,[task]),card(2,[task],{studentLocked:true})],[card(3,[task])]],[{studentLocked:true},{}]);
+ const after=change=>{const d=JSON.parse(raw);change(d.pages[0][0],d);return [...exercisesAnswered(raw,JSON.stringify(d))]};
+ const fill=o=>{o.steps113.rows.push({expr:'x=3',own:true});o.b={x:480,y:300}};
+ assert.deepEqual(after(fill),[1]);assert.deepEqual(after((o,d)=>fill(d.pages[0][1])),[1],'an exercise locked itself is not answered');
+ for(const spoil of [o=>{o.steps113.rows[0].expr='2x=8'},o=>{o.steps113.hide=true},o=>{o.a.x=5},o=>{o.size=9},o=>{o.studentLocked=true},o=>{o.steps113.rows=[]},o=>{o.steps113.rows.push({expr:'1',html:'x'})},o=>{o.b.z=1},(o,d)=>{d.pages[0].shift()}])assert(!after((o,d)=>{fill(o);spoil(o,d)}).includes(1),String(spoil));
+}
+
 // The two transformations on their own.
 {
  const raw=board([[point(1),{_id:7,type:'label',of:{$id:5}},point(2)],[point(5),{_id:6,type:'img',iid:'i6'}],[point(8)]],[{},{notes:'SECRET',access:'closed'},{}],{i6:photo}),seen=veil(raw),d=JSON.parse(seen);
