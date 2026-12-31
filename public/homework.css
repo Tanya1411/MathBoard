@@ -64,3 +64,10 @@ main:has(.exam){padding-bottom:170px}
 .bottom .time{font-size:20px;font-variant-numeric:tabular-nums}.bottom .hurry{color:var(--bad)}
 .score{font-size:52px;font-weight:800;line-height:1.1}
 @media(max-width:560px){.grid{grid-template-columns:minmax(0,1fr)}.letters button{flex:1}}
+
+.answer .mbf-field{flex:1 1 170px;min-width:0;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 8px}
+.answer .mbf-field.mbf-plain{height:44px;padding:0}
+.answer .mbf-plain input{padding:6px 14px!important}
+.keys button{display:inline-grid;place-items:center}
+.answer .mbf-field:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+.answer .mbf-field input:focus-visible{outline:none}

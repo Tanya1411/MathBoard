@@ -232,7 +232,7 @@ async function report(id){
     return $('div',{className:'mbh-answer '+look},$('p',{textContent:(i+1)+'. '+asText(t)}),$('p',{},$('b',{textContent:typed(t,w.answers[i])}),' · '+points+(look==='ok'?'':' · ключ: '+typed(t,t.answer))),
      look==='ok'?null:$('div',{className:'mbh-row'},button('На дошку',()=>{const number=window.mbTaskBoard?.insert({text:asText(t),answer:t.kind==='short'?typed(t,t.answer):t.answer,ref:t.ref,fig:t.fig});note(number?'Завдання на дошці, № '+number+'.':'Зараз поставити на дошку не можна.')})));
    }
-   return $('div',{className:'mbh-answer '+kind},$('p',{textContent:(i+1)+'. '+t.text}),$('p',{},$('b',{textContent:w.answers[i]||(w.photos?.length?'без відповіді, дивіться фото':'без відповіді')}),' · '+word+(t.answer?' · ключ: '+t.answer:'')),
+   return $('div',{className:'mbh-answer '+kind},$('p',{},...window.mbFractions.draw((i+1)+'. '+t.text)),$('p',{},$('b',{},...window.mbFractions.draw(w.answers[i]||(w.photos?.length?'без відповіді, дивіться фото':'без відповіді'))),' · '+word,...(t.answer?[' · ключ: ',...window.mbFractions.draw(t.answer)]:[])),
     w.answers[i]||w.photos?.length?$('div',{className:'mbh-row'},w.marks[i]!==true?set(true):null,w.marks[i]!==false?set(false):null):null);
   });
   // After an exam only the mistakes need a look; the rest is one tap away.

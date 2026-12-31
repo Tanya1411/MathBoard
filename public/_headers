@@ -30,6 +30,9 @@
 /task-check.js
   Cache-Control: no-cache
 
+/fraction-field.js
+  Cache-Control: no-cache
+
 /task-panel.js
   Cache-Control: no-cache
 /board-pages.js

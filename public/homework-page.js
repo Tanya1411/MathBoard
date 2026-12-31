@@ -1,7 +1,7 @@
 // The pupil's homework page and the parents' progress page. No account is needed:
 // the link opens the work, and a private key in this browser continues it.
 (()=>{'use strict';
-const nmt=window.mbNmt,lib=window.mbTopicTasks,checker=window.mbTaskCheck,main=document.getElementById('main'),heading=document.getElementById('title');
+const nmt=window.mbNmt,lib=window.mbTopicTasks,checker=window.mbTaskCheck,fractions=window.mbFractions,main=document.getElementById('main'),heading=document.getElementById('title');
 const $=(tag,props={},...children)=>{const el=Object.assign(document.createElement(tag),props);el.append(...children.filter(c=>c!==null&&c!==undefined));return el};
 const plural=(n,one,few,many)=>n+' '+(n%10===1&&n%100!==11?one:n%10>1&&n%10<5&&(n%100<10||n%100>20)?few:many);
 async function call(action,data,path='',wait=15000){
@@ -35,22 +35,15 @@ const starsFor=(right,total)=>right/total>=.9?3:right/total>=.6?2:right?1:0;
 const sticker=text=>stickers[[...text].reduce((n,c)=>(n*31+c.codePointAt(0))>>>0,7)%stickers.length];
 const stars=n=>'★'.repeat(n)+'☆'.repeat(3-n);
 
-const signs=['/','√','²','³','−','°','π',';','≤','≥','<','>','∞'];
-let active=null;
-function insert(sign){
- const f=active;if(!f?.isConnected||f.readOnly)return;
- const [a,b]=[f.selectionStart??f.value.length,f.selectionEnd??f.value.length];
- f.setRangeText(sign,a,b,'end');f.focus();f.dispatchEvent(new Event('input',{bubbles:true}));
-}
+const signs=['√','²','³','−','°','π',';','≤','≥','<','>','∞'];
 function taskCard(task,i,value,onInput){
- const input=$('input',{type:'text',value,maxLength:120,placeholder:'Відповідь',autocomplete:'off',spellcheck:false});
- input.setAttribute('aria-label','Відповідь до задачі '+(i+1));input.setAttribute('autocapitalize','off');
- const keys=$('div',{className:'keys',hidden:true},...signs.map(s=>{const b=$('button',{type:'button',textContent:s});b.onpointerdown=e=>e.preventDefault();b.onclick=()=>insert(s);return b}));
- const badge=$('p',{className:'badge',hidden:true}),hint=$('p',{className:'hint',hidden:true,textContent:task.hint||''});badge.setAttribute('role','status');
- const card=$('section',{className:'card'},$('p',{className:'text'},$('b',{textContent:(i+1)+'. '}),task.text.replace(/√\[4\]/g,'∜')),task.fig?picture(task.fig):null,
-  $('div',{className:'answer'},input,task.hint?$('button',{type:'button',textContent:'Підказка',onclick:()=>{hint.hidden=!hint.hidden}}):null),keys,hint,badge);
- input.onfocus=()=>{active=input;for(const k of document.querySelectorAll('.keys'))k.hidden=k!==keys};
- input.oninput=()=>{setMark('');onInput(input.value)};
+ const input=fractions.field({label:'Відповідь до задачі '+(i+1),value}),fraction=fractions.button(()=>input);
+ const keys=$('div',{className:'keys',hidden:true},fraction,...signs.map(s=>{const b=$('button',{type:'button',textContent:s});b.onpointerdown=e=>e.preventDefault();b.onclick=()=>input.insert(s);return b}));
+ const badge=$('p',{className:'badge',hidden:true}),hint=$('p',{className:'hint',hidden:true},...fractions.draw(task.hint||''));badge.setAttribute('role','status');
+ const card=$('section',{className:'card'},$('p',{className:'text'},$('b',{textContent:(i+1)+'. '}),...fractions.draw(task.text.replace(/√\[4\]/g,'∜'))),task.fig?picture(task.fig):null,
+  $('div',{className:'answer'},input.root,task.hint?$('button',{type:'button',textContent:'Підказка',onclick:()=>{hint.hidden=!hint.hidden}}):null),keys,hint,badge);
+ input.root.addEventListener('focusin',()=>{for(const k of document.querySelectorAll('.keys'))k.hidden=k!==keys});
+ input.root.addEventListener('input',()=>{setMark('');onInput(input.value)});
  function setMark(m){
   const [kind,text]=m===true?['ok','✓ Правильно']:m===false?['bad','✗ Поки що неправильно. Спробуйте ще раз.']:m===null?['wait',input.value.trim()?'Учитель перевірить цю відповідь':'Учитель перевірить за фото']:['',''];
   card.dataset.mark=kind;badge.className='badge '+kind;badge.textContent=text;badge.hidden=!text;
@@ -61,22 +54,22 @@ function taskCard(task,i,value,onInput){
 // One task of a mock НМТ. Without `onInput` it only shows the answer that was given.
 function examCard(task,i,value,onInput){
  const letters=[...nmt.letters],name='Завдання '+(i+1),say=v=>v.replace(/√\[4\]/g,'∜');
- const card=$('section',{className:'card'},$('p',{className:'text'},$('b',{textContent:(i+1)+'. '}),say(task.text)),task.fig?picture(task.fig):null);
+ const card=$('section',{className:'card'},$('p',{className:'text'},$('b',{textContent:(i+1)+'. '}),...fractions.draw(say(task.text))),task.fig?picture(task.fig):null);
  card.tabIndex=-1;
  if(task.kind==='choice'){
   const group=$('div',{className:'options'},...letters.map((c,n)=>{
    const input=$('input',{type:'radio',name:'q'+i,value:c,checked:value===c,disabled:!onInput});input.onchange=()=>onInput(c);
-   return $('label',{},input,$('b',{textContent:c}),$('span',{textContent:say(task.options[n])}));
+   return $('label',{},input,$('b',{textContent:c}),$('span',{},...fractions.draw(say(task.options[n]))));
   }));
   group.setAttribute('role','radiogroup');group.setAttribute('aria-label',name);card.append(group);
  }else if(task.kind==='match'){
   const now=[...(value||'---')],grid=$('div',{className:'grid'}),paint=()=>{for(const b of grid.querySelectorAll('button'))b.setAttribute('aria-pressed',String(now[b.dataset.row]===b.textContent))};
   // One mark in a row and in a column, as on the exam: a letter moves from another row.
-  task.rows.forEach((row,r)=>grid.append($('p',{},$('b',{textContent:(r+1)+' '}),say(row)),$('div',{className:'letters'},...letters.map(c=>{
+  task.rows.forEach((row,r)=>grid.append($('p',{},$('b',{textContent:(r+1)+' '}),...fractions.draw(say(row))),$('div',{className:'letters'},...letters.map(c=>{
    const b=$('button',{type:'button',textContent:c,disabled:!onInput});b.dataset.row=r;b.setAttribute('aria-label','Рядок '+(r+1)+', '+c);
    b.onclick=()=>{const on=now[r]===c;now.forEach((v,k)=>{if(v===c)now[k]='-'});now[r]=on?'-':c;paint();onInput(now.join('')==='---'?'':now.join(''))};return b;
   }))));
-  paint();card.append($('ul',{className:'variants'},...letters.map((c,n)=>$('li',{},$('b',{textContent:c}),' '+say(task.options[n])))),grid);
+  paint();card.append($('ul',{className:'variants'},...letters.map((c,n)=>$('li',{},$('b',{textContent:c}),' ',...fractions.draw(say(task.options[n]))))),grid);
  }else{
   const input=$('input',{type:'text',inputMode:'text',value:value.replace('.',',').replace('-','−'),maxLength:16,placeholder:'Число, наприклад −2,5',autocomplete:'off',disabled:!onInput}),warn=$('p',{className:'soft'});warn.setAttribute('role','status');
   input.setAttribute('aria-label','Відповідь, '+name.toLowerCase());
@@ -98,7 +91,7 @@ function practice(wrong,back){
  const own=wrong.map(t=>lib.similar(t.ref,t.text)).map((t,i)=>{
   const c=taskCard(t,i,'',()=>{});
   c.card.querySelector('.answer').append($('button',{type:'button',className:'main',textContent:'Перевірити',onclick:()=>c.setMark(c.input.value.trim()?checker.check(c.input.value,t.answer,t.text):'')}));
-  c.input.onkeydown=e=>{if(e.key==='Enter')c.card.querySelector('.answer .main').click()};
+  c.input.root.addEventListener('keydown',e=>{if(e.key==='Enter')c.card.querySelector('.answer .main').click()});
   return c.card;
  });
  show($('p',{textContent:'Схожі задачі для тренування. Учитель їх не бачить.'}),...own,$('div',{className:'row'},$('button',{textContent:'Інші задачі',onclick:()=>practice(wrong,back)}),$('button',{className:'main',textContent:'Повернутися до роботи',onclick:()=>{back();scrollTo(0,0)}})));scrollTo(0,0);
@@ -200,8 +193,8 @@ function pupil(id){
     wrong.length?$('button',{type:'button',textContent:'Потренуватися на схожих',onclick:()=>practice(wrong,view)}):null));
   };
   submit.onclick=async()=>{
-   const missing=answers.findIndex(v=>!v.trim());
-   if(missing>=0&&submit.dataset.sure!=='1'){submit.dataset.sure='1';status.textContent='Задача '+(missing+1)+' без відповіді. Натисніть ще раз, щоб здати так.';cards[missing].input.focus();return}
+   const missing=answers.findIndex((v,i)=>!v.trim()||cards[i].input.unfinished);
+   if(missing>=0&&submit.dataset.sure!=='1'){submit.dataset.sure='1';status.textContent='Задача '+(missing+1)+(cards[missing].input.unfinished?': дріб не дописано.':' без відповіді.')+' Натисніть ще раз, щоб здати так.';cards[missing].input.focus();return}
    delete submit.dataset.sure;clearTimeout(timer);submit.disabled=true;status.textContent='Надсилаємо…';
    try{await sending;if(!await photos.ready()){status.textContent='Не всі фото надіслано. Надішліть їх ще раз або приберіть.';photos.card.scrollIntoView({block:'center',behavior:'smooth'});return}
     d=await call('submit',{id,pupil:me.pupil,token:me.token,answers,from});delete me.draft;keep();marks();prize();paint();status.textContent='Здано';result.scrollIntoView({block:'start',behavior:'smooth'})}

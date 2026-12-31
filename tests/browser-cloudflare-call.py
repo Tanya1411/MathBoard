@@ -95,6 +95,12 @@ def member(browser, room, token, role, touch=False):
     # Playwright does not show the requested protocols to the mock; repeat the ticket as the first message.
     page.add_init_script("""{const Native=window.WebSocket;window.WebSocket=class extends Native{constructor(url,protocols){super(url);
       const ticket=[protocols].flat().find(p=>p?.startsWith('ticket.'));if(ticket)this.addEventListener('open',()=>super.send(ticket))}}}""")
+    # The test tone beeps for 0.1 s twice a second, while the board looks at the level every 0.4 s and may meet only silence.
+    # A voice lasts longer, so the last sound is held for a second here.
+    page.add_init_script("""{const proto=RTCRtpReceiver.prototype,real=proto.getSynchronizationSources,heard=new WeakMap();
+      proto.getSynchronizationSources=function(){
+        let h=heard.get(this);if(!h){heard.set(this,h={at:-1e9,level:0});setInterval(()=>{const v=real.call(this)[0]?.audioLevel||0;if(v>.01){h.at=performance.now();h.level=v}},15)}
+        return real.call(this).map(x=>({timestamp:x.timestamp,source:x.source,rtpTimestamp:x.rtpTimestamp,audioLevel:performance.now()-h.at<1000?Math.max(h.level,x.audioLevel||0):x.audioLevel}))}}""")
     page.goto(f"{base}/board.html?mbWorkspace={room['room'][:32]}&mbOnlineRoom={room['room']}", wait_until="domcontentloaded")
     page.wait_for_function("window.mb19?.selectTool&&document.querySelector('#mb311-sync-badge')?.textContent.includes('Збережено')", timeout=20000)
     page.wait_for_timeout(700)
@@ -179,7 +185,7 @@ try:
             expect(panel.locator("[data-mic]")).to_have_attribute("aria-pressed", "true", timeout=20000)
             other.wait_for_function("mbLivekitPanel.callAudio().tracks.length===1", timeout=20000)
             assert other.evaluate(HEARS), "silence"
-        # The test tone beeps once a second, as often as expect() looks, so every frame is checked instead.
+        # Every frame is checked, because expect() looks only once a second.
         pupil.wait_for_function("!!document.querySelector('#mb-livekit-panel .mb-lk-tile:not([data-local])[data-speaking]')", timeout=5000)
         expect(t.locator("[data-quality]")).to_contain_text("Затримка", timeout=12000)
         expect(p.locator("[data-quality]")).to_be_hidden()

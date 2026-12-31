@@ -1,6 +1,6 @@
 // The task panel and the answer bar under every task on the board.
 (()=>{'use strict';
-const lib=window.mbTopicTasks,checker=window.mbTaskCheck;if(!lib||!checker)return;
+const lib=window.mbTopicTasks,checker=window.mbTaskCheck,fractions=window.mbFractions;if(!lib||!checker||!fractions)return;
 const $=(tag,props={},...children)=>{const el=Object.assign(document.createElement(tag),props);el.append(...children);return el};
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>';
 const icons={
@@ -79,7 +79,7 @@ function mark(name,label,on,action){
  return b;
 }
 function card(task,where=false){
- const text=$('span',{textContent:clean(task.text)}),from=where&&classOf(task)?[$('i',{textContent:classOf(task)+' клас · '+task.topic})]:[],answer=$('em',{textContent:'Відповідь: '+(task.answer||'не вказано')}),state=$('small');
+ const text=$('span',{},...fractions.draw(clean(task.text))),from=where&&classOf(task)?[$('i',{textContent:classOf(task)+' клас · '+task.topic})]:[],answer=$('em',{},'Відповідь: ',...fractions.draw(task.answer||'не вказано')),state=$('small');
  const main=$('button',{type:'button',className:'mbtt-put',title:'Поставити на дошку'},...from,text,answer,state);
  main.onclick=()=>put(task,state);
  const marks=$('div',{className:'mbtt-marks'},mark('star','В обране',own.some(t=>sameTask(t,task)),()=>toggleOwn(task)));
@@ -181,20 +181,25 @@ let layer=null,dots=null,seen='',opened=new Map(),lastPage=-1;
 const bars=new Map();
 function tool(name,label,action){const b=$('button',{type:'button',title:label,innerHTML:icon(icons[name])});b.setAttribute('aria-label',label);b.onclick=action;return b}
 function bar(id){
- const input=$('input',{type:'text',placeholder:'Відповідь',maxLength:120,autocomplete:'off',spellcheck:false});
- const verdict=$('b'),note=$('p');note.setAttribute('role','status');
- const send=()=>{const t=bars.get(id)?.task;if(!t||input.value.trim()===t.reply)return;if(window.mbTaskBoard.reply(id,input.value))tick(true);else{input.value=t.reply;note.textContent='Зараз змінити відповідь не можна.'}};
- input.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();input.blur()}if(e.key==='Escape'){input.value=bars.get(id).task.reply;input.blur()}};
- input.onblur=send;
+ const input=fractions.field(),verdict=$('b'),note=$('p');note.setAttribute('role','status');
+ const say=text=>{note.dataset.text='';note.textContent=text};
+ const send=()=>{const b=bars.get(id),t=b?.task;if(!t||input.value.trim()===t.reply)return;
+  if(input.unfinished){b.draft=true;tick(true);return}
+  b.draft=false;if(window.mbTaskBoard.reply(id,input.value))tick(true);else{input.value=t.reply;say('Зараз змінити відповідь не можна.')}};
+ input.root.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();input.blur()}if(e.key==='Escape'){const b=bars.get(id);b.draft=false;input.value=b.task.reply;input.blur()}});
+ // Repainting moves the focus from one part of the answer to another: only leaving the whole field sends it.
+ input.root.addEventListener('focusout',()=>setTimeout(()=>{if(!input.focused)send()}));
+ const fraction=fractions.button(()=>input);
+ input.root.addEventListener('input',()=>{if(bars.get(id)?.draft)tick(true)});
  const open=what=>()=>{opened.set(id,opened.get(id)===what?'':what);tick(true)};
  const key=tool('key','Показати відповідь',open('key')),bulb=tool('bulb','Підказка',open('hint'));
  const again=tool('again','Схожа задача',()=>{const t=bars.get(id).task,task=lib.similar(t.ref,t.text);if(task)window.mbTaskBoard.insert(task,freeArea(),id);tick(true)});
  const space=tool('space','Більше місця для розв’язання',()=>{window.mbTaskBoard.space(id);tick(true)});
- const row=$('div',{className:'mbta-row'},input,verdict,bulb,key,again,space),root=$('div',{className:'mbta'},row,note);
+ const row=$('div',{className:'mbta-row'},input.root,fraction,verdict,bulb,key,again,space),root=$('div',{className:'mbta'},row,note);
  for(const type of ['pointerdown','mousedown','touchstart','dblclick','paste'])root.addEventListener(type,e=>e.stopPropagation(),{passive:true});
  root.addEventListener('keydown',e=>e.stopPropagation());
  layer.append(root);
- return {root,input,verdict,note,key,bulb,again,space,task:null};
+ return {root,input,fraction,draft:false,verdict,note,key,bulb,again,space,task:null};
 }
 function verdictOf(t){
  if(!t.reply)return '';
@@ -221,15 +226,15 @@ function tick(force=false){
   const v=verdictOf(t),what=opened.get(t.id)||'',edit=write&&!t.locked,answer=write&&!t.answerLocked;
   b.root.style.transform='translate('+Math.round(Math.max(4,Math.min(t.x,c.width-(teacher?300:210))))+'px,'+Math.round(t.bottom+4)+'px)';
   b.root.dataset.verdict=v;
-  if(document.activeElement!==b.input)b.input.value=t.reply;
-  b.input.readOnly=!answer;b.input.hidden=!answer&&!t.reply;b.input.setAttribute('aria-label','Відповідь до задачі '+t.number);
+  if(!b.input.focused&&!b.draft)b.input.value=t.reply;
+  b.input.readOnly=!answer;b.input.root.hidden=!answer&&!t.reply;b.fraction.hidden=!answer;b.input.label='Відповідь до задачі '+t.number;
   b.verdict.textContent=v==='ok'?'✓':v==='bad'?'✗':'';b.verdict.title=v==='ok'?'Правильно':v==='bad'?'Неправильно':'';
   b.key.hidden=!teacher||!t.answer;b.bulb.hidden=!t.hint;b.again.hidden=!teacher||!edit||!t.ref;b.space.hidden=!teacher||!edit||t.last;
   b.key.setAttribute('aria-expanded',String(what==='key'));b.bulb.setAttribute('aria-expanded',String(what==='hint'));
-  const text=what==='key'&&teacher?'Відповідь: '+t.answer:what==='hint'?t.hint:v==='bad'?'Поки що неправильно. Спробуйте ще раз.':'';
-  if(b.note.textContent!==text)b.note.textContent=text;
+  const text=what==='key'&&teacher?'Відповідь: '+t.answer:what==='hint'?t.hint:b.draft&&b.input.unfinished?'Допишіть дріб.':v==='bad'?'Поки що неправильно. Спробуйте ще раз.':'';
+  if(b.note.dataset.text!==text){b.note.dataset.text=text;b.note.replaceChildren(...fractions.draw(text))}
  }
- for(const [id,b] of bars)if(!live.has(id)){if(document.activeElement===b.input)b.input.blur();b.root.remove();bars.delete(id)}
+ for(const [id,b] of bars)if(!live.has(id)){b.input.blur();b.root.remove();bars.delete(id)}
  paintDots(view,c);
  return true;
 }
@@ -298,17 +303,20 @@ const css=`
 #mb-topic-tasks label{display:flex;align-items:center;gap:6px;min-height:36px;cursor:pointer}
 #mb-topic-tasks :focus-visible,#mb-task-bars :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 #mb-task-bars{position:absolute;z-index:17;overflow:hidden;pointer-events:none;font:14px/1.35 system-ui,sans-serif}
-#mb-task-bars .mbta{position:absolute;left:0;top:0;max-width:min(440px,100%)}
+#mb-task-bars .mbta{position:absolute;left:0;top:0;max-width:min(520px,100%)}
 #mb-task-bars .mbta-row{display:inline-flex;align-items:center;gap:2px;padding:2px;border:1px solid #b9c3d6;border-radius:9px;background:#fffffff0;color:#172033;pointer-events:auto}
 #mb-task-bars.drawing :is(.mbta-row,#mb-task-dots){pointer-events:none}
-#mb-task-bars input{width:112px;height:30px;box-sizing:border-box;border:0;border-radius:7px;background:#eef2f9;color:#172033;font:inherit;padding:2px 8px}
+#mb-task-bars .mbf-field{min-width:112px;max-width:260px;min-height:30px;border-radius:7px;background:#eef2f9;color:#172033;padding:0 5px}
+#mb-task-bars .mbf-field.mbf-plain{width:112px;height:30px;padding:0}
+#mb-task-bars .mbf-field input:focus-visible{outline:none}#mb-task-bars .mbf-field:focus-within{outline:2px solid var(--accent);outline-offset:-1px}
+#mb-task-bars input{font:inherit;color:#172033}#mb-task-bars .mbf-plain input{padding:2px 8px!important}
 #mb-task-bars input::placeholder{color:#5b667c}
 #mb-task-bars .mbta b{min-width:0;font-size:17px;line-height:1}
 #mb-task-bars .mbta b:not(:empty){padding:0 5px}
 #mb-task-bars .mbta button{width:30px;height:30px;display:grid;place-items:center;padding:0;border:0;border-radius:7px;background:none;color:#44506a;cursor:pointer}
 #mb-task-bars .mbta button:is(:hover,[aria-expanded=true]){background:#dfe7f5;color:#172033}
-#mb-task-bars [data-verdict=ok] input{background:#d9f3e0}#mb-task-bars [data-verdict=ok] b{color:#137a3c}
-#mb-task-bars [data-verdict=bad] input{background:#fde3e1}#mb-task-bars [data-verdict=bad] b{color:#b3261e}
+#mb-task-bars [data-verdict=ok] .mbf-field{background:#d9f3e0}#mb-task-bars [data-verdict=ok] b{color:#137a3c}
+#mb-task-bars [data-verdict=bad] .mbf-field{background:#fde3e1}#mb-task-bars [data-verdict=bad] b{color:#b3261e}
 #mb-task-bars .mbta p{margin:3px 0 0;padding:5px 9px;width:fit-content;max-width:100%;box-sizing:border-box;border:1px solid #b9c3d6;border-radius:8px;background:#fffffff5;color:#172033}
 #mb-task-bars .mbta p:empty{display:none}
 #mb-task-dots{position:absolute;top:8px;left:50%;transform:translateX(-50%);display:flex;gap:3px;max-width:calc(100% - 24px);overflow-x:auto;padding:3px;border:1px solid #b9c3d6;border-radius:10px;background:#fffffff0;pointer-events:auto;scrollbar-width:none}
@@ -317,7 +325,7 @@ const css=`
 #mb-task-dots [data-verdict=ok]{color:#137a3c}#mb-task-dots [data-verdict=bad]{color:#b3261e}
 #mb-task-dots [aria-current]{background:#172033!important;color:#fff!important}
 @media(max-width:700px){#mb-topic-tasks{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-width:none;height:50dvh;gap:7px;padding:8px 10px 10px}#mb-topic-tasks :is(button,select){min-height:40px}#mb-topic-tasks .mbtt-mark{min-height:38px}}
-@media(pointer:coarse){#mb-task-bars .mbta button{width:36px;height:36px}#mb-task-bars input{height:36px;font-size:16px}#mb-task-dots button{min-width:36px;height:36px}}
+@media(pointer:coarse){#mb-task-bars .mbta button{width:36px;height:36px}#mb-task-bars .mbf-field{min-height:36px}#mb-task-bars .mbf-field.mbf-plain{height:36px}#mb-task-bars input{font-size:16px}#mb-task-dots button{min-width:36px;height:36px}}
 @media(max-width:350px){html:root body.mb1708-mobile.mb669-active #mb1708-drawer .bar>.top,html:root body.mb1708-mobile.mb669-active #mb1708-drawer .bar>.top>.mb18-left-cluster{flex-wrap:wrap!important}html:root body.mb1708-mobile.mb669-active #mb1708-drawer .bar>.top>.mb18-left-cluster{flex:1 1 100%!important}}
 @media print{#mb-topic-tasks,#mb-task-bars{display:none!important}}`;
 function install(){
