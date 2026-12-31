@@ -113,6 +113,26 @@ function sets(rows){
   button('Задати',async()=>{const set=await call('set-read',{set:r.id}),made=await call('create',{title:set.title,tasks:set.tasks});ready(made)},true),
   button('Видалити',async()=>{if(!await window.mbDialogs.confirm('Видалити набір «'+r.title+'»? Уже задані роботи залишаться.'))return;await call('set-delete',{set:r.id});await open('sets')}))));
 }
+/* ---------- Warm-up from the weakest topics ---------- */
+// A pupil signs homework with any name, so the teacher says once whose results belong to a permanent board.
+const WARM='mb-warmup-pupils-v1';
+const warmMemory=()=>{try{return JSON.parse(localStorage.getItem(WARM))||{}}catch{return {}}};
+async function warmup(key=''){
+ const say=(...children)=>{dialog();body('Розминка зі слабких тем',...children)};
+ if(!window.mbTeacher?.active()){dialog();signedIn(()=>warmup(key));return}
+ try{
+  const {pupils:rows}=await call('list'),board=window.mbLasting?.name()||'',known=warmMemory();
+  if(!rows.length)return say($('p',{textContent:'Розминка складається за результатами домашніх робіт, які учні здають за посиланням. Поки ніхто не здав жодної.'}));
+  const find=k=>rows.find(p=>p.key===k),p=key?find(key):board?find(known[board])||find(board.trim().toLocaleLowerCase('uk')):rows.length===1?rows[0]:null;
+  if(!p)return say($('p',{textContent:'Чиї результати взяти?'+(board?' Для цієї дошки вибір запам’ятається.':'')}),$('div',{className:'mbh-row'},...rows.map(r=>button(r.name,()=>warmup(r.key)))));
+  if(key&&board)try{localStorage.setItem(WARM,JSON.stringify({...known,[board]:key}))}catch{}
+  const {weak,tasks}=window.mbTopicTasks.warmup(p.topics);
+  if(!tasks.length)return say($('p',{textContent:p.name+': слабких тем немає. У розминку йдуть теми з розділу «Задачі», де правильних відповідей менше ніж 80 %.'}));
+  const done=window.mbTaskPanel?.putAll(tasks,'Розминка, '+p.name+': '+weak.map(w=>w.title+' ('+w.right+' з '+w.total+')').join(', ')+'.');
+  if(!done)return say($('p',{textContent:'Зараз поставити задачі на дошку не можна.'}));
+  if(box?.open)box.close();
+ }catch(e){say();fail(e)}
+}
 function topicBars(topics){
  return $('ul',{className:'mbh-topics'},...Object.entries(topics).sort((a,b)=>a[1][0]/a[1][1]-b[1][0]/b[1][1]).map(([name,[right,total]])=>{
   const p=share(right,total),bar=$('i');bar.style.setProperty('--part',p+'%');bar.className=p>=80?'good':p>=50?'fair':'weak';
@@ -124,6 +144,7 @@ function pupils(rows){
  return rows.map(p=>{
   const place=$('div');
   return $('details',{},$('summary',{},$('strong',{textContent:p.name}),$('span',{textContent:'здано робіт: '+p.works.length})),topicBars(p.topics),$('div',{className:'mbh-row'},
+   button('Розминка на дошку',()=>warmup(p.key)),
    button('Посилання для батьків',async()=>{const {token}=await call('parent',{key:p.key});place.replaceChildren($('p',{textContent:'За цим посиланням видно лише прогрес цього учня.'}),linkBox(page('batky='+token),'Прогрес з математики: '+p.name))}),
    button('Видалити учня',async()=>{if(!await window.mbDialogs.confirm('Видалити всі роботи й результати учня «'+p.name+'»? Повернути їх не можна.'))return;await call('pupil-delete',{key:p.key});await open('pupils')})),place);
  });
@@ -212,5 +233,5 @@ const css=`
 #mb-homework .mbh-note:empty{display:none}
 #mb-homework .mbh-note{color:var(--ink);font-weight:600}
 #mb-homework :focus-visible{outline:2px solid var(--accent);outline-offset:2px}`;
-window.mbHomework={open:()=>open('works'),create,exam};
+window.mbHomework={open:()=>open('works'),create,exam,warmup};
 })();

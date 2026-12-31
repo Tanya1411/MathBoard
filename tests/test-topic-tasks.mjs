@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const module={exports:{}};
 vm.runInNewContext(readFileSync(new URL('../public/topic-tasks.js',import.meta.url),'utf8'),{module,Math});
-const {topics,sections,generate}=module.exports;
+const {topics,sections,generate,warmup}=module.exports;
 let seed=20261224;
 const source=()=>{seed=(seed*1664525+1013904223)%4294967296;return seed/4294967296};
 const digits='⁰¹²³⁴⁵⁶⁷⁸⁹';
@@ -42,4 +42,21 @@ for(const topic of topics)for(let round=0;round<250;round++)for(const {text,answ
  }
 }
 assert(sums>5000&&equations>4000,`${sums} ${equations}`);
+// Warm-up: three to five different tasks, only from known topics below 80 %, the weakest first.
+const plainOf=v=>JSON.parse(JSON.stringify(v));
+for(let round=0;round<200;round++)for(const [progress,count,first] of [
+ [{'Теорема Піфагора':[0,3]},3,'Теорема Піфагора'],
+ [{'Теорема Вієта':[2,4],'Раціональні дроби':[0,4]},4,'Раціональні дроби'],
+ [{'Теорема Вієта':[1,4],'Раціональні дроби':[2,4],'Квадратні корені':[5,5],'Площі фігур':[3,4],'Інші задачі':[0,9]},3,'Теорема Вієта'],
+ [Object.fromEntries(topics.slice(0,9).map((t,i)=>[t.title,[i?2:0,6]])),5,topics[0].title]
+]){
+ const {weak,tasks}=plainOf(warmup(progress,source));
+ assert.equal(tasks.length,count);assert.equal(new Set(tasks.map(t=>t.text)).size,count);
+ assert.equal(weak[0].title,first);assert.equal(tasks[0].topic,first);assert.equal(new Set(tasks.map(t=>t.topic)).size,weak.length);
+ assert(weak.every(w=>w.right/w.total<.8)&&tasks.every(t=>t.answer&&t.ref&&progress[t.topic]));
+ if(count===5)assert(tasks.every(t=>t.level<3));
+}
+// Many mistakes weigh more than one slip in a single task.
+assert.equal(warmup({'Теорема Вієта':[0,1],'Площі фігур':[1,9]},source).weak[0].title,'Площі фігур');
+assert.deepEqual(plainOf(warmup({'Теорема Вієта':[4,5],'Інші задачі':[0,2]},source)),{weak:[],tasks:[]});
 console.log(`PASS ${topics.length} topics: ${sums} calculations and ${equations} equation roots recomputed`);

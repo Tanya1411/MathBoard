@@ -53,6 +53,18 @@ function put(task,state){
  if(!number)return;
  state.closest('.mbtt-card').classList.add('done');state.textContent='✓ На дошці, № '+number;
 }
+// Several tasks at once, such as a warm-up: the first of them stays in view.
+function putAll(list,text){
+ const board=window.mbTaskBoard,numbers=list.map(t=>board?.insert(t,freeArea())).filter(Boolean);if(!numbers.length)return 0;
+ const first=board.view().tasks.find(t=>t.number===numbers[0]);if(first)board.focus(first.id,freeArea());
+ if(panel)status(text);tick(true);return numbers.length;
+}
+let warming=false;
+function warmButton(){
+ const b=$('button',{type:'button',className:'mbtt-warm',textContent:'Розминка зі слабких тем',title:'Поставити на дошку 3–5 задач із тем, де в домашніх найбільше помилок'});
+ b.onclick=async()=>{if(warming)return;warming=true;b.disabled=true;status('');try{await window.mbHomework.warmup()}finally{warming=false;b.disabled=false}};
+ return b;
+}
 const sameTask=(a,b)=>a.text===b.text;
 function toggleOwn(task){
  const i=own.findIndex(t=>sameTask(t,task));
@@ -114,6 +126,7 @@ function show(fresh=true){
  const cards=tasks.map(t=>card(t,!!words||!!topic?.topics));
  if(!words&&mine)cards.push(ownForm());
  if(!words&&grade==='НМТ'&&window.mbHomework?.exam)cards.unshift($('button',{type:'button',className:'mbtt-exam',textContent:'Пробний НМТ: 22 завдання, 60 хвилин',onclick:()=>window.mbHomework.exam()}));
+ if(!words&&!mine&&grade!=='НМТ'&&window.mbHomework?.warmup)cards.unshift(warmButton());
  if(!tasks.length)cards.unshift($('p',{textContent:words?'Нічого не знайдено. Спробуйте одне слово, наприклад «конус».':mine?'Тут будуть ваші задачі та ті, які ви позначите зірочкою.':'У цій темі немає задач такого рівня. Оберіть інший рівень.'}));
  panel.querySelector('.mbtt-list').replaceChildren(...cards);
  paintBasket();
@@ -280,6 +293,7 @@ const css=`
 #mb-topic-tasks .mbtt-own{display:grid;gap:6px;flex:none}
 #mb-topic-tasks .mbtt-own textarea{resize:vertical;padding:8px 10px}
 #mb-topic-tasks :is(.mbtt-basket button,.mbtt-exam){flex:none;width:100%;background:var(--mm-fill,var(--accent));border-color:var(--mm-fill,var(--accent));color:#fff;font-weight:700}
+#mb-topic-tasks .mbtt-warm{flex:none;width:100%;border-color:var(--accent);font-weight:600}
 #mb-topic-tasks label{display:flex;align-items:center;gap:6px;min-height:36px;cursor:pointer}
 #mb-topic-tasks :focus-visible,#mb-task-bars :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 #mb-task-bars{position:absolute;z-index:17;overflow:hidden;pointer-events:none;font:14px/1.35 system-ui,sans-serif}
@@ -318,6 +332,7 @@ function install(){
  return true;
 }
 
+window.mbTaskPanel={putAll};
 if(!install()){
  const wait=new MutationObserver(()=>{if(install())wait.disconnect()});
  wait.observe(document.documentElement,{childList:true,subtree:true});
