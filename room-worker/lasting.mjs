@@ -3,7 +3,7 @@
 // Names from that list never reach the server. The link alone opens nothing: every person signs in with
 // Google, or gives a name without it, and the teacher lets each of them in once.
 import {handedDrop,handedRequest,handedStorage} from './handed.mjs';
-export const LASTING_ACTIONS=['lasting-open','lasting-delete','lasting-join','lasting-handed','lasting-handed-seen'];
+export const LASTING_ACTIONS=['lasting-open','lasting-delete','lasting-join','lasting-handed','lasting-handed-seen','lasting-handed-photo'];
 // JSON-safe "never". Lasting rooms and codes must not schedule an expiry alarm.
 export const PERMANENT=253402300799000;
 export const BLANK_BOARD=JSON.stringify({pi:0,pages:[[]],imgs:{}});
@@ -103,7 +103,7 @@ export const lastingPeople=s=>({people:(s.people||[]).filter(p=>p.approved&&p.su
 
 /* ---------- Inside the teacher's storage object ---------- */
 export async function lastingStorage(storage,action,d){
- if(['lasting-row-handed','lasting-row-news','lasting-row-seen'].includes(action))return handedStorage(storage,action,d);
+ if(['lasting-row-handed','lasting-row-news','lasting-row-seen','lasting-row-photo'].includes(action))return handedStorage(storage,action,d);
  const key='board:'+d.sid;
  if(action==='lasting-row-read')return json({row:await storage.get(key)||null});
  if(action==='lasting-row-list')return json({rows:[...(await storage.list({prefix:'board:'})).values()]});

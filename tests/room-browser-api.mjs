@@ -117,7 +117,8 @@ for await(const line of createInterface({input:process.stdin})){
  if(body.credential?.startsWith?.('fixture:'))body.credential=await googleCredential(body.credential.slice(8));
  // Large bodies arrive compressed on their own address.
  const packed=body['fixture-packed'];delete body['fixture-packed'];
- const response=await worker.fetch(new Request('https://rooms.example/api/rooms'+(packed?'/board/'+body.room:''),{
+ const photo=body['fixture-photo'];delete body['fixture-photo'];
+ const response=await worker.fetch(new Request('https://rooms.example/api/rooms'+(packed?'/board/'+body.room:photo?'/photo/'+photo:''),{
   method:'POST',headers:{Origin:env.ALLOWED_ORIGIN,'Content-Type':packed?'application/octet-stream':'application/json'},body:packed?gzipSync(JSON.stringify(body)):JSON.stringify(body)
  }),env);
  process.stdout.write(JSON.stringify({status:response.status,body:await response.json(),sockets:outbox.splice(0)})+'\n');

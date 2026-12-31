@@ -194,6 +194,17 @@ function pupils(rows){
    button('Видалити учня',async()=>{if(!await window.mbDialogs.confirm('Видалити всі роботи й результати учня «'+p.name+'»? Повернути їх не можна.'))return;await call('pupil-delete',{key:p.key});await open('pupils')})),place);
  })];
 }
+/* ---------- Photos of the pupil's notebook ---------- */
+// A photo is loaded only for the pupil whose work is open, and stays in this window.
+const pictures=new Map();
+const picture=(id,photo)=>{if(!pictures.has(photo))pictures.set(photo,call('photo-read',{id,photo}).then(d=>d.data).catch(e=>{pictures.delete(photo);throw e}));return pictures.get(photo)};
+function photoRow(id,w){
+ if(!w.photos?.length)return null;
+ return $('div',{className:'mbh-photos'},...w.photos.map((photo,i)=>{
+  const img=$('img',{alt:''}),b=$('button',{type:'button',onclick:()=>window.mbNotebook.view(w.photos.map(p=>({name:w.name,load:()=>picture(id,p)})),i)},img);b.setAttribute('aria-label','Відкрити фото '+(i+1)+' із зошита');
+  picture(id,photo).then(data=>{img.src=data},()=>{img.replaceWith('Фото '+(i+1))});return b;
+ }));
+}
 async function report(id){
  const turn=++step;let d;try{d=await call('report',{id})}catch(e){return fail(e)}
  if(turn!==step)return;
@@ -209,12 +220,12 @@ async function report(id){
     return $('div',{className:'mbh-answer '+look},$('p',{textContent:(i+1)+'. '+asText(t)}),$('p',{},$('b',{textContent:typed(t,w.answers[i])}),' · '+points+(look==='ok'?'':' · ключ: '+typed(t,t.answer))),
      look==='ok'?null:$('div',{className:'mbh-row'},button('На дошку',()=>{const number=window.mbTaskBoard?.insert({text:asText(t),answer:t.kind==='short'?typed(t,t.answer):t.answer,ref:t.ref,fig:t.fig});note(number?'Завдання на дошці, № '+number+'.':'Зараз поставити на дошку не можна.')})));
    }
-   return $('div',{className:'mbh-answer '+kind},$('p',{textContent:(i+1)+'. '+t.text}),$('p',{},$('b',{textContent:w.answers[i]||'без відповіді'}),' · '+word+(t.answer?' · ключ: '+t.answer:'')),
-    w.answers[i]?$('div',{className:'mbh-row'},w.marks[i]!==true?set(true):null,w.marks[i]!==false?set(false):null):null);
+   return $('div',{className:'mbh-answer '+kind},$('p',{textContent:(i+1)+'. '+t.text}),$('p',{},$('b',{textContent:w.answers[i]||(w.photos?.length?'без відповіді, дивіться фото':'без відповіді')}),' · '+word+(t.answer?' · ключ: '+t.answer:'')),
+    w.answers[i]||w.photos?.length?$('div',{className:'mbh-row'},w.marks[i]!==true?set(true):null,w.marks[i]!==false?set(false):null):null);
   });
   // After an exam only the mistakes need a look; the rest is one tap away.
   const good=d.exam?answers.filter(a=>a.classList.contains('ok')):[];
-  place.replaceChildren($('h3',{textContent:w.name}),...answers.filter(a=>!good.includes(a)),...(good.length?[$('details',{},$('summary',{textContent:'Правильні відповіді: '+good.length}),...good)]:[]));
+  place.replaceChildren(...[$('h3',{textContent:w.name}),photoRow(id,w)].filter(Boolean),...answers.filter(a=>!good.includes(a)),...(good.length?[$('details',{},$('summary',{textContent:'Правильні відповіді: '+good.length}),...good)]:[]));
   place.scrollIntoView({block:'nearest'});
  };
  const table=$('div',{className:'mbh-table'}),nmt=window.mbNmt,got=w=>w.points.reduce((n,p)=>n+p,0);
@@ -223,12 +234,12 @@ async function report(id){
  // An exam has 22 columns, so its total stands next to the name.
  const order=(list,sum)=>d.exam?[sum,...list]:[...list,sum];
  const paint=()=>table.replaceChildren($('table',{},$('thead',{},$('tr',{},$('th',{textContent:'Учень'}),...order(d.tasks.map((t,i)=>$('th',{textContent:i+1,title:t.text})),$('th',{textContent:'Разом'})))),
-  $('tbody',{},...done.map(w=>$('tr',{},$('th',{},$('button',{type:'button',textContent:w.name,onclick:()=>detail(w)})),...order(cells(w).map(([kind,text,word])=>{const cell=$('td',{className:kind,textContent:text,title:word});cell.setAttribute('aria-label',word);return cell}),$('td',{textContent:total(w)})))))));
+  $('tbody',{},...done.map(w=>$('tr',{},$('th',{},$('button',{type:'button',textContent:w.name+(w.photos?.length?' 📷':''),onclick:()=>detail(w)})),...order(cells(w).map(([kind,text,word])=>{const cell=$('td',{className:kind,textContent:text,title:word});cell.setAttribute('aria-label',word);return cell}),$('td',{textContent:total(w)})))))));
  paint();
  const repeat=()=>{const lib=window.mbTopicTasks,list=wrong.slice(0,10).map(({t})=>t.ref&&lib.similar(t.ref,t.text)||{...t});return list.map((s,i)=>({...s,topic:s.topic||wrong[i].t.topic}))};
  body(d.title,linkBox(page(id),d.title),telegram({id,title:d.title}),
   done.length?table:$('p',{textContent:'Поки ніхто не здав роботу.'}),
-  done.length?$('p',{textContent:'Натисніть ім’я, щоб побачити відповіді.'+(wrong.length?' Найбільше помилок у задачах: '+wrong.slice(0,3).map(x=>x.i+1).join(', ')+'.':'')}):null,
+  done.length?$('p',{textContent:'Натисніть ім’я, щоб побачити відповіді'+(done.some(w=>w.photos?.length)?' й фото із зошита (📷).':'.')+(wrong.length?' Найбільше помилок у задачах: '+wrong.slice(0,3).map(x=>x.i+1).join(', ')+'.':'')}):null,
   started.length?$('p',{textContent:(d.exam?'Пишуть зараз: ':'Почали, але не здали: ')+started.map(w=>w.name+' ('+(d.exam?'лишилося '+Math.max(0,Math.ceil((w.until-Date.now())/60000))+' хв, ':'')+w.filled+' з '+d.tasks.length+')').join(', ')+'.'}):null,
   place,$('div',{className:'mbh-row'},button('Оновити',()=>report(id)),wrong.length?button('Задати схожі на помилки',()=>create(repeat())):null,
    button('Видалити роботу',async()=>{if(!await window.mbDialogs.confirm('Видалити роботу «'+d.title+'»? Посилання перестане працювати, прогрес учнів залишиться.'))return;await call('delete',{id});await open('works')})));
@@ -277,6 +288,9 @@ const css=`
 #mb-homework .mbh-answer{border-left:4px solid var(--line);padding:2px 0 2px 10px;margin:10px 0}
 #mb-homework .mbh-answer.ok{border-color:#2e9e5b}#mb-homework .mbh-answer.bad{border-color:#d8504a}#mb-homework .mbh-answer.wait{border-color:#d99a1c}
 #mb-homework .mbh-answer p{margin:3px 0;white-space:pre-line;overflow-wrap:anywhere}
+#mb-homework .mbh-photos{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+#mb-homework .mbh-photos button{width:108px;height:144px;padding:0;overflow:hidden}
+#mb-homework .mbh-photos img{width:100%;height:100%;object-fit:cover;display:block}#mb-homework .mbh-photos img:not([src]){visibility:hidden}
 #mb-homework .mbh-note:empty{display:none}
 #mb-homework .mbh-note{color:var(--ink);font-weight:600}
 #mb-homework :focus-visible{outline:2px solid var(--accent);outline-offset:2px}`;
