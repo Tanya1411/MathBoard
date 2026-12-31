@@ -197,7 +197,7 @@ try:
         wait_for(lambda: "Домашнє здано" in phone.locator("#mb-room-write-feedback").inner_text(), phone)
 
         # The teacher on the board sees it, «Учні» counts it, and one tap leads there.
-        note = teacher.locator("#mb-room-handed button")
+        note = teacher.locator("#mb-room-handed > button")
         note.wait_for()
         assert note.inner_text() == "✓ Андрій: домашнє здано"
         wait_for(lambda: teacher.locator("#mb-students-open").inner_text() == "Учні · 1", teacher)
@@ -205,6 +205,24 @@ try:
         note.click()
         note.wait_for(state="detached")
         wait_for(lambda: teacher.locator("#mb-students-open").inner_text() == "Учні", teacher)
+
+        # The result is written down where the work was read, and the warm-up can use it.
+        teacher.locator("#mb-room-handed [data-grade] button").first.click()
+        grade = teacher.locator("#mb-homework")
+        grade.locator(".mbh-grade select").wait_for()
+        assert grade.locator("input[list]").input_value() == "Андрій"
+        grade.locator(".mbh-grade select").select_option("Розкладання на множники")
+        grade.get_by_label("Правильно").fill("0")
+        grade.get_by_label("Усього задач").fill("2")
+        grade.get_by_text("Зберегти", exact=True).click()
+        grade.locator("summary", has_text="Андрій").wait_for()
+        grade.locator("[data-close]").click()
+        assert not teacher.locator("#mb-room-handed").count()
+        teacher.click("#mb-topic-tasks-btn")
+        teacher.click(".mbtt-warm")
+        teacher.wait_for_function("mbTaskBoard.view().tasks.length===3")
+        assert "Андрій: Розкладання на множники (0 з 2)" in teacher.locator(".mbtt-status").inner_text()
+        teacher.click("#mb-topic-tasks [data-close]")
 
         # Tasks given after that begin new homework, and changed work can be handed in again.
         exchange({"action": "fixture-clock", "ms": 20000})

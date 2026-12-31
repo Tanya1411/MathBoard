@@ -176,6 +176,46 @@ try:
         board.wait_for_function(on_board + "===9")
         assert "Іван: Теорема Вієта (0 з 1)" in board.locator(".mbtt-status").inner_text()
 
+        # Own tasks: a topic in the form, or for all of them when the homework is made.
+        board.click('#mb-topic-tasks [data-tab="own"]')
+        for words, topic in (("Моя перша", "Площі фігур"), ("Моя друга", ""), ("Моя третя", "")):
+            board.fill(".mbtt-own textarea", words)
+            board.fill(".mbtt-own input", "1")
+            board.select_option(".mbtt-own select", topic)
+            board.click(".mbtt-own [type=submit]")
+        for i in range(3):
+            board.locator('.mbtt-card [aria-label="Додому"]').nth(i).click()
+        board.click(".mbtt-basket button")
+        picks = home.locator("ol select")
+        picks.first.wait_for()
+        assert picks.count() == 2
+        picks.nth(0).select_option("Квадратні корені")
+        assert picks.nth(1).input_value() == "Квадратні корені"
+        shot(board, "own-topics")
+        home.get_by_text("Отримати посилання").click()
+        link.wait_for()
+        own = exchange({"action": "homework-report", "teacherToken": "fixture", "id": link.input_value().split("#")[1]})["body"]["tasks"]
+        assert sorted(t["topic"] for t in own) == ["Квадратні корені", "Квадратні корені", "Площі фігур"]
+        # The teacher's own result of other homework.
+        home.get_by_text("Усі роботи").click()
+        home.get_by_text("Учні", exact=True).click()
+        home.get_by_text("Оцінити домашнє").click()
+        home.locator("input[list]").fill("Іван")
+        home.get_by_text("Зберегти", exact=True).click()
+        assert "Оберіть тему" in home.locator(".mbh-note").inner_text()
+        home.locator(".mbh-grade select").select_option("Лінійна функція")
+        home.get_by_label("Правильно").fill("1")
+        home.get_by_label("Усього задач").fill("4")
+        shot(board, "grade")
+        home.get_by_text("Зберегти", exact=True).click()
+        home.locator("details", has_text="Лінійна функція").wait_for(state="attached")
+        home.locator("[data-close]").click()
+        before = board.evaluate(on_board)
+        board.click('#mb-topic-tasks [data-tab="class"]')
+        board.click(".mbtt-warm")
+        board.wait_for_function(on_board + "===" + str(before + 4))
+        assert "Лінійна функція (1 з 4)" in board.locator(".mbtt-status").inner_text()
+
         # Without a teacher session the board asks to sign in instead of losing the tasks.
         guest = context(320, 640)
         phone_board = guest.new_page()
