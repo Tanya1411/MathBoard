@@ -443,6 +443,7 @@ body.mb1708-mobile.mb1708-open:not(.lesson-presenting):not(.mb939-classroom) #mb
 <script src="./room-images.js"></script>
 <script src="./figure-sketch.js"></script>
 <script src="./ref-cards.js"></script>
+<script src="./solid-combos.js"></script>
 <script src="./board-video.js"></script>
 <script src="./board-core-v718.js"></script>
 
@@ -6703,8 +6704,8 @@ html body #mb80-face-panel{display:grid;gap:8px}
 html body #mb80-face-panel .mb-parts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 html body #mb80-face-panel .mb-parts select{width:100%}
 html body #mb80-face-panel .oi-note{padding:0;border:0;font-size:12px}
-html body #mb80-face-panel .mb-part-colors{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-html body #mb80-face-panel .mb-part-colors input{width:32px;height:28px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--panel);cursor:pointer}
+html body :is(#mb80-face-panel,#mb-combo-inner) .mb-part-colors{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+html body :is(#mb80-face-panel,#mb-combo-inner) .mb-part-colors input{width:32px;height:28px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--panel);cursor:pointer}
 /* Rarely used settings wait in named sections. */
 html body .oi-section{border:1px solid var(--line);border-radius:10px;background:var(--bg);min-width:0;flex:none}
 html body .oi-section>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:38px;padding:4px 12px;box-sizing:border-box;cursor:pointer;font-size:13px;font-weight:650;color:var(--ink);list-style:none;border-radius:10px}
@@ -7165,7 +7166,7 @@ function init(){
  const view=$('mb674-view-btn');move(view,nav);
  const lesson=$('mb18-lesson-btn');move(lesson,nav);
  const helpMark=document.createComment('mb674-help-position');nav.append(helpMark);
- menu('Математика',[['Довідкові картки',()=>window.mbRefCards.open(),()=>({disabled:!!window.mbPupil})],['Практика побудов',()=>document.querySelector('[data-mb278]')?.click()],['LaTeX / розв’язання',()=>click('mb133-button')],['Покрокова алгебра',()=>click('mb156-button')],['Майстерня формул',()=>click('mb164-button')],['Математичні інструменти',()=>click('mbRelease112-tools')]]);
+ menu('Математика',[['Довідкові картки',()=>window.mbRefCards.open(),()=>({disabled:!!window.mbPupil})],['Комбінації тіл',()=>window.mbSolidCombos.open()],['Практика побудов',()=>document.querySelector('[data-mb278]')?.click()],['LaTeX / розв’язання',()=>click('mb133-button')],['Покрокова алгебра',()=>click('mb156-button')],['Майстерня формул',()=>click('mb164-button')],['Математичні інструменти',()=>click('mbRelease112-tools')]]);
  const helpMenu=nav.lastElementChild;
  const serviceButton=document.createElement('button');
  serviceButton.type='button';serviceButton.className='mb670-service';serviceButton.textContent='Спільна робота';
