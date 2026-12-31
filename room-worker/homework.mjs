@@ -5,8 +5,9 @@ import checker from '../public/task-check.js';
 import nmt from '../public/nmt-score.js';
 const DAY=86400000,LIFE=90*DAY,RESULT_LIFE=365*DAY,MAX_TASKS=30,MAX_PUPILS=60,MAX_WORKS=200,MAX_SETS=60,MAX_RESULTS=3000;
 // Photos of a notebook: in the homework's own object, so they are deleted with it. Only the teacher and the pupil who sent one can read it.
-const MAX_PHOTO=900000,MAX_PHOTOS=6,MAX_PHOTO_SPACE=40*1024*1024;
-const PHOTO=/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/;
+export const MAX_PHOTO=900000,MAX_PHOTOS=6;
+const MAX_PHOTO_SPACE=40*1024*1024;
+export const PHOTO=/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/;
 // A mock НМТ ends by the server's clock. The extra minute lets the page send the last answers.
 const EXAM=nmt.minutes*60000,GRACE=60000;
 const PUPIL=['homework-open','homework-join','homework-save','homework-submit','homework-progress','homework-photo-read','homework-photo-delete'];

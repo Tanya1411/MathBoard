@@ -40,6 +40,8 @@
   Cache-Control: no-cache
 /limits.js
   Cache-Control: no-cache
+/notebook-photos.js
+  Cache-Control: no-cache
 /homework.js
   Cache-Control: no-cache
 /homework-page.js

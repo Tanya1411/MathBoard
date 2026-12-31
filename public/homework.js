@@ -191,31 +191,9 @@ const picture=(id,photo)=>{if(!pictures.has(photo))pictures.set(photo,call('phot
 function photoRow(id,w){
  if(!w.photos?.length)return null;
  return $('div',{className:'mbh-photos'},...w.photos.map((photo,i)=>{
-  const img=$('img',{alt:''}),b=$('button',{type:'button',onclick:()=>viewer(id,w,i)},img);b.setAttribute('aria-label','Відкрити фото '+(i+1)+' із зошита');
+  const img=$('img',{alt:''}),b=$('button',{type:'button',onclick:()=>window.mbNotebook.view(w.photos.map(p=>({name:w.name,load:()=>picture(id,p)})),i)},img);b.setAttribute('aria-label','Відкрити фото '+(i+1)+' із зошита');
   picture(id,photo).then(data=>{img.src=data},()=>{img.replaceWith('Фото '+(i+1))});return b;
  }));
-}
-function viewer(id,w,at){
- let turn=0,step=0;const img=$('img'),place=$('div',{className:'mbh-photo'},img),count=$('span'),said=$('p');said.setAttribute('role','status');
- const act=(text,label,fn)=>{const b=$('button',{type:'button',textContent:text,onclick:fn});b.setAttribute('aria-label',label);b.title=label;return b};
- const view=$('dialog',{className:'mbh-viewer'});
- async function paint(){
-  const mine=++step;place.classList.remove('big');said.textContent='';count.textContent='Фото '+(at+1)+' з '+w.photos.length;img.alt=count.textContent+', '+w.name;
-  try{
-   let data=await picture(id,w.photos[at]);
-   if(turn){
-    const from=new Image();from.src=data;await from.decode();
-    const c=document.createElement('canvas'),side=turn%2,g=c.getContext('2d');c.width=side?from.naturalHeight:from.naturalWidth;c.height=side?from.naturalWidth:from.naturalHeight;
-    g.translate(c.width/2,c.height/2);g.rotate(turn*Math.PI/2);g.drawImage(from,-from.naturalWidth/2,-from.naturalHeight/2);data=c.toDataURL('image/jpeg',.9);
-   }
-   if(mine===step)img.src=data;
-  }catch{if(mine===step){img.removeAttribute('src');said.textContent='Не вдалося завантажити фото. Можливо, учень його прибрав.'}}
- }
- const go=n=>{at=(at+n+w.photos.length)%w.photos.length;turn=0;paint()};
- img.onclick=()=>place.classList.toggle('big');
- view.append($('header',{},count,...(w.photos.length>1?[act('←','Попереднє фото',()=>go(-1)),act('→','Наступне фото',()=>go(1))]:[]),act('↻','Повернути',()=>{turn=(turn+1)%4;paint()}),act('×','Закрити фото',()=>view.close())),place,said);
- view.onkeydown=e=>{const n=e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:0;if(n&&w.photos.length>1&&!place.classList.contains('big')){e.preventDefault();go(n)}};
- view.onclose=()=>view.remove();box.append(view);view.showModal();paint();
 }
 async function report(id){
  const turn=++step;let d;try{d=await call('report',{id})}catch(e){return fail(e)}
@@ -303,13 +281,6 @@ const css=`
 #mb-homework .mbh-photos{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 #mb-homework .mbh-photos button{width:108px;height:144px;padding:0;overflow:hidden}
 #mb-homework .mbh-photos img{width:100%;height:100%;object-fit:cover;display:block}#mb-homework .mbh-photos img:not([src]){visibility:hidden}
-#mb-homework .mbh-viewer{width:calc(100vw - 20px);height:calc(100dvh - 20px);max-width:none;max-height:none;box-sizing:border-box;padding:10px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);overflow:hidden}
-#mb-homework .mbh-viewer[open]{display:flex;flex-direction:column}
-#mb-homework .mbh-viewer header{margin-bottom:8px}#mb-homework .mbh-viewer header span{flex:1}
-#mb-homework .mbh-viewer p:empty{display:none}
-#mb-homework .mbh-photo{flex:1;min-height:0;overflow:auto;display:flex}
-#mb-homework .mbh-photo img{margin:auto;max-width:100%;max-height:100%;cursor:zoom-in}#mb-homework .mbh-photo img:not([src]){display:none}
-#mb-homework .mbh-photo.big img{max-width:none;max-height:none;width:200%;cursor:zoom-out}
 #mb-homework .mbh-note:empty{display:none}
 #mb-homework .mbh-note{color:var(--ink);font-weight:600}
 #mb-homework :focus-visible{outline:2px solid var(--accent);outline-offset:2px}`;

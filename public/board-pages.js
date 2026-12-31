@@ -44,7 +44,7 @@ document.head.append($('style',{textContent:`
 .page-card[data-closed] .page-thumb{opacity:.45}
 /* Names of pages need the room more than the words of the save state: its sign is enough, a tap tells the rest. */
 @media(max-width:700px){html body #mb709-board-tabs[data-pages]>#mb721-save-indicator{max-width:17px!important;text-overflow:clip;padding-right:0}}
-#mb709-board-tabs #mb-homework-go{flex:none;padding:4px 12px;border:1px solid var(--accent);border-radius:8px;background:var(--mm-fill,#654db5);color:#fff;font-weight:700;cursor:pointer}#mb709-board-tabs #mb-homework-done{flex:none;padding:4px 12px;border:1px solid var(--accent);border-radius:8px;background:none;color:var(--ink);font-weight:700;cursor:pointer}#mb709-board-tabs #mb-homework-done[data-done]{border-color:#2f9e6b}#mb709-board-tabs :is(#mb-homework-go,#mb-homework-done)[hidden]{display:none!important}#mb709-board-tabs [data-closed]>button[role=tab]{opacity:.6;font-style:italic}#mb709-board-tabs :is(.mb709-close,.mb709-plus)[hidden]{display:none!important}
+#mb709-board-tabs #mb-homework-go{flex:none;padding:4px 12px;border:1px solid var(--accent);border-radius:8px;background:var(--mm-fill,#654db5);color:#fff;font-weight:700;cursor:pointer}#mb709-board-tabs :is(#mb-homework-done,#mb-homework-photo){flex:none;padding:4px 12px;border:1px solid var(--accent);border-radius:8px;background:none;color:var(--ink);font-weight:700;cursor:pointer}#mb709-board-tabs #mb-homework-done[data-done]{border-color:#2f9e6b}#mb709-board-tabs :is(#mb-homework-go,#mb-homework-done,#mb-homework-photo)[hidden]{display:none!important}#mb709-board-tabs [data-closed]>button[role=tab]{opacity:.6;font-style:italic}#mb709-board-tabs :is(.mb709-close,.mb709-plus)[hidden]{display:none!important}
 #mb-page-state{background:var(--mm-fill,#654db5);color:#fff}
 #mb-page-state [data-open]{background:#fff;color:#33246f}
 #mb-stages{display:flex;align-items:center;gap:4px;flex:none;min-width:0;box-sizing:border-box;margin:5px 10px 0;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font:600 13px system-ui,sans-serif}
@@ -559,7 +559,8 @@ function paintPageTabs(list){
   plus.onclick=()=>{if(api.addPage())window.mbRoomTouch?.()};
   const home=$('button',{type:'button',id:'mb-homework-go',textContent:'Домашнє',hidden:true});home.onclick=goHomework;
   const done=$('button',{type:'button',id:'mb-homework-done',hidden:true});done.onclick=handIn;
-  pageRow=$('nav',{id:'mb709-board-tabs'},strip,plus,home,done);pageRow.dataset.pages='';pageRow.setAttribute('aria-label','Сторінки спільної дошки');
+  const photo=$('button',{type:'button',id:'mb-homework-photo',hidden:true});photo.onclick=openPhotos;
+  pageRow=$('nav',{id:'mb709-board-tabs'},strip,plus,home,photo,done);pageRow.dataset.pages='';pageRow.setAttribute('aria-label','Сторінки спільної дошки');
   wrap.before(pageRow);
  }
  const strip=pageRow.firstChild;if(strip.querySelector('.mb709-name-edit'))return;
@@ -597,10 +598,23 @@ let sending=false;
 function paintHandIn(work,list){
  const b=pageRow?.querySelector('#mb-homework-done');if(!b)return;
  const room=window.mbRoomWork,here=!!work&&!!room?.available()&&work.i===api.page&&(!work.stage||stageAt(blocksOf(list[work.i]))?.stage===work.stage);
- if(b.hidden===here)b.hidden=!here;if(!here)return;
+ if(b.hidden===here)b.hidden=!here;paintPhotos(here&&work,list);if(!here)return;
  const row=room.mine(work.key),text=sending?'Здаємо…':!row?'Здати':row.edited?'Здати ще раз':'✓ Здано';b.key=work.key;
  if(b.disabled!==sending)b.disabled=sending;b.toggleAttribute('data-done',text==='✓ Здано');
  if(b.textContent!==text){b.textContent=text;b.title=text==='✓ Здано'?'Учитель знає, що домашнє готове':'Повідомити вчителю, що домашнє готове'}
+}
+// The pupil adds photos of the notebook next to «Здати». The teacher opens those of the page in front of them.
+function paintPhotos(work,list){
+ const b=pageRow.querySelector('#mb-homework-photo'),room=window.mbRoomPhotos,page=list[api.page];if(!room||!window.mbNotebook||!page)return;
+ b.items=api.owner()?room.of([...page.blocks.map(x=>workKey(page.title,x)),workKey(page.title)]):null;b.key=work?work.key:'';
+ const n=b.items?b.items.length:work?room.mine(work.key).length:0,shown=b.items?n>0:!!work,text='📷 '+(n||'Фото');
+ if(b.hidden===shown)b.hidden=!shown;if(b.textContent!==text)b.textContent=text;
+ const title=b.items?'Відкрити фото із зошита: '+n:'Фото із зошита для вчителя'+(n?': '+n:'');if(b.title!==title){b.title=title;b.setAttribute('aria-label',title)}
+}
+function openPhotos(){
+ const b=pageRow.querySelector('#mb-homework-photo'),key=b.key,room=window.mbRoomPhotos;
+ if(b.items){if(b.items.length)window.mbNotebook.view(b.items);return}
+ window.mbNotebook.edit(room.mine(key),(action,data)=>room.ask(action,key,data),()=>!!window.mbRoomWork?.mine(key));
 }
 async function handIn(){
  const b=pageRow.querySelector('#mb-homework-done'),key=b.key,room=window.mbRoomWork,row=room?.mine(key);if(sending||!room)return;
@@ -608,7 +622,7 @@ async function handIn(){
  sending=true;refresh();
  try{
   // Nothing written may be a slip of the finger, and the teacher would get a message for nothing.
-  if(!row&&window.mbRoomAccess?.().canEdit&&!api.pupilWork().size&&!await window.mbDialogs.confirm('На дошці ще немає вашого розв’язання. Усе одно здати?'))return;
+  if(!row&&window.mbRoomAccess?.().canEdit&&!api.pupilWork().size&&!window.mbRoomPhotos?.mine(key).length&&!await window.mbDialogs.confirm('На дошці ще немає вашого розв’язання. Усе одно здати?'))return;
   await room.submit(key);room.say('Домашнє здано. Учитель отримає сповіщення.');
  }catch(e){room.say(e?.code===409?'Учитель змінив або закрив це завдання.':e?.code===503||!e?.code&&e?.name!=='Error'?'Не вдалося здати. Перевірте інтернет і спробуйте ще раз.':e?.message||'Не вдалося здати. Спробуйте ще раз.')}
  finally{sending=false;refresh()}
