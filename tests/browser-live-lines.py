@@ -1,6 +1,7 @@
 """Lines and text are seen by the others while they are being written, both ways, against the real Worker code in memory."""
 import itertools
 import json
+import math
 import os
 import re
 import subprocess
@@ -337,6 +338,40 @@ try:
         assert count(pupil) == total
         hold_saves = False
         pupil.wait_for_function("n=>JSON.parse(mb311RoomBoard.read()).pages[0].length===n", arg=total + 1, timeout=20000)
+
+        # The point of a trigonometric circle turns on the other board while it is dragged, both ways.
+        saved = total + 1
+        x, y = 900, 460
+        teacher.evaluate("([x,y])=>{window.mb19.addTrigCircle({x,y})}", [x, y])
+        pupil.wait_for_function("n=>JSON.parse(mb311RoomBoard.read()).pages[0].length===n", arg=saved + 1, timeout=8000)
+        circle = "JSON.parse(mb311RoomBoard.read()).pages[0].find(o=>o.kind==='trig-circle')"
+        o = pupil.evaluate(circle)
+        w, h = o["b"]["x"] - o["a"]["x"], o["b"]["y"] - o["a"]["y"]
+        cx, cy, r = o["a"]["x"] + w / 2, o["a"]["y"] + (h - 58) / 2 + 4, min(w, h - 66) * .38
+
+        def turn(page, deg):
+            page.mouse.move(*at(page, cx + r * math.cos(math.radians(deg)), cy - r * math.sin(math.radians(deg))), steps=4)
+
+        shown = "([id,deg])=>Math.abs(mb311RoomBoard.turnOf(id)-deg)<=2"
+        now = 30
+        for writer, reader, stops in ((teacher, pupil, (100, 200)), (pupil, teacher, (250, 340))):
+            tool(writer, "select")
+            turn(writer, now)
+            writer.mouse.down()
+            for deg in stops:
+                turn(writer, deg)
+                reader.wait_for_function(shown, arg=[o["_id"], deg], timeout=4000)
+                assert reader.evaluate(circle)["trigDeg"] == now, "the angle is not saved before the point is let go"
+            if SHOTS:
+                reader.screenshot(path=f"{SHOTS}/turn-{now}.png")
+            writer.mouse.up()
+            now = writer.evaluate(circle)["trigDeg"]
+            assert abs(now - stops[-1]) <= 2
+            reader.wait_for_function(f"n=>{circle}.trigDeg===n", arg=now, timeout=8000)
+            reader.wait_for_timeout(800)
+            assert reader.evaluate("id=>mb311RoomBoard.turnOf(id)", o["_id"]) == now
+        assert count(pupil) == count(teacher) == saved + 1
+        print("PASS a trigonometric circle turns live, both ways, and is saved once", flush=True)
         assert not errors, errors
         browser.close()
     print("Lines and text are live on a shared board.")

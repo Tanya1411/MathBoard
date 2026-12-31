@@ -415,6 +415,11 @@ function inkText(d){
  return {n:d.n,page:d.page,x:d.x,y:d.y,text:d.text,look,...(runs?{runs:runs.map(r=>[r[0],inkLook(r[1])])}:{}),
   ...(Number.isFinite(d.width)&&d.width>0&&d.width<=1e6?{width:d.width}:{}),...(Number.isSafeInteger(d.edits)?{edits:d.edits}:{}),...(d.end===true?{end:true}:{})};
 }
+// The point of a trigonometric circle while it is being dragged: which circle and its angle.
+function inkTurn(d){
+ if(!Number.isInteger(d.page)||d.page<0||d.page>=100||!Number.isSafeInteger(d.item)||d.item<1||!Number.isInteger(d.deg)||d.deg<0||d.deg>=360)return null;
+ return {n:d.n,page:d.page,item:d.item,deg:d.deg};
+}
 export class Room {
  constructor(ctx,env){this.ctx=ctx;this.env=env;this.storage=ctx.storage;this.replays=new ReplayStore(ctx.storage,{squeeze,expand});this.boards=new BoardStore(ctx.storage,()=>this.replays.photos());this.requestBudget=new Map();this.codeBudget={at:0,count:0}}
  async saveBoard(board,raw,s,member,now,kind,puts={}){
@@ -482,7 +487,7 @@ export class Room {
   if(this.sockets().filter(ws=>ws.readyState===1).length>=LIMIT)return err('Socket limit',409);
   const [client,server]=Object.values(new WebSocketPair());this.ctx.acceptWebSocket(server);
   server.serializeAttachment({id:m.id,label:m.label,alias:m.alias||'',owner:m.role==='owner',expires:s.expires,last:0});
-  const board=await this.boards.read();server.send(JSON.stringify({type:'ready',id:m.id,revision:board?.revision||0,ink:true,inkText:true,place:true}));
+  const board=await this.boards.read();server.send(JSON.stringify({type:'ready',id:m.id,revision:board?.revision||0,ink:true,inkText:true,inkTurn:true,place:true}));
   if(m.role==='owner')for(const ws of this.sockets()){const other=ws.deserializeAttachment();if(ws.readyState===1&&other?.place)this.sendPlace(other,server)}
   return new Response(null,{status:101,webSocket:client,headers:{'Sec-WebSocket-Protocol':'mb-room-v1'}});
  })}
@@ -514,13 +519,13 @@ export class Room {
    ws.serializeAttachment(a);this.sendPlace(a);return;
   }
   // A line being written is passed on and never stored; board-write saves it once it is finished.
-  if(['ink','ink-text','ink-cancel','ink-saved'].includes(d.type)){
+  if(['ink','ink-text','ink-turn','ink-cancel','ink-saved'].includes(d.type)){
    const tokens=Math.min(40,(a.ink??40)+Math.max(0,now-(a.inkAt||now))*.02);if(tokens<1)return;
    a.ink=tokens-1;a.inkAt=now;ws.serializeAttachment(a);
    if(!Number.isSafeInteger(d.n)||d.n<1)return;
    if(d.type==='ink-cancel'){this.broadcast({type:'ink-cancel',id:a.id,n:d.n},ws);return}
    if(d.type==='ink-saved'){if(Number.isSafeInteger(d.revision)&&d.revision>=0)this.broadcast({type:'ink-saved',id:a.id,n:d.n,revision:d.revision},ws);return}
-   const piece=d.type==='ink'?inkPiece(d):inkText(d);if(!piece)return;
+   const piece=d.type==='ink'?inkPiece(d):d.type==='ink-turn'?inkTurn(d):inkText(d);if(!piece)return;
    const s=await this.storage.get('room'),m=s?.members.find(x=>x.id===a.id);
    if(!m||m.role==='pending'||!mayWrite(s,m))return;
    if(a.owner&&await this.concealed(piece.page))return;
