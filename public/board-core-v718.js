@@ -322,7 +322,9 @@ const MB_ANSWERS={
  steps113:{keys:['b','steps113'],task:o=>o.steps113?.rows?.[0],given:o=>window.mb113.written(o),clear:o=>window.mb113.clear(o),
   keep:(o,old)=>{if(old.steps113?.rows?.length>1&&o.steps113?.rows?.length)window.mb113.put(o,{...o.steps113,rows:[o.steps113.rows[0],...old.steps113.rows.slice(1)]})}}
 };
-function mbAnswerOf(o){return o?.type==='model'&&Object.hasOwn(MB_ANSWERS,o.kind)?MB_ANSWERS[o.kind]:null}
+// The answer typed under a ready task.
+const MB_TASK_REPLY={keys:['mbTaskReply'],given:o=>!!o.mbTaskReply,clear:o=>{delete o.mbTaskReply}};
+function mbAnswerOf(o){if(o?.type==='text'&&o.mbTask)return MB_TASK_REPLY;return o?.type==='model'&&Object.hasOwn(MB_ANSWERS,o.kind)?MB_ANSWERS[o.kind]:null}
 function mbWithoutAnswer(o){const a=mbAnswerOf(o);if(!a)return o;const own={...o};for(const k of a.keys)delete own[k];if(a.task)own.task=a.task(o);return own}
 // Like mb65Locked, but the lock of the page does not count.
 function mbAnswerLocked(it){return !!(it&&(it.groupLocked||it.layerLocked||it.locked||window.mb314RoomLocks?.has(it._id)||window.mbPupil&&it.studentLocked===true))}
@@ -6472,13 +6474,13 @@ window.mbTaskBoard=(()=>{
    return {page:pi,zoom:viewZoom,tasks:byPlace().map(({it,b},i,all)=>{
     const p=worldToScreen({x:b[0],y:b[1]}),q=worldToScreen({x:b[2],y:b[3]});
     return {id:it._id,number:it.mbTask,x:p.x,y:p.y,right:q.x,bottom:q.y,last:i===all.length-1,text:it.text.replace(/^\d+\. /,''),
-     answer:it.mbTaskKey?show(it.mbTaskKey):'',hint:it.mbTaskHint||'',ref:it.mbTaskRef||'',reply:it.mbTaskReply||'',locked:!!mb65Locked(it)};
+     answer:it.mbTaskKey?show(it.mbTaskKey):'',hint:it.mbTaskHint||'',ref:it.mbTaskRef||'',reply:it.mbTaskReply||'',locked:mb65Locked(it),answerLocked:mbAnswerLocked(it)};
    })};
   },
   // A cheap mark that changes whenever the overlay must be repainted.
   stamp(){let n=0;for(const it of items)if(it.mbTask)n+=it.a.x+it.a.y*3+(it.text?.length||0)+(it.fs||0)*7+(it.mbTaskReply?.length||0)*11+(it.layerHidden?5:0);return [pi,viewZoom,viewPanX,viewPanY,W,H,items.length,hpos,n,NOUI].join()},
   reply(id,value){
-   const it=find(id);if(!it||blocked()||mb65Locked(it))return false;
+   const it=find(id);if(!it||blocked()||mbAnswerLocked(it))return false;
    const next=String(value).trim().slice(0,120);if((it.mbTaskReply||'')===next)return true;
    commitHist();if(next)it.mbTaskReply=next;else delete it.mbTaskReply;redo=[];finish();draw();return true;
   },

@@ -155,13 +155,16 @@ const ANSWERS={
  'find-error':onlyAnswer(['errorPicks'],o=>numbers(o.errorPicks)),
  'order-steps':onlyAnswer(['orderRows','orderChecked','orderTouched'],o=>numbers(o.orderRows)&&flag(o.orderChecked)&&flag(o.orderTouched))
 };
+// The answer typed under a ready task.
+const REPLY=onlyAnswer(['mbTaskReply'],o=>o.mbTaskReply===undefined||typeof o.mbTaskReply==='string'&&o.mbTaskReply.length<=120);
+const answerRule=o=>o.type==='text'&&o.mbTask?REPLY:o.type==='model'&&Object.hasOwn(ANSWERS,o.kind)?ANSWERS[o.kind]:null;
 // Objects that only the lock of their page protects and in which only the answer is new.
 export function exercisesAnswered(before,after){
  if(before===after||!marked(before))return [];
  const a=JSON.parse(before),now=new Map();JSON.parse(after).pages.forEach((page,i)=>{for(const o of page)now.set(o._id,[i,o])});
  return a.pages.flatMap((page,i)=>!isLocked(a,i)?[]:page.filter(o=>{
   const [at,next]=now.get(o._id)||[];
-  return at===i&&o.type==='model'&&o.studentLocked!==true&&Object.hasOwn(ANSWERS,o.kind)&&ANSWERS[o.kind](o,next);
+  return at===i&&o.studentLocked!==true&&!!answerRule(o)?.(o,next);
  }).map(o=>o._id));
 }
 // Objects a pupil may look at but not change: marked one by one, or everything on a locked page
