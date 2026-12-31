@@ -313,6 +313,16 @@ function mbRoomLocked(it){return !!it&&(!!window.mb314RoomLocks?.has(it._id)||mb
 function mbPageMeta(i=pi){return mbBoardV3?.lessonMeta?.pages?.[i]||null}
 function mbPageClosed(i=pi){return mbPageMeta(i)?.access==='closed'}
 function mbPupilLocked(it){return !!window.mbPupil&&(it.studentLocked===true||!!it._id&&it.studentWork!==true&&mbPageMeta()?.studentLocked===true)}
+// The answer of an exercise is the pupil's even on a locked page; the exercise itself stays the teacher's.
+// room-worker/pages.mjs (ANSWERS) lets the same fields through.
+const MB_ANSWERS={
+ 'find-error':{keys:['errorPicks'],given:o=>o.errorPicks?.length>0,clear:o=>{o.errorPicks=[]}},
+ 'order-steps':{keys:['orderRows','orderChecked','orderTouched'],given:o=>o.orderTouched===true,clear:o=>{o.orderRows=window.mbOrderSteps.shuffle(o.orderTask);o.orderChecked=false;delete o.orderTouched}}
+};
+function mbAnswerOf(o){return o?.type==='model'&&Object.hasOwn(MB_ANSWERS,o.kind)?MB_ANSWERS[o.kind]:null}
+function mbWithoutAnswer(o){const a=mbAnswerOf(o);if(!a)return o;const own={...o};for(const k of a.keys)delete own[k];return own}
+// Like mb65Locked, but the lock of the page does not count.
+function mbAnswerLocked(it){return !!(it&&(it.groupLocked||it.layerLocked||it.locked||window.mb314RoomLocks?.has(it._id)||window.mbPupil&&it.studentLocked===true))}
 // A pupil may add pages only after the marked ones, because their order belongs to the teacher.
 function mbLastMarkedPage(){if(!window.mbPupil)return -1;for(let i=pages.length-1;i>=0;i--)if(mbPageClosed(i)||mbPageMeta(i)?.studentLocked===true)return i;return -1}
 function mbPupilPages(){
@@ -1487,7 +1497,7 @@ function mb411ValidateSnapshot(raw){
  const d=JSON.parse(raw);d.imgs=Object.create(null);
  // Keep the pupil's earlier history usable up to the first change to protected content.
  if(window.mb314RoomLocks?.size){
-  const protectedPages=board=>board.pages.flatMap((page,i)=>page.filter(mbRoomLocked).map(o=>[i,o]));
+  const protectedPages=board=>board.pages.flatMap((page,i)=>page.filter(mbRoomLocked).map(o=>[i,window.mb314RoomLocks.has(o._id)||o.studentLocked===true?o:mbWithoutAnswer(o)]));
   if(JSON.stringify(protectedPages(JSON.parse(HLAST)))!==JSON.stringify(protectedPages(d)))
    throw Error('Ця дія змінює об’єкт, заблокований учителем.');
  }
@@ -5215,7 +5225,7 @@ function appendLesson(raw,intoEmpty=false){
 // What pupils wrote, everything written by hand, open and closed stages and shown answers stay as they are.
 const plainTitle=t=>!t||/^Сторінка \d+$/.test(t);
 function contentOf(o){
- const {_id,teacherOnly,lessonStage,studentLocked,studentWork,boardGroup,iid,...own}=o;
+ const {_id,teacherOnly,lessonStage,studentLocked,studentWork,boardGroup,iid,...own}=mbWithoutAnswer(o);
  if(o.type==='text')return 'text|'+String(o.text||'').replace(/\s+/g,' ').trim();
  if(o.type==='formula')return 'formula|'+JSON.stringify(o.tree);
  return JSON.stringify(own);
@@ -5306,6 +5316,8 @@ function updateLesson(raw){
    if(twin.exact&&o.teacherOnly&&!stages.has(o.teacherOnly)&&!twin.old.teacherOnly)delete o.teacherOnly;
    if(twin.old.teacherOnly&&!stages.has(twin.old.teacherOnly)&&!o.teacherOnly)o.teacherOnly=twin.old.teacherOnly;
    if(twin.old.studentLocked)o.studentLocked=true;
+   // An exercise that stays the same keeps what has been answered in it.
+   const answer=twin.exact&&mbAnswerOf(o);if(answer)for(const k of answer.keys)if(twin.old[k]===undefined)delete o[k];else o[k]=twin.old[k];
   }
   const gone=new Map(),replaced=new Set(page.map(o=>o._id)),stay=[];
   for(const o of old)if(!replaced.has(o._id)){if(o.studentWork||MB_INK.has(o.type))stay.push(o);else gone.set(o._id,o)}
@@ -11824,7 +11836,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
       if (it.type === 'model' && (it.kind === 'order-steps' || it.kind === 'find-error')) {
         var b = mbErrorBox(it);
         if (p.x < b.x || p.x > b.x + b.w || p.y < b.y || p.y > b.y + b.h) continue;
-        var part = it.kind !== 'order-steps' || mb65Locked(it) ? null : window.mbOrderSteps.partAt(ctx, it.orderTask, it.orderRows, it.orderChecked === true, b, p, refFormula, !window.mbPupil);
+        var part = it.kind !== 'order-steps' || mbAnswerLocked(it) ? null : window.mbOrderSteps.partAt(ctx, it.orderTask, it.orderRows, it.orderChecked === true, b, p, refFormula, !window.mbPupil);
         return part && { it: it, ...part };
       }
       if (mb664Opaque(it)) {
@@ -11863,13 +11875,14 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     orderDrag = null;
     // A shared board may have replaced the object during the drag.
     var it = items.includes(d.it) ? d.it : items.find(function(o){ return d.it._id && o._id === d.it._id && o.kind === 'order-steps'; });
-    if (items !== d.page && !d.it._id || !it || mb65Locked(it)) { draw(); return; }
-    if (d.row && !d.moved && d.free) { sel = it; window.mathboardRefreshInspector?.(); }
+    if (items !== d.page && !d.it._id || !it || mbAnswerLocked(it)) { draw(); return; }
+    if (d.row && !d.moved && d.free && !mb65Locked(it)) { sel = it; window.mathboardRefreshInspector?.(); }
     var next = d.row ? d.moved && window.mbOrderSteps.drop(ctx, it.orderTask, it.orderRows, it.orderChecked === true, mbErrorBox(it), refFormula, d)
       : !d.moved && window.mbOrderSteps.press(it.orderTask, it.orderRows, it.orderChecked === true, d.button);
     if (next) {
       commitHist();
       it.orderRows = next.rows; it.orderChecked = next.checked;
+      if (d.button === 'again') delete it.orderTouched; else it.orderTouched = true;
       redo = [];
       commitHist();
       window.mathboardRefreshPageStrip?.();
@@ -11887,7 +11900,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
       if (it.type === 'model' && it.kind === 'find-error') {
         var b = mbErrorBox(it);
         if (p.x < b.x || p.x > b.x + b.w || p.y < b.y || p.y > b.y + b.h) continue;
-        var line = mb65Locked(it) ? null : window.mbFindError.lineAt(ctx, it.errorTask, b, p, refFormula, !window.mbPupil && !!it.errorPicks?.length);
+        var line = mbAnswerLocked(it) ? null : window.mbFindError.lineAt(ctx, it.errorTask, b, p, refFormula, !window.mbPupil && !!it.errorPicks?.length);
         return line && { it: it, n: line.n, mark: line.mark };
       }
       if (mb664Opaque(it)) {
@@ -11919,7 +11932,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     setTimeout(function(){
       if (items !== tap.page && !tap.it._id) return;
       var it = items.includes(tap.it) ? tap.it : items.find(function(o){ return tap.it._id && o._id === tap.it._id && o.kind === 'find-error'; });
-      var task = it && !mb65Locked(it) && window.mbFindError.find(it.errorTask), next = task && window.mbFindError.pick(task, it.errorPicks, tap.n);
+      var task = it && !mbAnswerLocked(it) && window.mbFindError.find(it.errorTask), next = task && window.mbFindError.pick(task, it.errorPicks, tap.n);
       if (!next) return;
       commitHist();
       it.errorPicks = next;
@@ -15542,11 +15555,15 @@ window.mbBoardPages={
   for(let grew=true;grew;){grew=false;for(const o of items)if(!work.has(o))for(const q of mbLeansOn(o,work,byId)){work.delete(q);grew=true}}
   return work;
  },
+ // Exercises of this page with an answer in them.
+ answered(){return items.filter(o=>!mbAnswerLocked(o)&&!layerHidden(o)&&mbAnswerOf(o)?.given(o))},
+ hasWork(){return this.pupilWork().size>0||this.answered().length>0},
  async clearPupilWork(){
-  const page=items;if(!this.owner()||!this.pupilWork().size)return false;
-  if(mbOnlineBoard&&!await window.mbDialogs.confirm('Очистити роботу учня на цій сторінці? Завдання й ваші записи залишаться.'))return false;
+  const page=items;if(!this.owner()||!this.hasWork())return false;
+  if(mbOnlineBoard&&!await window.mbDialogs.confirm('Очистити роботу учня на цій сторінці? Завдання й ваші записи залишаться'+(this.answered().length?', а вправи почнуться спочатку.':'.')))return false;
   if(items!==page||!this.owner())return false;
-  commitText();commitHist();const work=this.pupilWork();if(!work.size)return false;
+  commitText();commitHist();const work=this.pupilWork(),answered=this.answered();if(!work.size&&!answered.length)return false;
+  for(const o of answered)mbAnswerOf(o).clear(o);
   mb86Start();pages[pi]=items=items.filter(o=>!work.has(o));sel=null;FACE=null;AP=null;v917Group?.clear();mb86Finish();
   this.changed();msg.textContent='Роботу учня прибрано. Повернути: Ctrl+Z або кнопка «Скасувати».';return true;
  },

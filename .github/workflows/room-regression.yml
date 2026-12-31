@@ -140,7 +140,7 @@ jobs:
           tests/browser-ref-cards.py
           tests/browser-textbook.py
           tests/browser-find-error.py
-          tests/browser-order-steps.py
+          tests/browser-order-steps.py tests/browser-lasting-exercises.py
           tests/browser-flash-cards.py
           tests/browser-solid-combos.py
           tests/browser-constructions.py

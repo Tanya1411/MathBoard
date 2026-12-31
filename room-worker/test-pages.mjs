@@ -1,7 +1,7 @@
 // Closed pages never reach a pupil, and what a pupil sends back never harms them. Locked pages stay as the teacher made them.
 import assert from 'node:assert/strict';
 import worker,{Room,signTeacherSession} from './worker.mjs';
-import {veil,unveil,lockedObjects} from './pages.mjs';
+import {veil,unveil,lockedObjects,exercisesAnswered} from './pages.mjs';
 const origin='https://mathboard.example',secret='test-secret-only-0123456789',rooms=new Map(),stores=new Map();
 const RealResponse=globalThis.Response;
 globalThis.Response=class extends RealResponse{constructor(body,opts={}){super(opts.status===101?null:body,opts.status===101?{status:200,headers:opts.headers}:opts);if(opts.status===101)this.webSocket=opts.webSocket}};
@@ -34,6 +34,18 @@ const photo='data:image/png;base64,U0VDUkVU';
  const back=JSON.parse(unveil(JSON.stringify(extra),raw));assert.equal(back.pages.length,4);assert.deepEqual(back.lessonV4.pages[3],{title:''},'only the teacher closes and locks');
  const plain=board([[point(1)]],[{}]);assert.equal(veil(plain),plain);assert.equal(unveil(plain,plain),plain);
  assert.deepEqual(lockedObjects(board([[point(1),point(2,{studentWork:true})],[point(3),point(4,{studentLocked:true})]],[{studentLocked:true},{}])),[1,4]);
+}
+
+// On a locked page a pupil answers the exercises, and changes nothing else in them.
+{
+ const order={_id:1,type:'model',kind:'order-steps',orderTask:'t',orderRows:[2,1,3],orderChecked:false,a:{x:0,y:0},b:{x:9,y:9}},find={_id:2,type:'model',kind:'find-error',errorTask:'e',errorPicks:[],a:{x:0,y:0},b:{x:9,y:9}};
+ const raw=board([[order,find,{...find,_id:3,studentLocked:true},point(4)],[{...find,_id:5}]],[{studentLocked:true},{}]);
+ const after=change=>{const d=JSON.parse(raw);change(d.pages[0],d);return exercisesAnswered(raw,JSON.stringify(d))};
+ assert.deepEqual(after(p=>{p[0].orderRows=[1,2,3];p[0].orderChecked=true;p[0].orderTouched=true;p[1].errorPicks=[2]}),[1,2]);
+ assert.deepEqual(after(p=>{p[0].orderRows=[1,2,3];p[0].a.x=5;p[1].errorTask='other'}),[]);
+ assert.deepEqual(after(p=>{p[0].orderRows='x'.repeat(99);p[1].errorPicks=[{big:1}]}),[]);
+ assert(!after(p=>{p[2].errorPicks=[1];p[3].x=7}).some(id=>id>2),'an object locked by itself stays locked');
+ assert.deepEqual(after((p,d)=>{d.pages[1].push(p.shift())}).filter(id=>id===1),[]);
 }
 
 // Notes of the teacher: never sent, and never lost, whatever a pupil does with the pages.
