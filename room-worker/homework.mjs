@@ -124,7 +124,7 @@ export async function homeworkRequest(d,env,teacher,plan){
   const saved=await inside(env,account,action,{id,title:'Домашнє, оцінене вчителем',name,key:nameKey(name),at:Date.now(),right:sum(0),wait:0,total:sum(1),topics});
   if(!saved.ok||typeof d.sid!=='string')return saved;
   const miss=Object.entries(topics).filter(([,[right,total]])=>right<total).map(([topic])=>missOf({topic})).filter(Boolean);
-  return json({saved:true,again:await comeBack(env,teacher,{id,sid:d.sid,miss})});
+  return json({saved:true,again:await comeBack(env,teacher,{id,sid:d.sid,miss,graded:Object.keys(topics)})});
  }
  if(action==='homework-parent'){
   const key=nameKey(line(d.key,40));if(!key)return err('Invalid pupil');

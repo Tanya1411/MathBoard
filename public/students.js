@@ -760,6 +760,8 @@ async telegramPupils(){
  if(remindAccount!==account||!remind?.leads.length)await readReminders();
  return remind?.active?people().filter(s=>linkedCount(s.id)).map(s=>({id:s.id,name:s.name,group:activeMembers(s,today()).length>0})):[];
 },
+// Whose work it is, when the teacher writes down a result: from this browser's copy, without Drive.
+pupils:()=>people().map(s=>({id:s.id,name:s.name,group:activeMembers(s,today()).length>0})),
 // The window for shared boards offers the same list, so every shared board is kept under a name from it.
 boardChoices:()=>allowed()&&!inRoom()&&boards()?people().map(s=>({id:s.id,name:s.name,board:s.board===true})):[],
 lessonNow(){

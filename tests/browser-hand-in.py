@@ -1,4 +1,5 @@
 """Homework on a permanent board: made in the right-click menu, handed in by the pupil, told to the teacher."""
+import base64
 import itertools
 import json
 import os
@@ -226,15 +227,47 @@ try:
 
         # Tasks given after that begin new homework, and changed work can be handed in again.
         exchange({"action": "fixture-clock", "ms": 20000})
+        # A ready task joins the homework, and the pupil types a wrong answer under it.
+        now = call(action="board-read", **owner)
+        lesson = json.loads(now["raw"])
+        lesson["pages"][0].append(text(900, 60, 1950, "9. Піднесіть до квадрата: (x − 7)²", lessonStage=stage, mbTask=9, mbTaskRef="7|Формули скороченого множення|0", mbTaskKey=base64.b64encode("x² − 14x + 49".encode()).decode()))
+        call(action="board-write", base=now["revision"], raw=json.dumps(lesson), **owner)
+        phone.wait_for_function("mb142.items.some(o=>o.mbTask===9)") if phone.evaluate("!!window.mb142?.items") else phone.wait_for_timeout(1500)
+        phone.evaluate("mbTaskBoard.focus(900)")
+        reply = phone.get_by_label("Відповідь до задачі 9")
+        reply.fill("x² − 49")
+        reply.press("Enter")
+        wait_for(lambda: any(o.get("mbTaskReply") for o in json.loads(call(action="board-read", **owner)["raw"])["pages"][0]), phone)
+        exchange({"action": "fixture-clock", "ms": 40000})
         write(phone, 60)
         wait_for(lambda: done.inner_text() == "Здати ще раз", phone)
         telegram()
         link = call(action="remind-link", teacherToken="fixture", me=True)["url"]
         telegram(chat=9, text="/start " + link.split("=")[1])
+        telegram(chat=1, text="/start " + call(action="remind-link", teacherToken="fixture", sid="s1")["url"].split("=")[1])
         done.tap()
         wait_for(lambda: done.inner_text() == "✓ Здано", phone)
         heard = telegram()["messages"]
         assert len(heard) == 1 and heard[0]["chat_id"] == 9 and "Андрій: домашнє здано ще раз" in heard[0]["text"] and "Урок 1. Формули" in heard[0]["text"], heard
+        # The mistake waits for the pupil's Telegram. The teacher's own grade, given on this very board without Drive, joins it.
+        waiting = lambda: next(dict(row[1:]) for row in json.loads(telegram()["stored"]) if row[0].startswith("reminders:")).get("remind-again", [])
+        assert [(x["sid"], x["miss"]) for x in waiting()] == [("s1", ["7|Формули скороченого множення|0"])], waiting()
+        note.click()
+        teacher.locator("#mb-room-handed [data-grade] button").first.click()
+        grade.locator(".mbh-grade select").select_option("Розкладання на множники")
+        grade.get_by_label("Правильно").fill("1")
+        grade.get_by_label("Усього задач").fill("2")
+        grade.get_by_text("Зберегти", exact=True).click()
+        grade.get_by_text("Схожі задачі бот надішле учневі").wait_for()
+        shot(teacher, "otsineno-na-doshtsi")
+        grade.locator("[data-close]").click()
+        assert [x["miss"] for x in waiting()] == [["7|Формули скороченого множення|0", "Розкладання на множники"]], waiting()
+        # Another change and another hand-in wait for the teacher's look in «Учні» below.
+        exchange({"action": "fixture-clock", "ms": 80000})
+        write(phone, 20)
+        wait_for(lambda: done.inner_text() == "Здати ще раз", phone)
+        done.tap()
+        wait_for(lambda: done.inner_text() == "✓ Здано", phone)
         teacher.evaluate("mbBoardPages.showBlock({x:0,y:0,w:900,h:300})")
         teacher.evaluate("mb19.selectTool('select')")
         teacher.mouse.click(*spot(80, 72), button="right")

@@ -116,6 +116,33 @@ await call({action:'remind-plan',teacherToken,zone:'Europe/Kyiv',mark:'a'.repeat
 out=await until('2027-01-22T17:00');assert.equal(out.length,3);assert.ok(out[0][1].includes('⏰')&&out[0][1].includes(hw.url.href));
 assert.equal(out.filter(([,t])=>t.includes('🔁')).length,1);
 
+// A permanent board: ready tasks with a wrong typed answer return as soon as the pupil hands the work in.
+const enter=async(room,name)=>{
+ const kid=await call({action:'lasting-join',code:room.code,name}),m=(await call({action:'status',room:room.room,token:room.token})).members.find(m=>m.role==='pending');
+ await call({action:'role-set',room:room.room,token:room.token,id:m.id,role:'editor'});return {room:kid.room,token:kid.token};
+};
+const board=await call({action:'lasting-open',teacherToken,sid:a}),owner={room:board.room,token:board.token},kid=await enter(board,'Оля');
+const onBoard=(n,task,reply,extra={})=>({_id:n,type:'text',a:{x:10,y:n*100},text:n+'. '+task.text,mbTask:n,mbTaskKey:Buffer.from(task.answer).toString('base64'),mbTaskRef:task.ref,...(reply?{mbTaskReply:reply}:{}),lessonStage:'h1',...extra});
+const four=[0,1,2,3].map(i=>lib.similar('7|'+F+'|'+i)),write=async(tasks,name='Домашнє завдання')=>call({action:'board-write',...owner,base:(await call({action:'board-read',...owner})).revision,raw:JSON.stringify({pi:0,pages:[tasks],imgs:{},lessonV4:{title:'',pages:[{title:'Урок 1',notes:'',blocks:[{name:'Разом',x:0,y:0,w:9,h:9,stage:'w1'},{name,x:0,y:0,w:9,h:9,stage:'h1'}]}]}})});
+// Right, wrong, empty, and a wrong one from the lesson itself.
+await write([onBoard(1,four[0],four[0].answer),onBoard(2,four[1],'немає'),onBoard(3,four[2],''),onBoard(4,four[3],'немає',{lessonStage:'w1'})]);
+const handIn=who=>call({action:'work-submit',...who,key:'s:h1'});
+const answered=await handIn(kid);assert.equal(answered.push,undefined);assert.deepEqual(waiting().map(x=>[x.sid,x.miss]),[[a,['7|'+F+'|1']]]);
+const {handed}=await call({action:'status',...owner});assert.equal(handed[0].sid,a);const due=waiting()[0].at;await handIn(kid);assert.equal(waiting().length,1);
+// The teacher adds what was written by hand; exact tasks of the same topic stay, and so does the time.
+assert.equal((await grade({[F]:[1,3],'Раціональні дроби':[0,1]},{work:handed[0].id})).again,due);assert.deepEqual(waiting()[0].miss,['7|'+F+'|1','Раціональні дроби']);
+assert.equal((await grade({[F]:[3,3]},{work:handed[0].id})).again,0);assert.deepEqual(waiting(),[]);
+await handIn(kid);out=(await until(new Date(due+2*HOUR).toISOString().slice(0,16))).filter(([,t])=>t.includes('🔁'));
+assert.equal(out.length,1,'handed in and not looked at: the pupil still gets the tasks');
+// The same homework from another person means a group; so does an entry whose members have lessons in the plan.
+await write([onBoard(1,four[0],'ні')],'Домашнє 2');
+const group2=await call({action:'lasting-open',teacherToken,sid:b});assert.ok(group2.room);
+const second=await enter(board,'Іра');await write([onBoard(1,four[0],'ні'),onBoard(5,four[1],'ні')]);await handIn(second);assert.deepEqual(waiting(),[]);
+await say(4,'/start '+token((await call({action:'remind-link',teacherToken,sid:b})).url));
+assert.ok((await grade({[F]:[2,5]},{sid:b,work:'8'.repeat(64)})).again);await call({action:'homework-pupil-delete',teacherToken,key:'оля'});
+await call({action:'remind-plan',teacherToken,zone:'Europe/Kyiv',mark:'b'.repeat(64),sids:[b,a],lessons:[[0,time/MIN+9000,60],[1,time/MIN+9000,60,0]]});
+assert.equal((await grade({[F]:[2,5]},{sid:b,work:'9'.repeat(64)})).again,0);
+
 // Switched off, nothing is kept or sent; an older page does not change the choice. Leaving removes everything.
 await grade({[F]:[2,5]},{work:'1'.repeat(64)});assert.equal(waiting().length,1);assert.equal((await read()).again,true);
 await call({action:'remind-set',teacherToken,leads:[60],names:false,again:false});assert.deepEqual(waiting(),[]);

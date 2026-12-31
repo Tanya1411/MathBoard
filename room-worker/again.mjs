@@ -6,6 +6,11 @@ const MOST=3;
 const topicOf=ref=>{const cut=String(ref).lastIndexOf('|'),i=ref.slice(cut+1),t=lib.topics.find(t=>t.key===ref.slice(0,cut));return /^\d+$/.test(i)&&t?.make[i]?t:null};
 // '' when nothing similar can be made.
 export const missOf=task=>topicOf(task.ref||'')?task.ref:lib.topics.some(t=>t.title===task.topic)?task.topic:'';
+// The teacher grades by topics. Exact tasks that the board has already found stay, unless their topic is graded without mistakes.
+export function withGrade(before,misses,graded){
+ const exact=before.filter(m=>{const t=topicOf(m)?.title;return t&&(misses.includes(t)||!graded.includes(t))}),covered=exact.map(m=>topicOf(m).title);
+ return [...exact,...misses.filter(m=>!covered.includes(m))];
+}
 // Generators to try for one mistake. A topic gives its easier tasks first and the hardest never, unless there is nothing else.
 function refsOf(miss){
  if(topicOf(miss))return [miss];

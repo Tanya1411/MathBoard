@@ -145,9 +145,10 @@ async function grade({id='',name='',sid=''}={}){
    }
    if(!used.length)return note('Оберіть тему.');
    // The bot returns the topics with mistakes to the pupil whose work or name this is.
-   const same=v=>v.trim().toLocaleLowerCase('uk'),linked=(await window.mbStudents?.telegramPupils?.().catch(()=>[])||[]).filter(s=>!s.group),named=linked.filter(s=>same(s.name)===same(who.value));
-   const target=linked.find(s=>s.id===sid)||(named.length===1?named[0]:null);
-   const {again}=await call('grade',{...(id?{work:id}:{}),name:who.value,topics,...(target?{sid:target.id}:{})});
+   const same=v=>v.trim().toLocaleLowerCase('uk'),list=window.mbStudents?.pupils?.()||[],known=list.find(s=>s.id===sid),named=list.filter(s=>same(s.name)===same(who.value));
+   // A permanent board names its pupil also in a browser that has no list. The server knows who is connected to the bot.
+   const target=sid&&!known?.group?sid:named.length===1&&!named[0].group?named[0].id:'';
+   const {again}=await call('grade',{...(id?{work:id}:{}),name:who.value,topics,...(target?{sid:target}:{})});
    await open('pupils');note('Результат збережено.'+(again?' Схожі задачі бот надішле учневі '+date(again)+'.':''));
   },true),button('Ще тема',()=>{if(lines.length<10)lines.push(line())})));
 }

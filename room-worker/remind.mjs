@@ -5,7 +5,7 @@
 // with the teacher, so an accepted move waits here until their browser has written it down.
 // A few days after homework with mistakes the pupil gets similar tasks; until then only the kinds of tasks are kept.
 import {homeworkAgain} from './homework.mjs';
-import {AGAIN_DAYS,AGAIN_HOUR,againTasks,againTitle} from './again.mjs';
+import {AGAIN_DAYS,AGAIN_HOUR,againTasks,againTitle,withGrade} from './again.mjs';
 export const REMIND_ACTIONS=['remind-read','remind-set','remind-plan','remind-link','remind-unlink','remind-pay','remind-homework','remind-off','remind-answer','remind-moved'];
 export const remindBodyLimit=action=>action==='remind-plan'?90000:2048;
 const MINUTE=60000,HOUR=60*MINUTE,LEADS=[1440,180,60,15];
@@ -462,11 +462,13 @@ async function againStore(storage,state,d,now){
  const all=await links(storage);let sid=d.sid;
  if(d.from)for(const key of all.keys())if(await markOf(state.subject,key)===d.from)sid=key;
  // The same work is returned once, whatever is changed in it afterwards.
+ const plan=await storage.get('remind-plan')||emptyPlan,group=plan.lessons.some(l=>l[3]!==undefined&&plan.sids[l[3]]===sid);
  const row=all.get(sid),old=waiting.find(x=>x.id===d.id),rest=waiting.filter(x=>x!==old);
- if(state.again===false||!row?.chats.length||row.returned?.includes(d.id)||old?.made)return json({at:0});
- if(!d.miss.length||rest.length>=MAX_WAITING){if(old)await save(rest);return json({at:0})}
- const at=old?.at||againAt(now,(await storage.get('remind-plan')||emptyPlan).zone);
- await save([...rest,{id:d.id,sid,miss:d.miss,at}]);return json({at});
+ if(state.again===false||!row?.chats.length||row.returned?.includes(d.id)||old?.made||group)return json({at:0});
+ const miss=d.graded?withGrade(old?.miss||[],d.miss,d.graded):d.miss;
+ if(!miss.length||rest.length>=MAX_WAITING){if(old)await save(rest);return json({at:0})}
+ const at=old?.at||againAt(now,plan.zone);
+ await save([...rest,{id:d.id,sid,miss,at}]);return json({at});
 }
 async function againAlarm(storage,env,lock){
  const plan=async()=>await storage.get('remind-plan')||emptyPlan;
