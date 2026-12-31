@@ -40,6 +40,7 @@ def main():
     with sync_playwright() as p:
         browser = p.chromium.launch()
         context = browser.new_context(viewport={"width": 1440, "height": 900}, service_workers="block")
+        context.set_default_timeout(8000)
         context.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base + "/") else route.abort())
         # Every word written on the drawing goes through the canvas.
         context.add_init_script("""(()=>{const f=CanvasRenderingContext2D.prototype.fillText;window.words=[];
@@ -77,6 +78,15 @@ def main():
                     return
             raise AssertionError("the properties panel did not open")
 
+        def section(name):
+            """Opens a named section; it stays open for the next figures, so an open one is left as it is."""
+            head = page.locator(f"#object-inspector details[data-section={name}] > summary")
+            if page.locator(f"#object-inspector details[data-section={name}]").get_attribute("open") is None:
+                head.click()
+
+        def sections():
+            return page.locator("#object-inspector .oi-content > details > summary").all_inner_texts()
+
         def options():
             return page.locator("#mb-figure-marks label:has(input[type=checkbox]) span").all_inner_texts()
 
@@ -94,7 +104,12 @@ def main():
             assert options() == expected, (tool, options())
             shown = page.locator("#object-inspector .oi-title").inner_text()
             assert shown == title if title else shown != "Геометричний об’єкт", (tool, shown)
-            panel = page.locator("#object-inspector").inner_text()
+            # The panel is short: everything rare waits in closed sections, without tips in between.
+            if tool == "scal":
+                assert not page.locator("#object-inspector details[open]").count()
+                assert sections() == ["Побудови", "Вимірювання", "Рівні сторони, прямий кут", "Дослідження", "Показ у презентації"], sections()
+                assert page.evaluate("(()=>{const d=document.getElementById('mb34-selection-dock');return d.scrollHeight<=d.clientHeight})()"), "the panel of a triangle fits without scrolling"
+            panel = page.locator("#object-inspector").evaluate("e=>e.textContent")
             assert (SEGMENT_ONLY in panel) == (tool == "line" or tool in ("scal", "rtri", "sq", "pent")), tool
             for index in range(len(expected)):
                 box = page.locator("#mb-figure-marks input[type=checkbox]").nth(index)
@@ -113,6 +128,7 @@ def main():
         draw_figure("line")
         assert "mb18EndpointNames" not in items()[0]
         open_panel()
+        section("build")
         page.locator(".mb961-context button", has_text=SEGMENT_ONLY).click()
         page.wait_for_timeout(100)
         for spot in ((420, 227), (620, 387)):
@@ -126,6 +142,57 @@ def main():
         assert {"A", "B"} <= words()
         page.keyboard.press("Control+z")
         assert not {"A", "B"} & words()
+        undo_all()
+
+        # A triangle: one height is picked on the drawing, all three come and go with one button. The section stays open.
+        draw_figure("scal")
+        open_panel()
+        assert page.locator("details[data-section=build][open]").count() == 1, "an opened section is remembered"
+        row = page.locator(".mb961-row", has_text="Висота")
+        stop = page.get_by_role("button", name="Скасувати вибір")
+        assert not stop.count()
+        row.get_by_text("Одна").click()
+        stop.click()
+        assert not stop.count() and len(items()) == 1
+        row.get_by_text("Усі").click()
+        page.wait_for_function("JSON.parse(mb311RoomBoard.read()).pages.flat().length===4")
+        assert page.locator(".mb961-row", has_text="Висота").get_by_text("Усі").get_attribute("aria-pressed") == "true"
+        page.locator(".mb961-row", has_text="Висота").get_by_text("Усі").click()
+        page.wait_for_function("JSON.parse(mb311RoomBoard.read()).pages.flat().length===1")
+        undo_all()
+
+        # A cube: an edge or a face is chosen in the list or by a press on the figure, and gets its own colour.
+        draw_figure("cube")
+        open_panel()
+        section("faces")
+        paint = page.locator("[data-mb80-paint]")
+        assert not paint.is_visible()
+        page.get_by_label("Вибрати ребро").select_option(value="0_1")
+        paint.locator("[data-color='#d92d20']").click()
+        assert items()[0]["edgeColors"] == {"0_1": "#d92d20"}, items()
+        page.get_by_label("Вибрати грань").select_option(index=2)
+        assert page.get_by_label("Вибрати ребро").input_value() == ""
+        paint.locator("[data-color='#1f5fd6']").click()
+        assert items()[0]["faceColors"] == {"1": "#1f5fd6"}, items()
+        page.get_by_role("button", name="Скинути вибір").click()
+        assert not paint.is_visible()
+        # The middle of the figure is a face; the nearest point of a visible edge is that edge.
+        page.mouse.click(520, 330)
+        assert page.get_by_label("Вибрати грань").input_value() != "" and page.get_by_label("Вибрати ребро").input_value() == ""
+        # The press is tried along a line from the middle to the left until it meets an edge.
+        edge = ""
+        for x in range(516, 400, -4):
+            page.mouse.click(x, 330)
+            edge = page.get_by_label("Вибрати ребро").input_value()
+            if edge:
+                break
+        assert edge and page.get_by_label("Вибрати грань").input_value() == ""
+        paint.locator("[data-color='#1e8a4c']").click()
+        assert items()[0]["edgeColors"][edge] == "#1e8a4c"
+        paint.get_by_text("Прибрати колір").click()
+        assert edge not in items()[0].get("edgeColors", {})
+        page.keyboard.press("Control+z")
+        assert items()[0]["edgeColors"][edge] == "#1e8a4c", "the colour is undone in one step"
         undo_all()
 
         # Coordinates of a vector can be typed in the panel.
