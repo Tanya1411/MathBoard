@@ -516,27 +516,28 @@ async function fillSummary(now){
   }
  };
  let topic='';
- try{
-  // Only the board of this very pupil or group says anything about the lesson.
-  if(boards()?.sid?.()===l.sid){
-   const facts=window.mbLessonFacts?.();topic=facts?.title||'';if(facts?.homework)homework.push('На дошці: '+facts.homework);
-   const tasks=now.group?[]:(window.mbTaskBoard?.view().tasks||[]).filter(t=>t.answer&&t.reply).map(t=>({ref:t.ref,ok:window.mbTaskCheck?.check(t.reply,t.answer,t.text)})).filter(t=>typeof t.ok==='boolean');
-   if(tasks.length)well.push('Задачі на занятті: правильно '+tasks.filter(t=>t.ok).length+' з '+tasks.length);
-   for(const t of tasks)if(!t.ok&&t.ref.split('|')[1])repeat.add(t.ref.split('|')[1]);
-  }
- }catch(e){console.warn('MathBoard summary:',e?.message);}
- show();
- const tools=signedIn()&&window.mbHomework;if(!tools)return;
- await Promise.all([
-  (async()=>{
+ // The lasting board of this very pupil or group, whichever board is open now.
+ const readBoard=async()=>{
+  const here=boards()?.sid?.()===l.sid;if(!here&&!(boards()?.read&&signedIn()&&data.students.get(l.sid)?.board))return;
+  const saved=await boards().read(l.sid),facts=saved&&window.mbLessonFacts?.(saved.raw,saved.page);if(!facts)return;
+  topic=facts.title;if(facts.homework)homework.push('На дошці: '+facts.homework);
+  if(facts.stages.length)well.unshift('На занятті: '+facts.stages.join(', ').toLocaleLowerCase('uk'));
+  // On the board of a group nobody knows whose answers these are.
+  if(!now.group){well.splice(facts.stages.length?1:0,0,...facts.results);for(const t of facts.weak)repeat.add(t);}
+  show();
+ };
+ const fail=e=>console.warn('MathBoard summary:',e?.message),tools=signedIn()&&window.mbHomework;
+ await Promise.all([readBoard().catch(fail),
+  tools&&(async()=>{
    const before=occurrences(data,addDays(l.date,-60),l.date).filter(x=>x.sid===l.sid&&startOf(x)<start).at(-1),next=occurrences(data,l.date,l.date).find(x=>x.sid!==l.sid&&startOf(x)>start);
    const d=await tools.results({name:data.students.get(now.sid).name,since:before?startOf(before):start-14*DAY,from:start-15*60000,to:next?startOf(next):start+DAY});
+   if(!now.group)for(const w of handed.filter(w=>w.sid===l.sid&&(!before||w.at>=startOf(before))))well.push('Домашнє на дошці здано'+(w.title?': '+w.title:''));
    for(const w of d.done)well.push((w.title==='Домашнє, оцінене вчителем'?'Домашнє':'«'+w.title+'»')+': правильно '+w.right+' з '+w.total+(w.wait?', ще перевіряється: '+w.wait:''));
    for(const title of d.weak.slice(0,3))repeat.add(title);
    for(const title of d.given)homework.push('«'+title+'»');
    show();
-  })().catch(e=>console.warn('MathBoard summary:',e?.message)),
-  driveReady()&&loadSummaryPeople(now)]);
+  })().catch(fail),
+  tools&&driveReady()&&loadSummaryPeople(now)]);
 }
 async function loadSummaryPeople(now){
  try{await readReminders();now.failed=false;}catch{now.failed=true;}

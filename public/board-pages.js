@@ -590,10 +590,39 @@ function homework(list){
  }
  return null;
 }
-// For the summary of the lesson: the open page and the homework on it or after it.
-window.mbLessonFacts=()=>{
- const list=api.list(),own=t=>/^Сторінка \d+$/.test(t)?'':t,rest=list.slice(api.page),work=homework(rest);
- return {title:own(list[api.page]?.title||''),homework:work?[own(rest[work.i].title),work.name].filter((v,i,all)=>v&&all.indexOf(v)===i).join(', '):''};
+// What a saved board tells about the lesson, for the summary for parents: `page` is the open page. Without it the lesson
+// is the last open page when later ones are still closed, or else the page on which the board was saved.
+window.mbLessonFacts=(raw,page=-1)=>{
+ const d=JSON.parse(raw),plan=d.lessonV4?.pages||[],closed=i=>plan[i]?.access==='closed';
+ if(!d.pages[page])page=d.pages.some((_,i)=>closed(i))?d.pages.findLastIndex((pg,i)=>!closed(i)&&pg.length):Number.isInteger(d.pi)&&d.pages[d.pi]?d.pi:0;
+ if(page<0)return null;
+ const title=i=>/^Сторінка \d+$/.test(plan[i]?.title||'')?'':plan[i]?.title||'';
+ // A stage counts when pupils have seen it; a plain block has no such mark.
+ const blocks=i=>(plan[i]?.blocks||[]).filter(b=>b&&typeof b.name==='string'&&(!b.stage||d.pages[i].some(o=>o.lessonStage===b.stage)&&!d.pages[i].some(o=>o.lessonStage===b.stage&&o.teacherOnly===b.stage)));
+ let homework='';
+ for(let i=page;i<d.pages.length&&!homework;i++){
+  if(closed(i))continue;
+  const block=blocks(i).findLast(b=>isHomework(b.name));
+  if(block||isHomework(title(i))&&d.pages[i].length)homework=[title(i),block?.name].filter((v,n,all)=>v&&all.indexOf(v)===n).join(', ');
+ }
+ const stages=[...new Set(blocks(page).filter(b=>b.stage&&!isHomework(b.name)).map(b=>b.name.replace(/\s*\d+$/,'')))];
+ const show=v=>{try{return new TextDecoder().decode(Uint8Array.from(atob(v),c=>c.charCodeAt(0)))}catch{return ''}};
+ // Everything on the page that the board itself can judge: [what, right, all].
+ const count={tasks:[0,0],errors:[0,0],order:[0,0],steps:[0,0]},weak=new Set(),add=(key,ok)=>{count[key][1]++;if(ok)count[key][0]++};
+ for(const o of d.pages[page]){
+  if(o.mbTask&&o.mbTaskKey&&o.mbTaskReply){
+   const ok=window.mbTaskCheck?.check(o.mbTaskReply,show(o.mbTaskKey),String(o.text||'').replace(/^\d+\. /,''));if(typeof ok!=='boolean')continue;
+   add('tasks',ok);const topic=String(o.mbTaskRef||'').split('|')[1];if(!ok&&topic)weak.add(topic);
+  }else if(o.kind==='find-error'&&o.errorPicks?.length){const ex=window.mbFindError?.find(o.errorTask);if(ex)add('errors',window.mbFindError.solved(ex,o.errorPicks))}
+  else if(o.kind==='order-steps'&&o.orderChecked===true&&Array.isArray(o.orderRows)&&window.mbOrderSteps)add('order',window.mbOrderSteps.solved(o.orderRows));
+  else if(o.kind==='steps113'&&o.steps113?.rows?.length>1&&window.mbSteps){
+   const states=window.mbSteps.check(window.mbSteps.norm(o.steps113).rows).map(r=>r.s);
+   // A line the board cannot read is judged by the teacher.
+   if(states.includes('bad'))add('steps',false);else if(!states.includes('unknown'))add('steps',true);
+  }
+ }
+ return {title:title(page),homework,stages,weak:[...weak],
+  results:[['tasks','Задачі на дошці: правильно'],['errors','«Знайди помилку»: знайдено'],['order','«Склади розв’язок»: правильно'],['steps','Розв’язання по рядках: без помилок']].filter(([k])=>count[k][1]).map(([k,text])=>text+' '+count[k][0]+' з '+count[k][1])};
 };
 // room-worker/handed.mjs has the same rule and the same keys.
 const workKey=(title,block)=>block?.stage?'s:'+block.stage:'n:'+title+'|'+(block?.name||'');

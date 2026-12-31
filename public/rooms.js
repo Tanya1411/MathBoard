@@ -374,6 +374,11 @@ window.mbLasting=Object.freeze({
  async link(sid){return joinURL((await openLasting(sid)).code)},
  // The entry of the teacher's list whose board is open.
  sid:()=>inWorkspace()&&session?.role==='owner'&&session.permanent&&ownLasting()?.sid||'',
+ // What is on a lasting board, also while another one is open. Photos stay behind.
+ async read(sid){
+  if(this.sid()===sid&&bridge())return {raw:bridge().read(),page:window.mbBoardPages?.page};
+  const d=await openLasting(sid),board=await call('board-read',{room:d.room,token:d.token,packed:true});return board.raw?{raw:board.raw}:null;
+ },
  // Files made from this board carry the same name.
  name:()=>inWorkspace()&&session?.role==='owner'&&session.permanent&&session.label||'',
  // bring: the storage key of the personal board whose pages join this one.
