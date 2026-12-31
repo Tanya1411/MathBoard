@@ -10949,6 +10949,11 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     330: ['11π/6', '√3/2',   '−1/2'],
     360: ['2π',    '1',      '0']
   };
+  // The tangent repeats every 180°.
+  var TRIG_TAN = { 0: '0', 30: '√3/3', 45: '1', 60: '√3', 90: 'не існує', 120: '−√3', 135: '−1', 150: '−√3/3' };
+  // Signs in quarters I–IV; `trigShow` of the circle names the function whose signs are shown.
+  var TRIG_SIGNS = { sin: '++−−', cos: '+−−+', tg: '+−+−' };
+  var TRIG_COLORS = { sin: '#dc2626', cos: '#2563eb', tg: '#7c3aed' };
   var TRIG_SNAP_ANGLES = [0,30,45,60,90,120,135,150,180,210,225,240,270,300,315,330,360];
 
   function stickyTheme(it){
@@ -11212,13 +11217,21 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
   function trigGeom(it){
     var x0 = Math.min(it.a.x, it.b.x), y0 = Math.min(it.a.y, it.b.y);
     var w = Math.max(200, Math.abs(it.b.x - it.a.x)), h = Math.max(210, Math.abs(it.b.y - it.a.y));
-    var cx = x0 + w / 2, cy = y0 + (h - 30) / 2 + 4;
-    var R = Math.max(48, Math.min(w, h - 44) * 0.37);
+    var show = Object.hasOwn(TRIG_SIGNS, it.trigShow) ? it.trigShow : '';
+    var cx = x0 + w / 2, cy = y0 + (h - 58) / 2 + 4;
+    // The line of tangents needs room for tg 60° = √3.
+    var R = show === 'tg' ? Math.min(w * 0.36, (h - 66) * 0.28) : Math.max(48, Math.min(w, h - 66) * 0.38);
     var deg = Number.isFinite(Number(it.trigDeg)) ? ((Math.round(Number(it.trigDeg)) % 360) + 360) % 360 : 30;
     var rad = deg * Math.PI / 180;
     var px = cx + R * Math.cos(rad), py = cy - R * Math.sin(rad);
-    return { x0: x0, y0: y0, w: w, h: h, cx: cx, cy: cy, R: R, deg: deg, rad: rad, px: px, py: py };
+    return { x0: x0, y0: y0, w: w, h: h, cx: cx, cy: cy, R: R, deg: deg, rad: rad, px: px, py: py, show: show };
   }
+  // Buttons under the circle: a tap shows the signs of the function by quarters, one more tap hides them.
+  function trigChips(g){
+    var w = (g.w - 16 - 12) / 3;
+    return ['sin', 'cos', 'tg'].map(function(name, i){ return { name: name, x: g.x0 + 8 + i * (w + 6), y: g.y0 + g.h - 34, w: w, h: 26 }; });
+  }
+  function trigNumber(v){ return (Math.round(v * 1000) / 1000 || 0).toString().replace('.', ',').replace('-', '−'); }
 
   function mb19DrawTrigCircle(c, it){
     var g = trigGeom(it);
@@ -11231,6 +11244,25 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     c.roundRect(g.x0, g.y0, g.w, g.h, 12);
     c.fill();
     c.stroke();
+
+    /* Signs of the chosen function by quarters */
+    var showColor = TRIG_COLORS[g.show];
+    if (g.show) {
+      [[1, -1], [-1, -1], [-1, 1], [1, 1]].forEach(function(q, i){
+        var plus = TRIG_SIGNS[g.show][i] === '+';
+        c.fillStyle = showColor;
+        c.globalAlpha *= plus ? 0.13 : 0.03;
+        c.beginPath();
+        c.moveTo(g.cx, g.cy);
+        c.arc(g.cx, g.cy, g.R, -i * Math.PI / 2, -(i + 1) * Math.PI / 2, true);
+        c.closePath();
+        c.fill();
+        c.globalAlpha /= plus ? 0.13 : 0.03;
+        c.font = 'bold ' + Math.round(g.R * 0.36) + 'px "Segoe UI", sans-serif';
+        c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.fillText(plus ? '+' : '−', g.cx + q[0] * g.R * 0.56, g.cy + q[1] * g.R * 0.56);
+      });
+    }
 
     /* Axes */
     var axR = g.R * 1.22;
@@ -11247,7 +11279,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     c.fillStyle = '#475569';
     c.font = 'italic bold 12px Georgia, serif';
     c.textAlign = 'left'; c.textBaseline = 'bottom';
-    c.fillText('cos', g.cx + axR - 18, g.cy - 5);
+    c.fillText('cos', g.cx + axR - (g.show === 'tg' ? 12 : 18), g.cy - 5);
     c.fillText('sin', g.cx + 6, g.cy - axR + 14);
 
     /* Unit circle */
@@ -11298,6 +11330,29 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     c.strokeStyle = '#dc2626';
     c.beginPath(); c.moveTo(g.cx, g.cy); c.lineTo(g.cx, g.py); c.stroke();
 
+    /* Line of tangents: x = 1, up to its crossing with the line of the radius */
+    if (g.show === 'tg') {
+      var tanX = g.cx + g.R, top = g.y0 + 8, low = g.y0 + g.h - 62;
+      c.strokeStyle = showColor;
+      c.lineWidth = 1.2;
+      c.beginPath(); c.moveTo(tanX, top); c.lineTo(tanX, low); c.stroke();
+      c.fillStyle = showColor;
+      c.font = 'italic bold 12px Georgia, serif';
+      c.textAlign = 'left'; c.textBaseline = 'top';
+      c.fillText('tg', tanX + 9, top);
+      if (g.deg % 180 !== 90) {
+        var tan = Math.tan(g.rad), ty0 = g.cy - g.R * tan, inside = ty0 >= top && ty0 <= low;
+        var ty = Math.max(top, Math.min(low, ty0)), part = inside ? 1 : (g.cy - ty) / (g.cy - ty0);
+        c.setLineDash([4, 4]);
+        c.lineWidth = 1.3;
+        c.beginPath(); c.moveTo(g.cx, g.cy); c.lineTo(g.cx + g.R * part, ty); c.stroke();
+        c.setLineDash([]);
+        c.lineWidth = 3.2;
+        c.beginPath(); c.moveTo(tanX, g.cy); c.lineTo(tanX, ty); c.stroke();
+        if (inside) { c.beginPath(); c.arc(tanX, ty, 4, 0, Math.PI * 2); c.fill(); }
+      }
+    }
+
     /* Radius vector & draggable point P */
     c.strokeStyle = '#0f766e';
     c.lineWidth = 2.4;
@@ -11311,19 +11366,26 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     /* Readout bar */
     var sp = TRIG_SPECIALS[g.deg];
     var radTxt = sp ? sp[0] : (Math.round(g.rad * 100) / 100).toString().replace('.', ',') + ' рад';
-    var cosTxt = sp ? sp[1] : (Math.round(Math.cos(g.rad) * 1000) / 1000).toString().replace('.', ',');
-    var sinTxt = sp ? sp[2] : (Math.round(Math.sin(g.rad) * 1000) / 1000).toString().replace('.', ',');
-
-    c.fillStyle = '#f1f5f9';
-    c.beginPath();
-    c.roundRect(g.x0 + 8, g.y0 + g.h - 32, g.w - 16, 24, 6);
-    c.fill();
-
-    c.font = 'bold ' + Math.max(10, Math.min(12.5, g.w / 26)) + 'px "Segoe UI", sans-serif';
+    var values = {
+      sin: sp ? sp[2] : trigNumber(Math.sin(g.rad)),
+      cos: sp ? sp[1] : trigNumber(Math.cos(g.rad)),
+      tg: TRIG_TAN[g.deg % 180] || trigNumber(Math.tan(g.rad))
+    };
+    var fs = Math.max(10, Math.min(14, g.w / 25));
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.fillStyle = '#0f172a';
-    c.fillText('α = ' + g.deg + '° (' + radTxt + ')   cos = ' + cosTxt + '   sin = ' + sinTxt, g.cx, g.y0 + g.h - 20, g.w - 22);
+    c.font = 'bold ' + fs + 'px "Segoe UI", sans-serif';
+    c.fillText('α = ' + g.deg + '° = ' + radTxt, g.cx, g.y0 + g.h - 47, g.w - 22);
+    trigChips(g).forEach(function(b){
+      var on = g.show === b.name;
+      c.fillStyle = on ? TRIG_COLORS[b.name] : '#f1f5f9';
+      c.beginPath();
+      c.roundRect(b.x, b.y, b.w, b.h, 7);
+      c.fill();
+      c.fillStyle = on ? '#ffffff' : TRIG_COLORS[b.name];
+      c.fillText(values[b.name] === 'не існує' ? 'tg не існує' : b.name + ' = ' + values[b.name], b.x + b.w / 2, b.y + b.h / 2 + 0.5, b.w - 8);
+    });
     c.restore();
   }
 
@@ -11350,7 +11412,13 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     c.restore();
   }
 
-  mb40TeacherRenderers=Object.assign(Object.create(null),{'sticky-note':mb19DrawSticky,'answer-cover':mb19DrawCover,'teacher-stamp':mb19DrawStamp,'trig-circle':mb19DrawTrigCircle});
+  /* Reference cards: the contents and the window are in ref-cards.js */
+  var refFormula = { measure: function(c, tree, f){ return ms(c, tree, f); }, paint: function(c, tree, x, base, f){ dr(c, tree, x, base, f); } };
+  function mbDrawRefCard(c, it){
+    window.mbRefCards.draw(c, it.refCard, Math.min(it.a.x, it.b.x), Math.min(it.a.y, it.b.y), Math.max(40, Math.abs(it.b.x - it.a.x)), Math.max(30, Math.abs(it.b.y - it.a.y)), refFormula);
+  }
+
+  mb40TeacherRenderers=Object.assign(Object.create(null),{'sticky-note':mb19DrawSticky,'answer-cover':mb19DrawCover,'teacher-stamp':mb19DrawStamp,'trig-circle':mb19DrawTrigCircle,'ref-card':mbDrawRefCard});
   var prevDrawItem19 = drawItem;
   drawItem = function(c, it){
     if (it && it.type === 'model') {
@@ -11358,6 +11426,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
       if (it.kind === 'answer-cover')  return mb19DrawCover(c, it);
       if (it.kind === 'trig-circle')   return mb19DrawTrigCircle(c, it);
       if (it.kind === 'teacher-stamp') return mb19DrawStamp(c, it);
+      if (it.kind === 'ref-card')      return mbDrawRefCard(c, it);
     }
     return prevDrawItem19.apply(this, arguments);
   };
@@ -11490,6 +11559,19 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
 
       if (it.kind === 'trig-circle') {
         var tg = trigGeom(it);
+        var chip = trigChips(tg).find(function(b){ return p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h; });
+        if (chip) {
+          commitHist();
+          it.trigShow = tg.show === chip.name ? '' : chip.name;
+          sel = it;
+          redo = [];
+          draw();
+          commitHist();
+          window.mathboardRefreshPageStrip?.();
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          return;
+        }
         var dPt = Math.hypot(p.x - tg.px, p.y - tg.py);
         var dRim = Math.abs(Math.hypot(p.x - tg.cx, p.y - tg.cy) - tg.R);
         if (dPt <= 15 / Math.max(0.4, viewZoom) || (sel === it && dRim <= 12 / Math.max(0.4, viewZoom))) {
@@ -11710,7 +11792,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
 
   function addTrigCircle(atWorld){
     commitText(); commitHist();
-    var box = placeWorldBox(330, 350, atWorld);
+    var box = placeWorldBox(330, 372, atWorld);
     var it = {
       type: 'model', kind: 'trig-circle',
       a: box.a, b: box.b,
@@ -11722,6 +11804,43 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     setTool('select'); draw(); commitHist();
     window.mathboardRefreshPageStrip?.();
     return it;
+  }
+
+  // Beside the work already on the board: the first free place of the right, the left and the middle.
+  function addRefCard(id){
+    var natural = window.mbRefCards.size(ctx, id, refFormula);
+    if (!natural) return null;
+    commitText(); commitHist();
+    var k = Math.min(1.1, (W - 24) / natural.w, (H - 130) / natural.h), w = natural.w * k, h = natural.h * k;
+    var taken = items.filter(function(o){ return !layerHidden(o); }).map(bbox).filter(function(b){ return b && b.every(Number.isFinite); });
+    var places = [W - w - 12, 12, (W - w) / 2].map(function(x){
+      var a = screenToWorld({ x: x, y: 56 }), b = screenToWorld({ x: x + w, y: 56 + h });
+      return { a: { x: Math.round(a.x), y: Math.round(a.y) }, b: { x: Math.round(b.x), y: Math.round(b.y) } };
+    });
+    var box = places.find(function(q){
+      return !taken.some(function(b){ return b[0] < q.b.x && b[2] > q.a.x && b[1] < q.b.y && b[3] > q.a.y; });
+    }) || places[0];
+    var it = {
+      type: 'model', kind: 'ref-card',
+      a: box.a, b: box.b,
+      color: '#1d4ed8', size: 2,
+      refCard: id,
+      layerName: window.mbRefCards.find(id).title
+    };
+    items.push(it); sel = it; redo = [];
+    setTool('select'); draw(); commitHist();
+    window.mathboardRefreshPageStrip?.();
+    return it;
+  }
+  function previewRefCard(c, id, w, h){
+    var natural = id === 'trig-circle' ? { w: 330, h: 372 } : window.mbRefCards.size(c, id, refFormula);
+    var k = Math.min((w - 12) / natural.w, (h - 12) / natural.h);
+    c.save();
+    c.translate((w - natural.w * k) / 2, (h - natural.h * k) / 2);
+    c.scale(k, k);
+    var it = { kind: id, refCard: id, trigDeg: 30, a: { x: 0, y: 0 }, b: { x: natural.w, y: natural.h } };
+    if (id === 'trig-circle') mb19DrawTrigCircle(c, it); else mbDrawRefCard(c, it);
+    c.restore();
   }
 
   function addStamp(stampIdx, atWorld){
@@ -11841,7 +11960,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     return [
       it._id || items.indexOf(it), it.type, it.kind || '', it.color || '',
       !!it.dash, !!it.fill, !!it.vl, !!it.showLengths, !!it.showAngles, !!it.showMarks,
-      !!it.measureCm, !!it.revealed, it.trigDeg ?? '', it.stickyTheme ?? '',
+      !!it.measureCm, !!it.revealed, it.trigDeg ?? '', it.trigShow || '', it.stickyTheme ?? '',
       it.b ? 1 : 0, it.i ? 1 : 0, it.fs || '', it.expr || '', it.X ?? '', it.Y ?? '',
       inspectorPinned ? 1 : 0
     ].join('|');
@@ -11988,7 +12107,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
           if (next !== null) { it.coverTitle = next.trim() || 'Відповідь приховано'; finishCtxEdit(true); }
         }));
       } else if (it.kind === 'trig-circle') {
-        [0, 30, 45, 60, 90, 120, 180].forEach(function(ang){
+        TRIG_SNAP_ANGLES.slice(0, -1).forEach(function(ang){
           ctxBar.appendChild(mkCtxBtn(ang + '°', 'Встановити кут ' + ang + '°', it.trigDeg === ang, function(){
             it.trigDeg = ang; finishCtxEdit(true);
           }));
@@ -12356,6 +12475,8 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     isStickyWriting: ()=>!!stickyGesture, finishStickyNeat:()=>{stickyNeatFlush();stickyNeatSession=null;},
     addCover: addCover,
     addTrigCircle: addTrigCircle,
+    addRefCard: addRefCard,
+    previewRefCard: previewRefCard,
     addStamp: addStamp,
     ensurePlane: mb19EnsurePlane,
     addQuickPlane: function(){

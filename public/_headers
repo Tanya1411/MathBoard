@@ -52,6 +52,8 @@
   Cache-Control: no-cache
 /students.js
   Cache-Control: no-cache
+/ref-cards.js
+  Cache-Control: no-cache
 /board-video.js
   Cache-Control: no-cache
 /lesson-recorder.js
