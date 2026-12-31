@@ -95,7 +95,7 @@ function telegram(row){
  window.mbStudents?.telegramPupils?.().then(list=>{
   if(!list.length)return;
   place.append($('span',{textContent:'Надіслати через бота:'}),...list.map(s=>button(s.name,async b=>{
-   const {sent}=await window.mbStudents.sendHomework(s.id,row);
+   const {sent}=await window.mbStudents.sendHomework(s,row);
    if(sent){b.textContent='✓ '+s.name;note('Надіслано. Бот нагадає про роботу перед наступним заняттям.')}else note('Не доставлено: '+s.name+'. Можливо, учень вимкнув бота.');
   })));
  }).catch(()=>{});
@@ -125,10 +125,10 @@ function sets(rows){
 }
 /* ---------- The result of work that the board cannot check ---------- */
 // Homework on a permanent board, on paper or in a photo: the teacher says how many tasks of a topic were right.
-async function grade({id='',name=''}={}){
- dialog();if(!signedIn(()=>grade({id,name})))return;
+async function grade({id='',name='',sid=''}={}){
+ dialog();if(!signedIn(()=>grade({id,name,sid})))return;
  let rows;body('Оцінити домашнє',$('p',{textContent:'Завантаження…'}));
- try{rows=(await call('list')).pupils}catch(e){body('Оцінити домашнє',button('Спробувати ще раз',()=>grade({id,name})));return fail(e)}
+ try{rows=(await call('list')).pupils}catch(e){body('Оцінити домашнє',button('Спробувати ще раз',()=>grade({id,name,sid})));return fail(e)}
  const who=$('input',{maxLength:40,value:name}),known=$('datalist',{id:'mbh-pupils'},...rows.map(r=>new Option(r.name)));who.setAttribute('list',known.id);
  const place=$('div',{className:'mbh-list'}),count=(label,value)=>{const n=$('input',{type:'number',min:0,max:100,step:1,inputMode:'numeric',value});n.setAttribute('aria-label',label);return n};
  const line=()=>{const row={topic:topicSelect('','Оберіть тему'),right:count('Правильно',''),total:count('Усього задач','')};
@@ -144,7 +144,12 @@ async function grade({id='',name=''}={}){
     const sum=topics[l.topic.value]??=[0,0];sum[0]+=right;sum[1]+=total;
    }
    if(!used.length)return note('Оберіть тему.');
-   await call('grade',{...(id?{work:id}:{}),name:who.value,topics});await open('pupils');note('Результат збережено.');
+   // The bot returns the topics with mistakes to the pupil whose work or name this is.
+   const same=v=>v.trim().toLocaleLowerCase('uk'),list=window.mbStudents?.pupils?.()||[],known=list.find(s=>s.id===sid),named=list.filter(s=>same(s.name)===same(who.value));
+   // A permanent board names its pupil also in a browser that has no list. The server knows who is connected to the bot.
+   const target=sid&&!known?.group?sid:named.length===1&&!named[0].group?named[0].id:'';
+   const {again}=await call('grade',{...(id?{work:id}:{}),name:who.value,topics,...(target?{sid:target}:{})});
+   await open('pupils');note('Результат збережено.'+(again?' Схожі задачі бот надішле учневі '+date(again)+'.':''));
   },true),button('Ще тема',()=>{if(lines.length<10)lines.push(line())})));
 }
 /* ---------- Warm-up from the weakest topics ---------- */

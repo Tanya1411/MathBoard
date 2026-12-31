@@ -1588,7 +1588,7 @@ function paintHanded(){
   b.title='Перейти до домашнього: '+[h.work,h.title].filter(Boolean).join(' · ');
   b.onclick=async()=>{const target=session;b.disabled=true;
    if(!window.mbShowWork?.(h.key))writeOwnerNote('Цього домашнього на дошці вже немає.');
-   try{const d=await call('work-seen',{...auth(),id:h.id});if(session===target){if(window.mbHomework?.grade)toGrade=[...toGrade.filter(x=>x.name!==h.name),{id:h.id,name:h.name}].slice(-3);statusSeq++;modeVersion++;receiveHanded(d);paintHanded()}}
+   try{const d=await call('work-seen',{...auth(),id:h.id});if(session===target){if(window.mbHomework?.grade)toGrade=[...toGrade.filter(x=>x.name!==h.name),{id:h.id,name:h.name,sid:h.sid}].slice(-3);statusSeq++;modeVersion++;receiveHanded(d);paintHanded()}}
    catch(e){if(e.code===404&&session===target)requestSync();b.disabled=false}};
   return b;
  }),...toGrade.map(h=>{

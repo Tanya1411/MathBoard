@@ -290,8 +290,67 @@ try:
         work.get_by_role("button", name="✓ Андрій").wait_for()
         shot(page, "domashnie")
         messages = telegram()["messages"]
-        assert "«Додавання»" in messages[0]["text"] and "/homework.html#" in messages[0]["text"], messages
+        assert "«Додавання»" in messages[0]["text"] and re.search(r"/homework\.html\?u=[a-f0-9]{12}#[a-f0-9]{64}$", messages[0]["text"]), messages
         work.get_by_role("button", name="Закрити").click()
+
+        # Mistakes come back: the pupil opens the link of the bot, makes a mistake and gets similar tasks days later.
+        page.evaluate("mbHomework.create([0,1,2].map(i=>mbTopicTasks.similar('7|Формули скороченого множення|'+i)))")
+        work.get_by_role("button", name="Отримати посилання").click()
+        work.get_by_role("button", name="Андрій").click()
+        work.get_by_role("button", name="✓ Андрій").wait_for()
+        work.get_by_role("button", name="Закрити").click()
+
+        def bot_link(text):
+            return base + re.search(r"/homework\.html\?u=[a-f0-9]{12}#[a-f0-9]{64}", text)[0]
+
+        def hand_in(link, name):
+            pupil = context(390, 844, signed=False).new_page()
+            pupil.goto(link)
+            pupil.get_by_label("Ваше ім’я").fill(name)
+            pupil.get_by_role("button", name="Почати").click()
+            fields = pupil.get_by_label("Відповідь до задачі")
+            fields.first.wait_for()
+            for i in range(fields.count()):
+                fields.nth(i).fill("1")
+            shot(pupil, "uchen-" + name)
+            pupil.get_by_role("button", name="Здати", exact=True).click()
+            pupil.get_by_text("Правильно 0 з").wait_for()
+            return fields.count()
+
+        waiting = lambda: next(dict(row[1:]) for row in json.loads(telegram()["stored"]) if row[0].startswith("reminders:"))["remind-again"]
+        assert hand_in(bot_link(telegram()["messages"][0]["text"]), "А1") == 3
+        assert len(waiting()) == 1 and len(waiting()[0]["miss"]) == 3, waiting()
+        exchange({"action": "fixture-clock", "ms": 4 * 86400000})
+        returned = [m for m in telegram(alarm=True)["messages"] if "Час повторити: 3 задачі" in m["text"]]
+        assert len(returned) == 1 and returned[0]["chat_id"] == 1, returned
+        exchange({"action": "fixture-clock", "ms": 0})
+        assert waiting() == []
+        assert hand_in(bot_link(returned[0]["text"]), "А2") == 3
+
+        # A graded work returns too: the pupil is known by the name from the list, and the teacher is told when.
+        page.evaluate("mbHomework.grade({name:'андрій'})")
+        work.get_by_label("Тема").select_option("Раціональні дроби")
+        work.get_by_label("Правильно").fill("1")
+        work.get_by_label("Усього задач").fill("4")
+        work.get_by_role("button", name="Зберегти", exact=True).click()
+        work.get_by_text("Схожі задачі бот надішле учневі").wait_for()
+        shot(page, "otsineno")
+        work.get_by_role("button", name="Закрити").click()
+        assert [x["miss"] for x in waiting()][-1] == ["Раціональні дроби"]
+        page.click("#mb-students-open")
+        box.get_by_role("button", name="Нагадування", exact=True).click()
+        back = box.get_by_label("Повертати помилки")
+        # The tab is drawn again once the server has answered.
+        page.wait_for_timeout(1000)
+        assert back.is_checked()
+        shot(page, "povertaty-pomylky")
+        back.uncheck()
+        for _ in range(40):
+            if "remind-again" not in telegram()["stored"]:
+                break
+            page.wait_for_timeout(200)
+        assert "remind-again" not in telegram()["stored"], "switched off, nothing waits"
+        box.get_by_role("button", name="Закрити").click()
 
         # Another device of the teacher, a phone: same state; deleting the pupil disconnects the chat.
         phone = context(390, 844).new_page()
