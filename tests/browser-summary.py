@@ -146,6 +146,8 @@ try:
         stages = [{"_id": 10 + n, "type": "text", "a": {"x": 600, "y": 100 * n}, "text": "Етап", "fs": 26, "color": "#172033", "lessonStage": f"a{n}", **({"teacherOnly": "a4"} if n == 4 else {})} for n in range(1, 5)]
         mistakes = page.evaluate("mbFindError.exercises.slice(0,2).map((e,i)=>[e.id,i?[e.bad===1?2:1]:[e.bad]])")
         errors_on_board = [{"_id": 20 + i, "type": "model", "kind": "find-error", "a": {"x": 1000, "y": 100 + 400 * i}, "b": {"x": 1400, "y": 400 + 400 * i}, "errorTask": k, "errorPicks": v} for i, (k, v) in enumerate(mistakes)]
+        order = page.evaluate("(e=>[e.id,mbOrderSteps.answer(e.id)])(mbOrderSteps.exercises[0])")
+        errors_on_board.append({"_id": 25, "type": "model", "kind": "order-steps", "a": {"x": 1000, "y": 1000}, "b": {"x": 1400, "y": 1300}, "orderTask": order[0], "orderRows": order[1], "orderChecked": True})
         raw = {"pi": 0, "pages": [[task(1, "3"), task(2, "4"), task(3, "7"), home, *stages, *errors_on_board], [{"_id": 30, "type": "text", "a": {"x": 60, "y": 100}, "text": "Наступний урок", "fs": 26, "color": "#172033"}]], "lessonV4": {"title": "", "grade": "", "goal": "", "pages": [{"title": "Різниця квадратів", "notes": "", "blocks": [{"name": "Розминка", "stage": "a1"}, {"name": "Разом 1", "stage": "a2"}, {"name": "Разом 2", "stage": "a3"}, {"name": "Самостійно", "stage": "a4"}, {"name": "Домашнє завдання", "stage": "h1", "x": 0, "y": 800, "w": 300, "h": 200}]}, {"title": "Квадрат суми", "notes": "", "access": "closed"}]}}
         written = exchange({"action": "board-write", "base": state["revision"], "raw": json.dumps(raw), **owner})
         assert written["status"] == 200, written
@@ -156,7 +158,7 @@ try:
         lesson.get_by_role("button", name="Підсумок батькам").click()
         page.wait_for_function("document.querySelector('[data-part=well]')?.value.includes('3 з 5')")
         values = {k: box.locator(f"[data-part={k}]").input_value() for k in ("topic", "well", "repeat", "homework")}
-        assert values == {"topic": "Різниця квадратів", "well": "На занятті: розминка, разом\nЗадачі на дошці: правильно 2 з 3\n«Знайди помилку»: знайдено 1 з 2\nДомашнє: правильно 3 з 5", "repeat": "Формули скороченого множення", "homework": "На дошці: Різниця квадратів, Домашнє завдання"}, values
+        assert values == {"topic": "Різниця квадратів", "well": "На занятті: розминка, разом\nЗадачі на дошці: правильно 2 з 3\n«Знайди помилку»: знайдено 1 з 2\n«Склади розв’язок»: правильно 1 з 1\nДомашнє: правильно 3 з 5", "repeat": "Формули скороченого множення", "homework": "На дошці: Різниця квадратів, Домашнє завдання"}, values
 
         # No parents yet: a link for them, and the text can be copied. Nothing is sent.
         box.get_by_text("Батьків ще не підключено").wait_for()
