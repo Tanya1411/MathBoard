@@ -253,9 +253,10 @@ try:
         shot(teacher, "doshka-foto-vchytel")
         teacher.keyboard.press("Escape")
         teacher.locator(".mbn-viewer").wait_for(state="detached")
-        # A ready task joins the homework, and the pupil types a wrong answer under it.
+        # A ready task joins the homework on a page locked for pupils, and the pupil still types a wrong answer under it.
         now = call(action="board-read", **owner)
         lesson = json.loads(now["raw"])
+        lesson["lessonV4"]["pages"][0]["studentLocked"] = True
         lesson["pages"][0].append(text(900, 60, 1950, "9. Піднесіть до квадрата: (x − 7)²", lessonStage=stage, mbTask=9, mbTaskRef="7|Формули скороченого множення|0", mbTaskKey=base64.b64encode("x² − 14x + 49".encode()).decode()))
         call(action="board-write", base=now["revision"], raw=json.dumps(lesson), **owner)
         phone.wait_for_function("mb142.items.some(o=>o.mbTask===9)") if phone.evaluate("!!window.mb142?.items") else phone.wait_for_timeout(1500)

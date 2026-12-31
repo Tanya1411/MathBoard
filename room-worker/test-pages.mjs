@@ -58,6 +58,15 @@ const photo='data:image/png;base64,U0VDUkVU';
  assert.deepEqual(after((p,d)=>{d.pages[1].push(p.shift())}).filter(id=>id===1),[]);
 }
 
+// The answer typed under a ready task is the pupil's too; the task and its key are not, and plain text stays locked.
+{
+ const task={_id:1,type:'text',text:'1. 2+2',mbTask:1,mbTaskKey:'NA==',a:{x:0,y:0}},raw=board([[task,{...task,_id:2,studentLocked:true},{_id:3,type:'text',text:'т',a:{x:0,y:9}}]],[{studentLocked:true}]);
+ const after=change=>{const d=JSON.parse(raw);change(d.pages[0]);return exercisesAnswered(raw,JSON.stringify(d)).includes(1)};
+ assert(after(p=>{p[0].mbTaskReply='4'}));assert(!after(p=>{p[0].mbTaskReply='4';p[0].mbTaskKey='NQ=='}));assert(!after(p=>{p[0].mbTaskReply='4';p[0].text='1. 1+1'}));
+ assert(!after(p=>{p[0].mbTaskReply='4'.repeat(121)}));assert(!after(p=>{p[0].mbTaskReply={x:1}}));
+ const d=JSON.parse(raw);for(const o of d.pages[0])o.mbTaskReply='4';assert.deepEqual(exercisesAnswered(raw,JSON.stringify(d)),[1]);
+}
+
 // Notes of the teacher: never sent, and never lost, whatever a pupil does with the pages.
 {
  const raw=board([[point(1)],[],[point(3)]],[{notes:'SECRET-A'},{notes:'SECRET-B'},{notes:''}]),seen=veil(raw);

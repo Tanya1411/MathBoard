@@ -218,11 +218,11 @@ function tick(force=false){
   live.add(t.id);
   let b=bars.get(t.id);if(!b){b=bar(t.id);bars.set(t.id,b)}
   b.task=t;
-  const v=verdictOf(t),what=opened.get(t.id)||'',edit=write&&!t.locked;
+  const v=verdictOf(t),what=opened.get(t.id)||'',edit=write&&!t.locked,answer=write&&!t.answerLocked;
   b.root.style.transform='translate('+Math.round(Math.max(4,Math.min(t.x,c.width-(teacher?300:210))))+'px,'+Math.round(t.bottom+4)+'px)';
   b.root.dataset.verdict=v;
   if(document.activeElement!==b.input)b.input.value=t.reply;
-  b.input.readOnly=!edit;b.input.hidden=!edit&&!t.reply;b.input.setAttribute('aria-label','Відповідь до задачі '+t.number);
+  b.input.readOnly=!answer;b.input.hidden=!answer&&!t.reply;b.input.setAttribute('aria-label','Відповідь до задачі '+t.number);
   b.verdict.textContent=v==='ok'?'✓':v==='bad'?'✗':'';b.verdict.title=v==='ok'?'Правильно':v==='bad'?'Неправильно':'';
   b.key.hidden=!teacher||!t.answer;b.bulb.hidden=!t.hint;b.again.hidden=!teacher||!edit||!t.ref;b.space.hidden=!teacher||!edit||t.last;
   b.key.setAttribute('aria-expanded',String(what==='key'));b.bulb.setAttribute('aria-expanded',String(what==='hint'));
