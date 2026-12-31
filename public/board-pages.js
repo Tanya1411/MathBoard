@@ -591,6 +591,18 @@ function homework(list){
  }
  return null;
 }
+// An exercise the pupil has answered: its topic among the tasks and whether there was no mistake on the way. Null when there is nothing to judge yet.
+function exerciseResult(o){
+ const lib=o?.kind==='find-error'?window.mbFindError:o?.kind==='order-steps'?window.mbOrderSteps:null,ex=lib?.find(o.kind==='find-error'?o.errorTask:o.orderTask);if(!ex?.skill)return null;
+ const ok=o.kind==='find-error'?lib.result(ex,o.errorPicks):lib.result(ex,o.orderRows,o.orderChecked===true,o.orderMissed===true);
+ return ok===null?null:{topic:ex.skill,ok};
+}
+// Results of all exercises of a saved board for the warm-up, { topic title: [right, total] }, as in the results of homework.
+window.mbExerciseTopics=raw=>{
+ const topics={};
+ for(const o of JSON.parse(raw).pages.flat()){const r=exerciseResult(o);if(r){const row=topics[r.topic]??=[0,0];if(r.ok)row[0]++;row[1]++}}
+ return topics;
+};
 // What a saved board tells about the lesson, for the summary for parents: `page` is the open page. Without it the lesson
 // is the last open page when later ones are still closed, or else the page on which the board was saved.
 window.mbLessonFacts=(raw,page=-1)=>{
@@ -611,6 +623,7 @@ window.mbLessonFacts=(raw,page=-1)=>{
  // Everything on the page that the board itself can judge: [what, right, all].
  const count={tasks:[0,0],errors:[0,0],order:[0,0],steps:[0,0]},weak=new Set(),add=(key,ok)=>{count[key][1]++;if(ok)count[key][0]++};
  for(const o of d.pages[page]){
+  const exercise=exerciseResult(o);if(exercise&&!exercise.ok)weak.add(exercise.topic);
   if(o.mbTask&&o.mbTaskKey&&o.mbTaskReply){
    const ok=window.mbTaskCheck?.check(o.mbTaskReply,show(o.mbTaskKey),String(o.text||'').replace(/^\d+\. /,''));if(typeof ok!=='boolean')continue;
    add('tasks',ok);const topic=String(o.mbTaskRef||'').split('|')[1];if(!ok&&topic)weak.add(topic);

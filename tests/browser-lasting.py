@@ -232,6 +232,8 @@ try:
         assert board.locator("#mb310-rooms").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
         board.set_viewport_size({"width": 1366, "height": 768})
         board.locator("#mb310-rooms [data-dismiss]").click()
+        # The pupil's own browser has to hear that writing is allowed again.
+        pupils[0].wait_for_function("mbRoomAccess().canEdit===true")
         draw(pupils[0], 220)
         objects(board, 2)
         objects(pupils[1], 2)

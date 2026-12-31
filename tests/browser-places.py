@@ -117,6 +117,13 @@ def look(page, number, x=None, y=None, w=600, h=400):
     page.evaluate("([n,v])=>{mb311RoomBoard.goPage(n);if(v)mb311RoomBoard.followView(n,v)}", [number, x is not None and {"x": x, "y": y, "w": w, "h": h}])
 
 
+def apart(pupil, number):
+    """While the teacher was on this pupil's page, an idle pupil may have joined the teacher again (comeBack in rooms.js).
+    Here the pupil goes on working alone, however slow the computer is."""
+    pupil.wait_for_timeout(1200)
+    look(pupil, number)
+
+
 def chip(page, words, timeout=6000):
     """The button with these visible words."""
     key = page.wait_for_function("t=>[...document.querySelectorAll('#mb-room-places button')].find(b=>b.innerText.replace(/\\s+/g,' ').includes(t))?.dataset.place", arg=words, timeout=timeout).json_value()
@@ -204,6 +211,8 @@ try:
         chip(teacher, "Оля стор. 2")
         teacher.wait_for_function("!document.querySelector('#mb-room-places [data-place=back]')")
         look(teacher, 0)
+        apart(phone, 1)
+        chip(teacher, "Оля стор. 2")
         print("PASS another part of the page, return of the pupil, own page turn", flush=True)
 
         # The list of participants says the same.
@@ -220,6 +229,7 @@ try:
         # Names are hidden together with the names beside the pointers.
         teacher.evaluate("document.querySelector('#mb-room-panel [data-manage]').click()")
         teacher.evaluate("{const n=document.querySelector('#mb310-rooms [data-cursor-names]');n.checked=false;document.querySelector('#mb310-rooms').close()}")
+        apart(phone, 1)
         assert "Оля" not in chip(teacher, "Учасник 1 стор. 2").inner_text()
         teacher.evaluate("document.querySelector('#mb310-rooms [data-cursor-names]').checked=true")
         print("PASS list of participants and hidden names", flush=True)
@@ -230,6 +240,7 @@ try:
         teacher.mouse.click(box["x"] + 420, box["y"] + 300)
         teacher.wait_for_function("getComputedStyle(document.querySelector('#mb698-rich-text')).display!=='none'")
         teacher.keyboard.type("Підказка")
+        apart(phone, 1)
         chip(teacher, "Оля стор. 2").click()
         assert view(teacher)["page"] == 1
         teacher.wait_for_function("JSON.parse(mb311RoomBoard.read()).pages[0].some(o=>o.text==='Підказка')", timeout=5000)

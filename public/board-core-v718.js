@@ -317,7 +317,7 @@ function mbPupilLocked(it){return !!window.mbPupil&&(it.studentLocked===true||!!
 // room-worker/pages.mjs (ANSWERS) lets the same fields through.
 const MB_ANSWERS={
  'find-error':{keys:['errorPicks'],given:o=>o.errorPicks?.length>0,clear:o=>{o.errorPicks=[]}},
- 'order-steps':{keys:['orderRows','orderChecked','orderTouched'],given:o=>o.orderTouched===true,clear:o=>{o.orderRows=window.mbOrderSteps.shuffle(o.orderTask);o.orderChecked=false;delete o.orderTouched}},
+ 'order-steps':{keys:['orderRows','orderChecked','orderTouched','orderMissed'],given:o=>o.orderTouched===true,clear:o=>{o.orderRows=window.mbOrderSteps.shuffle(o.orderTask);o.orderChecked=false;delete o.orderTouched;delete o.orderMissed}},
  // The first line is the task. A lesson updated from its file keeps the lines under it.
  steps113:{keys:['b','steps113'],task:o=>o.steps113?.rows?.[0],given:o=>window.mb113.written(o),clear:o=>window.mb113.clear(o),
   keep:(o,old)=>{if(old.steps113?.rows?.length>1&&o.steps113?.rows?.length)window.mb113.put(o,{...o.steps113,rows:[o.steps113.rows[0],...old.steps113.rows.slice(1)]})}}
@@ -11884,7 +11884,9 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     if (next) {
       commitHist();
       it.orderRows = next.rows; it.orderChecked = next.checked;
-      if (d.button === 'again') delete it.orderTouched; else it.orderTouched = true;
+      if (d.button === 'again') { delete it.orderTouched; delete it.orderMissed; } else it.orderTouched = true;
+      // Kept after the order is corrected, so that the topic comes back in a warm-up.
+      if (d.button === 'check' && !window.mbOrderSteps.solved(next.rows)) it.orderMissed = true;
       redo = [];
       commitHist();
       window.mathboardRefreshPageStrip?.();
