@@ -791,6 +791,22 @@ function similar(ref,not='',source){
  if(!topic||!topic.make[i])return null;
  return seeded(source,()=>{let task;for(let n=0;n<20;n++){task=one(topic,i);if(task.text!==not)break}return task});
 }
+// A warm-up from the results of homework, { topic title: [right, total] }: one task for each of the weakest topics,
+// or three to four tasks when only one or two are weak. Easy tasks go first, the hardest only when nothing else is left.
+function warmup(progress,source){
+ const weak=Object.entries(progress||{}).map(([title,[right,total]])=>({topic:topics.find(t=>t.title===title),right,total})).filter(w=>w.topic&&w.right/w.total<.8)
+  // One slip in a single task says less than many mistakes.
+  .sort((a,b)=>(a.right+1)/(a.total+2)-(b.right+1)/(b.total+2)).slice(0,5);
+ const count=weak.length&&(weak.length<3?weak.length+2:weak.length);
+ return seeded(source,()=>{
+  const orders=weak.map(({topic,right,total})=>{
+   const wanted=right/total<.5?1:2,far=i=>{const level=Number(topic.hints[i][0]);return level===3?3:Math.abs(level-wanted)};
+   return shuffled(topic.make.map((_,i)=>i)).sort((a,b)=>far(a)-far(b));
+  });
+  return {weak:weak.map(({topic,right,total})=>({title:topic.title,right,total})),
+   tasks:Array.from({length:count},(_,n)=>{const w=n%weak.length;return one(weak[w].topic,orders[w][Math.floor(n/weak.length)%orders[w].length])})};
+ });
+}
 const plain=v=>v.toLowerCase().replace(/[’'ʼ]/g,'');
 let samples=null;
 function search(words){
@@ -829,6 +845,6 @@ const sections=[
 });
 // Building blocks for the mock НМТ in nmt-variant.js.
 const tools={int,pick,pair,nonzero,gcd,num,neg,frac,sup,sub,surd,sum,poly,point,triple,shuffled,seeded,picture,done,cone,plural};
-const api={topics,sets,sections,generate,similar,search,tools};
+const api={topics,sets,sections,generate,similar,warmup,search,tools};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.mbTopicTasks=api;
 })(typeof window==='object'?window:globalThis);

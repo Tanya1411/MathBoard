@@ -56,6 +56,14 @@
   Cache-Control: no-cache
 /textbook.js
   Cache-Control: no-cache
+/find-error.js
+  Cache-Control: no-cache
+/flash-cards.js
+  Cache-Control: no-cache
+/kartky
+  Cache-Control: no-cache
+/kartky.html
+  Cache-Control: no-cache
 /board-video.js
   Cache-Control: no-cache
 /lesson-recorder.js
