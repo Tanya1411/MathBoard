@@ -54,6 +54,12 @@
   Cache-Control: no-cache
 /ref-cards.js
   Cache-Control: no-cache
+/flash-cards.js
+  Cache-Control: no-cache
+/kartky
+  Cache-Control: no-cache
+/kartky.html
+  Cache-Control: no-cache
 /board-video.js
   Cache-Control: no-cache
 /lesson-recorder.js
