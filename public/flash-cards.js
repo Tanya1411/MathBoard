@@ -1,0 +1,143 @@
+/* Flash cards: a pupil sees one side of a formula, recalls the other one and turns the card.
+   The formulas are the rows of the reference card in ref-cards.js. The progress stays in this browser. */
+(function(root){
+'use strict';
+const lib=typeof module==='object'&&module.exports?require('./ref-cards.js'):root.mbRefCards;
+const MEMORY='mb-flash-cards-v1',ROUND=12,KNOWN=3;
+// How many turns later a card returns: after a mistake, then after each right answer.
+const GAPS=[3,5,10,20];
+
+// A card is remembered by its formula, so the order of the rows may change.
+const cards=back=>lib.find('short-multiplication').rows.map(([name,text])=>{
+ const at=text.indexOf('='),left=text.slice(0,at),right=text.slice(at+1);
+ return back?{id:'r:'+left,name,front:right,back:left}:{id:left,name,front:left,back:right};
+});
+const decks={direct:cards(false),reverse:cards(true)};
+const fresh=()=>({turn:0,last:'',cards:{}});
+const count=(v,max=1e9)=>Number.isInteger(v)&&v>=0&&v<=max;
+function clean(raw){
+ const out=fresh();if(!raw||typeof raw!=='object')return out;
+ if(count(raw.turn))out.turn=raw.turn;
+ if(typeof raw.last==='string')out.last=raw.last;
+ for(const card of [...decks.direct,...decks.reverse]){
+  const c=raw.cards?.[card.id];if(c&&count(c.level,KNOWN)&&count(c.due))out.cards[card.id]={level:c.level,due:Math.min(c.due,out.turn+GAPS[KNOWN])};
+ }
+ return out;
+}
+// Cards whose turn has come, then new ones, then the one that waits least. Never the same card twice in a row.
+function next(deck,state){
+ const list=deck.filter(card=>card.id!==state.last),known=card=>state.cards[card.id];
+ const waiting=list.filter(known).sort((a,b)=>known(a).due-known(b).due);
+ return waiting[0]&&known(waiting[0]).due<=state.turn+1?waiting[0]:list.find(card=>!known(card))||waiting[0];
+}
+function answer(state,id,right){
+ const c=state.cards[id],turn=state.turn+1,level=!right?0:c?Math.min(KNOWN,c.level+1):2;
+ return {turn,last:id,cards:{...state.cards,[id]:{level,due:turn+GAPS[level]}}};
+}
+const learned=(deck,state)=>deck.filter(card=>state.cards[card.id]?.level===KNOWN).length;
+const api={decks,fresh,clean,next,answer,learned,ROUND};
+if(typeof module==='object'&&module.exports){module.exports=api;return}
+
+const $=(tag,props={},...children)=>{const el=Object.assign(document.createElement(tag),props);el.append(...children.filter(Boolean));return el};
+const spaced=text=>text.replace(/[+−=]/g,' $& ');
+function formula(text,className){
+ const el=$('span',{className});el.setAttribute('role','img');
+ el.setAttribute('aria-label',spaced(text).replace(/\^2/g,'²').replace(/\^3/g,'³'));
+ for(const part of spaced(text).split(/(\^\d|[a-z])/))if(part)el.append(part[0]==='^'?$('sup',{textContent:part[1]}):/^[a-z]$/.test(part)?$('i',{textContent:part}):part);
+ return el;
+}
+const css=`
+.mbfc{display:grid;gap:12px;color:var(--ink);font:16px/1.4 system-ui,sans-serif}
+.mbfc p{margin:0}
+.mbfc button{min-height:46px;height:auto;padding:8px 12px;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:inherit;font:600 16px/1.25 system-ui,sans-serif;cursor:pointer}
+.mbfc .mbfc-ways,.mbfc .mbfc-marks{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mbfc .mbfc-ways [aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.mbfc .mbfc-card{display:grid;align-content:center;justify-items:center;gap:14px;width:100%;min-height:230px;padding:18px 12px;border:1px solid #cbd5e1;border-radius:16px;background:#fff;color:#0f172a;text-align:center;box-shadow:0 4px 16px #0002;animation:mbfc-in .18s}
+.mbfc .mbfc-card.turned{animation:mbfc-turn .28s}
+.mbfc .mbfc-card:focus{outline:0}
+.mbfc .mbfc-name{color:#1d4ed8;font-weight:700}
+.mbfc .mbfc-front,.mbfc .mbfc-back{font:500 clamp(23px,7vw,36px)/1.35 Cambria,"Times New Roman",serif}
+.mbfc .mbfc-back{color:#15803d}
+.mbfc .turned .mbfc-front{font-size:clamp(19px,5.5vw,26px)}
+.mbfc sup{font-size:.65em;line-height:0}
+.mbfc small{color:#475569;font-size:15px;font-weight:400}
+.mbfc .mbfc-marks button{min-height:54px}
+.mbfc .mbfc-no{border-color:#b91c1c;background:#fff;color:#b91c1c}
+.mbfc .mbfc-yes{border-color:#15803d;background:#15803d;color:#fff}
+.mbfc .mbfc-main{border-color:var(--mm-fill,var(--accent));background:var(--mm-fill,var(--accent));color:var(--on,#fff)}
+.mbfc .mbfc-end{display:grid;gap:12px}
+.mbfc .mbfc-end ul{display:grid;gap:8px;margin:0;padding:12px;border-radius:12px;background:#fff;color:#15803d;list-style:none;font:500 clamp(17px,4.8vw,22px)/1.35 Cambria,"Times New Roman",serif}
+.mbfc .mbfc-link{border:0;background:none;color:var(--accent);font-weight:500}
+.mbfc :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@keyframes mbfc-in{from{opacity:0}}
+@keyframes mbfc-turn{from{transform:perspective(900px) rotateX(80deg)}}
+@media(prefers-reduced-motion:reduce){.mbfc .mbfc-card,.mbfc .mbfc-card.turned{animation:none}}
+#mb-flash-cards{width:min(520px,94vw);max-height:92dvh;overflow:auto;box-sizing:border-box;padding:12px 16px 16px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink)}
+#mb-flash-cards::backdrop{background:#0006}
+#mb-flash-cards header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+#mb-flash-cards h2{margin:0;font:700 18px/1.3 system-ui,sans-serif}
+#mb-flash-cards header button{width:44px;height:44px;padding:0;border:0;background:none;color:inherit;font-size:24px;line-height:1;cursor:pointer}`;
+
+function mount(place,{close,share}={}){
+ if(!document.getElementById('mb-flash-cards-style'))document.head.append($('style',{id:'mb-flash-cards-style',textContent:css}));
+ let state=fresh(),way='direct',shown=0,wrong=new Map();
+ try{const raw=JSON.parse(localStorage.getItem(MEMORY));state=clean(raw);if(raw?.way==='reverse')way='reverse'}catch{}
+ const keep=()=>{try{localStorage.setItem(MEMORY,JSON.stringify({...state,way}))}catch{}};
+ const deck=()=>decks[way];
+ const ways=$('div',{className:'mbfc-ways'},...[['direct','Зліва направо'],['reverse','Справа наліво']].map(([id,text])=>{
+  const b=$('button',{type:'button',textContent:text,onclick:()=>{way=id;keep();start()}});b.dataset.way=id;return b;
+ }));
+ ways.setAttribute('role','group');ways.setAttribute('aria-label','Який бік формули показати');
+ const count=$('p',{className:'mbfc-count'}),body=$('div',{className:'mbfc'});
+ const view=$('div',{className:'mbfc'},ways,count,body);
+ if(share){
+  const link=$('button',{type:'button',className:'mbfc-link',textContent:'Скопіювати посилання для учня'}),said=$('p');said.setAttribute('role','status');
+  link.onclick=async()=>{try{await navigator.clipboard.writeText(share);said.textContent='Посилання скопійовано. Учень відкриє картки без входу на дошку.'}catch{said.textContent=share}};
+  view.append(link,said);
+ }
+ function paint(){count.textContent='Картка '+(shown+1)+' з '+ROUND+' · добре знаю '+learned(deck(),state)+' з '+deck().length}
+ function start(){
+  shown=0;wrong=new Map();
+  for(const b of ways.children)b.setAttribute('aria-pressed',String(b.dataset.way===way));
+  ask();
+ }
+ function ask(focus=false){
+  const card=next(deck(),state);paint();
+  const side=$('button',{type:'button',className:'mbfc-card'},way==='direct'?$('span',{className:'mbfc-name',textContent:card.name}):null,formula(card.front+'=','mbfc-front'),$('small',{textContent:'Пригадайте й натисніть, щоб перевернути'}));
+  side.onclick=()=>turn(card);body.replaceChildren(side);if(focus)side.focus({preventScroll:true});
+ }
+ function turn(card){
+  const side=$('div',{className:'mbfc-card turned',tabIndex:-1},$('span',{className:'mbfc-name',textContent:card.name}),formula(card.front+'=','mbfc-front'),formula(card.back,'mbfc-back'));
+  const mark=right=>{state=answer(state,card.id,right);keep();if(!right)wrong.set(card.id,card);shown++;if(shown<ROUND)ask(true);else finish()};
+  const marks=$('div',{className:'mbfc-marks'},$('button',{type:'button',className:'mbfc-no',textContent:'Була помилка',onclick:()=>mark(false)}),$('button',{type:'button',className:'mbfc-yes',textContent:'Правильно',onclick:()=>mark(true)}));
+  body.replaceChildren(side,marks);side.focus({preventScroll:true});
+ }
+ function finish(){
+  const done=learned(deck(),state),all=deck().length;count.textContent='Добре знаю '+done+' з '+all;
+  const again=$('button',{type:'button',className:'mbfc-main',textContent:'Ще '+ROUND+' карток',onclick:()=>{start();body.querySelector('button').focus({preventScroll:true})}});
+  body.replaceChildren($('div',{className:'mbfc-end'},
+   $('p',{textContent:wrong.size?'Ці формули варто повторити. Вони повертатимуться частіше:':'Усі відповіді правильні!'}),
+   wrong.size?$('ul',{},...[...wrong.values()].map(card=>$('li',{},formula(card.front+'='+card.back,'')))):null,
+   again,close?$('button',{type:'button',textContent:'Закрити',onclick:close}):null,
+   $('button',{type:'button',className:'mbfc-link',textContent:'Почати з нуля',onclick:()=>{for(const card of deck())delete state.cards[card.id];keep();start()}})));
+  again.focus({preventScroll:true});
+ }
+ place.replaceChildren(view);start();
+}
+
+let dialog=null;
+function open(){
+ if(document.querySelector('dialog[open]'))return;
+ if(!dialog){
+  dialog=$('dialog',{id:'mb-flash-cards'},$('header',{},$('h2',{textContent:'Картки для запам’ятовування'}),$('button',{type:'button',textContent:'×',onclick:()=>dialog.close()})),$('div'));
+  dialog.setAttribute('aria-label','Картки для запам’ятовування');dialog.querySelector('header button').setAttribute('aria-label','Закрити');
+  dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()});
+  dialog.addEventListener('keydown',e=>e.stopPropagation());
+  document.body.append(dialog);
+ }
+ mount(dialog.lastElementChild,{close:()=>dialog.close(),share:root.mbPupil?'':new URL('./kartky.html',location.origin+location.pathname).href});
+ dialog.showModal();dialog.querySelector('.mbfc-card').focus({preventScroll:true});
+}
+root.mbFlashCards={...api,mount,open};
+const page=document.getElementById('mb-flash-page');if(page)mount(page);
+})(typeof window==='object'?window:globalThis);
