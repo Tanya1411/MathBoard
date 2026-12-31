@@ -1,7 +1,7 @@
 // Closed pages never reach a pupil, and what a pupil sends back never harms them. Locked pages stay as the teacher made them.
 import assert from 'node:assert/strict';
 import worker,{Room,signTeacherSession} from './worker.mjs';
-import {veil,unveil,lockedObjects} from './pages.mjs';
+import {veil,unveil,lockedObjects,exercisesAnswered} from './pages.mjs';
 const origin='https://mathboard.example',secret='test-secret-only-0123456789',rooms=new Map(),stores=new Map();
 const RealResponse=globalThis.Response;
 globalThis.Response=class extends RealResponse{constructor(body,opts={}){super(opts.status===101?null:body,opts.status===101?{status:200,headers:opts.headers}:opts);if(opts.status===101)this.webSocket=opts.webSocket}};
@@ -21,6 +21,16 @@ const point=(id,extra={})=>({_id:id,type:'point',x:id,...extra});
 const plan=(...pages)=>({title:'Урок',pages:pages.map((m,i)=>({title:'Урок '+(i+1),notes:'',...m}))});
 const board=(pages,metas,imgs={})=>JSON.stringify({pi:0,pages,lessonV4:plan(...metas),imgs});
 const photo='data:image/png;base64,U0VDUkVU';
+
+// A solution line by line on a locked page takes the pupil's lines and nothing else.
+{
+ const card=(id,rows,more={})=>({_id:id,type:'model',kind:'steps113',a:{x:0,y:0},b:{x:480,y:240},steps113:{rows,hide:false},...more}),task={expr:'2x=6'};
+ const raw=board([[card(1,[task]),card(2,[task],{studentLocked:true})],[card(3,[task])]],[{studentLocked:true},{}]);
+ const after=change=>{const d=JSON.parse(raw);change(d.pages[0][0],d);return [...exercisesAnswered(raw,JSON.stringify(d))]};
+ const fill=o=>{o.steps113.rows.push({expr:'x=3',own:true});o.b={x:480,y:300}};
+ assert.deepEqual(after(fill),[1]);assert.deepEqual(after((o,d)=>fill(d.pages[0][1])),[1],'an exercise locked itself is not answered');
+ for(const spoil of [o=>{o.steps113.rows[0].expr='2x=8'},o=>{o.steps113.hide=true},o=>{o.a.x=5},o=>{o.size=9},o=>{o.studentLocked=true},o=>{o.steps113.rows=[]},o=>{o.steps113.rows.push({expr:'1',html:'x'})},o=>{o.b.z=1},(o,d)=>{d.pages[0].shift()}])assert(!after((o,d)=>{fill(o);spoil(o,d)}).includes(1),String(spoil));
+}
 
 // The two transformations on their own.
 {

@@ -2,6 +2,7 @@
 // The marks live in the lesson plan of the board; on a shared board the server enforces them (room-worker/pages.mjs).
 (()=>{'use strict';
 const api=window.mbBoardPages,wrap=document.getElementById('wrap');if(!api||!wrap)return;
+const wrote=()=>api.pupilWork().size>0||api.pupilAnswers().length>0;
 const $=(tag,props={},...children)=>{const el=Object.assign(document.createElement(tag),props);el.append(...children.filter(x=>x!=null));return el};
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>';
 const LOCK='M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3',LIST='M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01',CROSS='M7 7l10 10M17 7L7 17',UP='M6 15l6-6 6 6',DOWN='M6 9l6 6 6-6',SHUT='M4 12c2-4 5-6 8-6s6 2 8 6c-2 4-5 6-8 6s-6-2-8-6zM5 5l14 14',EYE='M4 12c2-4 5-6 8-6s6 2 8 6c-2 4-5 6-8 6s-6-2-8-6zM12 9.500a2.500 2.500 0 1 0 0 5a2.500 2.500 0 0 0 0-5z';
@@ -503,7 +504,7 @@ function paintMenu(){
  // Somebody else's change must not take away the field with a half-written name.
  if(menu.contains(document.activeElement)&&document.activeElement.type==='text'&&menu.dataset.page===String(i))return;
  // The board repaints often. Buttons replaced for no reason would lose a press that is under way.
- const now=JSON.stringify([i,page.title,owner,page.closed,page.locked,blocks,renaming,list.map(p=>p.closed),owner&&api.pupilWork().size>0]);
+ const now=JSON.stringify([i,page.title,owner,page.closed,page.locked,blocks,renaming,list.map(p=>p.closed),owner&&wrote()]);
  if(menu.childElementCount&&now===drawn)return;
  drawn=now;
  const same=menu.dataset.page===String(i),scrolled=same?menu.querySelector('.list')?.scrollTop||0:0;
@@ -519,7 +520,7 @@ function paintMenu(){
    all.onclick=()=>{mark(later.map(({k})=>[k,{closed:open.length>0}]))};
    menu.append(all);
   }
-  if(api.pupilWork().size){
+  if(wrote()){
    const clear=$('button',{type:'button',textContent:'Очистити роботу учня'});clear.dataset.all='';clear.dataset.clear='';
    clear.onclick=async()=>{if(await api.clearPupilWork())window.mbRoomTouch?.()};menu.append(clear);
   }
@@ -608,7 +609,7 @@ async function handIn(){
  sending=true;refresh();
  try{
   // Nothing written may be a slip of the finger, and the teacher would get a message for nothing.
-  if(!row&&window.mbRoomAccess?.().canEdit&&!api.pupilWork().size&&!await window.mbDialogs.confirm('На дошці ще немає вашого розв’язання. Усе одно здати?'))return;
+  if(!row&&window.mbRoomAccess?.().canEdit&&!wrote()&&!await window.mbDialogs.confirm('На дошці ще немає вашого розв’язання. Усе одно здати?'))return;
   await room.submit(key);room.say('Домашнє здано. Учитель отримає сповіщення.');
  }catch(e){room.say(e?.code===409?'Учитель змінив або закрив це завдання.':e?.code===503||!e?.code&&e?.name!=='Error'?'Не вдалося здати. Перевірте інтернет і спробуйте ще раз.':e?.message||'Не вдалося здати. Спробуйте ще раз.')}
  finally{sending=false;refresh()}

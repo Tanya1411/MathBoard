@@ -329,7 +329,7 @@ function check(rows){
  memory.set(key,out);return out;
 }
 function norm(value){
- const rows=Array.isArray(value?.rows)?value.rows.slice(0,ROWS).filter(r=>typeof r?.expr==='string').map(r=>({expr:r.expr.slice(0,CHARS),...(r.reason&&!/^Вихідн(ий запис|е рівняння)$/.test(r.reason)?{reason:String(r.reason).slice(0,160)}:{})})):[];
+ const rows=Array.isArray(value?.rows)?value.rows.slice(0,ROWS).filter(r=>typeof r?.expr==='string').map(r=>({expr:r.expr.slice(0,CHARS),...(r.own===true?{own:true}:{}),...(r.reason&&!/^Вихідн(ий запис|е рівняння)$/.test(r.reason)?{reason:String(r.reason).slice(0,160)}:{})})):[];
  return {rows:rows.length?rows:[{expr:'3(x-2)=2x+5'}],hide:value?.hide===true};
 }
 
@@ -479,9 +479,9 @@ function submit(){
   return;
  }
  const s=steps(),at=editing;
- if(at>=0){if(!s.rows[at]){edit(-1);return}s.rows[at]={...s.rows[at],expr:text}}
+ if(at>=0){if(!s.rows[at]){edit(-1);return}s.rows[at]={...s.rows[at],expr:text,...(root.mbPupil?{own:true}:{})}}
  else if(s.rows.length>=ROWS){say('До '+ROWS+' рядків в одному розв’язанні.');return}
- else s.rows.push({expr:text});
+ else s.rows.push({expr:text,...(root.mbPupil?{own:true}:{})});
  if(!save(s))return;
  edit(-1);get('.mbsc-rows').lastElementChild?.scrollIntoView({block:'nearest'});
 }

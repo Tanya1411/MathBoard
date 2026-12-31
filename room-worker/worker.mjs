@@ -8,7 +8,7 @@ import {REMIND_ACTIONS,remindBodyLimit,remindRequest,remindWebhook,remindStorage
 import {PLAN_ACTIONS,planRequest,limitStorage,planBlocked,planBoard,planCall,planTake,planGive,planReplay,planWipe} from './limits.mjs';
 import {BoardStore,MAX_BOARD,MAX_IMAGE,expand,squeeze,tooLarge} from './board-store.mjs';
 import {REPLAY_ACTIONS,ReplayStore} from './replay.mjs';
-import {closedPages,veil,unveil,hiddenFrom,lockedObjects} from './pages.mjs';
+import {closedPages,veil,unveil,hiddenFrom,lockedObjects,exercisesAnswered} from './pages.mjs';
 import {WORK_ACTIONS,handedView,handedChange,handedEdited,handedForget,handedFollow} from './handed.mjs';
 import {POLL_ACTIONS,pollView,pollChange} from './poll.mjs';
 // MathBoard room service. Google ID tokens accepted only at teacher-login; Drive tokens never accepted.
@@ -881,7 +881,7 @@ export class Room {
    if(d.base!==board.revision){if(d.base<(board.mergeFloor||0))return err('Revision conflict',409);const prior=(board.history||[]).find(x=>x.revision===d.base);if(!prior)return err('Revision conflict',409);base=await this.boards.content(board,prior.revision);}
    if(member.role!=='owner'){raw=unveil(sent,base);if(raw===null)return err('Closed page',423);if(raw!==sent&&tooLarge(raw))return err('Lesson too large',413);try{validateBoard(raw)}catch{return err('Closed page',423)}}
    if(d.base!==board.revision){raw=mergeBoards(base,raw,current);if(raw===null)return err('Revision conflict',409);merged=true;}
-   if(member.role!=='owner'&&!locksIntact(current,raw,[...(s.locks||[]),...lockedObjects(current)]))return err('Locked object',423);
+   if(member.role!=='owner'){const answered=exercisesAnswered(current,raw);if(!locksIntact(current,raw,[...(s.locks||[]),...lockedObjects(current).filter(id=>!answered.has(id))]))return err('Locked object',423);}
    if(member.role==='owner'&&(s.locks||[]).length){const map=objectMap(raw);s.locks=s.locks.filter(id=>map.has(id));}
    if(raw===current)return json({revision:board.revision,...(merged?{raw:await answer(raw),merged}: {})});
    if(member.role!=='owner')handedEdited(s,member,current,raw,now);

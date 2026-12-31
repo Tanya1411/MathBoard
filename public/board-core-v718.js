@@ -327,6 +327,10 @@ function mbPupilPages(){
   if(window.mbPupilKnown)for(const it of pg)if(it.studentWork!==true&&it.studentLocked!==true&&!window.mbPupilKnown(it._id))it.studentWork=true;
  });
 }
+// An exercise on a locked page may still be answered; one that is locked itself may not. room-worker/pages.mjs has the same rule.
+function mbAnswerLocked(it){return !it||!!(it.groupLocked||it.layerLocked||it.locked||window.mb314RoomLocks?.has(it._id)||window.mbPupil&&(it.studentLocked===true||mbPageClosed()))}
+// The object without the pupil's answer in it.
+function mbTaskPart(o){return o.kind==='steps113'?{...o,b:null,steps113:o.steps113?.rows?.[0]}:o}
 function mb65Locked(it){return !!(it&&(it.groupLocked||it.layerLocked||it.locked||mbRoomLocked(it)))}
 // v410: plan the entire deletion before mutating any page.
 function mb410DeletePlan(page, allPages, roots, refs, protectedItem){
@@ -1487,7 +1491,7 @@ function mb411ValidateSnapshot(raw){
  const d=JSON.parse(raw);d.imgs=Object.create(null);
  // Keep the pupil's earlier history usable up to the first change to protected content.
  if(window.mb314RoomLocks?.size){
-  const protectedPages=board=>board.pages.flatMap((page,i)=>page.filter(mbRoomLocked).map(o=>[i,o]));
+  const protectedPages=board=>board.pages.flatMap((page,i)=>page.filter(mbRoomLocked).map(o=>[i,mbTaskPart(o)]));
   if(JSON.stringify(protectedPages(JSON.parse(HLAST)))!==JSON.stringify(protectedPages(d)))
    throw Error('Ця дія змінює об’єкт, заблокований учителем.');
  }
@@ -5218,6 +5222,7 @@ function contentOf(o){
  const {_id,teacherOnly,lessonStage,studentLocked,studentWork,boardGroup,iid,...own}=o;
  if(o.type==='text')return 'text|'+String(o.text||'').replace(/\s+/g,' ').trim();
  if(o.type==='formula')return 'formula|'+JSON.stringify(o.tree);
+ if(o.kind==='steps113')return 'steps|'+o.steps113?.rows?.[0]?.expr;
  return JSON.stringify(own);
 }
 const placeOf=o=>{const p=o.a||o.pts?.[0]||o;return Number.isFinite(p?.x)&&Number.isFinite(p?.y)?p:{x:0,y:0}};
@@ -5306,6 +5311,8 @@ function updateLesson(raw){
    if(twin.exact&&o.teacherOnly&&!stages.has(o.teacherOnly)&&!twin.old.teacherOnly)delete o.teacherOnly;
    if(twin.old.teacherOnly&&!stages.has(twin.old.teacherOnly)&&!o.teacherOnly)o.teacherOnly=twin.old.teacherOnly;
    if(twin.old.studentLocked)o.studentLocked=true;
+   // A solution line by line keeps the lines that are already written under its task.
+   if(o.kind==='steps113'&&twin.old.kind==='steps113'&&twin.old.steps113?.rows?.length>1&&o.steps113?.rows?.length)window.mb113.put(o,{...o.steps113,rows:[o.steps113.rows[0],...twin.old.steps113.rows.slice(1)]});
   }
   const gone=new Map(),replaced=new Set(page.map(o=>o._id)),stay=[];
   for(const o of old)if(!replaced.has(o._id)){if(o.studentWork||MB_INK.has(o.type))stay.push(o);else gone.set(o._id,o)}
@@ -9100,9 +9107,15 @@ drawItem=function(c,it){if(it?.type!=='model'||it.kind!==K)return previous(c,it)
 // A solution line by line: the check, the picture and the window are in step-check.js
 (function(){
 const K='steps113',previous=drawItem;
-const editable=it=>it?.type==='model'&&it.kind===K&&!mb65Locked(it)&&(!new URLSearchParams(location.search).has('mbOnlineRoom')||window.mbRoomAccess?.().canEdit===true);
+const editable=it=>it?.type==='model'&&it.kind===K&&!mbAnswerLocked(it)&&(!new URLSearchParams(location.search).has('mbOnlineRoom')||window.mbRoomAccess?.().canEdit===true);
 function open(){if(sel?.kind!==K)window.mbSteps.open();else if(editable(sel))window.mbSteps.open(sel)}
-drawItem=function(c,it){if(it?.type!=='model'||it.kind!==K)return previous(c,it);if(!it.a||!it.b)return;let x=Math.min(it.a.x,it.b.x),y=Math.min(it.a.y,it.b.y),w=Math.abs(it.a.x-it.b.x),h=Math.abs(it.a.y-it.b.y);if(w<=0||h<=0)return;window.mbSteps.draw(c,it.steps113,x,y,w,h,!NOUI&&editable(it));if(!NOUI)window.mbSteps.changed(it)};let b=document.createElement('button');b.id='mb113-button';b.textContent='Журнал рівносильних перетворень';b.onclick=open;setTimeout(()=>document.getElementById('mb112-button')?.after(b),0);const edit=window.mb110.edit;window.mb110.edit=()=>sel?.kind===K?(open(),true):edit();window.mb113={norm:window.mbSteps.norm,open,editable};
+drawItem=function(c,it){if(it?.type!=='model'||it.kind!==K)return previous(c,it);if(!it.a||!it.b)return;let x=Math.min(it.a.x,it.b.x),y=Math.min(it.a.y,it.b.y),w=Math.abs(it.a.x-it.b.x),h=Math.abs(it.a.y-it.b.y);if(w<=0||h<=0)return;window.mbSteps.draw(c,it.steps113,x,y,w,h,!NOUI&&editable(it));if(!NOUI)window.mbSteps.changed(it)};let b=document.createElement('button');b.id='mb113-button';b.textContent='Журнал рівносильних перетворень';b.onclick=open;setTimeout(()=>document.getElementById('mb112-button')?.after(b),0);const edit=window.mb110.edit;window.mb110.edit=()=>sel?.kind===K?(open(),true):edit();
+// The card grows downwards with its lines, the letters keep their size.
+function put(it,steps){const s=window.mbSteps.norm(steps),x=Math.min(it.a.x,it.b.x),y=Math.min(it.a.y,it.b.y),was=window.mbSteps.size(ctx,it.steps113),now=window.mbSteps.size(ctx,s),k=Math.min(Math.abs(it.b.x-it.a.x)/was.w,Math.abs(it.b.y-it.a.y)/was.h);if(it.a.x!==x||it.a.y!==y)it.a={x,y};it.b={x:Math.round(x+now.w*k),y:Math.round(y+now.h*k)};it.steps113=s}
+const written=it=>it?.type==='model'&&it.kind===K&&Array.isArray(it.steps113?.rows)&&it.steps113.rows.some(r=>r?.own===true);
+// What the pupil typed goes away, the task and the teacher's lines before it stay.
+function clear(it){const s=window.mbSteps.norm(it.steps113),at=s.rows.findIndex(r=>r.own);if(at>0)put(it,{...s,rows:s.rows.slice(0,at)})}
+window.mb113={norm:window.mbSteps.norm,open,editable,put,written,clear};
 })();
 
 (function(){
@@ -12005,11 +12018,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     var now = stepCard(it);
     if (!now || !window.mb113.editable(now)) return false;
     commitHist();
-    var b = mbErrorBox(now), before = window.mbSteps.size(ctx, now.steps113), next = window.mbSteps.size(ctx, steps), k = Math.min(b.w / before.w, b.h / before.h);
-    now.steps113 = window.mbSteps.norm(steps);
-    // The card grows downwards with its lines, the letters keep their size.
-    now.a = { x: b.x, y: b.y };
-    now.b = { x: Math.round(b.x + next.w * k), y: Math.round(b.y + next.h * k) };
+    window.mb113.put(now, steps);
     redo = [];
     draw(); commitHist();
     window.mathboardRefreshPageStrip?.();
@@ -15481,12 +15490,13 @@ window.mbBoardPages={
   for(let grew=true;grew;){grew=false;for(const o of items)if(!work.has(o))for(const q of mbLeansOn(o,work,byId)){work.delete(q);grew=true}}
   return work;
  },
+ pupilAnswers(){return items.filter(o=>!o.studentWork&&window.mb113.written(o)&&!mbAnswerLocked(o))},
  async clearPupilWork(){
-  const page=items;if(!this.owner()||!this.pupilWork().size)return false;
+  const page=items;if(!this.owner()||!this.pupilWork().size&&!this.pupilAnswers().length)return false;
   if(mbOnlineBoard&&!await window.mbDialogs.confirm('Очистити роботу учня на цій сторінці? Завдання й ваші записи залишаться.'))return false;
   if(items!==page||!this.owner())return false;
-  commitText();commitHist();const work=this.pupilWork();if(!work.size)return false;
-  mb86Start();pages[pi]=items=items.filter(o=>!work.has(o));sel=null;FACE=null;AP=null;v917Group?.clear();mb86Finish();
+  commitText();commitHist();const work=this.pupilWork(),answers=this.pupilAnswers();if(!work.size&&!answers.length)return false;
+  mb86Start();pages[pi]=items=items.filter(o=>!work.has(o));for(const o of answers)window.mb113.clear(o);sel=null;FACE=null;AP=null;v917Group?.clear();mb86Finish();
   this.changed();msg.textContent='Роботу учня прибрано. Повернути: Ctrl+Z або кнопка «Скасувати».';return true;
  },
  tabStyle(){mb709Style()},

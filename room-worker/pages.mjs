@@ -139,6 +139,30 @@ export function unveil(sent,base){
  if(b.imgs)for(const o of b.pages.flat())if(o.type==='img'&&hidden.has(o._id)&&b.imgs[o.iid]!==undefined){(d.imgs||={});d.imgs[o.iid]=b.imgs[o.iid]}
  return JSON.stringify(d);
 }
+// An exercise that stands on a locked page is there to be answered: the pupil's answer in it is not a change of the task.
+// An exercise the teacher has locked itself stays as it is.
+const rest=(o,...keys)=>{const c={...o};for(const k of keys)delete c[k];return c};
+const typed=r=>r&&typeof r==='object'&&typeof r.expr==='string'&&r.expr.length<=180&&Object.keys(r).every(k=>k==='expr'||k==='own'&&r.own===true||k==='reason'&&typeof r.reason==='string'&&r.reason.length<=160);
+const ANSWERS={
+ // A solution line by line: the first line is the task, and the card grows with the lines.
+ steps113:(a,b)=>{
+  const x=a.steps113,y=b.steps113;
+  return same(rest(a,'steps113','b'),rest(b,'steps113','b'))&&!!x?.rows?.length&&Array.isArray(y?.rows)&&y.rows.length>0&&y.rows.length<=20&&y.rows.every(typed)
+   &&same(rest(x,'rows'),rest(y,'rows'))&&same(x.rows[0],y.rows[0])&&Number.isFinite(b.b?.x)&&Number.isFinite(b.b?.y)&&Object.keys(b.b).length===2;
+ }
+};
+export function exercisesAnswered(before,after){
+ const done=new Set();if(before===after||!marked(before))return done;
+ const a=JSON.parse(before),b=JSON.parse(after);
+ a.pages.forEach((page,i)=>{
+  if(!isLocked(a,i))return;
+  for(const o of page){
+   const answer=o.studentLocked!==true&&Object.hasOwn(ANSWERS,o.kind)&&ANSWERS[o.kind],now=answer&&b.pages[i]?.find(q=>q._id===o._id);
+   if(now&&answer(o,now))done.add(o._id);
+  }
+ });
+ return done;
+}
 // Objects a pupil may look at but not change: marked one by one, or everything on a locked page
 // except what pupils wrote there themselves.
 export function lockedObjects(raw){

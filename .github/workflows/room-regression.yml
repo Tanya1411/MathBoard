@@ -141,6 +141,7 @@ jobs:
           tests/browser-textbook.py
           tests/browser-find-error.py
           tests/browser-step-check.py
+          tests/browser-step-check-lasting.py
           tests/browser-flash-cards.py
           tests/browser-solid-combos.py
           tests/browser-constructions.py
