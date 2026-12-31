@@ -590,6 +590,11 @@ function homework(list){
  }
  return null;
 }
+// For the summary of the lesson: the open page and the homework on it or after it.
+window.mbLessonFacts=()=>{
+ const list=api.list(),own=t=>/^Сторінка \d+$/.test(t)?'':t,rest=list.slice(api.page),work=homework(rest);
+ return {title:own(list[api.page]?.title||''),homework:work?[own(rest[work.i].title),work.name].filter((v,i,all)=>v&&all.indexOf(v)===i).join(', '):''};
+};
 // room-worker/handed.mjs has the same rule and the same keys.
 const workKey=(title,block)=>block?.stage?'s:'+block.stage:'n:'+title+'|'+(block?.name||'');
 // «Здати» is there while the pupil is at the homework; the teacher is told at once.

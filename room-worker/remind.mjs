@@ -3,8 +3,10 @@
 // arrives only if the teacher asks for names in their own messages, and a debt is passed on, never stored.
 // A pupil may ask to move a lesson. The teacher answers in Telegram or on the board; the schedule itself lives
 // with the teacher, so an accepted move waits here until their browser has written it down.
-export const REMIND_ACTIONS=['remind-read','remind-set','remind-plan','remind-link','remind-unlink','remind-pay','remind-homework','remind-off','remind-answer','remind-moved'];
-export const remindBodyLimit=action=>action==='remind-plan'?90000:2048;
+// Parents have a link of their own: it brings only the teacher's summary of a lesson. The text is passed on, never
+// stored; the server keeps the time of the last lesson that was summed up.
+export const REMIND_ACTIONS=['remind-read','remind-set','remind-plan','remind-link','remind-unlink','remind-pay','remind-homework','remind-summary','remind-off','remind-answer','remind-moved'];
+export const remindBodyLimit=action=>action==='remind-plan'?90000:action==='remind-summary'?8000:2048;
 const MINUTE=60000,HOUR=60*MINUTE,LEADS=[1440,180,60,15];
 const MAX_LINKS=300,MAX_CHATS=40,MAX_LESSONS=1500,MAX_TEACHERS=30,HOURLY=300,BATCH=40;
 const MAX_MOVES=100,HOURLY_ASKS=10,MOVE_DAYS=14,FIRST_START=8*60,LAST_START=21*60,START_STEP=30;
@@ -17,6 +19,8 @@ const validMove=v=>typeof v==='string'&&/^[a-f0-9]{16}$/.test(v);
 const validSid=v=>typeof v==='string'&&/^[A-Za-z0-9][\w-]{0,63}$/.test(v);
 const whole=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
 const line=(v,max)=>typeof v==='string'?v.normalize('NFC').replace(/\s+/g,' ').trim().slice(0,max):'';
+// What the teacher has typed keeps its lines, but no more than one empty line in a row.
+const prose=(v,max)=>typeof v==='string'?v.normalize('NFC').replace(/\r\n?/g,'\n').replace(/[^\S\n]+/g,' ').replace(/ ?\n ?/g,'\n').replace(/\n{3,}/g,'\n\n').trim().slice(0,max):'';
 const inside=(env,id,action,data={})=>env.ROOMS.get(env.ROOMS.idFromName(id)).fetch('https://room.internal/'+action,{method:'POST',body:JSON.stringify(data)});
 const account=subject=>'reminders:'+subject,linkObject=token=>'remind-link:'+token,chatObject=chat=>'remind-chat:'+chat;
 const siteOf=env=>String(env.ALLOWED_ORIGIN||'').split(',')[0].trim();
@@ -94,7 +98,7 @@ export async function remindRequest(d,env,teacher,hookURL){
  if(action==='remind-answer')return validMove(d.id)&&typeof d.yes==='boolean'?answerMove(env,teacher,d.id,d.yes):err('Invalid answer');
  if(action==='remind-moved')return Array.isArray(d.ids)&&d.ids.length<=20&&d.ids.every(validMove)?inside(env,home,action,{ids:d.ids}):err('Invalid moves');
  const me=d.me===true;if(!me&&!validSid(d.sid))return err('Invalid pupil');
- const target=me?{me}:{sid:d.sid};
+ const parent=!me&&(action==='remind-summary'||d.parent===true&&['remind-link','remind-unlink'].includes(action)),target=me?{me}:{sid:d.sid,...(parent?{parent}:{})};
  if(action==='remind-unlink')return unlink(env,teacher,target);
  const bot=await botOf(env);if(!bot.name)return err('Bot unavailable',503);
  if(action==='remind-link'){
@@ -109,14 +113,18 @@ export async function remindRequest(d,env,teacher,hookURL){
  if(action==='remind-pay'){
   if(!whole(d.sum,1,1e7))return err('Invalid sum');
   text='💳 Нагадування про оплату занять: '+String(d.sum).replace(/\B(?=(\d{3})+$)/g,' ')+' ₴.\nЯкщо ви вже оплатили, напишіть викладачу.';
+ }else if(action==='remind-summary'){
+  text=prose(d.text,3500);if(!text||!whole(d.at,1,Date.now()/MINUTE+24*60))return err('Invalid summary');
  }else{
   const title=line(d.title,80);if(!title||!valid(d.id))return err('Invalid homework');
   text='📝 Домашнє завдання «'+title+'»: '+homeworkURL(env,d.id);
  }
- const to=await inside(env,home,'remind-chats',{sid:d.sid,...(action==='remind-homework'?{homework:{id:d.id,title:line(d.title,80)}}:{})});if(!to.ok)return to;
+ const to=await inside(env,home,'remind-chats',{...target,...(action==='remind-homework'?{homework:{id:d.id,title:line(d.title,80)}}:{})});if(!to.ok)return to;
  const {chats}=await to.json(),results=await Promise.all(chats.map(chat=>send(env,chat,text)));
  for(const [i,r] of results.entries())if(r==='gone')await leave(env,teacher,target,chats[i]);
- return json({sent:results.filter(r=>r==='sent').length,failed:results.filter(r=>r==='retry').length});
+ const told=results.filter(r=>r==='sent').length;
+ if(parent&&told)await inside(env,home,'remind-told',{...target,at:d.at});
+ return json({sent:told,failed:results.filter(r=>r==='retry').length});
 }
 // A pupil has handed in homework on their board. The teacher's list lends its name only if the teacher asked for names.
 export async function remindHanded(env,subject,sid,{name,work,title,again}){
@@ -199,7 +207,7 @@ async function answerMove(env,subject,id,yes){
 // The lessons that this chat may ask to move, the nearest first.
 async function comingLessons(env,chat,now){
  const {links:mine}=await (await inside(env,chatObject(chat),'remind-chat-list')).json(),found=[];
- for(const {subject,sid} of mine.filter(x=>!x.me).slice(0,10)){
+ for(const {subject,sid} of mine.filter(x=>!x.me&&!x.parent).slice(0,10)){
   const res=await inside(env,account(subject),'remind-lessons',{sid});if(!res.ok)continue;
   const {lessons,zone}=await res.json();
   for(const l of lessons)if(!found.some(x=>x.subject===subject&&x.gid===l.gid&&x.at===l.at))found.push({...l,subject,sid,zone});
@@ -227,7 +235,7 @@ async function pressed(env,q){
  const step=q.data.match(/^(?:([ab]):([a-f0-9]{12}):(\d{1,9})|(d):([a-f0-9]{12}):(\d{1,9}):(\d{4}-\d{2}-\d{2})|(t):([a-f0-9]{12}):(\d{1,9}):(\d{1,9}))$/);
  if(!step)return say('',{});
  const [kind,mark,at,value]=step.slice(1).filter(x=>x!==undefined);
- let who=null;for(const x of mine)if(!x.me&&await markOf(x.subject,x.sid)===mark)who=x;
+ let who=null;for(const x of mine)if(!x.me&&!x.parent&&await markOf(x.subject,x.sid)===mark)who=x;
  const over='Це заняття вже не можна перенести тут: воно минуло або змінилося. Актуальні заняття: /move';
  if(!who)return say('sendMessage',{text:over});
  // The reminder stays as it is and the choice opens below it. Later steps replace each other.
@@ -267,6 +275,7 @@ export async function remindWebhook(req,env){
   if(!joined.ok)return reply(joined.status===429?'За цим посиланням уже підключено забагато людей.':'Це посилання вже не діє. Попросіть у викладача нове.');
   if(target.me)await inside(env,linkObject(start[1]),'remind-wipe');
   const {next,zone,moves}=await joined.json();
+  if(target.parent)return reply('Готово! Після заняття викладач надсилатиме сюди підсумок: тему, що вийшло, що повторити й домашнє завдання.\nВимкнути: /stop');
   return reply((target.me?'Готово! Сюди приходитимуть нагадування про ваші заняття й звістки про здані домашні.':'Готово! Сюди приходитимуть нагадування про заняття, домашні завдання й оплату.')+(next?'\nНаступне заняття: '+whenText(next,Date.now(),zone)+'.':'')+'\n'+(!target.me&&moves?'\nПопросити перенести заняття: /move':'')+'\nВимкнути: /stop');
  }
  if(/^\/stop(@\w+)?$/.test(m.text.trim())){
@@ -329,8 +338,9 @@ async function moveStorage(storage,action,d,now){
  return json({move,zone:plan.zone,chats:(await storage.get('me'))?.chats||[],...(state.names&&plan.names[d.sid]?{name:plan.names[d.sid]}:{})});
 }
 const fresh=subject=>({subject,leads:[1440,60],names:false,cursor:Date.now()});
-const keyOf=d=>d.me?'me':'link:'+d.sid;
-const links=async storage=>new Map([...await storage.list({prefix:'link:'})].map(([k,v])=>[k.slice(5),v]));
+const whoOf=d=>d.me?{me:true}:{sid:d.sid,...(d.parent?{parent:true}:{})};
+const keyOf=d=>d.me?'me':(d.parent?'parent:':'link:')+d.sid;
+const links=async(storage,prefix='link:')=>new Map([...await storage.list({prefix})].map(([k,v])=>[k.slice(prefix.length),v]));
 const emptyPlan={zone:'Europe/Kyiv',mark:'',sids:[],lessons:[],names:{}};
 function nextFire(state,plan){let next=0;for(const [,at] of plan.lessons)for(const lead of state.leads){const t=(at-lead)*MINUTE;if(t>state.cursor&&(!next||t<next))next=t}return next}
 // Messages that Telegram has not taken yet are tried again, whatever the teacher changes meanwhile.
@@ -341,26 +351,26 @@ async function schedule(storage,state,plan,retry=MINUTE){
 export async function remindStorage(storage,action,d){
  if(action==='remind-wipe'){await storage.deleteAll();await storage.deleteAlarm();return json({deleted:true})}
  // A personal link.
- if(action==='remind-link-store'){await storage.put('remind-link',{subject:d.subject,...(d.me?{me:true}:{sid:d.sid})});return json({saved:true})}
+ if(action==='remind-link-store'){await storage.put('remind-link',{subject:d.subject,...whoOf(d)});return json({saved:true})}
  if(action==='remind-link-read'){const link=await storage.get('remind-link');return link?json(link):err('Link invalid',404)}
  // A Telegram chat: which teachers write to it.
  if(action.startsWith('remind-chat-')){
-  const all=await storage.get('remind-chat')||[],same=x=>x.subject===d.subject&&(d.me?x.me:x.sid===d.sid);
+  const all=await storage.get('remind-chat')||[],same=x=>x.subject===d.subject&&(d.me?x.me:x.sid===d.sid&&!!x.parent===!!d.parent);
   if(action==='remind-chat-list')return json({links:all});
   const rest=all.filter(x=>!same(x));
-  if(action==='remind-chat-add'){if(rest.length>=MAX_TEACHERS)return err('Too many links',429);rest.push({subject:d.subject,...(d.me?{me:true}:{sid:d.sid})})}
+  if(action==='remind-chat-add'){if(rest.length>=MAX_TEACHERS)return err('Too many links',429);rest.push({subject:d.subject,...whoOf(d)})}
   if(rest.length)await storage.put('remind-chat',rest);else await storage.deleteAll();
   return json({saved:true});
  }
  // The teacher's own object.
  const now=Date.now(),state=await storage.get('remind'),key=keyOf(d);
  if(action==='remind-read'){
-  if(!state)return json({active:false,leads:fresh('').leads,names:false,moves:true,me:false,links:{},requests:[],mark:''});
+  if(!state)return json({active:false,leads:fresh('').leads,names:false,moves:true,me:false,links:{},parents:{},requests:[],mark:''});
   const plan=await storage.get('remind-plan')||emptyPlan,me=await storage.get('me');
-  return json({active:true,leads:state.leads,names:state.names,moves:state.moves!==false,requests:await readMoves(storage,now),me:!!me?.chats.length,links:Object.fromEntries([...await links(storage)].map(([sid,l])=>[sid,l.chats.length])),mark:plan.mark});
+  return json({active:true,leads:state.leads,names:state.names,moves:state.moves!==false,requests:await readMoves(storage,now),me:!!me?.chats.length,links:Object.fromEntries([...await links(storage)].map(([sid,l])=>[sid,l.chats.length])),parents:Object.fromEntries([...await links(storage,'parent:')].map(([sid,l])=>[sid,{n:l.chats.length,told:l.told||0}])),mark:plan.mark});
  }
  if(['remind-lessons','remind-move-ask','remind-move-answer','remind-moved'].includes(action))return moveStorage(storage,action,d,now);
- if(action==='remind-targets')return json({targets:[...(await storage.get('me')?[{me:true}]:[]),...[...(await links(storage)).keys()].map(sid=>({sid}))]});
+ if(action==='remind-targets')return json({targets:[...(await storage.get('me')?[{me:true}]:[]),...[...(await links(storage)).keys()].map(sid=>({sid})),...[...(await links(storage,'parent:')).keys()].map(sid=>({sid,parent:true}))]});
  if(action==='remind-set'){
   const next={...state||fresh(d.subject),leads:d.leads,names:d.names,...(d.moves===undefined?{}:{moves:d.moves})},plan=await storage.get('remind-plan')||emptyPlan;
   if(!d.names)plan.names={};
@@ -385,16 +395,17 @@ export async function remindStorage(storage,action,d){
    const row={token:random(),until:now+HOUR,chats:old?.chats||[]};await storage.put(key,row);return json({token:row.token,...(old?.token?{old:old.token}:{})});
   }
   if(old)return json({token:old.token});
-  if((await links(storage)).size>=MAX_LINKS)return err('Link limit',429);
+  if((await links(storage,d.parent?'parent:':'link:')).size>=MAX_LINKS)return err('Link limit',429);
   const row={token:random(),chats:[]};await storage.put(key,row);return json({token:row.token});
  }
  const row=await storage.get(key);
  if(action==='remind-unlink'){
-  const moves=d.me?[]:await readMoves(storage,now);
+  const moves=d.me||d.parent?[]:await readMoves(storage,now);
   if(moves.some(m=>!m.yes&&m.sid===d.sid))await storage.put('remind-moves',moves.filter(m=>m.yes||m.sid!==d.sid));
   await storage.delete(key);return json({token:row?.token||'',chats:row?.chats||[]})}
  if(action==='remind-leave'){if(row)await storage.put(key,{...row,chats:row.chats.filter(c=>c!==d.chat)});return json({saved:true})}
  if(!state||!row)return err('Not connected',404);
+ if(action==='remind-told'){await storage.put(key,{...row,told:Math.max(row.told||0,d.at)});return json({saved:true})}
  if(action==='remind-join'){
   if(row.token!==d.token||row.until&&now>row.until)return err('Link invalid',404);
   // The teacher has one chat; a pupil's link also serves the parents or the whole group.

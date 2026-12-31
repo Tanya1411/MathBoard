@@ -372,6 +372,8 @@ async function openLasting(sid){
 window.mbLasting=Object.freeze({
  available:()=>!!endpoint()&&!sharedCopyMode(),
  async link(sid){return joinURL((await openLasting(sid)).code)},
+ // The entry of the teacher's list whose board is open.
+ sid:()=>inWorkspace()&&session?.role==='owner'&&session.permanent&&ownLasting()?.sid||'',
  // Files made from this board carry the same name.
  name:()=>inWorkspace()&&session?.role==='owner'&&session.permanent&&session.label||'',
  // bring: the storage key of the personal board whose pages join this one.
