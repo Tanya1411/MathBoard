@@ -296,6 +296,7 @@ function judge(task,line,at){
  const left=roots(a.p),right=roots(b.p),both=roots(common(a.p,b.p)),lost=left-both,extra=right-both;
  if(lost||extra){
   if(a.all)return {s:'bad',note:'Змінилося, які числа підходять.'};
+  if(!right&&!mine.all&&roots(common(mine.p,task.bad)))return {s:'bad',note:'За цього значення знаменник дорівнює нулю, тож коренем воно не є.'};
   if(!right)return {s:'bad',note:'Тут коренів немає, а рівняння рядка '+at+' корінь має.'};
   if(!left)return {s:'bad',note:'Тут є корінь, а рівняння рядка '+at+' коренів не має.'};
   return {s:'bad',note:!extra?'Загубився корінь. Рівняння рядка '+at+' має їх більше.':!lost?'З’явився зайвий корінь.':'Корені вже не ті, що в рядку '+at+'. Перевірте знаки й обчислення.'};
