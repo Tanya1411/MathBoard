@@ -610,7 +610,7 @@ try:
         own.get_by_role("menuitem", name="Властивості").or_(own.get_by_role("button", name="Властивості")).first.click()
         own.locator("#mb19-ctx-bar button", has_text="A+").click()
         own.wait_for_function("JSON.parse(mb78CloudBoard.snapshot()).pages[0][0].fs===32")
-        own.locator("#object-inspector [data-prop=fs]").wait_for()
+        own.locator("#object-inspector.open .oi-line").wait_for()
         shot(own, "formula")
         # The corner of the frame does the same as the buttons.
         corner = own.evaluate("(()=>{const v=mb311RoomBoard.cursorView(),p=mb311RoomBoard.cursorProject({page:0,x:300,y:250});return [v.left+p.x-6,v.top+p.y-6]})()")

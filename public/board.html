@@ -6693,7 +6693,43 @@ html body .ddp.dd-portal-open button:focus-visible{outline:2px solid var(--accen
 html body #mb34-selection-dock #object-inspector .oi-head{padding:8px 10px;gap:6px}
 html body #mb34-selection-dock #object-inspector .oi-close{border-radius:8px;display:grid;place-items:center;flex-shrink:0}
 html body #object-inspector .oi-field :is(input:not([type=color]):not([type=range]):not([type=checkbox]):not([type=radio]),select,textarea){border-radius:7px;padding:6px 8px;box-sizing:border-box;min-width:0;max-width:100%;font:inherit}
-html body .mb961-context{gap:4px;padding:6px 0}
+html body .mb961-context{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:0;margin:0;border:0}
+html body .mb961-context>button{margin:0;text-align:center;font-size:12px;padding:7px 6px}
+html body .mb961-row{grid-column:1/-1;display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:6px;font-size:13px;color:var(--ink)}
+html body .mb961-row button{margin:0;padding:6px 12px;font-size:12px}
+html body .mb961-context button[aria-pressed=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,var(--panel))}
+html body .mb961-context button[hidden]{display:none}
+html body #mb80-face-panel{display:grid;gap:8px}
+html body #mb80-face-panel .mb-parts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+html body #mb80-face-panel .mb-parts select{width:100%}
+html body #mb80-face-panel .oi-note{padding:0;border:0;font-size:12px}
+html body #mb80-face-panel .mb-part-colors{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+html body #mb80-face-panel .mb-part-colors input{width:32px;height:28px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--panel);cursor:pointer}
+/* Rarely used settings wait in named sections. */
+html body .oi-section{border:1px solid var(--line);border-radius:10px;background:var(--bg);min-width:0;flex:none}
+html body .oi-section>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:38px;padding:4px 12px;box-sizing:border-box;cursor:pointer;font-size:13px;font-weight:650;color:var(--ink);list-style:none;border-radius:10px}
+html body .oi-section>summary::-webkit-details-marker{display:none}
+html body .oi-section>summary::after{content:'';flex:none;width:7px;height:7px;margin-right:3px;border:solid var(--muted);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+html body .oi-section[open]>summary::after{transform:translateY(2px) rotate(225deg)}
+html body .oi-section>:not(summary){margin:0 12px 12px;padding:0;border:0;border-radius:0;background:none}
+html body .oi-section>#mb18v24-show{width:calc(100% - 24px);margin:0 12px 12px;padding:7px;border-radius:8px;font-size:12px}
+html body .oi-section>#mb18v14-record{margin:0 12px 12px;padding:0}
+html body .oi-section>:is(.oi-measure,.oi-data,.oi-constraints,#mb80-face-panel) button:not(.mb19-ctx-swatch){box-sizing:border-box;width:100%;margin:0;padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel);text-align:center;font-size:12px}
+html body .oi-section>.oi-constraints .oi-constraint-chip button{width:auto}
+html body .oi-section>#mb80-face-panel :is([data-mb81-tools],[data-mb80-aux],[data-mb80-paint]) button:not(.mb19-ctx-swatch){width:auto}
+html body .oi-section .oi-field{align-items:stretch;text-align:left}
+html body .oi-section .oi-field:has(>input[type=checkbox]){flex-direction:row;align-items:center;justify-content:flex-start;flex-wrap:nowrap;font-size:12px}
+html body .oi-section .oi-field>input[type=checkbox]{order:-1;flex:none;width:18px;height:18px;margin:0;accent-color:var(--accent)}
+html body .oi-section>.oi-study{padding:0}
+html body .oi-section>.oi-measure>label{display:block;font-size:12px;color:var(--muted)}
+html body .oi-section>#oi-geometry-metrics~.oi-measure [data-mb306-live],html body #object-inspector [data-mb80-status]:empty,html body #object-inspector [data-mb18-base-note]:empty,html body .oi-section .metric-detail:empty{display:none}
+html body .oi-section .oi-extent{display:grid;gap:4px}
+html body #object-inspector .oi-line{display:flex;align-items:center;gap:10px;min-height:34px;font-size:13px;color:var(--ink)}
+html body #object-inspector .oi-line input[type=color]{flex:none;width:32px;height:32px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--panel);cursor:pointer}
+html body #object-inspector .oi-line label{display:flex;align-items:center;gap:8px;flex:1;min-width:0}
+html body #object-inspector .oi-line input[type=range]{flex:1;min-width:0;width:0;accent-color:var(--accent)}
+html body #object-inspector .oi-line small{flex:none;min-width:34px;text-align:right;color:var(--muted)}
+@media(pointer:coarse){html body .oi-section>summary,html body .mb961-context button{min-height:44px}}
 html body #mb-figure-marks label{display:flex;align-items:center;gap:8px;min-height:32px;font-size:13px;color:var(--ink);cursor:pointer}
 html body #mb-figure-marks input[type=checkbox]{width:18px;height:18px;margin:0;flex:none;accent-color:var(--accent)}
 html body #mb-figure-marks .mb-vector-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0}
@@ -6701,10 +6737,10 @@ html body #mb-figure-marks .mb-vector-fields label{gap:6px;white-space:nowrap}
 html body #mb-figure-marks .mb-vector-fields input{width:100%;min-width:0;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink);font:inherit;box-sizing:border-box}
 html body #mb-figure-marks input[aria-invalid]{border-color:#dc2626}
 @media(pointer:coarse){html body #mb-figure-marks label{min-height:40px}}
+html body #mb34-selection-dock .mb34-selection-heading,html body #mb34-selection-dock #object-inspector .oi-head .oi-eyebrow{display:none}
 /* Phones: the options come first, and the close button stays in reach while the panel scrolls. */
 html body #mb34-selection-dock #object-inspector{overflow:visible}
 @media(max-width:799px),(max-height:500px){
-html body #mb34-selection-dock .mb34-selection-heading,html body #mb34-selection-dock #object-inspector .oi-head .oi-eyebrow{display:none}
 html body #mb34-selection-dock #mb19-ctx-bar{padding:0 3px}
 html body #mb34-selection-dock #object-inspector .oi-head{padding:0 4px 0 10px;top:-7px;align-items:center}
 html body #mb34-selection-dock #object-inspector .oi-content{padding:6px}

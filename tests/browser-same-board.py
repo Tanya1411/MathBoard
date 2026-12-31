@@ -284,7 +284,10 @@ try:
         badge.wait_for(state="hidden")
         assert len(mine.all_inner_texts()) == 2
         small.locator("#mb18-board-btn").tap()
-        assert small.locator("#mb18-board-pop button:visible").all_inner_texts() == ["Експорт PDF"]
+        # The menu opens a moment after the tap.
+        menu = small.locator("#mb18-board-pop button:visible")
+        menu.first.wait_for()
+        assert menu.all_inner_texts() == ["Експорт PDF"], menu.all_inner_texts()
         browser.close()
     assert not errors, errors
     print("PASS a shared board has the row, the pages and the background of a personal one")
