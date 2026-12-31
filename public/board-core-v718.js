@@ -1533,7 +1533,7 @@ let mbPhotoPending=false;
   msg.textContent=text;
   if(!document.querySelector('dialog[open]'))window.mbDialogs?.alert(text);
  }
- async function mbInsertPhotos(files,target=mb617ImageTarget()){
+ async function mbInsertPhotos(files,target=mb617ImageTarget(),width=0){
   if(!files.length||!mb617ImageReady(target))return;
   if(mbPhotoPending){msg.textContent='Зачекайте, попередні фото ще додаються.';return}
   if(files.length>9){mbFileError('Виберіть до 9 фото за раз.');return}
@@ -1554,15 +1554,23 @@ let mbPhotoPending=false;
    if(store)for(const image of images)image.url=await store.keep(image.url);
    if(!mb617ImageReady(target))return;
    if(room&&!store&&available()<images.reduce((sum,img)=>sum+img.url.length+512,0))throw Error('На спільній дошці бракує місця для фото.');
+   // A picture of a known width keeps its scale and stands where the visible part of the board is free.
+   const free=(w,h)=>{
+    const z=viewZoom,x0=target.center.x-target.w/2,y0=target.center.y-target.h/2,m=Math.min(16/z,(target.w-w)/2),top=56/z,below=70/z;
+    const taken=target.page.filter(o=>!layerHidden(o)).map(bbox).filter(b=>b&&b.every(Number.isFinite));
+    for(let y=y0+top;y+h<=y0+target.h-below;y+=24/z)for(let x=x0+m;x+w<=x0+target.w-m+.01;x+=24/z)
+     if(!taken.some(b=>b[0]<x+w+m/2&&b[2]>x-m/2&&b[1]<y+h+m/2&&b[3]>y-m/2))return {x:x+w/2,y:y+h/2};
+    return target.center;
+   };
    const cols=Math.ceil(Math.sqrt(images.length)),rows=Math.ceil(images.length/cols);
    const span=images.length===1 ? .6 : .86,cellW=target.w*span/cols,cellH=target.h*span/rows;
    mb86Start();
    let last;
    for(const [i,image] of images.entries()){
     const id=Object.keys(IMGS).find(k=>IMGS[k]===image.url)||mbFreshImageId();IMGS[id]=image.url;
-    const scale=Math.min(1,cellW*.95/image.w,cellH*.95/image.h);
+    const scale=width?Math.min(width/image.w,target.w*.92/image.w,target.h*.75/image.h):Math.min(1,cellW*.95/image.w,cellH*.95/image.h);
     const w=image.w*scale,h=image.h*scale;
-    const x=target.center.x+(i%cols-(cols-1)/2)*cellW,y=target.center.y+(Math.floor(i/cols)-(rows-1)/2)*cellH;
+    const spot=width&&free(w,h),x=spot?spot.x:target.center.x+(i%cols-(cols-1)/2)*cellW,y=spot?spot.y:target.center.y+(Math.floor(i/cols)-(rows-1)/2)*cellH;
     last={type:'img',iid:id,a:{x:x-w/2,y:y-h/2},b:{x:x+w/2,y:y+h/2}};
     target.page.push(last);
    }
@@ -5396,6 +5404,7 @@ function mb630ImportGuard(){
 // v54: import teacher-authored material, as native editable objects and private page notes.
 window.mb54Board={
  openFiles:mbOpenFiles,
+ addPicture:(file,width)=>mbInsertPhotos([file],undefined,width),
  importGuard:mb630ImportGuard,
  remainingPages:()=>Math.max(0,150-pages.length),
  validateParts:mb630ValidateParts,
