@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {gzipSync} from 'node:zlib';
 import worker,{Room,signTeacherSession} from './worker.mjs';
 const origin='https://mathboard.pp.ua',secret='test-secret-only-0123456789',objects=new Map(),BOT='123456789:'+'A'.repeat(35);
 const env={ALLOWED_ORIGIN:origin,ROOM_CREATE_KEY:secret,GOOGLE_CLIENT_ID:'test.apps.googleusercontent.com',GOOGLE_OAUTH_CLIENT_SECRET:'test-secret-1234',DRIVE_TOKEN_KEY:'test-encryption-key-32-characters-long',
@@ -88,9 +89,37 @@ assert.deepEqual((await news()).map(h=>h.again),[undefined,true]);
 // Marked on the board: gone from «Учні» too. A blocked bot does not stop a pupil.
 await call({action:'work-seen',...owner,id:(await status(owner)).handed.at(-1).id});assert.equal((await news()).length,1);
 down=true;shift+=10000;await write(kid,text(24,{studentWork:true}));await call({action:'work-submit',...kid,key:'s:h1'});assert.equal((await news()).length,2);
+// Photos of the notebook: the pupil's own, for the teacher after handing in, never for another pupil.
+{
+ down=false;const jpeg='data:image/jpeg;base64,/9j/'+'A'.repeat(4000),map=objects.get(mine.room).storage.map,kept=()=>[...map.keys()].filter(k=>k.startsWith('work-photo:')).length;
+ const put=async(who,key,expect=200,data=jpeg)=>{
+  const r=await worker.fetch(new Request('https://rooms.example/api/rooms/board/'+mine.room,{method:'POST',headers:{Origin:origin},body:gzipSync(JSON.stringify({action:'work-photo-put',...who,key,data}))}),env),d=await r.json();assert.equal(r.status,expect,JSON.stringify(d));return d;
+ };
+ const fresh='s:h1',read=(who,photo,expect)=>call({action:'work-photo-read',...who,photo},expect);
+ const {photo}=await put(friend,fresh);
+ await put(owner,fresh,403);await put({...friend,token:'0'.repeat(64)},fresh,403);await put(friend,'s:w1',409);await put(friend,fresh,400,'data:image/svg+xml;base64,PHN2Zz4=');
+ assert.equal((await read(friend,photo)).data,jpeg);await read(kid,photo,404);await read(owner,photo,404);
+ assert.deepEqual((await status(kid)).workPhotos,[]);assert(!JSON.stringify(await status(owner)).includes(photo),'not before handing in');
+ assert(!(await call({action:'board-read',...kid})).raw.includes('/9j/'));
+ await call({action:'work-submit',...friend,key:fresh});
+ assert.equal((await read(owner,photo)).data,jpeg);await read(kid,photo,404);
+ assert.deepEqual((await status(owner)).workPhotos,[{key:fresh,name:'Оля',ids:[photo]}]);
+ const row=(await news()).at(-1);assert.deepEqual(row.photos,[photo]);
+ assert.equal((await call({action:'lasting-handed-photo',teacherToken,id:row.id,photo})).data,jpeg);
+ await call({action:'lasting-handed-photo',teacherToken:'two',id:row.id,photo},404);await call({action:'lasting-handed-photo',id:row.id,photo},401);await call({action:'lasting-handed-photo',teacherToken,id:row.id,photo:'x'},404);
+ // A photo added later may be handed in again, and there is a limit.
+ for(let i=0;i<5;i++)await put(friend,fresh);await put(friend,fresh,413);
+ assert.equal((await status(friend)).handed.find(h=>h.key===fresh).edited,true);
+ await call({action:'work-photo-delete',...kid,photo},404);await call({action:'work-photo-delete',...owner,photo},403);
+ await call({action:'work-photo-delete',...friend,photo});assert.equal(kept(),5);await read(owner,photo,404);
+ // Photos older than 90 days go when a new one comes.
+ await put(kid,fresh);assert.equal(kept(),6);for(const p of map.get('room').workPhotos)p.at-=91*86400000;await put(kid,fresh);assert.equal(kept(),1);
+ await put(friend,fresh);assert.equal(kept(),2);
+}
 // A person who loses access and a deleted board leave nothing behind.
 await call({action:'person-remove',...owner,id:(await status(owner)).people.find(p=>p.name==='Іван').id});
 assert.ok(!(await status(owner)).handed.some(h=>h.name==='Іван'));
-await call({action:'lasting-delete',teacherToken,sid});assert.deepEqual(await news(),[]);
+{const left=[...objects.get(mine.room).storage.map.keys()].filter(k=>k.startsWith('work-photo:'));assert.equal(left.length,1,'photos go with the person');}
+await call({action:'lasting-delete',teacherToken,sid});assert.equal(objects.get(mine.room).storage.map.size,0);assert.deepEqual(await news(),[]);
 assert.equal(objects.get('lasting-boards:'+subject).storage.map.has('handed'),false);
-console.log('PASS homework handed in: who may, once, to the board, «Учні» and Telegram, again after changes, removal');
+console.log('PASS homework handed in: who may, once, to the board, «Учні» and Telegram, again after changes, photos of a notebook, removal');

@@ -318,6 +318,11 @@ function readHanded(){
   handed=Array.isArray(d.handed)?d.handed.slice().reverse():[];paintRequests();
  })().catch(e=>console.warn('MathBoard homework:',e?.message)).finally(()=>{handedRun=null;});
 }
+const handedPhotos=new Map();
+function handedPhoto(id,photo){
+ if(!handedPhotos.has(photo))handedPhotos.set(photo,window.mbTeacher.call('lasting-handed-photo',{id,photo}).then(d=>d.data).catch(e=>{handedPhotos.delete(photo);throw e;}));
+ return handedPhotos.get(photo);
+}
 function handedRows(){
  return handed.map(w=>{
   const s=data.students.get(w.sid),known=s&&!s.del?s.name:'',name=w.name+(known&&known!==w.name?' ('+known+')':'');
@@ -326,6 +331,7 @@ function handedRows(){
   const box=h('section',{class:'st-request','aria-label':'Домашнє здано: '+name},
    h('span',{},h('b',{text:name}),': домашнє здано'+(w.again?' ще раз':'')+' · '+[w.work,w.title,when].filter(Boolean).join(' · ')),
    h('div',{class:'st-row'},button('Відкрити дошку',act(async()=>{if(await boards().start(w.sid,known||w.name)==='here')dialog.close();}),'st-main',{'aria-label':'Відкрити дошку: '+name}),
+    w.photos?.length&&window.mbNotebook?button('📷 Фото: '+w.photos.length,()=>window.mbNotebook.view(w.photos.map(photo=>({name:w.name,load:()=>handedPhoto(w.id,photo)}))),'',{'aria-label':'Фото із зошита: '+name}):null,
     button('Оцінити',()=>window.mbHomework?.grade({id:w.id,name:w.name,sid:w.sid}),'',{'aria-label':'Оцінити домашнє: '+name}),
     button('Переглянуто',act(async()=>{await window.mbTeacher.call('lasting-handed-seen',{id:w.id});handed=handed.filter(x=>x!==w);paintRequests();render();}),'',{'aria-label':'Переглянуто: '+name})));
   return box;
