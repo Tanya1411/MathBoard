@@ -315,9 +315,12 @@ try:
         pupil.wait_for_function("shown.has('room')", timeout=15000)
         # Closer without a background. Farther than the camera sees is refused with a reason.
         whole = pupil.evaluate(SHARE)
+        # A regular check of the call may replace a message at once, so every message is remembered.
+        teacher.evaluate("()=>{const s=document.querySelector('#mb-livekit-panel [data-status]');window.said=[];new MutationObserver(l=>l.forEach(r=>r.addedNodes.forEach(n=>said.push(n.textContent)))).observe(s,{childList:true})}")
         for _ in range(3):
+            teacher.evaluate("()=>{said.length=0}")
             t.locator("[data-zoom] [data-by='1']").click()
-            expect(t.locator("[data-status]")).to_contain_text("%", timeout=15000)
+            teacher.wait_for_function("said.some(x=>x.includes('%'))", timeout=15000)
             teacher.wait_for_timeout(300)
         assert teacher.evaluate("mbCamera.zoom") == 1.7
         close = pupil.evaluate(SHARE)
@@ -326,7 +329,7 @@ try:
             t.locator("[data-zoom] [data-by='-1']").click()
             teacher.wait_for_timeout(400)
         t.locator("[data-zoom] [data-by='-1']").click()
-        expect(t.locator("[data-status]")).to_contain_text("Камера далі не бачить")
+        teacher.wait_for_function("said.some(x=>x.includes('Камера далі не бачить'))", timeout=15000)
         assert teacher.evaluate("mbCamera.zoom") == 1
         assert pupil.evaluate(SHARE) < close / 1.4
         t.locator("[data-choice=violet]").click()
