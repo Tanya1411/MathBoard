@@ -271,7 +271,9 @@ function mb357PaintBackground(target){
 function mb390Sync(list){const groups=new Map();for(const o of list){if(!o.boardGroup||!o.mb390Role)continue;let g=groups.get(o.boardGroup);if(!g)groups.set(o.boardGroup,g=new Map());g.set(o.mb390Role,o)}for(const g of groups.values()){const sides=[0,1,2,3].map(i=>g.get('side'+i));if(sides.some(o=>!o||!o.a||!o.b||![o.a.x,o.a.y,o.b.x,o.b.y].every(Number.isFinite)))continue;const v=sides.map(o=>o.a);if(sides.some((o,i)=>Math.hypot(o.b.x-v[(i+1)%4].x,o.b.y-v[(i+1)%4].y)>0.01))continue;const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});const set=(k,a,b)=>{const o=g.get(k);if(o&&o.type==='line'){if(o.a?.x!==a.x||o.a?.y!==a.y)o.a={...a};if(o.b?.x!==b.x||o.b?.y!==b.y)o.b={...b}}};set('diag0',v[0],v[2]);set('diag1',v[1],v[3]);set('mid',mid(v[0],v[3]),mid(v[1],v[2]));}}
 // Lines that other people are writing right now. Shown only, never saved, selected or exported.
 var mbRoomLive=[];
-function mbRoomLiveHere(){return NOUI?[]:mbRoomLive.filter(o=>o.page===pi)}
+function mbRoomLiveHere(){return NOUI?[]:mbRoomLive.filter(o=>o.page===pi&&o.type!=='turn')}
+// The angle of a trigonometric circle that another person is turning now.
+function mbTurnedTo(it){return NOUI||!mbRoomLive.length||!it._id||window.mb19?.turning?.()===it?undefined:mbRoomLive.findLast(o=>o.type==='turn'&&o.item===it._id)?.deg}
 // Text on its way to the others: the one being typed now and the way the last one ended.
 var mbTextRef=null,mbTextDone=null;
 function mbLiveText(){
@@ -11221,7 +11223,8 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     var cx = x0 + w / 2, cy = y0 + (h - 58) / 2 + 4;
     // The line of tangents needs room for tg 60° = √3.
     var R = show === 'tg' ? Math.min(w * 0.36, (h - 66) * 0.28) : Math.max(48, Math.min(w, h - 66) * 0.38);
-    var deg = Number.isFinite(Number(it.trigDeg)) ? ((Math.round(Number(it.trigDeg)) % 360) + 360) % 360 : 30;
+    var turned = mbTurnedTo(it), saved = turned === undefined ? it.trigDeg : turned;
+    var deg = Number.isFinite(Number(saved)) ? ((Math.round(Number(saved)) % 360) + 360) % 360 : 30;
     var rad = deg * Math.PI / 180;
     var px = cx + R * Math.cos(rad), py = cy - R * Math.sin(rad);
     return { x0: x0, y0: y0, w: w, h: h, cx: cx, cy: cy, R: R, deg: deg, rad: rad, px: px, py: py, show: show };
@@ -12476,6 +12479,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     addCover: addCover,
     addTrigCircle: addTrigCircle,
     addRefCard: addRefCard,
+    turning: function(){ return directDrag && directDrag.kind === 'trig' ? directDrag.it : null; },
     previewRefCard: previewRefCard,
     addStamp: addStamp,
     ensurePlane: mb19EnsurePlane,
@@ -14968,6 +14972,9 @@ window.mb311RoomBoard={
   if(mbUnseen(cur.pts?.[0]||cur.a))return null;
   return {type:cur.type,color:cur.color,size:cur.size,dash:!!cur.dash,infinite:cur.infinite===true,pts:cur.pts||null,ref:cur.pts||cur,a:cur.a,b:cur.b,page:pi,zoom:viewZoom};
  },
+ // The trigonometric circle whose point this person is dragging, and the saved angle of any circle.
+ liveTurn(){const it=window.mb19?.turning?.();return it&&Number.isSafeInteger(it._id)&&!it.teacherOnly&&!mbUnseen({x:(it.a.x+it.b.x)/2,y:(it.a.y+it.b.y)/2})?{ref:it,item:it._id,deg:it.trigDeg,page:pi}:null},
+ turnOf(id){const it=pages.flat().find(o=>o._id===id&&o.kind==='trig-circle');return it?mbTurnedTo(it)??(Number(it.trigDeg)||0):null},
  liveText(){return mbLiveText()},
  textDone(){return mbTextDone},
  showLive(list){if(!list.length&&!mbRoomLive.length)return;mbRoomLive=list;if(!NOUI)mb995MotionDraw()},
