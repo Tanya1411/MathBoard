@@ -1,13 +1,14 @@
 // "Put the solution in order": every line follows from the one before it, and the order is checked as a whole.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {same,sides,root,holds} from './formula-value.mjs';
+import {same,sides,root,holds,solutions,agreeing} from './formula-value.mjs';
 const api=createRequire(import.meta.url)('../public/order-steps.js');
 
 assert.equal(new Set(api.exercises.map(e=>e.id)).size,api.exercises.length);
 for(const e of api.exercises){
  assert(e.rows.length>=3&&e.why&&e.ask&&e.topic&&new Set(e.rows).size===e.rows.length,e.id);
- if(e.equation){const x=root(e.rows.at(-1));assert(holds(e.given,x),e.id);for(const row of e.rows)assert(Math.abs(root(row)-x)<1e-6,e.id+' '+row)}
+ if(e.topic==='Квадратні рівняння'&&e.equation){assert(solutions(e.given,e.ask),e.id);for(const row of e.rows)assert(agreeing(e.given,row,e.ask),e.id+' '+row)}
+ else if(e.equation){const x=root(e.rows.at(-1));assert(holds(e.given,x),e.id);for(const row of e.rows)assert(Math.abs(root(row)-x)<1e-6,e.id+' '+row)}
  else for(const row of e.rows){const [empty,rest]=sides(row);assert.equal(empty,'');assert(same(e.given,rest),e.id+' '+row)}
  for(let i=0;i<30;i++){
   const mixed=api.shuffle(e.id);

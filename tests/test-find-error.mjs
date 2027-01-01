@@ -1,7 +1,7 @@
 // Every "find the mistake" exercise has exactly one mistake, in the line that it names.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {same,sides,root,holds as solves} from './formula-value.mjs';
+import {same,sides,root,holds as solves,solutions,agreeing} from './formula-value.mjs';
 const api=createRequire(import.meta.url)('../public/find-error.js');
 
 const near=(a,b)=>Math.abs(a-b)<1e-6*Math.max(1,Math.abs(a),Math.abs(b));
@@ -10,6 +10,11 @@ for(const e of api.exercises){
  assert(e.rows.length>=3&&e.why&&e.ask&&e.topic&&e.rows[e.bad-1]!==e.fix,e.id);
  const holds=text=>same(...sides(text)),tail=text=>{const [empty,rest]=sides(text);assert.equal(empty,'',e.id);return rest};
  if(e.separate){e.rows.forEach((row,i)=>assert.equal(holds(row),i+1!==e.bad,e.id+' '+row));assert(holds(e.fix),e.id);continue}
+ if(e.topic==='Квадратні рівняння'&&e.equation){
+  let before=e.given;assert(solutions(before,e.ask),e.id);
+  e.rows.forEach((row,i)=>{assert.equal(agreeing(before,row,e.ask),i+1!==e.bad,e.id+' '+row);before=row});
+  assert(agreeing(e.given,e.fix,e.ask),e.id+' fix');continue;
+ }
  const agree=e.equation?(a,b)=>near(root(a),root(b)):same,line=e.equation?String:tail;
  // An equation with x in a denominator or under a root is compared by the root of its right first line.
  const start=e.equation&&/[|√]/.test(e.given)?e.fix:e.given;if(start!==e.given)assert(solves(e.given,root(start)),e.id);
