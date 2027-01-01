@@ -381,6 +381,14 @@ window.mbLasting=Object.freeze({
  },
  // Who answered which exercise there: the first answers of each person, under the names they go by on that board.
  async answers(sid){const d=this.sid()===sid?auth():await openLasting(sid);return (await call('exercise-list',{room:d.room,token:d.token})).people},
+ // The same with the exercises of lessons put away: they still tell which topics are weak.
+ async work(sid){
+  const saved=await this.read(sid);if(!saved)return null;
+  try{
+   const d=this.sid()===sid?auth():await openLasting(sid),{exercises}=await call('archive-exercises',{room:d.room,token:d.token}),b=JSON.parse(saved.raw),here=new Set(b.pages.flat().map(o=>o._id));
+   b.pages.push(exercises.filter(o=>!here.has(o._id)));return {...saved,raw:JSON.stringify(b)};
+  }catch{return saved}
+ },
  // Files made from this board carry the same name.
  name:()=>inWorkspace()&&session?.role==='owner'&&session.permanent&&session.label||'',
  // bring: the storage key of the personal board whose pages join this one.
@@ -1016,7 +1024,7 @@ function renderTeacherAuth(){
  }).catch(e=>{teacherGsiHost=null;teacherGsiError=e.message;renderTeacherAuth()});
 }
 
-async function call(action,extra={}){const ep=endpoint();if(!ep)throw Error('Спільні дошки ще не налаштовано.');let r;const large=roomStore&&['board-write','image-put','work-photo-put'].includes(action),text=JSON.stringify({...extra,action});try{r=await fetch(ep+'/api/rooms'+(large?'/board/'+extra.room:''),{method:'POST',headers:{'Content-Type':large?'application/octet-stream':'application/json',...(['google-login','account-delete'].includes(action)?{'X-Requested-With':'MathBoard'}:{})},body:large?await squeeze(text):text,cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(large||['image-read','work-photo-read','lasting-handed-photo'].includes(action)?60000:action==='account-delete'?30000:15000)})}catch(e){if(action!=='teacher-login')throw e;throw Error(navigator.onLine===false?'Немає інтернет-з’єднання.':e.name==='TimeoutError'||e.name==='AbortError'?'Сервер входу не відповів вчасно. Повторіть спробу.':'Не вдалося з’єднатися із сервером входу MathBoard. Перевірте мережу або налаштування сервера.')} let d;try{d=await r.json()}catch{if(r.ok)throw Error('Сервер спільних дошок повернув некоректну відповідь.');d={};}if(!d||typeof d!=='object'||Array.isArray(d)){if(r.ok)throw Error('Сервер спільних дошок повернув некоректну відповідь.');d={};}if(!r.ok){const loginReason=action==='google-login'?({invalid_grant:'Google відхилив код входу. Повторіть вхід.',invalid_client:'Google не підтвердив налаштування OAuth-клієнта.',redirect_uri_mismatch:'Google відхилив адресу повернення до MathBoard.',unauthorized_client:'Google не дозволив цьому застосунку авторизацію.',invalid_scope:'Google відхилив запит дозволів.',access_denied:'Google не надав доступ.',invalid_request:'Google відхилив запит входу.',drive_scope_missing:'Не надано дозвіл Google Drive. Повторіть вхід і підтвердьте доступ.',identity_missing:'Google не повернув підтвердження особи.',identity_invalid:'Сервер не зміг перевірити особу Google.',identity_unavailable:'Перевірка особи Google тимчасово недоступна.',google_timeout:'Google не відповів вчасно.',google_network:'Не вдалося з’єднатися з Google.',google_redirect:'Google повернув неочікуване перенаправлення.',token_missing_access:'Google не повернув дозвіл доступу.',authorization_failed:'Сервер не завершив авторизацію.'})[d.reason]:null;const e=Error(loginReason?(loginReason+' ('+d.reason+')'):(({401:'Потрібно підтвердити Google-вхід. Увійдіть ще раз.',403:'Доступ відхилено. Перевірте запрошення.',410:'Дошку закрито або термін минув.',409:'Конфлікт ревізій або дія недоступна.',423:d.error==='Locked object'?'Об’єкт або його залежність заблоковано вчителем.':'Редагування заборонено вчителем.',413:d.error==='Image storage full'?'На дошці забагато фото. Видаліть непотрібні, щоб зберегти нові.':'Дошка заповнена. Видаліть непотрібні сторінки, щоб зберегти нові записи.',429:d.error==='LiveKit limit reached'?'Досягнуто ліміту групових відеодзвінків. Скористайтеся Google Meet.':d.error==='Teacher creation limit'?'Досягнуто погодинного ліміту створення дошок.':'Забагато запитів. Синхронізація повториться з паузою.',503:d.error==='Teacher sign-in not configured'?'Google-вхід викладача ще не налаштовано на сервері.':d.error==='Google verification unavailable'?'Google тимчасово недоступний. Повторіть вхід.':'Сервер тимчасово недоступний. Перевірте розгортання Worker.'})[r.status]||'Не вдалося виконати дію.'));e.code=r.status;if(r.status===413||/ limit( reached)?$/.test(d.error||''))e.limit=true;if(Array.isArray(d.missing))e.missing=d.missing;if(r.status===402){e.plan=d.plan;e.message=d.plan?window.mbLimits?.text(d.plan)||'Досягнуто ліміту вашого плану.':'Зараз це недоступно. Скажіть учителю.';if(d.plan)window.mbLimits?.refused(d.plan);}if(valid(d.room))e.room=d.room;if(r.status===401&&['create','create-task'].includes(action)){clearTeacherLogin();teacherGsiHost=null;renderTeacherAuth()}throw e}return d}
+async function call(action,extra={}){const ep=endpoint();if(!ep)throw Error('Спільні дошки ще не налаштовано.');let r;const large=roomStore&&['board-write','image-put','work-photo-put'].includes(action),text=JSON.stringify({...extra,action});try{r=await fetch(ep+'/api/rooms'+(large?'/board/'+extra.room:''),{method:'POST',headers:{'Content-Type':large?'application/octet-stream':'application/json',...(['google-login','account-delete'].includes(action)?{'X-Requested-With':'MathBoard'}:{})},body:large?await squeeze(text):text,cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(large||['image-read','work-photo-read','lasting-handed-photo'].includes(action)?60000:action==='account-delete'?30000:15000)})}catch(e){if(action!=='teacher-login')throw e;throw Error(navigator.onLine===false?'Немає інтернет-з’єднання.':e.name==='TimeoutError'||e.name==='AbortError'?'Сервер входу не відповів вчасно. Повторіть спробу.':'Не вдалося з’єднатися із сервером входу MathBoard. Перевірте мережу або налаштування сервера.')} let d;try{d=await r.json()}catch{if(r.ok)throw Error('Сервер спільних дошок повернув некоректну відповідь.');d={};}if(!d||typeof d!=='object'||Array.isArray(d)){if(r.ok)throw Error('Сервер спільних дошок повернув некоректну відповідь.');d={};}if(!r.ok){const loginReason=action==='google-login'?({invalid_grant:'Google відхилив код входу. Повторіть вхід.',invalid_client:'Google не підтвердив налаштування OAuth-клієнта.',redirect_uri_mismatch:'Google відхилив адресу повернення до MathBoard.',unauthorized_client:'Google не дозволив цьому застосунку авторизацію.',invalid_scope:'Google відхилив запит дозволів.',access_denied:'Google не надав доступ.',invalid_request:'Google відхилив запит входу.',drive_scope_missing:'Не надано дозвіл Google Drive. Повторіть вхід і підтвердьте доступ.',identity_missing:'Google не повернув підтвердження особи.',identity_invalid:'Сервер не зміг перевірити особу Google.',identity_unavailable:'Перевірка особи Google тимчасово недоступна.',google_timeout:'Google не відповів вчасно.',google_network:'Не вдалося з’єднатися з Google.',google_redirect:'Google повернув неочікуване перенаправлення.',token_missing_access:'Google не повернув дозвіл доступу.',authorization_failed:'Сервер не завершив авторизацію.'})[d.reason]:null;const e=Error(loginReason?(loginReason+' ('+d.reason+')'):(({401:'Потрібно підтвердити Google-вхід. Увійдіть ще раз.',403:'Доступ відхилено. Перевірте запрошення.',410:'Дошку закрито або термін минув.',409:'Конфлікт ревізій або дія недоступна.',423:d.error==='Locked object'?'Об’єкт або його залежність заблоковано вчителем.':'Редагування заборонено вчителем.',413:d.error==='Image storage full'?'На дошці забагато фото. Видаліть непотрібні, щоб зберегти нові.':'Дошка заповнена. Видаліть непотрібні сторінки, щоб зберегти нові записи.',429:d.error==='LiveKit limit reached'?'Досягнуто ліміту групових відеодзвінків. Скористайтеся Google Meet.':d.error==='Teacher creation limit'?'Досягнуто погодинного ліміту створення дошок.':'Забагато запитів. Синхронізація повториться з паузою.',503:d.error==='Teacher sign-in not configured'?'Google-вхід викладача ще не налаштовано на сервері.':d.error==='Google verification unavailable'?'Google тимчасово недоступний. Повторіть вхід.':'Сервер тимчасово недоступний. Перевірте розгортання Worker.'})[r.status]||'Не вдалося виконати дію.'));e.code=r.status;e.error=d.error;if(r.status===413||/ limit( reached)?$/.test(d.error||''))e.limit=true;if(Array.isArray(d.missing))e.missing=d.missing;if(r.status===402){e.plan=d.plan;e.message=d.plan?window.mbLimits?.text(d.plan)||'Досягнуто ліміту вашого плану.':'Зараз це недоступно. Скажіть учителю.';if(d.plan)window.mbLimits?.refused(d.plan);}if(valid(d.room))e.room=d.room;if(r.status===401&&['create','create-task'].includes(action)){clearTeacherLogin();teacherGsiHost=null;renderTeacherAuth()}throw e}return d}
 const auth=()=>({room:session.room,token:session.token});
 // Video receives only room-scoped results; the board access token remains in this closure.
 async function confirmRoomExit(message){
@@ -1589,7 +1597,7 @@ function paintHanded(){
   const b=document.createElement('button');b.type='button';b.textContent='✓ '+h.name+': домашнє здано'+(h.again?' ще раз':'')+(workPhotos.some(w=>w.key===h.key&&w.name===h.name)?' 📷':'');
   b.title='Перейти до домашнього: '+[h.work,h.title].filter(Boolean).join(' · ');
   b.onclick=async()=>{const target=session;b.disabled=true;
-   if(!window.mbShowWork?.(h.key))writeOwnerNote('Цього домашнього на дошці вже немає.');
+   if(!window.mbShowWork?.(h.key))writeOwnerNote('Цього домашнього на дошці вже немає. Можливо, урок у «Пройдених уроках».');
    try{const d=await call('work-seen',{...auth(),id:h.id});if(session===target){if(window.mbHomework?.grade)toGrade=[...toGrade.filter(x=>x.name!==h.name),{id:h.id,name:h.name,sid:h.sid}].slice(-3);statusSeq++;modeVersion++;receiveHanded(d);paintHanded()}}
    catch(e){if(e.code===404&&session===target)requestSync();b.disabled=false}};
   return b;
@@ -2616,6 +2624,46 @@ window.mbRoomReplay=Object.freeze({
  read:(id,part)=>call('replay-read',{...auth(),id,part}),
  remove:id=>call('replay-delete',{...auth(),id})
 });
+// Past lessons of a lasting board: put away to the room's archive and brought back, each in one step with the board.
+const archiveWords={'Linked pages':'Ця сторінка пов’язана з об’єктами іншої сторінки, тому прибрати її окремо не можна.','Lesson on board':'Цей урок уже є на дошці.','Lesson too large':'На дошці замало місця для цього уроку. Спершу приберіть інший.','Archive full':'Архів заповнено. Збережіть старі уроки у файл і видаліть їх з архіву.','Lesson unavailable':'Цього уроку в архіві вже немає.','Invalid room request':'Архів ще не працює на сервері. Спробуйте за кілька хвилин.'};
+async function archiveCall(action,extra={}){try{return noteStore(await call(action,{...auth(),...extra}))}catch(e){if(archiveWords[e.error])e.message=archiveWords[e.error];throw e}}
+const archivePages=raw=>{const d=JSON.parse(raw);return d.pages.map((page,i)=>({key:page[0]?._id||0,page,meta:d.lessonV4?.pages?.[i]||{}}))};
+async function archiveMove(action,extra){
+ const old=session,until=Date.now()+20000;let wait=0;
+ for(;;){
+  if(session!==old||!inWorkspace()||stopped||conflicted)throw Error('Спочатку відновіть зв’язок зі спільною дошкою.');
+  if(Date.now()>until)throw Error('Останні записи ще не збереглися. Завершіть редагування й спробуйте ще раз.');
+  // A full board cannot save the newest lines until a lesson leaves it, so there they wait on this device.
+  if(syncBusy||!roomIdle()||baseline===null||revision<=wait||canonical(boardNow())!==baseline&&!boardFull){requestSync();await new Promise(r=>setTimeout(r,150));continue}
+  const known=baseline;syncBusy=true;
+  try{
+   const d=await archiveCall(action,{base:revision,packed:true,...extra(known)});if(session!==old)return null;
+   statusSeq++;modeVersion++;updatePolicy(d);
+   for(let i=0;!roomIdle()&&i<30;i++)await new Promise(r=>setTimeout(r,100));
+   if(session===old&&roomIdle())finishMerged(known,d.raw,d.revision);
+   return d;
+  }catch(e){if(e.error!=='Revision conflict')throw e;wait=revision}
+  finally{syncBusy=false;scheduleSync(100)}
+ }
+}
+window.mbRoomArchive=Object.freeze({
+ available:()=>session?.role==='owner'&&!!session.permanent&&inWorkspace()&&!stopped,
+ board(){
+  if(baseline===null)return null;const bytes=v=>new Blob([typeof v==='string'?v:JSON.stringify(v)]).size;
+  return {used:bytes(canonical(boardNow())),limit:roomStore?.board||2*1024*1024,pages:archivePages(baseline).map(({key,page,meta},i)=>{
+   const title=meta.title||'Сторінка '+(i+1);return {key,title,size:bytes(page),closed:meta.access==='closed',waiting:!!handed?.some(h=>h.title===title||h.work===title)}})};
+ },
+ list:async()=>(await archiveCall('archive-list')).lessons,
+ read:id=>archiveCall('archive-read',{id}),
+ remove:id=>archiveCall('archive-delete',{id}),
+ put:keys=>archiveMove('archive-put',known=>{
+  const saved=archivePages(known),here=archivePages(canonical(boardNow())),pages=keys.map(key=>saved.findIndex(p=>p.key===key));
+  if(pages.includes(-1))throw Error('Сторінки на дошці змінилися. Оберіть урок ще раз.');
+  if(pages.some(i=>JSON.stringify(saved[i].page)!==JSON.stringify(here.find(p=>p.key===saved[i].key)?.page)))throw Error('На цій сторінці є записи, які ще не збереглися, бо дошка заповнена. Спершу приберіть інший урок.');
+  return {pages};
+ }),
+ async restore(id){const d=await archiveMove('archive-restore',()=>({id}));if(d&&revision===d.revision)bridge().goPage(d.page)}
+});
 function heldByTeacher(){return roomMode==='demo'&&!roamAllowed}
 function boardPlace(){return {page:bridge().cursorView().page,view:currentBoardView(),size:bridge().screenSize?.()}}
 // A pupil who may write turns pages and zooms freely; that is noticed by the place and not by every possible gesture.
@@ -2733,7 +2781,7 @@ try{if(startCopy&&bridge())startPages=pagesOf(bridge().read())}catch{}
 async function matchesStart(stamp){
  try{return !!startPages&&startPages===pagesOf(bridge().read())&&stamp===await snapshotFingerprint(canonical(startCopy))}catch{return false}
 }
-function checked(raw,limit=roomStore&&inWorkspace()?roomStore.board:maxBoard){window.mb78CloudBoard.validate(raw);const out=canonical(raw);if(new Blob([out]).size>limit)throw Error(limit===maxBoard?'Урок перевищує 512 КіБ. Збережіть JSON локально.':'Дошка заповнена. Видаліть непотрібні сторінки, щоб зберегти нові записи.');return out}
+function checked(raw,limit=roomStore&&inWorkspace()?roomStore.board:maxBoard){window.mb78CloudBoard.validate(raw);const out=canonical(raw);if(new Blob([out]).size>limit)throw limit===maxBoard?Error('Урок перевищує 512 КіБ. Збережіть JSON локально.'):Object.assign(Error('Дошка заповнена. Видаліть непотрібні сторінки, щоб зберегти нові записи.'),{code:413});return out}
 // A pupil whose board differs from the room's would write into nothing, so the board stops them and says why.
 // The permanent boards this browser has opened as a teacher: the address alone does not tell which pupil a board belongs to.
 const ownKey='mb-own-lasting-v1';
@@ -2759,7 +2807,7 @@ function paintStopped(){
  const say=make('p',lost?'Цю вкладку від’єднано від спільної дошки. Те, що ви тут змінюєте, бачите лише ви.':owner?'На цьому пристрої дошка відрізняється від спільної. Нові записи не зберігаються, і учні їх не бачать.':'На цьому пристрої дошка відрізняється від дошки вчителя, тому писати поки не можна.');
  if(kind==='full'){
   say.textContent=owner?boardFull:'Дошка заповнена, тому нові записи не зберігаються. Скажіть про це вчителю.';
-  stoppedBox.append(say);if(owner)window.mbSupport?.offer(stoppedBox,boardFull);
+  stoppedBox.append(say);if(owner&&window.mbLessonArchive?.available()){const tidy=make('button','Прибрати пройдені уроки');tidy.type='button';tidy.onclick=()=>window.mbLessonArchive.open();stoppedBox.append(tidy)}if(owner)window.mbSupport?.offer(stoppedBox,boardFull);
   document.getElementById('wrap').append(stoppedBox);return;
  }
  const update=make('button',lost?'Повернутися на дошку':owner?'Відкрити спільну дошку':'Відкрити дошку вчителя'),keep=make('button','Зберегти мою копію у файл');
@@ -2894,8 +2942,24 @@ function alignPages(b,l,r){
  while(b.pages.length<longer.pages.length){b.pages.push([]);other.pages.push([])}
  return true;
 }
+// The teacher may put a past lesson away or bring it back while somebody writes on another page. The same step is taken in
+// the base and in this side's copy, so it is no conflict. A page that this side has changed as well is never dropped: that is a conflict, null.
+function followPages(b,l,r){
+ const at=(page,d)=>{const ids=new Set(page.map(o=>o._id));return d.pages.findIndex(p=>p.some(o=>ids.has(o._id)))},plan=d=>d.lessonV4?.pages;
+ const kept=()=>b.pages.every((page,i)=>!page.length||at(page,r)===i);
+ if(b.pages.length<=r.pages.length&&b.pages.every((page,i)=>!page.length||[i,-1].includes(at(page,r))))return false;
+ if([b,l,r].some(d=>!Array.isArray(plan(d))||plan(d).length!==d.pages.length)||b.pages.length!==l.pages.length||!b.pages.every((page,i)=>!page.length||at(page,l)===i))return false;
+ for(let i=b.pages.length-1;i>=0;i--)if(b.pages[i].length&&at(b.pages[i],r)<0){
+  if(!same(b.pages[i],l.pages[i]))return null;
+  for(const d of [b,l]){d.pages.splice(i,1);plan(d).splice(i,1)}
+ }
+ r.pages.forEach((page,i)=>{if(page.length&&i<=b.pages.length&&at(page,b)<0&&b.pages.length<r.pages.length&&at(page,l)<0)for(const d of [b,l]){d.pages.splice(i,0,structuredClone(page));plan(d).splice(i,0,structuredClone(plan(r)[i]))}});
+ return b.pages.length===r.pages.length&&kept()||null;
+}
 function mergeBoards(base,local,remote){
  const b=JSON.parse(base),l=JSON.parse(local),r=JSON.parse(remote);
+ const followed=followPages(b,l,r);if(followed===null)return null;
+ if(followed){base=JSON.stringify(b);local=JSON.stringify(l)}
  if(!alignPages(b,l,r))return null;
  const meta=d=>Object.fromEntries(Object.entries(d).filter(([k])=>k!=='pages'&&k!=='pi'&&k!=='imgs'));
  // The lesson plan may change on one side, or in the same way on both.
@@ -2923,7 +2987,8 @@ function finishMerged(raw,remote,rev){
  if(current===raw||current===server)return accept(server,rev);
  const merged=roomRebase(raw,current,server);
  if(!merged)return false;
- if(!putFromRoom(checked(merged),server,()=>{baseline=server}))return false;
+ // Lines that do not fit yet stay here; the next writing tells whether there is room.
+ if(!putFromRoom(checked(merged,Infinity),server,()=>{baseline=server}))return false;
  revision=rev;settleInk();lastSent=null;conflicted=false;pushPending=true;
  paintSync('Очікують збереження локальні зміни.');return true;
 }
@@ -2949,7 +3014,7 @@ async function tick(){if(syncBusy||stopped||!inWorkspace())return;syncBusy=true;
   if(!roomIdle()){blocked=true;return;}
  }
  const initialLocal=baseline===null&&idle?canonical(bridge().read()):null;
- if(idle&&baseline!==null){const current=canonical(boardNow());pumpText();if(current===baseline&&!ink&&!typed&&!turn)announceInk(inkDone,revision);if(canWriteFirst({baseline,canEdit,mode:roomMode,conflicted,lastSent,local:current})){if(!await writeLocal(current,old))return;if(!roomIdle()||canonical(boardNow())!==baseline){pushPending=true;paintSync('Очікують збереження локальні зміни.');}else{paintSync('Синхронізовано · версія '+revision);if(sharedView)pushPending=true}renderLocks();return;}}
+ if(idle&&baseline!==null){const current=canonical(boardNow());pumpText();if(current===baseline&&!ink&&!typed&&!turn)announceInk(inkDone,revision);if(!boardFull&&canWriteFirst({baseline,canEdit,mode:roomMode,conflicted,lastSent,local:current})){if(!await writeLocal(current,old))return;if(!roomIdle()||canonical(boardNow())!==baseline){pushPending=true;paintSync('Очікують збереження локальні зміни.');}else{paintSync('Синхронізовано · версія '+revision);if(sharedView)pushPending=true}renderLocks();return;}}
  const readModeVersion=modeVersion;
  const d=noteStore(await call('board-read',{...auth(),known:baseline===null?undefined:revision,packed:true}));if(old!==session||!inWorkspace())return;
  if(modeVersion!==readModeVersion){pushPending=true;return;}updatePolicy(d);if(!roomIdle()||(baseline===null&&initialLocal===null)){blocked=canEdit;return;}
@@ -2970,7 +3035,7 @@ async function tick(){if(syncBusy||stopped||!inWorkspace())return;syncBusy=true;
  }
  if(conflicted)return;
  let local=canonical(boardNow());
- if(d.revision!==revision){if(!d.raw)throw Error('Не отримано дошку вчителя. Спробуйте ще раз.');const remote=checked(d.raw);if(local===remote){revision=d.revision;baseline=local;lastSent=null;}else if(lastSent&&remote===lastSent){revision=d.revision;baseline=lastSent;lastSent=null;}else if(local!==baseline){/* keep original base; server may merge independent changes */}else{if(!accept(remote,d.revision))return;local=baseline;}}
+ if(d.revision!==revision){if(!d.raw)throw Error('Не отримано дошку вчителя. Спробуйте ще раз.');const remote=checked(d.raw);if(local===remote){revision=d.revision;baseline=local;lastSent=null;}else if(lastSent&&remote===lastSent){revision=d.revision;baseline=lastSent;lastSent=null;}else if(local!==baseline){/* keep original base; server may merge independent changes */if(boardFull&&finishMerged(baseline,remote,d.revision))local=canonical(boardNow())}else{if(!accept(remote,d.revision))return;local=baseline;}}
  if(local!==baseline&&!canEdit){conflict('Редагування вимкнено. Локальні зміни збережено.');return;}
  if(local!==baseline&&!await writeLocal(local,old))return;
  if(sharedView&&baseline!==null&&!conflicted&&bridge().idle()){

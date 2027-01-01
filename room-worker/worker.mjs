@@ -12,6 +12,7 @@ import {closedPages,veil,unveil,hiddenFrom,lockedObjects,exercisesAnswered} from
 import {exercisesNoted,exerciseList,exercisesForget} from './exercises.mjs';
 import {WORK_ACTIONS,PHOTO_ACTIONS,workPhoto,handedView,handedChange,handedEdited,handedForget,handedFollow} from './handed.mjs';
 import {CARD_ACTIONS,cardsBodyLimit,cardsRequest,cardsStorage,cardsWipe} from './cards.mjs';
+import {ARCHIVE_ACTIONS,archiveRead,archivePut,archiveRestore,archiveLate,archivePhotos} from './archive.mjs';
 import {POLL_ACTIONS,pollView,pollChange} from './poll.mjs';
 // MathBoard room service. Google ID tokens accepted only at teacher-login; Drive tokens never accepted.
 // Published snapshots and task copies still travel whole, in one JSON body.
@@ -290,8 +291,24 @@ function alignPages(b,l,r){
  while(b.pages.length<longer.pages.length){b.pages.push([]);other.pages.push([])}
  return true;
 }
+// The teacher may put a past lesson away or bring it back while somebody writes on another page. The same step is taken in
+// the base and in this side's copy, so it is no conflict. A page that this side has changed as well is never dropped: that is a conflict, null.
+function followPages(b,l,r){
+ const at=(page,d)=>{const ids=new Set(page.map(o=>o._id));return d.pages.findIndex(p=>p.some(o=>ids.has(o._id)))},plan=d=>d.lessonV4?.pages;
+ const kept=()=>b.pages.every((page,i)=>!page.length||at(page,r)===i);
+ if(b.pages.length<=r.pages.length&&b.pages.every((page,i)=>!page.length||[i,-1].includes(at(page,r))))return false;
+ if([b,l,r].some(d=>!Array.isArray(plan(d))||plan(d).length!==d.pages.length)||b.pages.length!==l.pages.length||!b.pages.every((page,i)=>!page.length||at(page,l)===i))return false;
+ for(let i=b.pages.length-1;i>=0;i--)if(b.pages[i].length&&at(b.pages[i],r)<0){
+  if(!same(b.pages[i],l.pages[i]))return null;
+  for(const d of [b,l]){d.pages.splice(i,1);plan(d).splice(i,1)}
+ }
+ r.pages.forEach((page,i)=>{if(page.length&&i<=b.pages.length&&at(page,b)<0&&b.pages.length<r.pages.length&&at(page,l)<0)for(const d of [b,l]){d.pages.splice(i,0,structuredClone(page));plan(d).splice(i,0,structuredClone(plan(r)[i]))}});
+ return b.pages.length===r.pages.length&&kept()||null;
+}
 export function mergeBoards(base,local,remote){
  const b=JSON.parse(base),l=JSON.parse(local),r=JSON.parse(remote);
+ const followed=followPages(b,l,r);if(followed===null)return null;
+ if(followed){base=JSON.stringify(b);local=JSON.stringify(l)}
  if(!alignPages(b,l,r))return null;
  const meta=d=>Object.fromEntries(Object.entries(d).filter(([k])=>k!=='pages'&&k!=='pi'&&k!=='imgs'));
  // The lesson plan may change on one side, or in the same way on both.
@@ -386,8 +403,8 @@ export default {async fetch(req,env){
     if(denied)res=denied;
     else if(d.action==='create-task'&&(!['group','individual'].includes(d.kind)||typeof d.raw!=='string'||size(d.raw)>MAX_SNAPSHOT))res=err('Invalid task',400);
     else {const id=random();res=await env.ROOMS.get(env.ROOMS.idFromName(id)).fetch('https://room.internal/create',{method:'POST',body:JSON.stringify({id,teacher:await teacherIdentity(d.teacherToken,sessionSecret(env)),...(d.action==='create-task'?{kind:d.kind,raw:d.raw}:d.mode==='demo'?{mode:'demo'}:{})})})}
-   }else if(!valid(d.room)||!['join','status','alias-set','edit-request','hand-set','leave','close','rotate','board-read','board-write','image-read',...REPLAY_ACTIONS,...POLL_ACTIONS,...WORK_ACTIONS,'work-photo-read','work-photo-delete','socket-ticket','role-set','pending-reject','person-remove','exercise-list','mode-set','roam-set','lock-set','history-list','history-restore','page-set','task-submit','task-return','feedback-list','feedback-add','feedback-reply','feedback-resolve','feedback-delete','video-state','video-start','video-stop','video-admit','video-token','video-direct','video-ask',...CALL_ACTIONS].includes(d.action))res=err('Invalid room request');
-   else res=await env.ROOMS.get(env.ROOMS.idFromName(d.room)).fetch('https://room.internal/'+d.action,{method:'POST',body:JSON.stringify({token:d.token,...(d.action==='board-read'?{known:d.known,packed:d.packed===true}:d.action==='image-read'?{ref:d.ref}:PHOTO_ACTIONS.includes(d.action)?{photo:d.photo}:REPLAY_ACTIONS.includes(d.action)?{id:d.id,part:d.part}:WORK_ACTIONS.includes(d.action)?{key:d.key,id:d.id}:POLL_ACTIONS.includes(d.action)?{id:d.id,size:d.size,answer:d.answer,right:d.right}:d.action==='board-write'?{base:d.base,raw:d.raw,merge:d.merge===true,packed:d.packed===true,presenterPage:d.presenterPage,view:d.view}:d.action==='alias-set'||d.action==='edit-request'?{id:d.id,alias:d.alias,requested:d.requested}:d.action==='role-set'?{id:d.id,role:d.role,writeNow:d.writeNow===true}:['pending-reject','person-remove'].includes(d.action)?{id:d.id}:d.action==='hand-set'?{id:d.id,raised:d.raised}:d.action==='mode-set'?{mode:d.mode}:d.action==='roam-set'?{allowed:d.allowed}:d.action==='lock-set'?{id:d.id,locked:d.locked,base:d.base}:d.action==='history-restore'?{base:d.base,revision:d.revision,packed:d.packed===true}:d.action==='page-set'?{base:d.base,page:d.page,view:d.view,by:d.by}:['task-submit','task-return'].includes(d.action)?{base:d.base}:d.action==='feedback-add'?{base:d.base,id:d.id,text:d.text}:d.action==='feedback-reply'?{thread:d.thread,text:d.text}:d.action==='feedback-resolve'?{thread:d.thread,resolved:d.resolved}:d.action==='feedback-delete'?{thread:d.thread}:d.action==='video-admit'?{id:d.id,allowed:d.allowed,generation:d.generation}:['video-stop','video-token','video-ask'].includes(d.action)?{generation:d.generation}:CALL_ACTIONS.includes(d.action)?callFields(d.action,d):d.action==='video-direct'?directFields(d):d.action==='video-start'?{provider:d.provider,direct:d.direct,admit:d.admit}:d.action==='video-state'?{attempt:d.attempt,received:d.received}:{})})});
+   }else if(!valid(d.room)||!['join','status','alias-set','edit-request','hand-set','leave','close','rotate','board-read','board-write','image-read',...REPLAY_ACTIONS,...ARCHIVE_ACTIONS,...POLL_ACTIONS,...WORK_ACTIONS,'work-photo-read','work-photo-delete','socket-ticket','role-set','pending-reject','person-remove','exercise-list','mode-set','roam-set','lock-set','history-list','history-restore','page-set','task-submit','task-return','feedback-list','feedback-add','feedback-reply','feedback-resolve','feedback-delete','video-state','video-start','video-stop','video-admit','video-token','video-direct','video-ask',...CALL_ACTIONS].includes(d.action))res=err('Invalid room request');
+   else res=await env.ROOMS.get(env.ROOMS.idFromName(d.room)).fetch('https://room.internal/'+d.action,{method:'POST',body:JSON.stringify({token:d.token,...(d.action==='board-read'?{known:d.known,packed:d.packed===true}:d.action==='image-read'?{ref:d.ref}:PHOTO_ACTIONS.includes(d.action)?{photo:d.photo}:REPLAY_ACTIONS.includes(d.action)?{id:d.id,part:d.part}:ARCHIVE_ACTIONS.includes(d.action)?{id:d.id,base:d.base,pages:d.pages,packed:d.packed===true}:WORK_ACTIONS.includes(d.action)?{key:d.key,id:d.id}:POLL_ACTIONS.includes(d.action)?{id:d.id,size:d.size,answer:d.answer,right:d.right}:d.action==='board-write'?{base:d.base,raw:d.raw,merge:d.merge===true,packed:d.packed===true,presenterPage:d.presenterPage,view:d.view}:d.action==='alias-set'||d.action==='edit-request'?{id:d.id,alias:d.alias,requested:d.requested}:d.action==='role-set'?{id:d.id,role:d.role,writeNow:d.writeNow===true}:['pending-reject','person-remove'].includes(d.action)?{id:d.id}:d.action==='hand-set'?{id:d.id,raised:d.raised}:d.action==='mode-set'?{mode:d.mode}:d.action==='roam-set'?{allowed:d.allowed}:d.action==='lock-set'?{id:d.id,locked:d.locked,base:d.base}:d.action==='history-restore'?{base:d.base,revision:d.revision,packed:d.packed===true}:d.action==='page-set'?{base:d.base,page:d.page,view:d.view,by:d.by}:['task-submit','task-return'].includes(d.action)?{base:d.base}:d.action==='feedback-add'?{base:d.base,id:d.id,text:d.text}:d.action==='feedback-reply'?{thread:d.thread,text:d.text}:d.action==='feedback-resolve'?{thread:d.thread,resolved:d.resolved}:d.action==='feedback-delete'?{thread:d.thread}:d.action==='video-admit'?{id:d.id,allowed:d.allowed,generation:d.generation}:['video-stop','video-token','video-ask'].includes(d.action)?{generation:d.generation}:CALL_ACTIONS.includes(d.action)?callFields(d.action,d):d.action==='video-direct'?directFields(d):d.action==='video-start'?{provider:d.provider,direct:d.direct,admit:d.admit}:d.action==='video-state'?{attempt:d.attempt,received:d.received}:{})})});
    if(WORK_ACTIONS.includes(d.action)&&res.ok)res=await handedFollow(env,await res.json(),(id,action,data)=>roomInternal(env,id,action,data));
    // A lasting link is also kept in the teacher's list, so it is replaced there and not by the room.
    if(d.action==='rotate'&&res.ok){const answer=await res.json();res=answer.lasting?await lastingRenew(answer.lasting.subject,answer.lasting.sid,lastingTools(env)):json(answer);}
@@ -427,7 +444,7 @@ function inkTurn(d){
  return {n:d.n,page:d.page,item:d.item,deg:d.deg};
 }
 export class Room {
- constructor(ctx,env){this.ctx=ctx;this.env=env;this.storage=ctx.storage;this.replays=new ReplayStore(ctx.storage,{squeeze,expand});this.boards=new BoardStore(ctx.storage,()=>this.replays.photos());this.requestBudget=new Map();this.codeBudget={at:0,count:0}}
+ constructor(ctx,env){this.ctx=ctx;this.env=env;this.storage=ctx.storage;this.replays=new ReplayStore(ctx.storage,{squeeze,expand});this.boards=new BoardStore(ctx.storage,()=>this.replays.photos(),()=>archivePhotos(ctx.storage));this.requestBudget=new Map();this.codeBudget={at:0,count:0}}
  async saveBoard(board,raw,s,member,now,kind,puts={}){
   await this.boards.spill(puts);
   const old=board.revision&&s.permanent?await this.boards.content(board):null,gone=[];
@@ -857,6 +874,19 @@ export class Room {
    const prior=(board.history||[]).find(x=>x.revision===d.revision);if(!prior)return err('Version unavailable',409);
    const raw=await this.boards.content(board,prior.revision);if((s.locks||[]).length){const map=objectMap(raw);s.locks=s.locks.filter(id=>map.has(id));}delete s.presenterView;s.presenterPage=Math.min(s.presenterPage||0,prior.pages-1);member.seen=now;const next=await this.saveBoard(board,raw,s,member,now,'restore');this.broadcast({type:'revision',revision:next.revision});return json({revision:next.revision,raw:await answer(raw),...policy(s,member)});
   }
+  // Past lessons: put away from the board and brought back. The board and the archive change in one write.
+  if(ARCHIVE_ACTIONS.includes(action)){
+   if(member.role!=='owner')return err('Owner only',403);
+   if(!s.permanent)return err('Not a lasting board',409);
+   if(!['archive-put','archive-restore'].includes(action))return archiveRead(this.storage,action,d);
+   const board=await this.boards.read();if(!board.revision||d.base!==board.revision)return err('Revision conflict',409);
+   const done=await(action==='archive-put'?archivePut:archiveRestore)(this.storage,s,d,await this.boards.content(board),{now,random,revision:board.revision});if(done.error)return done.error;
+   if(tooLarge(done.raw))return err('Lesson too large',413);
+   try{validateBoard(done.raw)}catch{return err('Linked pages',422)}
+   done.settle();member.seen=now;
+   const next=await this.saveBoard(board,done.raw,s,member,now,'archive',done.puts);if(done.gone)await this.storage.delete(done.gone);
+   this.broadcast({type:'revision',revision:next.revision});return json({revision:next.revision,raw:await answer(done.raw),...(done.page===undefined?{}:{page:done.page}),...policy(s,member)});
+  }
   if(action==='image-read'){const data=await this.boards.image(d.ref);return data?json({data}):err('Image unavailable',404);}
   if(REPLAY_ACTIONS.includes(action)){
    const every=await this.replays.list(s),whole=every.length<2||await this.allReplays(s,now);
@@ -898,7 +928,12 @@ export class Room {
    let base=current;
    if(d.base!==board.revision){if(d.base<(board.mergeFloor||0))return err('Revision conflict',409);const prior=(board.history||[]).find(x=>x.revision===d.base);if(!prior)return err('Revision conflict',409);base=await this.boards.content(board,prior.revision);}
    if(member.role!=='owner'){raw=unveil(sent,base);if(raw===null)return err('Closed page',423);if(raw!==sent&&tooLarge(raw))return err('Lesson too large',413);try{validateBoard(raw)}catch{return err('Closed page',423)}}
-   if(d.base!==board.revision){raw=mergeBoards(base,raw,current);if(raw===null)return err('Revision conflict',409);merged=true;}
+   if(d.base!==board.revision){
+    if(s.permanent){
+     raw=await archiveLate(this.storage,d.base,base,raw,{merge:mergeBoards,intact:(a,b,locks)=>{if(member.role==='owner')return true;const answered=new Set(exercisesAnswered(a,b));return locksIntact(a,b,[...locks,...lockedObjects(a).filter(id=>!answered.has(id))])}});
+     if(raw===null)return err('Revision conflict',409);
+    }
+    raw=mergeBoards(base,raw,current);if(raw===null)return err('Revision conflict',409);merged=true;}
    if(member.role!=='owner'){const answered=new Set(exercisesAnswered(current,raw));if(!locksIntact(current,raw,[...(s.locks||[]),...lockedObjects(current).filter(id=>!answered.has(id))]))return err('Locked object',423)}
    if(member.role==='owner'&&(s.locks||[]).length){const map=objectMap(raw);s.locks=s.locks.filter(id=>map.has(id));}
    if(raw===current)return json({revision:board.revision,...(merged?{raw:await answer(raw),merged}: {})});
