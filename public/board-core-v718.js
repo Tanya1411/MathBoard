@@ -12133,6 +12133,8 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     commitHist();
     // The answer stays when only the words around the same lines are new.
     if (was !== kind || JSON.stringify([old.given, old.rows, old.bad]) !== JSON.stringify([task.given, task.rows, task.bad])) {
+      // A new number: answers that the room has noted for the old lines do not count for the new ones (room-worker/exercises.mjs).
+      if (now._id) now._id = mbRoomNextId();
       for (var key of ['orderTask', 'orderRows', 'orderChecked', 'orderTouched', 'orderMissed', 'errorTask', 'errorPicks']) delete now[key];
       if (kind === 'order') Object.assign(now, { kind: 'order-steps', orderRows: window.mbOrderSteps.shuffle(task), orderChecked: false, layerName: 'Склади розв’язок' });
       else Object.assign(now, { kind: 'find-error', errorPicks: [], layerName: 'Знайди помилку' });
