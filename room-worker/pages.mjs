@@ -14,7 +14,7 @@ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 export const closedPages=d=>d.pages.flatMap((_,i)=>isClosed(d,i)?[i]:[]);
 export const hasTeacherOnly=d=>d.pages.some(page=>page.some(o=>o.teacherOnly));
 
-function links(object){
+export function links(object){
  const out=[],stack=[object];
  while(stack.length){
   const v=stack.pop();if(!v||typeof v!=='object')continue;

@@ -523,6 +523,10 @@ function paintMenu(){
    const clear=$('button',{type:'button',textContent:'Очистити роботу учня'});clear.dataset.all='';clear.dataset.clear='';
    clear.onclick=async()=>{if(await api.clearPupilWork())window.mbRoomTouch?.()};menu.append(clear);
   }
+  if(page.objects&&window.mbLessonArchive?.available()){
+   const away=$('button',{type:'button',textContent:'Прибрати пройдений урок'});away.dataset.all='';away.dataset.away='';
+   away.onclick=()=>{closeMenu();void window.mbLessonArchive.putOpen()};menu.append(away);
+  }
   menu.append(document.createElement('hr'));
  }
  const rows=$('div',{className:'list'},...blocks.map((b,k)=>blockRow(b,k,owner,i,blocks.length>1)));
