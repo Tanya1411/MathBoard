@@ -5,8 +5,20 @@ import {value} from './formula-value.mjs';
 import {cardsBodyLimit} from '../room-worker/cards.mjs';
 const {decks,fresh,clean,next,answer,learned,restart,pack,adopt,merge,records,overview}=createRequire(import.meta.url)('../public/flash-cards.js');
 const everything=Object.values(decks).flatMap(d=>[...d.direct,...d.reverse]);
-for(const card of everything)assert(Math.abs(value(card.front)-value(card.back))<1e-9*Math.abs(value(card.back)),card.id);
-assert.deepEqual(Object.values(decks).map(d=>[d.direct.length,d.reverse.length]),[[7,7],[8,7],[8,6],[8,6]]);
+const quadratics=new Set(Object.values(decks.quadratics).flat());
+for(const card of everything)if(!quadratics.has(card))assert(Math.abs(value(card.front)-value(card.back))<1e-9*Math.abs(value(card.back)),card.id);
+assert.deepEqual(Object.values(decks).map(d=>[d.direct.length,d.reverse.length]),[[7,7],[8,7],[8,6],[8,6],[8,6]]);
+// The letters of a quadratic equation depend on each other: a and the roots are chosen, b, c and D follow.
+for(const [a,p,q] of [[1,2,5],[1,-7,4],[1,-3,-3],[2,-1.5,4],[-3,2,-5],[5,.4,.4]]){
+ const b=-a*(p+q),c=a*p*q,D=b*b-4*a*c,near=(x,y)=>Math.abs(x-y)<1e-6;let checked=0;
+ for(const {id,name,front,back} of decks.quadratics.direct){
+  if(/a = 1/.test(name)&&a!==1||/D > 0/.test(name)&&D<1e-6||/D = 0/.test(name)&&D>1e-6)continue;checked++;
+  const of=(text,sign='+',x=1.3)=>value(text.replace('±',sign).replace(/₁/g,'1').replace(/₂/g,'2').replace(/x1/g,'p').replace(/x2/g,'q').replace(/D/g,'d'),0,{a,b,c,d:Math.max(0,D),x,p,q});
+  if(front!=='x'){assert(near(of(front),of(back)),id);assert(near(of(front,'+',-4),of(back,'+',-4)),id);continue}
+  const found=['+','−'].map(sign=>of(back,sign)).sort((x,y)=>x-y);assert(near(found[0],Math.min(p,q))&&near(found[1],Math.max(p,q)),id);
+ }
+ assert.equal(checked,a===1?7:5);
+}
 // The root of a square is the modulus also for a negative number, and the warning on the card is right.
 assert.equal(value('√(a^2)',-5),value('|a|',-5));assert(value('a',-5)<0);assert.notEqual(value('√(a+b)'),value('√a+√b'));
 // The full progress of a pupil fits into one request.

@@ -34,7 +34,7 @@ export async function archiveRead(storage,action,d){
  // For the warm-up: mistakes in a lesson that was put away still count.
  if(action==='archive-exercises')return json({exercises:Object.values(await workOf(storage)).flat()});
  const row=rows.find(r=>r.id===d.id);if(!row)return err('Lesson unavailable',404);
- if(action==='archive-read')return json({title:row.title,raw:await expand(await storage.get(key(row.id)),Infinity)});
+ if(action==='archive-read')return json({title:row.title,after:row.after,raw:await expand(await storage.get(key(row.id)),Infinity)});
  const work=await workOf(storage);delete work[row.id];
  await storage.put({[LIST]:rows.filter(r=>r!==row),[WORK]:work});await storage.delete(key(row.id));
  return json({deleted:true});

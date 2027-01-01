@@ -59,7 +59,7 @@ async function putAway(keys){
  const pages=room().board()?.pages.filter(p=>keys.includes(p.key))||[];if(!pages.length)return false;
  const waiting=pages.filter(p=>p.waiting).map(p=>'«'+p.title+'»');
  const ask=(pages.length>1?'Прибрати уроки ('+pages.length+') з дошки?':'Прибрати з дошки «'+pages[0].title+'»?')+' Усі записи збережуться, урок можна повернути. Учень його не бачитиме, доки ви не повернете.'
-  +(waiting.length?'\n\nУчень здав домашнє, яке ви ще не переглянули: '+waiting.join(', ')+'.':'')+'\n\nЯкщо готуєте підсумок батькам про цей урок, спершу надішліть його.';
+  +(waiting.length?'\n\nУчень здав домашнє, яке ви ще не переглянули: '+waiting.join(', ')+'.':'');
  if(!await root.mbDialogs.confirm(ask,{no:'Скасувати',yes:'Прибрати'}))return false;
  await room().put(keys);return pages;
 }
