@@ -156,24 +156,59 @@ async function grade({id='',name='',sid=''}={}){
 // A pupil signs homework with any name, so the teacher says once whose results belong to a permanent board.
 const WARM='mb-warmup-pupils-v1',ALONE='*';
 const warmMemory=()=>{try{return JSON.parse(localStorage.getItem(WARM))||{}}catch{return {}}};
-// «Знайди помилку» and «Склади розв’язок» on the pupil's own permanent board, whichever board is open now.
-// On the board of a group nobody knows whose answers these are.
-async function exercisesOf(name){
- const same=v=>v.trim().toLocaleLowerCase('uk'),list=window.mbStudents?.pupils?.()||[],named=list.filter(s=>same(s.name)===same(name)),here=window.mbLasting?.sid?.()||'';
+const plainName=v=>v.trim().toLocaleLowerCase('uk');
+// The board of a group: whose answers are there, and what they say about each pupil by name.
+// Without the board the other results are still worth a warm-up, so a failure gives nothing.
+async function groupBoard(sid){
+ try{
+  const people=await window.mbLasting.answers(sid);if(!people.length)return {names:[],of:()=>({})};
+  const saved=await window.mbLasting.read(sid),by=new Map();
+  // One pupil may be there twice, from two devices: the newest answer to an exercise counts.
+  for(const {name,answers} of people){
+   const p=by.get(plainName(name))||{name,answers:{}};by.set(plainName(name),p);
+   for(const [key,row] of Object.entries(answers))if(!p.answers[key]||p.answers[key][1]<row[1])p.answers[key]=row;
+  }
+  const topics=new Map([...by].map(([key,p])=>[key,saved?window.mbExerciseTopicsOf(saved.raw,p.answers):{}]));
+  return {names:[...by].filter(([key])=>Object.keys(topics.get(key)).length).map(([,p])=>p.name),of:name=>topics.get(plainName(name))||{}};
+ }catch(e){console.warn('MathBoard warm-up:',e?.message);return {names:[],of:()=>({})}}
+}
+// The open board when it belongs to a group: made of pupils in «Учні», or simply answered by several people.
+async function groupHere(){
+ const sid=window.mbLasting?.sid?.()||'';if(!sid||!window.mbLasting.answers)return null;
+ const group=await groupBoard(sid);return window.mbStudents?.pupils?.().find(s=>s.id===sid)?.group||group.names.length>1?{...group,sid}:null;
+}
+// «Знайди помилку» and «Склади розв’язок» of one pupil, whichever board is open now: on the pupil's own permanent board
+// and on the boards of the groups the pupil is in.
+async function exercisesOf(name,group=null){
+ const list=window.mbStudents?.pupils?.()||[],named=list.filter(s=>plainName(s.name)===plainName(name)),here=group?'':window.mbLasting?.sid?.()||'';
  const sid=named.length===1?named[0].id:named.some(s=>s.id===here)||!named.length?here:'',s=list.find(x=>x.id===sid);
- if(!sid||s?.group||sid!==here&&!s?.board||!window.mbExerciseTopics)return {};
- // Without the board the results of homework are still worth a warm-up.
- try{const saved=await window.mbLasting.read(sid);return saved?window.mbExerciseTopics(saved.raw):{}}catch(e){console.warn('MathBoard warm-up:',e?.message);return {}}
+ const own=async()=>{
+  if(!sid||s?.group||sid!==here&&!s?.board||!window.mbExerciseTopics)return {};
+  try{const saved=await window.mbLasting.read(sid);return saved?window.mbExerciseTopics(saved.raw):{}}catch(e){console.warn('MathBoard warm-up:',e?.message);return {}}
+ };
+ const groups=sid&&window.mbLasting?.answers?list.filter(g=>g.group&&g.board&&g.id!==group?.sid&&g.members?.includes(sid)):[];
+ // On the board of the group the pupil may go by the name from «Учні» or by the one under the homework.
+ const pick=g=>{const first=g.of(name);return Object.keys(first).length||!s?first:g.of(s.name)};
+ const parts=await Promise.all([own(),...groups.map(async g=>pick(await groupBoard(g.id)))]);
+ return [...parts,group?pick(group):{}].reduce(together,{});
 }
 function together(a,b){const out={...a};for(const [topic,[right,total]] of Object.entries(b)){const [r,t]=out[topic]||[0,0];out[topic]=[r+right,t+total]}return out}
 // `alone`: only the exercises of the open board, when its pupil has no results of homework yet.
-async function warmup(key='',alone=false){
+// `who`: a pupil of the group whose board is open, chosen by name.
+async function warmup(key='',alone=false,who=''){
  const say=(...children)=>{dialog();body('Розминка зі слабких тем',...children)};
  if(!window.mbTeacher?.active()){dialog();signedIn(()=>warmup(key));return}
  try{
-  const {pupils:rows}=await call('list'),board=window.mbLasting?.name()||'',known=warmMemory();
-  const find=k=>rows.find(p=>p.key===k),row=key?find(key):alone?null:board?find(known[board])||find(board.trim().toLocaleLowerCase('uk')):rows.length===1?rows[0]:null;
-  const done=row||board?await exercisesOf(row?.name||board):{},some=Object.keys(done).length>0,p=row||(some&&(alone||!rows.length||known[board]===ALONE)?{name:board,topics:{}}:null);
+  const [{pupils:rows},group]=await Promise.all([call('list'),groupHere()]),board=group?'':window.mbLasting?.name()||'',known=warmMemory();
+  const find=k=>rows.find(p=>p.key===k);
+  if(group&&!key&&!who){
+   // Every pupil of a group has own weak topics, so the teacher chooses each time.
+   const names=[...group.names,...rows.map(r=>r.name).filter(n=>!group.names.some(g=>plainName(g)===plainName(n)))];
+   return names.length?say($('p',{textContent:'Для кого розминка? Помилки у вправах на цій дошці враховано окремо для кожного учня.'}),$('div',{className:'mbh-row'},...names.map(n=>button(n,()=>warmup('',false,n)))))
+    :say($('p',{textContent:'Розминка складається за результатами домашніх і вправ на дошці групи. Поки їх немає: учень має здати роботу за посиланням або виконати вправу, або оцініть домашнє самі.'}),$('div',{className:'mbh-row'},button('Оцінити домашнє',()=>grade(),true)));
+  }
+  const row=key?find(key):who?find(plainName(who)):alone?null:board?find(known[board])||find(plainName(board)):rows.length===1?rows[0]:null;
+  const done=row||who||board?await exercisesOf(row?.name||who||board,group):{},some=Object.keys(done).length>0,p=row||(who?{name:who,topics:{}}:some&&(alone||!rows.length||known[board]===ALONE)?{name:board,topics:{}}:null);
   if(!p&&!rows.length)return say($('p',{textContent:'Розминка складається за результатами домашніх і вправ на постійній дошці учня. Поки їх немає: учень має здати роботу за посиланням або виконати вправу, або оцініть домашнє самі.'}),$('div',{className:'mbh-row'},button('Оцінити домашнє',()=>grade({name:window.mbLasting?.name()||''}),true)));
   if(!p)return say($('p',{textContent:'Чиї результати взяти?'+(board?' Для цієї дошки вибір запам’ятається.':'')}),$('div',{className:'mbh-row'},...rows.map(r=>button(r.name,()=>warmup(r.key))),some?button('Лише вправи з цієї дошки',()=>warmup('',true)):null));
   if((key||alone)&&board)try{localStorage.setItem(WARM,JSON.stringify({...known,[board]:key||ALONE}))}catch{}

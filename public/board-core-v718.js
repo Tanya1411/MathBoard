@@ -11886,6 +11886,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     var it = items.includes(d.it) ? d.it : items.find(function(o){ return d.it._id && o._id === d.it._id && o.kind === 'order-steps'; });
     if (items !== d.page && !d.it._id || !it || mbAnswerLocked(it)) { draw(); return; }
     if (d.row && !d.moved && d.free && !mb65Locked(it)) { sel = it; window.mathboardRefreshInspector?.(); }
+    if (d.button === 'edit') { draw(); if (!d.moved) window.mbOwnExercise.open('order', it); return; }
     var next = d.row ? d.moved && window.mbOrderSteps.drop(ctx, it.orderTask, it.orderRows, it.orderChecked === true, mbErrorBox(it), refFormula, d)
       : !d.moved && window.mbOrderSteps.press(it.orderTask, it.orderRows, it.orderChecked === true, d.button);
     if (next) {
@@ -11911,8 +11912,8 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
       if (it.type === 'model' && it.kind === 'find-error') {
         var b = mbErrorBox(it);
         if (p.x < b.x || p.x > b.x + b.w || p.y < b.y || p.y > b.y + b.h) continue;
-        var line = mbAnswerLocked(it) ? null : window.mbFindError.lineAt(ctx, it.errorTask, b, p, refFormula, !window.mbPupil && !!it.errorPicks?.length);
-        return line && { it: it, n: line.n, mark: line.mark };
+        var line = mbAnswerLocked(it) ? null : window.mbFindError.lineAt(ctx, it.errorTask, b, p, refFormula, !window.mbPupil && !!it.errorPicks?.length, !window.mbPupil);
+        return line && { it: it, n: line.n, mark: line.mark, edit: line.edit };
       }
       if (it.type === 'model' && it.kind === 'steps113') {
         var s = mbErrorBox(it);
@@ -11935,7 +11936,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     if (!free && !writes) return;
     var line = errorLineAt(pos(e, false));
     if (!line || writes && !line.mark) return;
-    errorTap = { id: e.pointerId, x: e.clientX, y: e.clientY, it: line.it, page: items, n: line.n, steps: line.steps };
+    errorTap = { id: e.pointerId, x: e.clientX, y: e.clientY, it: line.it, page: items, n: line.n, steps: line.steps, edit: line.edit };
     if (writes) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
   window.addEventListener('pointercancel', function(){ errorTap = null; }, true);
@@ -11948,6 +11949,7 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     setTimeout(function(){
       if (items !== tap.page && !tap.it._id) return;
       if (tap.steps) { var card = stepCard(tap.it); if (card) window.mbSteps.open(card); return; }
+      if (tap.edit) { var own = exerciseCard(tap.it); if (own) window.mbOwnExercise.open('error', own); return; }
       var it = items.includes(tap.it) ? tap.it : items.find(function(o){ return tap.it._id && o._id === tap.it._id && o.kind === 'find-error'; });
       var task = it && !mbAnswerLocked(it) && window.mbFindError.find(it.errorTask), next = task && window.mbFindError.pick(task, it.errorPicks, tap.n);
       if (!next) return;
@@ -12118,6 +12120,32 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
   function addOrderSteps(id){
     return placeCard(window.mbOrderSteps.size(ctx, id, refFormula), { kind: 'order-steps', orderTask: id, orderRows: window.mbOrderSteps.shuffle(id), orderChecked: false, layerName: 'Склади розв’язок' });
   }
+  // An exercise of the teacher (own-exercise.js) on this page: a shared board may have replaced the object since its window was opened.
+  function exerciseCard(it){
+    return !it ? null : items.includes(it) ? it : it._id && items.find(function(o){ return o._id === it._id && (o.kind === 'order-steps' || o.kind === 'find-error'); }) || null;
+  }
+  function exerciseSize(kind, task){ return (kind === 'order' ? window.mbOrderSteps : window.mbFindError).size(ctx, task, refFormula); }
+  function saveExercise(it, kind, task){
+    var now = exerciseCard(it);
+    if (!now || window.mbPupil || mb65Locked(now)) return false;
+    var was = now.kind === 'order-steps' ? 'order' : 'error', old = was === 'order' ? now.orderTask : now.errorTask;
+    var before = exerciseSize(was, old), after = exerciseSize(kind, task), b = mbErrorBox(now), k = before ? Math.min(b.w / before.w, b.h / before.h) : 1;
+    commitHist();
+    // The answer stays when only the words around the same lines are new.
+    if (was !== kind || JSON.stringify([old.given, old.rows, old.bad]) !== JSON.stringify([task.given, task.rows, task.bad])) {
+      // A new number: answers that the room has noted for the old lines do not count for the new ones (room-worker/exercises.mjs).
+      if (now._id) now._id = mbRoomNextId();
+      for (var key of ['orderTask', 'orderRows', 'orderChecked', 'orderTouched', 'orderMissed', 'errorTask', 'errorPicks']) delete now[key];
+      if (kind === 'order') Object.assign(now, { kind: 'order-steps', orderRows: window.mbOrderSteps.shuffle(task), orderChecked: false, layerName: 'Склади розв’язок' });
+      else Object.assign(now, { kind: 'find-error', errorPicks: [], layerName: 'Знайди помилку' });
+    }
+    now[kind === 'order' ? 'orderTask' : 'errorTask'] = task;
+    now.a = { x: b.x, y: b.y }; now.b = { x: Math.round(b.x + after.w * k), y: Math.round(b.y + after.h * k) };
+    redo = [];
+    draw(); commitHist();
+    window.mathboardRefreshPageStrip?.();
+    return true;
+  }
   function placeCard(natural, fields){
     if (!natural) return null;
     commitText(); commitHist();
@@ -12180,9 +12208,9 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     window.mbOrderSteps.draw(c, id, window.mbOrderSteps.answer(id), true, { x: (w - natural.w * k) / 2, y: (h - natural.h * k) / 2, w: natural.w * k, h: natural.h * k }, refFormula);
   }
 
-  function previewFindError(c, id, w, h){
+  function previewFindError(c, id, w, h, picks){
     var natural = window.mbFindError.size(c, id, refFormula), k = Math.min((w - 12) / natural.w, (h - 12) / natural.h);
-    window.mbFindError.draw(c, id, [], (w - natural.w * k) / 2, (h - natural.h * k) / 2, natural.w * k, natural.h * k, refFormula);
+    window.mbFindError.draw(c, id, picks || [], (w - natural.w * k) / 2, (h - natural.h * k) / 2, natural.w * k, natural.h * k, refFormula);
   }
 
   function addStamp(stampIdx, atWorld){
@@ -12817,6 +12845,9 @@ let b=document.createElement('button');b.id='mb169-button';b.type='button';b.tex
     saveSteps: saveSteps,
     previewFindError: previewFindError,
     addOrderSteps: addOrderSteps,
+    exerciseCard: exerciseCard,
+    exerciseSize: exerciseSize,
+    saveExercise: saveExercise,
     previewOrderSteps: previewOrderSteps,
     addSolidCombo: addSolidCombo,
     addStamp: addStamp,
@@ -15324,7 +15355,7 @@ window.mb311RoomBoard={
  lockPositions(ids){const set=new Set(ids),r=cv.getBoundingClientRect(),out=[];if(!W||!H)return out;for(const it of items){if(!set.has(it._id)||layerHidden(it))continue;try{const b=bbox(it);if(!b||!b.every(Number.isFinite))continue;const q=worldToScreen({x:b[2],y:b[1]});const x=q.x*r.width/W,y=q.y*r.height/H;if(x>=0&&y>=0&&x<r.width&&y<r.height)out.push({id:it._id,x:Math.min(x,r.width-20),y:Math.max(0,y-22)})}catch{}}return out},
  cursorView(){const r=cv.getBoundingClientRect();return {page:pi,left:r.left,top:r.top,width:r.width,height:r.height}},
  cursorProject(p){const r=cv.getBoundingClientRect();if(!W||!H||p.page!==pi)return null;const q=worldToScreen(p);return {x:q.x*r.width/W,y:q.y*r.height/H}},
- idle(){return !window.mb645Drag?.active?.()&&!geoConstructionState&&!LK&&!odrag&&!cur&&!drag&&!panDrag&&!idrag&&!rdrag&&!edrag&&!cdrag&&!pdrag&&!kdrag&&!fdrag&&!adrag&&!tp&&!mbRecoveryBlocked&&!mb67Conflict&&!document.querySelector('dialog[open]:not(#mb310-rooms):not(#mb-replay):not(#mb-steps), [contenteditable="true"]:focus')&&!document.activeElement?.matches(':is(input,textarea,select):not(#mb-replay *):not(#mb-steps *)')&&!document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom')},
+ idle(){return !window.mb645Drag?.active?.()&&!geoConstructionState&&!LK&&!odrag&&!cur&&!drag&&!panDrag&&!idrag&&!rdrag&&!edrag&&!cdrag&&!pdrag&&!kdrag&&!fdrag&&!adrag&&!tp&&!mbRecoveryBlocked&&!mb67Conflict&&!document.querySelector('dialog[open]:not(#mb310-rooms):not(#mb-replay):not(#mb-steps):not(#mb-own-exercise), [contenteditable="true"]:focus')&&!document.activeElement?.matches(':is(input,textarea,select):not(#mb-replay *):not(#mb-steps *):not(#mb-own-exercise *)')&&!document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom')},
  read(){return full()},
  pageClosed(i=pi){return mbPageClosed(i)},
  // Writing on this page that a pupil's eraser leaves alone.
