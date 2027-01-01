@@ -3,7 +3,8 @@
    Do not rename or remove an id, and do not reorder the lines of an exercise: saved lessons refer to them. */
 (function(root){
 'use strict';
-const {gallery,wrap,fit}=typeof module==='object'&&module.exports?require('./find-error.js'):root.mbFindError;
+const {gallery,wrap,fit,measureLine,keep,pencil,pencilAt}=typeof module==='object'&&module.exports?require('./find-error.js'):root.mbFindError;
+const own=typeof module==='object'&&module.exports?require('./own-exercise.js'):root.mbOwnExercise;
 const NAME='#1d4ed8',GOOD='#15803d',BAD='#b91c1c',INK='#0f172a',GREY='#475569',LINE='#cbd5e1';
 const SANS='px "Segoe UI",system-ui,sans-serif',PAD=16,HEAD=38,SIZE=24,MARK=17,GAP=8,AGAIN=112,CHECK=122,FOOT=36;
 
@@ -67,11 +68,12 @@ const exercises=[
  rows:['=4 · 6 · 10^{5−2}','=24 · 10^3','=2,4 · 10 · 10^3','=2,4 · 10^4'],
  why:'Числа множимо окремо, показники додаємо. 24 не менше від 10, тому записуємо його як 2,4 · 10.'}
 ];
-const find=id=>exercises.find(e=>e.id===id)||null;
+// An exercise of the teacher comes whole instead of an id (own-exercise.js).
+const find=id=>typeof id==='object'?own.exercise('order',id):exercises.find(e=>e.id===id)||null;
 const answer=id=>find(id)?.rows.map((_,i)=>i+1)||[];
 // The order kept on the board; a damaged one is replaced by an order that is surely wrong.
 function order(ex,value){
- const right=answer(ex.id),ok=Array.isArray(value)&&value.length===right.length&&right.every(n=>value.includes(n));
+ const right=ex.rows.map((_,i)=>i+1),ok=Array.isArray(value)&&value.length===right.length&&right.every(n=>value.includes(n));
  return ok?[...value]:[...right.slice(1),1];
 }
 // How many lines from the top already stand in their places.
@@ -90,7 +92,7 @@ function message(rows,checked){
  if(!checked)return 'Розставте рядки по порядку, тягніть за ≡';
  const n=ready(rows);
  if(n===rows.length)return 'Так, порядок правильний!';
- return n?(n===1?'Перший рядок на місці. ':'Перші '+n+' рядки на місці. ')+'Далі інший порядок.':'Першим має бути інший рядок.';
+ return n?(n===1?'Перший рядок на місці. ':'Перші '+n+(n>4?' рядків':' рядки')+' на місці. ')+'Далі інший порядок.':'Першим має бути інший рядок.';
 }
 // What a button of the exercise does: null when nothing.
 function press(id,value,checked,button){
@@ -103,17 +105,17 @@ function press(id,value,checked,button){
 const plans=new Map();
 function layout(c,ex,formula){
  if(plans.has(ex.id))return plans.get(ex.id);
- const measure=text=>{const tree=root.mbRefCards.parse(text);return {tree,...formula.measure(c,tree,SIZE)}};
+ const measure=text=>measureLine(c,ex,text,formula);
  const given=measure(ex.given),rows=ex.rows.map(text=>{const m=measure(text);return {m,h:Math.max(2*MARK+8,m.a+m.d+12)}}),left=PAD+2*MARK+12;
  c.save();
  c.font='bold 17'+SANS;const title=c.measureText('Склади розв’язок').width;c.font='14'+SANS;
- const w=Math.ceil(Math.max(480,title+c.measureText(ex.ask).width+2*PAD+24,left+Math.max(...rows.map(r=>r.m.w))+PAD+34,given.w+2*PAD));
+ const w=Math.ceil(Math.max(480,title+(ex.own?44+Math.max(AGAIN,c.measureText(ex.ask).width):c.measureText(ex.ask).width)+2*PAD+24,left+Math.max(...rows.map(r=>r.m.w))+PAD+34,given.w+2*PAD));
  given.base=HEAD+12+given.a;
  const top=given.base+given.d+10,foot=top+rows.reduce((s,r)=>s+r.h+GAP,0)+2;
- c.font='15'+SANS;const why=wrap(c,ex.why,w-2*PAD);
+ c.font='15'+SANS;const why=ex.why?wrap(c,ex.why,w-2*PAD):[];
  c.restore();
- const plan={w,h:Math.ceil(foot+FOOT+6+why.length*20+8),given,rows,left,top,foot,why};
- plans.set(ex.id,plan);return plan;
+ const plan={w,h:Math.ceil(foot+FOOT+6+why.length*20+8),given,rows,left,top,foot,why,title:PAD+title};
+ return keep(plans,ex.id,plan);
 }
 function size(c,id,formula){const ex=find(id);if(!ex)return null;const {w,h}=layout(c,ex,formula);return {w,h}}
 // The top of every line, by its number, when the lines stand in this order.
@@ -130,6 +132,7 @@ function held(plan,rows,box,drag){
 function partAt(c,id,value,checked,box,p,formula,again=false){
  const ex=find(id);if(!ex)return null;
  const plan=layout(c,ex,formula),rows=order(ex,value),f=fit(plan,box.x,box.y,box.w,box.h),x=(p.x-f.x)/f.k,y=(p.y-f.y)/f.k,done=checked&&solved(rows);
+ if(again&&pencilAt(ex,plan,x,y))return {button:'edit',mark:true};
  if(again&&checked&&y>=0&&y<=HEAD&&x>=plan.w-PAD-AGAIN&&x<=plan.w-PAD+6)return {button:'again',mark:true};
  if(done)return null;
  if(!checked&&y>=plan.foot-3&&y<=plan.foot+FOOT+3&&x>=PAD-4&&x<=PAD+CHECK+4)return {button:'check',mark:true};
@@ -150,12 +153,13 @@ function draw(c,id,value,checked,{x,y,w,h},formula,again=false,drag=null){
  if(plan){
   c.fillStyle='#e0ecff';c.fillRect(x,y,w,f.y-y+HEAD*f.k);
   c.translate(f.x,f.y);c.scale(f.k,f.k);
-  const put=(m,px,base,color)=>{c.fillStyle=c.strokeStyle=color;c.lineWidth=SIZE/16;formula.paint(c,m.tree,px,base,SIZE)};
+  const put=(m,px,base,color)=>{c.fillStyle=c.strokeStyle=color;c.lineWidth=m.f/16;root.mbRefCards.paint(c,m,px,base,m.f,formula)};
   const words=(text,px,base,color,font)=>{c.fillStyle=color;c.font=font+SANS;c.fillText(text,px,base)};
   let rows=order(ex,value);if(drag&&!rows.includes(drag.row))drag=null;
   const lift=drag&&held(plan,rows,{x,y,w,h},drag);if(lift){rows=lift.rows;checked=false}
   const n=ready(rows),done=checked&&solved(rows),at=tops(plan,rows);
   words('Склади розв’язок',PAD,25,NAME,'bold 17');
+  if(again)pencil(c,ex,plan);
   if(again&&checked){
    c.beginPath();c.roundRect(plan.w-PAD-AGAIN,6,AGAIN,HEAD-12,7);c.fillStyle='#ffffff';c.fill();c.strokeStyle=NAME;c.lineWidth=1;c.stroke();
    c.textAlign='center';words('↺ Спочатку',plan.w-PAD-AGAIN/2,24,NAME,'600 14');
@@ -195,7 +199,7 @@ function draw(c,id,value,checked,{x,y,w,h},formula,again=false,drag=null){
  c.save();c.setLineDash([]);c.strokeStyle=LINE;c.lineWidth=1.4;c.beginPath();c.roundRect(x,y,w,h,r);c.stroke();c.restore();
 }
 
-const open=gallery({id:'mb-order-steps',title:'Склади розв’язок',exercises,caption:ex=>'Рядків: '+ex.rows.length,
+const open=gallery({id:'mb-order-steps',title:'Склади розв’язок',exercises,kind:'order',caption:ex=>'Рядків: '+ex.rows.length,
  add:id=>root.mb19.addOrderSteps(id),preview:(...args)=>root.mb19.previewOrderSteps(...args)});
 const api={exercises,find,answer,order,solved,result,shuffle,move,message,press,size,partAt,drop,draw,open};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.mbOrderSteps=api;
