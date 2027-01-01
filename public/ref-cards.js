@@ -6,6 +6,7 @@
 const NAME='#1d4ed8',RULE='#15803d',WARN='#b91c1c',INK='#0f172a',LINE='#cbd5e1';
 const SANS='px "Segoe UI",system-ui,sans-serif',PAD=16,HEAD=38;
 
+// A row is a name and a formula; a third item tells apart two formulas with the same left side (see flash-cards.js).
 // In formulas: a^2 or a^{m+n} is a power, {a|b} a fraction, [a] tall brackets.
 const cards=[
 {id:'short-multiplication',title:'Формули скороченого множення',size:23,rows:[
@@ -47,6 +48,16 @@ const cards=[
  ['Корінь у знаменнику, b > 0','{a|√b}={a√b|b}'],
  ['Різниця квадратів, a ≥ 0, b ≥ 0','(√a−√b)(√a+√b)=a−b']],
  warn:'√(a+b)≠√a+√b'},
+{id:'quadratics',title:'Квадратні рівняння ax² + bx + c = 0',size:23,columns:2,rows:[
+ ['Дискримінант','D=b^2−4ac'],
+ ['Немає числа c','ax^2+bx=x(ax+b)'],
+ ['Два корені, D > 0','x={−b±√D|2a}'],
+ ['Один корінь, D = 0','x=−{b|2a}','x, D=0'],
+ ['Теорема Вієта, сума, a = 1','x₁+x₂=−b'],
+ ['Теорема Вієта, добуток, a = 1','x₁ · x₂=c'],
+ ['Розклад на множники','ax^2+bx+c=a(x−x₁)(x−x₂)'],
+ ['Рівняння за його коренями','(x−x₁)(x−x₂)=x^2−(x₁+x₂)x+x₁x₂']],
+ warn:'x₁+x₂≠b',note:'Якщо D < 0, коренів немає. Якщо a ≠ 1, перед теоремою Вієта поділіть рівняння на a'},
 {id:'trig-values',title:'Значення тригонометричних функцій',size:19,table:[
  ['α','0°','30°','45°','60°','90°','180°','270°','360°'],
  ['рад','0','{π|6}','{π|4}','{π|3}','{π|2}','π','{3π|2}','2π'],
