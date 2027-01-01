@@ -89,15 +89,96 @@ function trouble(kind,task){
  }
  return '';
 }
-const api={tree,clean,norm,exercise,trouble,suggest,ROWS,CHARS};
+
+/* The list of the teacher's exercises, the same on every device: {kind,task,at}. One taken off the list stays as {…,del:true}, or another device would bring it back.
+   What this version does not know is kept as it is: a newer version may have saved it. */
+const FORMAT='mathboard-own-exercises',KEEP=500,GONE=200;
+const keyOf=v=>JSON.stringify([v.kind,v.task]);
+const encode=items=>JSON.stringify({format:FORMAT,version:1,items});
+function decode(raw){
+ let d=null;try{d=JSON.parse(raw)}catch{}
+ if(d?.format!==FORMAT||d.version!==1||!Array.isArray(d.items))throw Error('файл із вправами пошкоджено або його створила новіша версія.');
+ return d.items.filter(v=>typeof v?.kind==='string'&&v.task&&typeof v.task==='object'&&Number.isSafeInteger(v.at)&&v.at>=0);
+}
+// The later word about an exercise wins; the newest stand first.
+function merge(...lists){
+ const all=new Map(),left={live:KEEP,gone:GONE};
+ for(const v of lists.flat()){const k=keyOf(v),old=all.get(k);if(!old||v.at>old.at||v.at===old.at&&v.del&&!old.del)all.set(k,v)}
+ return [...all].sort(([a,v],[b,w])=>w.at-v.at||(a<b?-1:1)).map(([,v])=>v).filter(v=>left[v.del?'gone':'live']-->0);
+}
+// The list of the first version had no times: it is older than anything saved since, in its own order.
+const dated=list=>Array.isArray(list)?list.filter(v=>v&&LIMITS[v.kind]&&norm(v.kind,v.task)).map(({kind,task},i,all)=>({kind,task,at:all.length-i})):[];
+const api={tree,clean,norm,exercise,trouble,suggest,encode,decode,merge,dated,ROWS,CHARS};
 if(typeof module==='object'&&module.exports){module.exports=api;return}
 root.mbOwnExercise=api;
 
+/* ---------- The list in this browser, apart for every Google account ---------- */
+const OLD='mb-own-exercises-v1',PREFIX='mathboard-own-exercises-v2:',ACTIVE='mathboard-own-exercises-active',UNSENT=':unsent';
+const get=k=>{try{return localStorage.getItem(k)}catch{return null}},put=(k,v)=>{try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v);return true}catch{return false}};
+const account=()=>get(ACTIVE)||'local';
+// What did not fit into the browser is held until the page closes, so that it still gets to the Drive.
+let held=[];
+function load(id=account()){let list=[];try{list=decode(get(PREFIX+id))}catch{}return merge(list,held)}
+function store(list,id=account()){const ok=put(PREFIX+id,encode(list));held=ok?[]:list;return ok}
+function adopt(){
+ let old=[];const raw=get(OLD);if(!raw)return;
+ try{old=dated(JSON.parse(raw))}catch{}
+ if(!old.length||store(merge(load(),old))&&put(PREFIX+account()+UNSENT,'1'))put(OLD,null);
+}
+function change(v,del){
+ const all=load(),was=all.find(x=>keyOf(x)===keyOf(v));
+ // The clocks of two devices may differ; the word said now is still the last one.
+ store(merge(all,[{kind:v.kind,task:v.task,at:Math.max(Date.now(),(was?.at||0)+1),...(del?{del:true}:{})}]));
+ put(PREFIX+account()+UNSENT,'1');plan(600);
+}
+const shown=()=>load().filter(v=>!v.del&&KINDS[v.kind]&&norm(v.kind,v.task));
+
+/* ---------- The same list on the teacher's own Google Drive ---------- */
+let running=null,again=false,planned=0,checking=false,missed='';
+const drive=()=>root.mbOwnExerciseDrive,ready=()=>!root.mbPupil&&!!drive()?.ready();
+const why=e=>/storageQuota/.test(e?.message)?'на Диску бракує місця.':navigator.onLine===false||/мережі|вчасно/.test(e?.message)?'немає стабільного зв’язку.':e?.message||'спробуйте ще раз.';
+function plan(delay){clearTimeout(planned);if(ready())planned=setTimeout(sync,delay)}
+// Exercises made before the first sign-in join the account; the lists of two accounts never mix.
+function join(id){
+ const from=account();if(from===id)return;
+ const mine=from==='local'?load():[];held=[];
+ if(store(merge(load(id),mine),id)&&put(ACTIVE,id)&&from==='local'){put(PREFIX+from,null);put(PREFIX+from+UNSENT,null)}
+}
+function sync(){
+ clearTimeout(planned);
+ if(!ready()){mine();return Promise.resolve()}
+ if(running){again=true;return running}
+ const work=async()=>{
+  const session=await drive().session(),id=session.account;adopt();join(id);
+  const files=await session.load(),all=merge(load(id),...files.map(f=>decode(f.raw))),raw=encode(all);
+  store(all,id);mine();
+  if(all.length&&raw!==files[0]?.raw)await session.save(files[0]?.id||'',raw);
+  if(encode(load(id))===raw)put(PREFIX+id+UNSENT,null);
+ };
+ missed='';running=(navigator.locks?.request?navigator.locks.request('mathboard-own-exercises',work):work())
+  .catch(e=>{missed=why(e);console.warn('MathBoard exercises sync:',e?.message)}).finally(()=>{running=null;mine();if(again){again=false;plan(300)}});
+ cloud();return running;
+}
+async function meet(){
+ if(!root.mbPupil&&!ready()&&root.mbUnifiedAccount?.active()){checking=true;cloud();try{await root.mbUnifiedAccount.renew()}catch{}checking=false}
+ return sync();
+}
+// Google Drive calls this after a sign-in or a renewed access, also when the window is closed.
+api.driveChanged=()=>{if(dialog?.open||get(OLD)||get(PREFIX+account()+UNSENT))plan(500)};
+window.addEventListener('online',()=>{if(get(PREFIX+account()+UNSENT))plan(1000)});
+window.addEventListener('storage',e=>{if(e.key?.startsWith(PREFIX))mine()});
+function cloud(){
+ if(!dialog?.open)return;
+ const [text,label='',run=null,bad=false]=checking||running?['Перевіряємо ваш Google Диск…']:
+  !ready()?!root.mbUnifiedAccount||navigator.onLine===false?['']:['Увійдіть через Google, щоб ваші вправи були на всіх ваших пристроях.','Увійти',()=>{dialog.close();root.mbUnifiedAccount.open()}]:
+  missed?['Google Диск недоступний: '+missed,'Ще раз',sync,true]:
+  shown().length?['☁ Ваші вправи є на вашому Google Диску, відкриються на всіх ваших пристроях.']:[''];
+ ui.cloud.hidden=!text;ui.cloudText.textContent=text;ui.cloud.toggleAttribute('data-bad',bad);ui.cloudDo.hidden=!label;ui.cloudDo.textContent=label;ui.cloudDo.onclick=run;
+}
+
 /* Window of the teacher: a new exercise, or one that stands on the board */
-const KEY='mb-own-exercises-v1',KEEP=60,KINDS={order:'Склади розв’язок',error:'Знайди помилку'};
+const KINDS={order:'Склади розв’язок',error:'Знайди помилку'};
 const $=(tag,props={},...children)=>{const el=Object.assign(document.createElement(tag),props);el.append(...children.filter(v=>v!=null));return el};
-const load=()=>{try{const list=JSON.parse(localStorage.getItem(KEY));return Array.isArray(list)?list.filter(v=>KINDS[v?.kind]&&norm(v.kind,v.task)):[]}catch{return []}};
-const store=list=>{try{localStorage.setItem(KEY,JSON.stringify(list.slice(0,KEEP)))}catch{}};
 let dialog=null,ui=null,card=null,kind='order',rows=[],bad=0,chosen=false,last=null,timer=0;
 
 function style(){
@@ -137,7 +218,10 @@ html #mb-own-exercise .mbf-field.mbf-field input{font:18px system-ui,sans-serif;
 #mb-own-exercise canvas{display:block;width:100%;border-radius:8px;background:#f1f5f9}
 #mb-own-exercise .mboe-note{margin:0;font-size:14px}#mb-own-exercise .mboe-note[data-bad]{color:#dc2626}
 #mb-own-exercise summary{min-height:32px;cursor:pointer;font-weight:600}
-#mb-own-exercise .mboe-mine{display:grid;gap:6px;margin-top:6px}
+#mb-own-exercise .mboe-mine{display:grid;gap:6px;margin-top:6px;max-height:46vh;overflow:auto;padding:2px}
+#mb-own-exercise .mboe-cloud{display:flex;align-items:center;gap:8px;margin:0;font-size:13px;color:var(--muted)}#mb-own-exercise .mboe-cloud[data-bad]{color:#dc2626}
+#mb-own-exercise :is(.mboe-cloud,.mboe-gone) button{flex:none;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);font-size:14px}
+#mb-own-exercise .mboe-gone{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0;font-size:14px}
 #mb-own-exercise .mboe-mine div{display:flex;gap:6px}
 #mb-own-exercise .mboe-mine div>:first-child{flex:1;min-width:0;min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);text-align:left;overflow-wrap:anywhere}
 #mb-own-exercise .mboe-mine small{display:block;opacity:.75}
@@ -154,6 +238,7 @@ function make(){
   add:$('button',{type:'button',className:'mboe-add',textContent:'+ Рядок',onclick:()=>addRow()}),fix:fieldOf('Як правильно'),why:plain('textarea','Пояснення',WHY),
   skill:$('select',{className:'mboe-plain'}),view:$('canvas'),note:$('p',{className:'mboe-note'}),hint:$('p',{className:'mboe-note'}),
   main:$('button',{type:'button',className:'mboe-main',onclick:submit}),mine:$('details',{},$('summary'),$('div',{className:'mboe-mine'}))};
+ ui.cloud=$('p',{className:'mboe-cloud',hidden:true},ui.cloudText=$('span'),ui.cloudDo=$('button',{type:'button'}));ui.cloudText.setAttribute('aria-live','polite');
  ui.kinds.setAttribute('aria-label','Вид вправи');ui.skill.setAttribute('aria-label','Тема');ui.why.rows=2;ui.view.setAttribute('role','img');ui.view.setAttribute('aria-label','Вправа на дошці з відповіддю');
  ui.note.setAttribute('role','alert');ui.hint.setAttribute('role','status');ui.skill.onchange=()=>changed();
  const groups=new Map();
@@ -165,10 +250,10 @@ function make(){
  dialog=$('dialog',{id:'mb-own-exercise'},$('header',{},ui.head=$('h2'),$('button',{type:'button',textContent:'×',ariaLabel:'Закрити',onclick:()=>dialog.close()})),
   $('div',{className:'mboe-body'},$('div',{className:'mboe-form'},ui.kinds,titled('Умова',ui.given.root),titled('Розв’язання, кожен крок в окремому рядку',ui.list,ui.hint),ui.add,keys,ui.fixPart,
    titled('Пояснення, яке учень побачить після відповіді (необов’язково)',ui.why),titled('Що зробити',ui.ask),titled('Тема, щоб помилка потрапила в розминку',ui.skill)),
-   $('div',{className:'mboe-view'},titled('Вправа з відповіддю',ui.view),ui.note,$('div',{className:'mboe-row'},ui.main),ui.mine)));
+   $('div',{className:'mboe-view'},titled('Вправа з відповіддю',ui.view),ui.note,$('div',{className:'mboe-row'},ui.main),ui.mine,ui.cloud)));
  dialog.setAttribute('aria-label','Власна вправа');
  dialog.addEventListener('keydown',e=>e.stopPropagation());
- dialog.addEventListener('close',()=>{card=null;clearTimeout(timer)});
+ dialog.addEventListener('close',()=>{card=gone=null;clearTimeout(timer)});
  document.body.append(dialog);
 }
 function row(value=''){
@@ -244,10 +329,16 @@ function fill(next,task){
  ui.skill.value=t.skill||'';if(ui.skill.selectedIndex<0)ui.skill.value='';
  rows=(t.rows||['','','']).map(v=>row(v));paint();changed();
 }
+let gone=null,painted='';
 function mine(){
- const list=load(),[head,body]=ui.mine.children;ui.mine.hidden=!list.length;head.textContent='Мої вправи: '+list.length;
- body.replaceChildren(...list.map(v=>$('div',{},$('button',{type:'button',onclick:()=>{fill(v.kind,v.task);ui.given.focus()}},...root.mbFractions.draw(v.task.given,false),$('small',{textContent:KINDS[v.kind]+', рядків: '+v.task.rows.length})),
-  $('button',{type:'button',className:'mboe-drop',textContent:'×',title:'Прибрати зі списку',ariaLabel:'Прибрати зі списку',onclick:()=>{store(load().filter(x=>JSON.stringify(x)!==JSON.stringify(v)));mine()}}))));
+ if(!dialog?.open)return;
+ cloud();
+ // The rows are made anew only when they change, or a press in that moment would be lost.
+ const list=shown(),[head,body]=ui.mine.children,now=JSON.stringify([list,gone]);if(now===painted)return;
+ painted=now;ui.mine.hidden=!list.length&&!gone;head.textContent='Мої вправи: '+list.length;
+ const back=gone&&$('p',{className:'mboe-gone'},$('span',{textContent:'Вправу прибрано зі списку'+(account()==='local'?'.':' на всіх ваших пристроях.')}),$('button',{type:'button',textContent:'Повернути',onclick:()=>{const v=gone;gone=null;change(v);mine()}}));
+ body.replaceChildren(...(back?[back]:[]),...list.map(v=>$('div',{},$('button',{type:'button',onclick:()=>{fill(v.kind,v.task);ui.given.focus()}},...root.mbFractions.draw(v.task.given,false),$('small',{textContent:KINDS[v.kind]+', рядків: '+v.task.rows.length})),
+  $('button',{type:'button',className:'mboe-drop',textContent:'×',title:'Прибрати зі списку',ariaLabel:'Прибрати зі списку',onclick:()=>{gone=v;change(v,true);mine()}}))));
 }
 function say(text){ui.note.textContent=text;ui.note.toggleAttribute('data-bad',true);ui.note.scrollIntoView({block:'nearest'})}
 function submit(){
@@ -260,7 +351,7 @@ function submit(){
  if(card?!root.mb19.saveExercise(card,kind,task):!root.mb19[kind==='order'?'addOrderSteps':'addFindError'](task)){say('Не вдалося зберегти: вправу закрито для змін.');return}
  remember(task);ui.done=true;dialog.close();
 }
-function remember(task){const v={kind,task},key=JSON.stringify(v);store([v,...load().filter(x=>JSON.stringify(x)!==key)])}
+const remember=task=>change({kind,task});
 api.open=(next='order',it=null)=>{
  if(root.mbPupil||document.querySelector('dialog[open]'))return;
  if(!dialog)make();
@@ -269,6 +360,6 @@ api.open=(next='order',it=null)=>{
  dialog.showModal();
  // A new exercise goes on from what was left in the window, unless it is already on the board.
  if(own)fill(own[0],own[1]);else if(!rows.length||ui.done)fill(next);else{kind=next;paint();changed()}
- ui.done=!!it;mine();dialog.scrollTop=0;ui.given.focus();
+ ui.done=!!it;adopt();mine();dialog.scrollTop=0;ui.given.focus();void meet();
 };
 })(typeof window==='object'?window:globalThis);
