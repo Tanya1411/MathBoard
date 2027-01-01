@@ -12,7 +12,7 @@ export const REMIND_ACTIONS=['remind-read','remind-set','remind-plan','remind-li
 export const remindBodyLimit=action=>action==='remind-plan'?90000:action==='remind-summary'?8000:2048;
 const MINUTE=60000,HOUR=60*MINUTE,LEADS=[1440,180,60,15];
 const MAX_LINKS=300,MAX_CHATS=40,MAX_LESSONS=1500,MAX_TEACHERS=30,HOURLY=300,BATCH=40;
-const MAX_MOVES=100,HOURLY_ASKS=10,MAX_WAITING=300,MAX_TRIES=5,MOVE_DAYS=14,FIRST_START=8*60,LAST_START=21*60,START_STEP=30;
+const MAX_MOVES=100,HOURLY_ASKS=10,MAX_WAITING=300,MAX_TRIES=5,MOVE_DAYS=14,AGAIN_BATCH=10,FIRST_START=8*60,LAST_START=21*60,START_STEP=30;
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 const err=(message,status=400)=>json({error:message},status);
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
@@ -71,7 +71,7 @@ export function whenText(at,now,zone){
  const l=local(at,zone),today=local(now,zone).day,tomorrow=new Date(Date.parse(today+'T00:00:00Z')+24*HOUR).toISOString().slice(0,10);
  return (l.day===today?'сьогодні':l.day===tomorrow?'завтра, '+l.date+',':l.date)+' '+(l.time.startsWith('11:')?'об ':'о ')+l.time;
 }
-// The mark tells later whose mistakes these are. It is in the bot's messages to one pupil, not to a group.
+// The mark tells later whose mistakes these are. In messages to a group every chat has a mark of its own.
 const homeworkURL=(env,id,mark='')=>siteOf(env)+'/homework.html'+(mark?'?u='+mark:'')+'#'+id;
 function lessonText(m,env,now,board,mark){
  const head='⏰ Заняття '+whenText(m.at,now,m.zone)+' ('+m.min+' хв)';
@@ -113,7 +113,7 @@ export async function remindRequest(d,env,teacher,hookURL){
   const saved=await inside(env,linkObject(token),'remind-link-store',{subject:teacher,...target});if(!saved.ok)return saved;
   return json({url:'https://t.me/'+bot.name+'?start='+token});
  }
- let text;
+ let text,textFor=async()=>text;
  if(action==='remind-pay'){
   if(!whole(d.sum,1,1e7))return err('Invalid sum');
   text='💳 Нагадування про оплату занять: '+String(d.sum).replace(/\B(?=(\d{3})+$)/g,' ')+' ₴.\nЯкщо ви вже оплатили, напишіть викладачу.';
@@ -121,10 +121,10 @@ export async function remindRequest(d,env,teacher,hookURL){
   text=prose(d.text,3500);if(!text||!whole(d.at,1,Date.now()/MINUTE+24*60))return err('Invalid summary');
  }else{
   const title=line(d.title,80);if(!title||!valid(d.id))return err('Invalid homework');
-  text='📝 Домашнє завдання «'+title+'»: '+homeworkURL(env,d.id,d.solo===true?await markOf(teacher,d.sid):'');
+  textFor=async chat=>'📝 Домашнє завдання «'+title+'»: '+homeworkURL(env,d.id,await homeworkMark(teacher,d.sid,chat,d.solo===true));
  }
  const to=await inside(env,home,'remind-chats',{...target,...(action==='remind-homework'?{homework:{id:d.id,title:line(d.title,80),...(d.solo===true?{solo:true}:{})}}:{})});if(!to.ok)return to;
- const {chats}=await to.json(),results=await Promise.all(chats.map(chat=>send(env,chat,text)));
+ const {chats}=await to.json(),results=await Promise.all(chats.map(async chat=>send(env,chat,await textFor(chat))));
  for(const [i,r] of results.entries())if(r==='gone')await leave(env,teacher,target,chats[i]);
  const told=results.filter(r=>r==='sent').length;
  if(parent&&told)await inside(env,home,'remind-told',{...target,at:d.at});
@@ -171,6 +171,9 @@ export async function remindWipe(env,subject){
 /* ---------- Moving a lesson ---------- */
 // Buttons carry at most 64 bytes, so a pupil is named by a mark that only the chats connected to them can resolve.
 const markOf=async(subject,sid)=>(await digest('mathboard-move-v1:'+subject+':'+sid)).slice(0,12);
+// One link serves a whole group, so there each chat stands for one pupil.
+const chatMark=async(subject,sid,chat)=>'g'+(await digest('mathboard-chat-v1:'+subject+':'+sid+':'+chat)).slice(0,12);
+const homeworkMark=(subject,sid,chat,solo)=>solo?markOf(subject,sid):chatMark(subject,sid,chat);
 const moveButton=async(subject,sid,at,text='Попросити перенести')=>({text,callback_data:'a:'+await markOf(subject,sid)+':'+at});
 const overlaps=(a,min,b,length)=>a<b+length&&b<a+min;
 const shiftDay=(day,n)=>new Date(Date.parse(day+'T00:00:00Z')+n*24*HOUR).toISOString().slice(0,10);
@@ -445,7 +448,7 @@ async function collect(storage,state,now){
   if(link){
    const homework=link.homework&&first.get(sid)===at?link.homework:null;
    for(const chat of link.chats){
-    const extra=homework?{homework:{id:homework.id,title:homework.title,...(homework.solo?{solo:true}:{})}}:{};
+    const extra=homework?{homework:{id:homework.id,title:homework.title,sid,...(homework.solo?{solo:true}:{})}}:{};
     // Somebody may have opened both the link of the group and their own: one lesson, one message.
     const twin=out.find(x=>!x.teacher&&x.chat===chat&&x.at===at&&(x.board||x.sid)===(m.board||sid));
     if(!twin)out.push({...m,sid,chat,...extra});else if(!twin.homework)Object.assign(twin,extra);
@@ -470,16 +473,17 @@ async function againStore(storage,state,d,now){
  const waiting=await storage.get('remind-again')||[],save=async list=>{await storage.put('remind-again',list);await schedule(storage,state,await storage.get('remind-plan')||emptyPlan)};
  if(!state)return json({at:0});
  if(d.drop){if(waiting.some(x=>d.drop.includes(x.id)))await save(waiting.filter(x=>!d.drop.includes(x.id)));return json({at:0})}
- const all=await links(storage);let sid=d.sid;
- if(d.from)for(const key of all.keys())if(await markOf(state.subject,key)===d.from)sid=key;
+ const all=await links(storage);let sid=d.sid,chat;
+ if(d.from?.startsWith('g')){for(const [key,l] of all)for(const c of l.chats)if(await chatMark(state.subject,key,c)===d.from){sid=key;chat=c}}
+ else if(d.from)for(const key of all.keys())if(await markOf(state.subject,key)===d.from)sid=key;
  // The same work is returned once, whatever is changed in it afterwards.
- const plan=await storage.get('remind-plan')||emptyPlan,group=plan.lessons.some(l=>l[3]!==undefined&&plan.sids[l[3]]===sid);
+ const plan=await storage.get('remind-plan')||emptyPlan,group=!chat&&plan.lessons.some(l=>l[3]!==undefined&&plan.sids[l[3]]===sid);
  const row=all.get(sid),old=waiting.find(x=>x.id===d.id),rest=waiting.filter(x=>x!==old);
  if(state.again===false||!row?.chats.length||row.returned?.includes(d.id)||old?.made||group)return json({at:0});
  const miss=d.graded?withGrade(old?.miss||[],d.miss,d.graded):d.miss;
  if(!miss.length||rest.length>=MAX_WAITING){if(old)await save(rest);return json({at:0})}
  const at=old?.at||againAt(now,plan.zone);
- await save([...rest,{id:d.id,sid,miss,at}]);return json({at});
+ await save([...rest,{id:d.id,sid,...(chat?{chat}:{}),miss,at}]);return json({at});
 }
 async function againAlarm(storage,env,lock){
  const plan=async()=>await storage.get('remind-plan')||emptyPlan;
@@ -489,10 +493,12 @@ async function againAlarm(storage,env,lock){
   if(!state||!waiting.some(x=>x.at<=now))return [];
   const all=await links(storage),groups=new Map(),keep=[];
   for(const x of waiting){
-   if(x.at>now){keep.push(x);continue}
-   const chats=all.get(x.sid)?.chats||[],tries=(x.tries||0)+1;if(!chats.length||tries>MAX_TRIES)continue;
+   const key=[x.sid,x.chat||'',x.made?.id||''].join();
+   // A whole group may be due at the same minute: the others go with the next alarm, which comes at once.
+   if(x.at>now||!groups.has(key)&&groups.size>=AGAIN_BATCH){keep.push(x);continue}
+   const chats=(all.get(x.sid)?.chats||[]).filter(c=>!x.chat||c===x.chat),tries=(x.tries||0)+1;if(!chats.length||tries>MAX_TRIES)continue;
    // All the mistakes that a pupil has collected by now make one message.
-   const key=x.sid+(x.made?.id||''),g=groups.get(key)||{subject:state.subject,sid:x.sid,chats,made:x.made,ids:[],miss:[]};groups.set(key,g);
+   const g=groups.get(key)||{subject:state.subject,sid:x.sid,chat:x.chat,chats,made:x.made,ids:[],miss:[]};groups.set(key,g);
    g.ids.push(x.id);g.miss.push(...x.miss);keep.push({...x,tries,at:now+10*MINUTE});
   }
   await storage.put('remind-again',keep);await schedule(storage,state,await plan());return [...groups.values()];
@@ -506,14 +512,14 @@ async function againAlarm(storage,env,lock){
   }
   let results=[];
   if(g.made){
-   const text='🔁 Час повторити: '+g.made.count+' задачі, схожі на ті, де були помилки.\n'+homeworkURL(env,g.made.id,await markOf(g.subject,g.sid));
+   const text='🔁 Час повторити: '+g.made.count+' задачі, схожі на ті, де були помилки.\n'+homeworkURL(env,g.made.id,await homeworkMark(g.subject,g.sid,g.chat,!g.chat));
    results=await Promise.all(g.chats.map(chat=>send(env,chat,text)));
    if(results.length&&results.every(r=>r==='retry'))continue;
   }
   const gone=g.chats.filter((_,i)=>results[i]==='gone');
   await lock(async()=>{
    const state=await storage.get('remind'),key='link:'+g.sid,row=await storage.get(key);if(!state)return;
-   if(row)await storage.put(key,{...row,chats:row.chats.filter(c=>!gone.includes(c)),returned:[...row.returned||[],...g.ids].slice(-60)});
+   if(row)await storage.put(key,{...row,chats:row.chats.filter(c=>!gone.includes(c)),returned:[...row.returned||[],...g.ids].slice(-300)});
    await storage.put('remind-again',(await storage.get('remind-again')||[]).filter(x=>!g.ids.includes(x.id)));await schedule(storage,state,await plan());
   });
   for(const chat of gone)await inside(env,chatObject(chat),'remind-chat-drop',{subject:g.subject,sid:g.sid});
@@ -534,7 +540,7 @@ async function lessonAlarm(storage,env,lock){
  }
  const movable=(await storage.get('remind'))?.moves!==false;
  const markups=await Promise.all(batch.map(async m=>m.teacher||!movable?{}:keyboard([[await moveButton(subject,m.sid,m.at/MINUTE)]])));
- const results=await Promise.all(batch.map(async(m,i)=>send(env,m.chat,lessonText(m,env,Date.now(),boards.get(m.board||m.sid),m.homework?.solo?await markOf(subject,m.sid):''),markups[i])));
+ const results=await Promise.all(batch.map(async(m,i)=>send(env,m.chat,lessonText(m,env,Date.now(),boards.get(m.board||m.sid),m.homework?await homeworkMark(subject,m.homework.sid||m.sid,m.chat,m.homework.solo):''),markups[i])));
  const id=m=>[m.at,m.chat,m.sid||'',!!m.teacher].join();
  const finished=new Set(batch.filter((m,i)=>results[i]!=='retry').map(id));
  await lock(async()=>{

@@ -290,6 +290,16 @@ try:
         teacher.evaluate("([room,students])=>{localStorage.setItem('mb-own-lasting-v1',JSON.stringify([{room,sid:'g1',label:'Група 8-А'}]));localStorage.setItem('mathboard-students-v1:local',JSON.stringify({format:'MathBoard-students',version:1,students,lessons:[],payments:[]}))}", [room["room"], pupils])
         teacher.reload(wait_until="domcontentloaded")
         teacher.wait_for_function("window.mb19?.selectTool&&window.mbHomework&&/Збережено/.test(document.querySelector('#mb311-sync-badge')?.textContent)", timeout=20000)
+        # The room learns by the names whose mistakes the bot has to return to whom; a corrected name is matched again.
+        matched = lambda: {p["name"]: p.get("sid") for p in call(action="status", **owner)["people"]}
+        wait_for(lambda: matched() == {"Марко": "p1", "Оля": "p2"}, teacher)
+        olia = next(m for m in call(action="status", **owner)["members"] if m.get("alias") == "Оля")
+        for alias, sid in (("Гість", None), ("оля", "p2")):
+            teacher.evaluate("([id,alias])=>{window.mbDialogs={...window.mbDialogs,prompt:async()=>alias};return mbRoomVideo.rename(id,'')}", [olia["id"], alias])
+            wait_for(lambda: matched() == {"Марко": "p1", alias: sid}, teacher)
+        teacher.evaluate("id=>{window.mbDialogs={...window.mbDialogs,prompt:async()=>'Оля'};return mbRoomVideo.rename(id,'')}", olia["id"])
+        wait_for(lambda: matched() == {"Марко": "p1", "Оля": "p2"}, teacher)
+        print("PASS the room knows which pupil of the group each person is", flush=True)
         for name, line, picks in (("Марко", 2, [2]), ("Оля", 1, [2, 1])):
             page = phones[name]
             wait_for(lambda: (thing(page, "find-error") or {}).get("errorPicks") == picks[:-1], page)

@@ -1114,6 +1114,21 @@ async function changeWriting(id,write){
  updatePolicy(policy);requestSync();
  if(accessVisible())refreshAccessSoon();
 }
+// On the board of a group the room learns which pupil from «Учні» each person is, by the same name, so that the bot returns
+// to everybody their own mistakes. Checked when the board opens, when somebody comes and when a name or the group changes.
+let matched='';
+async function matchPupils(waiting){
+ const target=session,sid=target?.role==='owner'&&target.permanent&&inWorkspace()&&ownLasting()?.sid;if(!sid)return;
+ const list=window.mbStudents?.pupils?.()||[],group=list.find(s=>s.id===sid);if(!group)return;
+ const members=list.filter(s=>group.members.includes(s.id)),stamp=JSON.stringify([target.room,waiting,members.map(s=>[s.id,s.name])]);
+ if(stamp===matched)return;matched=stamp;
+ const same=v=>v.trim().replace(/\s+/g,' ').toLocaleLowerCase('uk');
+ try{
+  const {people=[]}=await call('status',auth());if(target!==session)return;
+  const pairs=people.map(p=>{const named=members.filter(s=>same(s.name)===same(p.name));return [p,named.length===1?named[0].id:'']}).filter(([p,to])=>to!==(p.sid||'')).map(([p,to])=>[p.id,to]);
+  if(pairs.length)await call('person-match',{...auth(),pairs});
+ }catch(e){console.warn('MathBoard pupils of the group:',e?.message)}
+}
 // The teacher gives a pupil another name. Answers undefined when nothing has changed.
 const NAME=/^[\p{L}\p{N}][\p{L}\p{M}\p{N} .’ʼ'–-]{0,23}$/u;
 async function renamePupil(id,old){
@@ -1124,6 +1139,7 @@ async function renamePupil(id,old){
  if(alias?!NAME.test(alias):target.permanent)throw Error(alias?'Ім’я: до 24 символів, лише літери, цифри, пробіл, крапка, апостроф чи дефіс.':'На постійній дошці ім’я не може бути порожнім.');
  await call('alias-set',{...auth(),id,alias});
  if(target!==session)return;
+ matched='';
  roomDock?.refresh();if(accessVisible())refreshAccessSoon();
  return alias;
 }
@@ -2554,7 +2570,7 @@ function updatePolicy(d){if(!session||!d)return;if(session.role==='owner'){
   if(inWorkspace()&&Number.isInteger(d.revision)&&accessFallback!==needsFallback){
    accessFallback=needsFallback;installAccessButton();
   }
-  updateWaiting(d.pendingCount,d.editRequestCount);
+  updateWaiting(d.pendingCount,d.editRequestCount);matchPupils(d.pendingCount);
   if(Array.isArray(d.hands))paintHands(d.hands);
  }
  receiveHanded(d);
