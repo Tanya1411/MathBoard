@@ -11,8 +11,8 @@ for(const e of api.exercises){
  const holds=text=>same(...sides(text)),tail=text=>{const [empty,rest]=sides(text);assert.equal(empty,'',e.id);return rest};
  if(e.separate){e.rows.forEach((row,i)=>assert.equal(holds(row),i+1!==e.bad,e.id+' '+row));assert(holds(e.fix),e.id);continue}
  const agree=e.equation?(a,b)=>near(root(a),root(b)):same,line=e.equation?String:tail;
- // An equation with x in a denominator is compared by the root of its right first line.
- const start=e.equation&&e.given.includes('|')?e.fix:e.given;if(start!==e.given)assert(solves(e.given,root(start)),e.id);
+ // An equation with x in a denominator or under a root is compared by the root of its right first line.
+ const start=e.equation&&/[|√]/.test(e.given)?e.fix:e.given;if(start!==e.given)assert(solves(e.given,root(start)),e.id);
  let before=start;
  e.rows.forEach((row,i)=>{assert.equal(agree(before,line(row)),i+1!==e.bad,e.id+' '+row);before=line(row)});
  assert(agree(start,line(e.fix)),e.id+' fix');
