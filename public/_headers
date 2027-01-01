@@ -61,6 +61,8 @@
   Cache-Control: no-cache
 /textbook.js
   Cache-Control: no-cache
+/own-exercise.js
+  Cache-Control: no-cache
 /find-error.js
   Cache-Control: no-cache
 /order-steps.js

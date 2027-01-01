@@ -379,6 +379,8 @@ window.mbLasting=Object.freeze({
   if(this.sid()===sid&&bridge())return {raw:bridge().read(),page:window.mbBoardPages?.page};
   const d=await openLasting(sid),board=await call('board-read',{room:d.room,token:d.token,packed:true});return board.raw?{raw:board.raw}:null;
  },
+ // Who answered which exercise there: the first answers of each person, under the names they go by on that board.
+ async answers(sid){const d=this.sid()===sid?auth():await openLasting(sid);return (await call('exercise-list',{room:d.room,token:d.token})).people},
  // Files made from this board carry the same name.
  name:()=>inWorkspace()&&session?.role==='owner'&&session.permanent&&session.label||'',
  // bring: the storage key of the personal board whose pages join this one.
