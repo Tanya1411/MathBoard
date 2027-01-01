@@ -4,8 +4,9 @@ const LETTERS={a:1.7,b:2.9,c:3.7,d:1.3,m:5,n:3,x:2.3,y:1.9};
 export function value(text,shift=0){
  let js=text.replace(/\^\{([^{}]*)\}/g,'^($1)').replace(/\[/g,'(').replace(/\]/g,')').replace(/,/g,'.');
  js=js.replace(/\{([^{}|]*)\|([^{}|]*)\}/g,'(($1)/($2))').replace(/ /g,'').replace(/[−‒]/g,'-').replace(/·/g,'*').replace(/:/g,'/');
- js=js.replace(/([\da-z)])(?=[a-z(])/g,'$1*').replace(/\^\*?/g,'**');
- assert.match(js,/^[\d.a-z+\-*/()]+$/,text);
+ // √49, √a and √(…); the cards write the minus of a number with a figure dash.
+ js=js.replace(/√(\d+(?:\.\d+)?|[a-z])/g,'√($1)').replace(/([\da-z)])(?=[a-z(√])/g,'$1*').replace(/\^\*?/g,'**').replace(/√/g,'Math.sqrt');
+ assert.match(js.replaceAll('Math.sqrt',''),/^[\d.a-z+\-*/()]+$/,text);
  return Function(...Object.keys(LETTERS),'return '+js)(...Object.values(LETTERS).map(v=>v+shift));
 }
 const near=(a,b)=>Math.abs(a-b)<1e-6*Math.max(1,Math.abs(a),Math.abs(b));
