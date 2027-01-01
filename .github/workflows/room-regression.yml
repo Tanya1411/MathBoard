@@ -147,7 +147,7 @@ jobs:
           tests/browser-textbook-drive.py
           tests/browser-find-error.py
           tests/browser-own-exercise.py
-          tests/browser-fraction-answer.py
+          tests/browser-fraction-answer.py tests/browser-no-slash.py
           tests/browser-order-steps.py tests/browser-lasting-exercises.py
           tests/browser-step-check.py tests/browser-step-check-lasting.py
           tests/browser-flash-cards.py tests/browser-card-progress.py

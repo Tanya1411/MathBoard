@@ -114,7 +114,7 @@ function check(typed,answer,question=''){
 }
 // Where a typed text has fractions: a list of strings, {n,d} for a fraction and {p} for brackets with a fraction inside.
 // The text itself keeps its slash: it is what is compared, searched and edited. Units such as км/год stay as they are.
-const RUN=/(?:(?:sin|cos|tg|ctg|log|ln|lg)[²³]? ?)?[\dA-Za-zα-ωπ√∛°⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺ⁿˣ₀-₉^]+(?:[.,]\d+)?/y,UP=/(?:[⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺ⁿˣ]+|\^\(?-?[\da-z]+\)?)/y;
+const RUN=/(?:(?:sin|cos|tg|ctg|log|ln|lg)[²³]? ?)?[\dA-Za-zα-ωπ√∛°⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺ⁿˣ₀-₉^]+(?:[.,]\d+)?!?/y,UP=/(?:!|[⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺ⁿˣ]+|\^\(?-?[\da-z]+\)?)/y;
 function closing(s,i){let d=0;for(let k=i;k<s.length;k++){if(s[k]==='(')d++;else if(s[k]===')'&&!--d)return k}return -1}
 // A factor or a product written without signs, such as 5x² or 3(x − 1)², from the place i; returns its end.
 function operand(s,i){
@@ -134,7 +134,7 @@ function fractions(text){
   const end=letter(s[i-1])||s[i-1]==='/'?i:operand(s,i);
   if(end>i){
    const slash=/^ ?\/ ?/.exec(s.slice(end)),from=slash?end+slash[0].length:0,sign=slash&&/^[−-]/.test(s.slice(from))?1:0,to=slash?operand(s,from+sign):0;
-   if(slash&&to>from+sign&&!letter(s[to])&&s[to]!=='/'){flush();out.push({n:fractions(bare(s.slice(i,end))),d:fractions(bare(s.slice(from,to))),size:to-i});i=to;continue}
+   if(slash&&to>from+sign&&!letter(s[to])&&s[to]!=='/'){const n=s.slice(i,end),d=s.slice(from,to);flush();out.push({n:fractions(bare(n)),d:fractions(bare(d)),size:to-i,parts:[n,s.slice(end,from),d]});i=to;continue}
    if(s[i]==='('){
     const e=closing(s,i),inside=fractions(s.slice(i+1,e));
     if(inside.some(v=>typeof v!=='string')){flush();out.push({p:inside,size:e+1-i});i=e+1;continue}
@@ -146,14 +146,38 @@ function fractions(text){
  }
  flush();return out;
 }
+// The same for any text on a page or on the board: a date, a counter or a name with a slash, such as «Крок 1/4» or PDF/PNG, is no fraction.
+const COUNTED=/(?:крок|частина|рядок|сторінка|сторінки|слайд|картка|завдання|спроба|етап|урок|обрані|записів|виконано|таблиця|пройдено|стор\.)[:\s]*$/i,COUNTS=/^\s*(?:клас|кл\.|стор|завершено|виконано|онлайн|· *[А-Яа-яІіЇїЄєҐґ])/i;
+function isFraction(s,at,v){
+ const raw=s.slice(at,at+v.size),[n,,d]=v.parts,left=s.slice(0,at),right=s.slice(at+v.size),word=/^[A-Za-z]+\d*$/;
+ if(/[./:@\\&=?][\w-]*$/.test(left)&&/[A-Za-z]{3}/.test(raw)||/[./:@\\]$/.test(left)||/^\.[A-Za-z]/.test(right))return false; // An address or a file.
+ if(/[\dA-Za-z]$/.test(left)&&/^\d/.test(raw))return false; // 01/09/2026
+ if(word.test(n)&&word.test(d)&&/[A-Za-z]{3}|[A-Z]{2}\d/.test(raw))return false;
+ if(/[A-Za-z]{5}/.test(raw)||/(?<![\d.,])0\d/.test(raw)||raw==='24/7'||/^\d+° ?\/ ?\d+°$/.test(raw))return false;
+ if(/^[\d.]+ \/ [\d.]+$/.test(raw)&&!/=\s*$/.test(left)&&!/^\s*=/.test(right))return false; // 2 / 5, a page of pages
+ return !(/^\d+ ?\/ ?\d+$/.test(raw)&&(COUNTED.test(left)||COUNTS.test(right))||/^x\/y$/.test(raw)&&COUNTED.test(left));
+}
+function inText(text){
+ const s=String(text??''),out=[];if(!s.includes('/'))return s?[s]:[];
+ const add=v=>{if(typeof v==='string'&&typeof out.at(-1)==='string')out[out.length-1]+=v;else out.push(v)};
+ let at=0;
+ for(const v of fractions(s)){
+  const size=typeof v==='string'?v.length:v.size,raw=s.slice(at,at+size);
+  if(v.n)add(isFraction(s,at,v)?v:raw);
+  else if(v.p){const inside=inText(raw.slice(1,-1));add(inside.every(x=>typeof x==='string')?raw:{p:inside,size})}
+  else add(v);
+  at+=size;
+ }
+ return out;
+}
 // Words for wrapping a line: a fraction, with what touches it, is never torn.
-function words(line){
+function words(line,find=fractions){
  const out=[];let word='';
  const put=(v,whole)=>{if(whole){word+=v;return}for(const part of v.match(/\s+|\S+/g)||[]){word+=part;if(/\s/.test(part)){out.push(word);word=''}}};
- for(const v of pieces(line))put(v.raw,v.whole);
+ for(const v of pieces(line,find))put(v.raw,v.whole);
  if(word)out.push(word);return out;
 }
-const pieces=line=>{const out=[];let at=0;for(const v of fractions(line)){const raw=typeof v==='string'?v:line.slice(at,at+v.size);out.push({raw,whole:typeof v!=='string'});at+=raw.length}return out};
-const api={check,kind,fractions,words};
+const pieces=(line,find)=>{const out=[];let at=0;for(const v of find(line)){const raw=typeof v==='string'?v:line.slice(at,at+v.size);out.push({raw,whole:typeof v!=='string'});at+=raw.length}return out};
+const api={check,kind,fractions,inText,words};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.mbTaskCheck=api;
 })(typeof window==='object'?window:globalThis);

@@ -182,7 +182,9 @@ function layout(c,ex,formula){
  c.font='15'+SANS;
  const why=ex.why?wrap(c,ex.why,w-2*PAD):[],foot=y+4,fixBase=foot+26+fix.a;
  c.restore();
- const plan={w,h:Math.ceil(fixBase+fix.d+10+why.length*20+8),given,boxes,left,foot,fix,fixBase,why,title};
+ // A line with a fraction is taller.
+ let deep=fixBase+fix.d+5;const whyBase=why.map(line=>{const extra=line.includes('/')?6:0;deep+=20+extra;const at=deep;deep+=extra;return at});
+ const plan={w,h:Math.ceil(deep+13),given,boxes,left,foot,fix,fixBase,why,whyBase,title};
  return keep(plans,ex.id,plan);
 }
 function size(c,id,formula){const ex=find(id);if(!ex)return null;const {w,h}=layout(c,ex,formula);return {w,h}}
@@ -230,7 +232,7 @@ function draw(c,id,value,x,y,w,h,formula,again=false){
    c.textAlign='left';put(b.m,plan.left,b.base,INK);
   });
   words(message(ex,value),PAD,plan.foot+15,done?GOOD:tried.length?INK:GREY,done||tried.length?'600 15':'15');
-  if(done){if(ex.fix)put(plan.fix,PAD,plan.fixBase,GOOD);plan.why.forEach((line,i)=>words(line,PAD,plan.fixBase+plan.fix.d+25+i*20,INK,'15'))}
+  if(done){if(ex.fix)put(plan.fix,PAD,plan.fixBase,GOOD);plan.why.forEach((line,i)=>words(line,PAD,plan.whyBase[i],INK,'15'))}
  }else{c.fillStyle=GREY;c.font='14'+SANS;c.textAlign='center';c.fillText('Оновіть сторінку, щоб побачити вправу',x+w/2,y+h/2,w-16)}
  c.restore();
  c.save();c.setLineDash([]);c.strokeStyle=LINE;c.lineWidth=1.4;c.beginPath();c.roundRect(x,y,w,h,r);c.stroke();c.restore();

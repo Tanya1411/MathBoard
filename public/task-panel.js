@@ -94,11 +94,13 @@ function paintBasket(){
  panel.querySelector('[data-homework]').hidden=!window.mbHomework;
 }
 function ownForm(){
- const text=$('textarea',{rows:2,maxLength:600,placeholder:'Умова своєї задачі'}),answer=$('input',{maxLength:120,placeholder:'Відповідь, наприклад 12 або 3/4'});
- text.setAttribute('aria-label','Умова своєї задачі');answer.setAttribute('aria-label','Відповідь до своєї задачі');
+ const text=$('textarea',{rows:2,maxLength:600,placeholder:'Умова своєї задачі'}),answer=fractions.field({label:'Відповідь до своєї задачі',maxLength:120}),look=$('p',{className:'mbtt-look',hidden:true});
+ text.setAttribute('aria-label','Умова своєї задачі');
+ // The condition is typed in a line; a fraction in it is shown at once as it will stand on the board.
+ text.oninput=()=>{const seen=fractions.draw(text.value);look.hidden=typeof seen[0]==='string';look.replaceChildren(...look.hidden?[]:seen)};
  const topic=window.mbHomework?.topicSelect?.()||'';
- const form=$('form',{className:'mbtt-own'},text,answer,topic,$('button',{type:'submit',textContent:'Додати свою задачу'}));
- form.onsubmit=e=>{e.preventDefault();const task={text:text.value.trim(),answer:answer.value.trim(),...(topic.value?{topic:topic.value}:{})};if(!task.text)return text.focus();
+ const form=$('form',{className:'mbtt-own'},text,look,$('div',{className:'mbtt-reply'},answer.root,fractions.button(()=>answer)),topic,$('button',{type:'submit',textContent:'Додати свою задачу'}));
+ form.onsubmit=e=>{e.preventDefault();if(answer.unfinished){status('Допишіть дріб у відповіді.');return answer.focus()}const task={text:text.value.trim(),answer:answer.value.trim(),...(topic.value?{topic:topic.value}:{})};if(!task.text)return text.focus();
   if(!own.some(t=>sameTask(t,task)))toggleOwn(task);show()};
  return form;
 }
@@ -297,6 +299,11 @@ const css=`
 #mb-topic-tasks .mbtt-mark[aria-pressed=true]{opacity:1;color:var(--accent)}
 #mb-topic-tasks .mbtt-mark[aria-pressed=true] path{fill:currentColor;fill-opacity:.35}
 #mb-topic-tasks .mbtt-own{display:grid;gap:6px;flex:none}
+#mb-topic-tasks .mbtt-look{white-space:pre-wrap;padding:0 4px}
+#mb-topic-tasks .mbtt-reply{display:flex;gap:6px;align-items:center}
+#mb-topic-tasks .mbtt-reply .mbf-field{flex:1;min-width:0;min-height:36px;padding:0 10px;border:1px solid var(--line);border-radius:9px;background:var(--bg)}
+#mb-topic-tasks .mbtt-reply .mbf-plain{height:36px}#mb-topic-tasks .mbtt-reply .mbf-plain input{padding:0}
+#mb-topic-tasks .mbtt-reply .mbf-button{flex:none;width:36px;padding:0;display:grid;place-items:center}
 #mb-topic-tasks .mbtt-own textarea{resize:vertical;padding:8px 10px}
 #mb-topic-tasks :is(.mbtt-basket button,.mbtt-exam){flex:none;width:100%;background:var(--mm-fill,var(--accent));border-color:var(--mm-fill,var(--accent));color:#fff;font-weight:700}
 #mb-topic-tasks .mbtt-warm{flex:none;width:100%;border-color:var(--accent);font-weight:600}

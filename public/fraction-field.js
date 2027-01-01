@@ -60,6 +60,7 @@ function before(text){
  let k=text.length;
  while(k){
   if(text[k-1]===')'){let depth=0,j=k;while(j--){if(text[j]===')')depth++;else if(text[j]==='('&&!--depth)break}if(j<0)break;k=j;continue}
+  if(text[k-1]==='|'&&text.slice(0,k).split('|').length%2){const j=text.lastIndexOf('|',k-2);if(j<0||j===k-2)break;k=j;continue} // |x|
   if(/[\dA-Za-zА-Яа-яІіЇїЄєҐґα-ωπ√∛°²³⁰¹⁴⁵⁶⁷⁸⁹⁻ⁿˣ₀-₉^.,]/.test(text[k-1])){k--;continue}
   break;
  }
@@ -100,7 +101,12 @@ function field({label='Відповідь',placeholder='Відповідь',maxL
   if(part){
    if(typed){ // A second slash only moves on to the denominator.
     v=v.slice(0,caret-1)+v.slice(caret);el.value=v;parts[i][part]=v;size();
-    if(part==='n')to(i,'d');else el.setSelectionRange(caret-1,caret-1);
+    const k=part==='d'&&caret===v.length+1?before(v):0,sign=/\s*[-−–+·*]\s*$/.exec(v.slice(0,k));
+    if(sign?.index&&k<v.length){ // x/2+1/ is the next fraction: the first one ends before the sign.
+     parts[i].d=v.slice(0,sign.index);parts.splice(i+1,1,sign[0],{n:bare(v.slice(k)),d:''},parts[i+1]);paint([i+2,'d']);
+    }else if(part==='n')to(i,'d');else el.setSelectionRange(caret-1,caret-1);
+   }else if(part==='d'&&was&&caret===v.length&&v.length===was.length+1&&/[=<>≤≥≠;]/.test(v.at(-1))){ // No such sign stands below a bar: the line goes on.
+    el.value=was;parts[i+1]=v.at(-1)+parts[i+1];inputs.find(x=>x.i===i+1).el.value=parts[i+1];to(i+1,'',1);
    }else parts[i][part]=v;
   }else if(typed){
    const left=v.slice(0,caret-1),k=before(left.trimEnd()),top=left.slice(k).trim();
@@ -141,11 +147,22 @@ function field({label='Відповідь',placeholder='Відповідь',maxL
   get readOnly(){return readOnly},set readOnly(v){if(v!==readOnly){readOnly=v;each('readOnly',v)}},
   get disabled(){return disabled},set disabled(v){disabled=v;each('disabled',v)},
   set label(v){if(v===label)return;label=v;inputs[0].el.setAttribute('aria-label',v)},
+  set placeholder(v){placeholder=v;if(parts.length===1)inputs[0].el.placeholder=v},
   focus(){to(...(inputs.length>1?[parts.length-1,'']:[0,'']))},
   blur(){if(api.focused)document.activeElement.blur()},
-  insert(sign){
-   if(readOnly||disabled)return;const {el,i,part}=here();if(document.activeElement!==el)el.focus({preventScroll:true});
-   el.setRangeText(sign,el.selectionStart,el.selectionEnd,'end');el.dispatchEvent(new Event('input',{bubbles:true}));
+  // With `after`, such as a bracket, the two signs stand around the chosen text, or the caret stands between them.
+  insert(sign,after=''){
+   if(readOnly||disabled)return;const {el}=here();if(document.activeElement!==el)el.focus({preventScroll:true});
+   const a=el.selectionStart,chosen=el.value.slice(a,el.selectionEnd);
+   el.setRangeText(after?sign+chosen+after:sign,a,el.selectionEnd,'end');
+   if(after&&!chosen)el.setSelectionRange(a+sign.length,a+sign.length);
+   el.dispatchEvent(new Event('input',{bubbles:true}));
+  },
+  // On to the next brackets or the next part of the line.
+  next(){
+   const {el,i,part}=here(),at=el.value.indexOf('(',el.selectionEnd);
+   if(at>=0){el.focus({preventScroll:true});el.setSelectionRange(at+1,at+1)}
+   else if(part==='n')to(i,'d');else if(part==='d')to(i+1,'',0);else if(el.selectionEnd<el.value.length||i===parts.length-1)to(i,'');else to(i+1,'n');
   },
   // The button «дріб»: a new fraction here; inside a fraction it goes on to the next place.
   fraction(){
@@ -161,5 +178,93 @@ const button=target=>{
  const b=$('button',{type:'button',className:'mbf-button',title:'Дріб',innerHTML:'<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 12h16M9 3.500h6v5H9zM9 15.500h6v5H9z"/></svg>'});
  b.setAttribute('aria-label','Дріб');b.onpointerdown=e=>e.preventDefault();b.onclick=()=>target().fraction();return b; // The phone keyboard stays open.
 };
+
+/* ---------- Everything else that is shown ---------- */
+// Any text on a page and any line painted on a canvas gets its fractions over a bar here, in one place,
+// so that a new window does not have to think about it. The tags are our own: styles for `span` do not reach them.
+document.head.append($('style',{textContent:`
+mb-line{display:inline;white-space:inherit}
+mb-frac{display:inline-flex;flex-direction:column;align-items:stretch;vertical-align:middle;position:relative;margin:0 2px;line-height:1.2;text-align:center;white-space:pre;font-size:.92em}
+mb-n,mb-d{display:block;padding:0 3px}mb-d{border-top:1.5px solid}
+mb-slash{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+mb-line *{pointer-events:none}`}));
+const has=list=>list.some(v=>typeof v!=='string');
+// The slash and the brackets stay in the text, unseen: what is read from the page or copied does not change.
+const unseen=v=>v?[$('mb-slash',{},v)]:[];
+const half=(tag,raw,list)=>{const cut=bare(raw)!==raw;return [...unseen(cut&&'('),$(tag,{},...bars(list)),...unseen(cut&&')')]};
+const bars=list=>list.flatMap(v=>{
+ if(typeof v==='string')return [v];if(v.p)return ['(',...bars(v.p),')'];
+ const el=$('mb-frac',{},...half('mb-n',v.parts[0],v.n),...unseen(v.parts[1]),...half('mb-d',v.parts[2],v.d));
+ el.setAttribute('role','img');el.setAttribute('aria-label',v.parts.join(''));return [el];
+});
+const LEAVE='script,style,textarea,select,code,pre,[contenteditable]:not([contenteditable=false]),.mbf-frac,.mbf-group,mb-line,.textLayer,[data-counter]';
+// A label of an SVG picture: the halves are moved by tspans, and the longer one carries the bar.
+const SVG='http://www.w3.org/2000/svg';
+function inPicture(el){
+ if(el.localName!=='text'||el.childElementCount||el.closest(LEAVE))return;
+ const list=checker.inText(el.textContent);if(!list.some(v=>v.n&&[...v.n,...v.d].every(x=>typeof x==='string')))return;
+ const size=parseFloat(getComputedStyle(el).fontSize)||16,parts=[];let dx=0,dy=0;
+ const put=(text,x,y,more={})=>{const t=document.createElementNS(SVG,'tspan');for(const [k,v] of Object.entries({dx:dx+x,dy:dy+y,...more}))t.setAttribute(k,v);t.textContent=text;dx=dy=0;parts.push(t)};
+ for(const v of list){
+  if(!v.n){put(v.p?'('+v.p.map(x=>typeof x==='string'?x:x.parts.join('')).join('')+')':v,0,0);continue}
+  const top=v.n.join(''),low=v.d.join(''),a=widthOf(el,top),b=widthOf(el,low),w=Math.max(a,b),up=size*.5;
+  put(top,(w-a)/2,-up,a>=b?{'text-decoration':'underline'}:{});put('/',0,0,{'font-size':0});
+  put(low,-(a+b)/2,up*2.1,b>a?{'text-decoration':'overline'}:{});dx=(w-b)/2;dy=-up*1.1;
+ }
+ el.replaceChildren(...parts);
+}
+function typeset(root){
+ const found=[];
+ if(root.nodeType===3)found.push(root);
+ else if(root.nodeType===1&&!root.matches(LEAVE)){
+  const walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT,n=>n.nodeType===3?n.data.includes('/')?1:3:n.matches(LEAVE)?2:3);
+  while(walk.nextNode())found.push(walk.currentNode);
+ }
+ for(const node of found){
+  if(node.parentElement?.namespaceURI===SVG){inPicture(node.parentElement);continue}
+  if(!node.data.includes('/')||!node.parentElement||node.parentElement.closest(LEAVE))continue;
+  const list=checker.inText(node.data);if(has(list))node.replaceWith($('mb-line',{},...bars(list)));
+ }
+}
+const watch=new MutationObserver(changes=>{
+ for(const m of changes){if(m.type==='characterData')typeset(m.target);else for(const n of m.addedNodes)if(n.isConnected)typeset(n)}
+ watch.takeRecords(); // Our own changes.
+});
+watch.observe(document.body,{childList:true,characterData:true,subtree:true});typeset(document.body);
+
+// A canvas: fillText and strokeText draw the same line with bars, from the same point and with the same alignment.
+const SMALL=.8,canvas=CanvasRenderingContext2D.prototype;
+for(const name of ['fillText','strokeText']){
+ const plain=canvas[name],rect=name==='fillText'?'fillRect':'strokeRect';
+ canvas[name]=function(text,x,y,...most){
+  const list=typeof text==='string'&&text.includes('/')?checker.inText(text):null;
+  const px=list&&has(list)&&/([\d.]+)px/.exec(this.font);if(!px)return plain.call(this,text,x,y,...most);
+  const c=this,font=c.font,size=Number(px[1]),at=f=>{c.font=font.replace(px[0],f+'px')};
+  const width=(list,f)=>list.reduce((w,v)=>{
+   if(typeof v==='string'){at(f);return w+c.measureText(v).width}
+   if(v.p){at(f);return w+c.measureText('()').width+width(v.p,f)}
+   return w+Math.max(width(v.n,f*SMALL),width(v.d,f*SMALL))+f*.4;
+  },0);
+  // How far a line goes above and below its base.
+  const reach=(list,f)=>list.reduce(([a,d],v)=>{
+   if(typeof v==='string')return [a,d];if(v.p){const p=reach(v.p,f);return [Math.max(a,p[0]),Math.max(d,p[1])]}
+   const n=reach(v.n,f*SMALL),q=reach(v.d,f*SMALL);return [Math.max(a,f*.4+n[0]+n[1]),Math.max(d,q[0]+q[1]-f*.2)];
+  },[f*.74,f*.2]);
+  const paint=(list,x,base,f)=>{for(const v of list){
+   if(typeof v==='string'){at(f);plain.call(c,v,x,base);x+=c.measureText(v).width;continue}
+   if(v.p){for(const part of ['(',v.p,')'])if(part===v.p){paint(part,x,base,f);x+=width(part,f)}else{at(f);plain.call(c,part,x,base);x+=c.measureText(part).width}continue}
+   const w=width([v],f),g=f*SMALL,line=base-f*.3,thick=Math.max(1,f/15);
+   paint(v.n,x+(w-width(v.n,g))/2,line-f*.1-reach(v.n,g)[1],g);paint(v.d,x+(w-width(v.d,g))/2,line+f*.1+reach(v.d,g)[0],g);
+   c[rect](x+f*.08,line-thick/2,w-f*.16,thick);x+=w;
+  }};
+  c.save();
+  const now=c.measureText('0').actualBoundingBoxAscent,side=c.textAlign,rtl=c.direction==='rtl';
+  c.textAlign='left';c.textBaseline='alphabetic';
+  const base=c.measureText('0').actualBoundingBoxAscent-now,w=width(list,size),k=most[0]>0&&w>most[0]?most[0]/w:1;
+  c.translate(x,y);c.scale(k,k);
+  paint(list,side==='center'?-w/2:side==='right'||side===(rtl?'start':'end')?-w:0,base,size);
+  c.restore();
+ };
+}
 window.mbFractions={draw,field,button};
 })();

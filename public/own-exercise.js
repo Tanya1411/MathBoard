@@ -150,7 +150,7 @@ function make(){
  style();
  const radio=value=>$('label',{},$('input',{type:'radio',name:'mboe-kind',value,onchange:()=>{kind=value;paint();changed()}}),KINDS[value]);
  const plain=(tag,label,max)=>{const el=$(tag,{className:'mboe-plain',maxLength:max,oninput:()=>changed()});el.setAttribute('aria-label',label);return el};
- ui={kinds:$('fieldset',{className:'mboe-kinds'},radio('order'),radio('error')),ask:plain('input','Що зробити',ASK),given:fieldOf('Умова','наприклад, (x^2-9)/(x^2+3x)'),list:$('ol'),
+ ui={kinds:$('fieldset',{className:'mboe-kinds'},radio('order'),radio('error')),ask:plain('input','Що зробити',ASK),given:fieldOf('Умова','наприклад, (x+2)^2-x^2'),list:$('ol'),
   add:$('button',{type:'button',className:'mboe-add',textContent:'+ Рядок',onclick:()=>addRow()}),fix:fieldOf('Як правильно'),why:plain('textarea','Пояснення',WHY),
   skill:$('select',{className:'mboe-plain'}),view:$('canvas'),note:$('p',{className:'mboe-note'}),hint:$('p',{className:'mboe-note'}),
   main:$('button',{type:'button',className:'mboe-main',onclick:submit}),mine:$('details',{},$('summary'),$('div',{className:'mboe-mine'}))};
