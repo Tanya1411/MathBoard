@@ -1,5 +1,6 @@
 """Reference cards on the board and the trigonometric circle: signs by quarters, tangent, angles to 360°."""
 import json
+import os
 import threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -7,6 +8,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1] / "public"
+SHOTS = os.environ.get("MB_SHOTS")
 
 
 class QuietHandler(SimpleHTTPRequestHandler):
@@ -66,6 +68,16 @@ try:
         page.keyboard.press("Control+z")
         page.wait_for_timeout(200)
         assert len(models(page, "ref-card")) == 1, "one undo takes one card away"
+
+        # The roots: a card of its own size, drawn with everything in its box.
+        page.evaluate("window.mb19.addRefCard('roots')")
+        roots = models(page, "ref-card")[-1]
+        assert roots["refCard"] == "roots" and roots["b"]["x"] - roots["a"]["x"] > 300
+        if SHOTS:
+            page.wait_for_timeout(400)
+            page.screenshot(path=f"{SHOTS}/na-doshtsi.png")
+        page.keyboard.press("Control+z")
+        page.wait_for_timeout(200)
 
         # A card survives saving and opening; an unknown card does not break the page.
         kept = page.evaluate("JSON.stringify(window.mb408Lesson.validate(window.mb311RoomBoard.read()))")

@@ -79,7 +79,7 @@ try:
         page.goto(base + "/kartky.html#fractions")
         page.wait_for_selector("[data-topic=fractions][aria-pressed=true]")
         page.click("[data-way=direct]")
-        for topic in ("fractions", "powers"):
+        for topic in ("fractions", "powers", "roots"):
             page.click(f"[data-topic={topic}]")
             for n in range(8):
                 turn(page, lambda name: True) if n else page.click(".mbfc-card")
@@ -87,6 +87,13 @@ try:
                 if not n:
                     shot(page, "phone-" + topic)
                     page.click(".mbfc-yes")
+        # The bar of a root stands over its number, and the sign is as tall as a fraction under it.
+        page.evaluate("document.body.append(Object.assign(mbFlashCards.formula('√{a|b}'), {id: 'tall'}), Object.assign(mbFlashCards.formula('√(a^2)=|a|'), {id: 'low', style: 'color: green'}))")
+        tall, low = (page.locator(f"#{name} .mbfc-root svg").bounding_box()["height"] for name in ("tall", "low"))
+        assert tall > 1.5 * low > 0, (tall, low)
+        assert page.evaluate("[...document.querySelectorAll('.mbfc-root path')].every(e => getComputedStyle(e).stroke === getComputedStyle(e.closest('.mbfc-root')).color)")
+        assert page.get_attribute("#tall", "aria-label") == "корінь із ((a)/(b))"
+        assert page.get_attribute("#low", "aria-label") == "корінь із (a²) = модуль a"
         ctx.close()
 
         # The window on the board: for the teacher with a link, for a pupil without it.
