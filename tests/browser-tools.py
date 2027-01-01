@@ -457,6 +457,34 @@ try:
             bar.locator('[aria-label="Схожа задача"]').click()
             tasks = view()
             assert [t["number"] for t in tasks] == [1, 3, 2] and tasks[1]["ref"] == first["ref"] and tasks[1]["text"] != first["text"], tasks
+            # The numbers of the tasks suit a dark board and are shown only at the tasks.
+            numbers = page.locator("#mb-task-dots")
+            shade = lambda el: el.evaluate("e=>getComputedStyle(e).backgroundColor")
+            theme = page.evaluate("document.documentElement.dataset.boardTheme")
+            seen = {}
+            for name in ("light", "dark", "green"):
+                page.evaluate("v=>{document.documentElement.dataset.boardTheme=v}", name)
+                page.wait_for_timeout(400)  # The buttons change their colour smoothly.
+                seen[name] = shade(numbers), shade(numbers.locator("[aria-current]"))
+            page.evaluate("v=>{document.documentElement.dataset.boardTheme=v}", theme)
+            assert seen["light"] != seen["dark"] == seen["green"] and seen["dark"][0] == "rgba(23, 32, 51, 0.94)", seen
+            page.evaluate("mb19.selectTool('hand')")
+            box = page.locator("#c").bounding_box()
+            x, top, low = box["x"] + box["width"] * .6, box["y"] + 90, box["y"] + box["height"] - 90
+
+            def drag(start, end):
+                page.mouse.move(x, start)
+                page.mouse.down()
+                page.mouse.move(x, end, steps=4)
+                page.mouse.up()
+                page.wait_for_timeout(200)
+
+            for _ in range(4):
+                drag(top, low)
+            assert numbers.is_hidden()
+            for _ in range(4):
+                drag(low, top)
+            assert numbers.is_visible()
             page.evaluate("document.body.classList.add('mb128-student-mode')")
             page.wait_for_timeout(50)
             assert page.locator("#mb-topic-tasks-btn").is_hidden()
