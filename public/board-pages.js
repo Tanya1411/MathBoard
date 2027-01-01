@@ -603,6 +603,19 @@ window.mbExerciseTopics=raw=>{
  for(const o of JSON.parse(raw).pages.flat()){const r=exerciseResult(o);if(r){const row=topics[r.topic]??=[0,0];if(r.ok)row[0]++;row[1]++}}
  return topics;
 };
+// The same for one person on the board of a group. `answers` come from the room (room-worker/exercises.mjs); an exercise
+// that is no longer on the board does not count, as on the board of one pupil.
+window.mbExerciseTopicsOf=(raw,answers)=>{
+ const topics={},done=new Set();
+ for(const o of JSON.parse(raw).pages.flat()){
+  const task=o?.kind==='find-error'?o.errorTask:o?.kind==='order-steps'?o.orderTask:null;if(task===null)continue;
+  const key=o.kind+':'+(typeof task==='string'&&task.length<=64?task:'#'+o._id);if(done.has(key)||!Object.hasOwn(answers,key))continue;
+  done.add(key);const [answer]=answers[key];
+  const r=exerciseResult(o.kind==='find-error'?{...o,errorPicks:[answer]}:{...o,orderRows:(o.orderRows||[]).map((_,i)=>i+1),orderChecked:true,orderMissed:answer!==true});
+  if(r){const row=topics[r.topic]??=[0,0];if(r.ok)row[0]++;row[1]++}
+ }
+ return topics;
+};
 // What a saved board tells about the lesson, for the summary for parents: `page` is the open page. Without it the lesson
 // is the last open page when later ones are still closed, or else the page on which the board was saved.
 window.mbLessonFacts=(raw,page=-1)=>{

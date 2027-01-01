@@ -1,5 +1,6 @@
 /* A solution line by line: every line is compared with the task, and the first wrong one is shown.
    Exact arithmetic: polynomials and fractions with variables; equations in one variable, also with a variable below the line.
+   Square roots, |x|, inequalities and systems are compared with numbers of 120 digits, see "Roots, inequalities and systems".
    A solution on the board keeps only the typed lines (steps113); marks and explanations are worked out again on every screen. */
 (function(root){
 'use strict';
@@ -19,11 +20,12 @@ const add=(a,b)=>R(a[0]*b[1]+b[0]*a[1],a[1]*b[1]),mul=(a,b)=>R(a[0]*b[0],a[1]*b[
 const show=a=>String(a[0]).replace('-','−')+(a[1]===1n?'':'/'+a[1]);
 
 /* Polynomials in any letters: Map from 'a2x1' to a coefficient */
+const PART=/([A-Za-z\uE000-\uF8FF])(\d+)/g;
 const constant=r=>new Map(r[0]?[['',r]]:[]);
 function joinKeys(a,b){
  if(!a||!b)return a||b;
  const powers={};
- for(const [,v,n] of (a+b).matchAll(/([A-Za-z])(\d+)/g))powers[v]=(powers[v]||0)+Number(n);
+ for(const [,v,n] of (a+b).matchAll(PART))powers[v]=(powers[v]||0)+Number(n);
  if(Object.values(powers).some(n=>n>40))throw Error('Завеликий степінь.');
  return Object.keys(powers).sort().map(v=>v+powers[v]).join('');
 }
@@ -40,7 +42,10 @@ function times(p,q){
 }
 const same=(p,q)=>p.size===q.size&&[...p].every(([k,v])=>{const w=q.get(k);return w&&w[0]===v[0]&&w[1]===v[1]});
 const number=p=>p.size===0?ZERO:p.size===1&&p.has('')?p.get(''):null;
-const letters=p=>[...new Set([...p.keys()].join('').replace(/\d/g,''))].sort();
+const symbols=p=>[...new Set([...p.keys()].join('').replace(/\d/g,''))].sort();
+const isMade=v=>v>='\uE000';
+// The letters of a polynomial, those below a root too.
+const letters=p=>[...new Set(symbols(p).flatMap(v=>isMade(v)?made.get(v).letters:[v]))].sort();
 
 /* Fractions of polynomials {n, d} */
 const UNIT=constant(ONE);
@@ -51,6 +56,29 @@ function fadd(a,b,sign=1){
 const fmul=(a,b)=>frac(times(a.n,b.n),times(a.d,b.d));
 const equal=(a,b)=>same(times(a.n,b.d),times(b.n,a.d));
 
+/* A root or a modulus is one more symbol of the polynomial: symbol → {abs, v: what is inside, letters} */
+const made=new Map(),madeKeys=new Map();
+const hasMade=p=>symbols(p).some(isMade);
+const text=p=>[...p].map(([k,c])=>k+'='+c).sort().join('+');
+function symbol(v,abs){
+ const key=(abs?'|':'√')+text(v.n)+'/'+text(v.d);
+ if(!madeKeys.has(key)){
+  if(made.size>6000)throw Error('Забагато різних коренів. Оновіть сторінку.');
+  const sign=String.fromCharCode(0xE000+made.size);
+  made.set(sign,{abs,v,letters:[...new Set([...letters(v.n),...letters(v.d)])].sort()});madeKeys.set(key,sign);
+ }
+ return frac(new Map([[madeKeys.get(key)+'1',ONE]]));
+}
+const fixedLetters=v=>!letters(v.n).length&&!letters(v.d).length;
+function isqrt(n){if(n<2n)return n;let x=1n<<BigInt(Math.ceil(n.toString(2).length/2));for(;;){const y=(x+n/x)>>1n;if(y>=x)return x;x=y}}
+function rootOf(v){
+ const r=v.d===UNIT?number(v.n):null;
+ if(fixedLetters(v)&&value(v,new Map())<0n)throw Error('Під коренем від’ємне число.');
+ if(r){const a=isqrt(r[0]),b=isqrt(r[1]);if(a*a===r[0]&&b*b===r[1])return frac(constant(R(a,b)))}
+ return symbol(v,false);
+}
+function modulus(v){const r=v.d===UNIT?number(v.n):null;return r?frac(constant(r[0]<0n?neg(r):r)):symbol(v,true)}
+
 /* One typed expression → its value, its picture and everything that it divides by.
    Below a slash stands one factor: 3/4x is three quarters of x. `tight` reads 3/4x as 3/(4x), to recognise that slip.
    A colon divides by the whole product or fraction after it: 12a:4a, x/3 : x/6. */
@@ -58,28 +86,41 @@ const LOOK={'а':'a','с':'c','е':'e','о':'o','р':'p','х':'x','у':'y','і':
 const HIGH='⁰¹²³⁴⁵⁶⁷⁸⁹';
 function clean(text){
  return String(text).replace(/[⁻⁰¹²³⁴⁵⁶⁷⁸⁹]+/g,s=>'^'+(s[0]==='⁻'?'(-'+[...s.slice(1)].map(c=>HIGH.indexOf(c)).join('')+')':[...s].map(c=>HIGH.indexOf(c)).join('')))
-  .replace(/[а-яіА-ЯІ]/g,c=>LOOK[c]||c).replace(/[−–—‒]/g,'-').replace(/[·×⋅∙•]/g,'*').replace(/÷/g,':').replace(/\*\*/g,'^').replace(/[[{]/g,'(').replace(/[\]}]/g,')');
+  .replace(/[а-яіА-ЯІ]/g,c=>LOOK[c]||c).replace(/[−–—‒]/g,'-').replace(/[·×⋅∙•]/g,'*').replace(/sqrt/gi,'√').replace(/[∣ǀ]/g,'|').replace(/÷/g,':').replace(/\*\*/g,'^').replace(/[[{]/g,'(').replace(/[\]}]/g,')');
 }
-function parse(text,{tight=false,known=''}={}){
+function parse(text,{tight=false,known='',side=1}={}){
  const source=clean(text);
  if(source.length>CHARS)throw Error('Рядок задовгий: до '+CHARS+' символів.');
- if(/√|sqrt/i.test(source))throw Error('Корені ця перевірка ще не вміє.');
- const tokens=source.match(/\d+(?:[.,]\d+)?|\S/g)||[],poles=[];let i=0,depth=0;
+ if(/[∛∜]/.test(source))throw Error('Поки перевіряю лише квадратні корені.');
+ const tokens=source.match(/\d+(?:[.,]\d+)?|\S/g)||[],poles=[],under=[],open=[];let i=0;
  if(!tokens.length)throw Error('Введіть вираз.');
- const odd=tokens.find(t=>!/^(\d.*|[A-Za-z()+\-*/:^])$/.test(t));
+ const odd=tokens.find(t=>!/^(\d.*|[A-Za-z()+\-*/:^√|±])$/.test(t));
  if(odd)throw Error('Незрозумілий символ «'+odd+'».');
- const isNumber=t=>/^\d/.test(t||''),isLetter=t=>/^[A-Za-z]$/.test(t||''),starts=t=>t==='('||isLetter(t);
+ const isNumber=t=>/^\d/.test(t||''),isLetter=t=>/^[A-Za-z]$/.test(t||''),starts=t=>t==='('||t==='√'||t==='|'&&open.at(-1)!=='|'||isLetter(t);
  const leaf=(v,op)=>({t:op?'o':'c',v});
  const bare=tree=>tree.length===1&&tree[0].t==='g'?tree[0].s:tree;
- function over(value){if(!value.n.size)throw Error('Знаменник дорівнює нулю.');poles.push(value.n);return {n:value.d,d:value.n}}
+ function over(value){if(!value.n.size||hasMade(value.n)&&!letters(value.n).length&&zero(at(value.n,new Map())))throw Error('Знаменник дорівнює нулю.');poles.push(value.n);return {n:value.d,d:value.n}}
  function atom(){
   const t=tokens[i++];
   if(t==='('){
-   if(++depth>30)throw Error('Забагато дужок.');
+   if(open.push('(')>30)throw Error('Забагато дужок.');
    if(tokens[i]===')')throw Error('Порожні дужки.');
    const inside=sum();
    if(tokens[i++]!==')')throw Error('Не вистачає дужки «)».');
-   depth--;return {v:inside.v,s:[{t:'g',s:inside.s}]};
+   open.pop();return {v:inside.v,s:[{t:'g',s:inside.s}]};
+  }
+  if(t==='|'&&open.at(-1)!=='|'){
+   if(open.push('|')>30)throw Error('Забагато дужок.');
+   const inside=sum();
+   if(tokens[i++]!=='|')throw Error('Не вистачає другої риски модуля «|».');
+   open.pop();return {v:modulus(inside.v),s:[{t:'b',s:inside.s}]};
+  }
+  if(t==='√'){
+   if(tokens[i]==='-')throw Error('Після √ візьміть вираз у дужки: √(…).');
+   if(!tokens[i])throw Error('Після √ напишіть число або вираз у дужках.');
+   const inside=atom();
+   if(tokens[i]==='^')throw Error('Поставте дужки: √(x^2) або (√x)^2.');
+   const v=rootOf(inside.v);under.push(inside.v);return {v,s:[{t:'r',s:bare(inside.s)}]};
   }
   if(isNumber(t)){
    if(isNumber(tokens[i]))throw Error('Між числами бракує знака.');
@@ -114,9 +155,9 @@ function parse(text,{tight=false,known=''}={}){
   return a;
  }
  function chunk(){
-  if(tokens[i]==='-'||tokens[i]==='+'){
-   const minus=tokens[i++]==='-',a=chunk();
-   return minus?{v:frac(plus(new Map(),a.v.n,-1),a.v.d),s:[leaf('−'),...a.s]}:a;
+  if(['+','-','±'].includes(tokens[i])){
+   const sign=tokens[i++],a=chunk(),v=sign==='-'||sign==='±'&&side<0?frac(plus(new Map(),a.v.n,-1),a.v.d):a.v;
+   return {v,s:sign==='+'?a.s:[leaf(sign==='-'?'−':'±'),...a.s]};
   }
   let a=run();
   while(tokens[i]==='/'){
@@ -138,12 +179,12 @@ function parse(text,{tight=false,known=''}={}){
  }
  function sum(){
   let a=term();
-  while(tokens[i]==='+'||tokens[i]==='-'){const op=tokens[i++],b=term();a={v:fadd(a.v,b.v,op==='-'?-1:1),s:[...a.s,leaf(op==='-'?'−':'+',true),...b.s]}}
+  while(['+','-','±'].includes(tokens[i])){const op=tokens[i++],b=term();a={v:fadd(a.v,b.v,op==='-'?-1:op==='±'?side:1),s:[...a.s,leaf(op==='-'?'−':op,true),...b.s]}}
   return a;
  }
  const out=sum();
  if(i<tokens.length)throw Error(tokens[i]===')'?'Зайва дужка «)».':'Перед «'+tokens[i]+'» бракує знака.');
- return {...out,poles};
+ return {...out,poles,under};
 }
 
 /* Polynomials in one letter as lists of coefficients: for roots */
@@ -176,56 +217,143 @@ function roots(p){
  return changes(-1)-changes(1);
 }
 
-/* A typed line: an expression, a chain of equal expressions, or an equation, several roots, conditions with ≠ */
-const NONE=/^(коренів|розв.{0,2}язків)\s+(немає|нема)$|^(немає|нема)\s+(коренів|розв.{0,2}язків)$|^∅$/i,ALL=/(будь-яке|усі|всі)\s+(дійсне\s+|дійсні\s+)?(число|числа)$/i;
-const op=v=>({t:'o',v}),word=v=>({t:'w',v});
+/* A typed line: an expression, a chain of equal expressions, equations, inequalities, intervals, pairs (x; y).
+   «або» parts the line into clauses. Inside a clause equations are a list of roots (in a system all of them hold), and inequalities all hold.
+   items: {c: clause, t: eq | rel | root of a pair | all | none, diff, op, poles, under, …} */
+const NONE=/^(коренів|розв.{0,2}язків)\s+(немає|нема)$|^(немає|нема)\s+(коренів|розв.{0,2}язків)$|^([A-Za-zхуХУ]\s*∈\s*)?∅$/i,ALL=/(будь-яке|усі|всі)\s+(дійсне\s+|дійсні\s+)?(число|числа)$|^[A-Za-zхуХУ]\s*∈\s*[RℝР]$/i,MANY=/^(безліч|нескінченно багато)\s+розв.{0,2}язків$/i;
+const op=v=>({t:'o',v}),word=v=>({t:'w',v}),sign=v=>({t:'c',v});
+const SEP=/^(?:;|,(?!\d)|\s+(?:або|і|й|та)(?=\s)\s+)/i,FLIPPED={'<':'>','>':'<','≤':'≥','≥':'≤'};
+// Separators inside brackets belong to an interval or to a pair.
+function split(raw,by=SEP){
+ const out=[''];let depth=0;
+ for(let i=0;i<raw.length;){
+  if(depth<=0){const m=raw.slice(i).match(by);if(m){out.push(m[0],'');i+=m[0].length;continue}}
+  const c=raw[i++];if(/[([]/.test(c))depth++;else if(/[)\]]/.test(c))depth--;out[out.length-1]+=c;
+ }
+ return out;
+}
 function read(text,task,options={}){
- let raw=String(text??'').trim(),answer=false;
+ let raw=String(text??'').trim(),answer=false,domain=false;
  if(raw.length>CHARS)throw Error('Рядок задовгий: до '+CHARS+' символів.');
- raw=raw.replace(/^відповідь\s*[:.]?\s*/i,()=>{answer=true;return ''}).replace(/^\{/,'').replace(/[.;,\s]+$/,'').replace(/!=|<>/g,'≠');
+ raw=raw.replace(/^відповідь\s*[:.]?\s*/i,()=>{answer=true;return ''}).replace(/^(?:одз|о\.\s*д\.\s*з\.?)\s*[:.]?\s*/i,()=>{domain=true;return ''});
+ if(domain&&!task)throw Error('ОДЗ запишіть у наступному рядку, а тут потрібне завдання.');
+ const braced=/^\{/.test(raw)&&!/^\{[^{}]*\}$/.test(raw);
+ raw=raw.replace(/[.;,\s]+$/,'').replace(/!=|<>/g,'≠').replace(/<=|=<|[⩽≦]/g,'≤').replace(/>=|[⩾≧]/g,'≥').replace(/(^|або\s*)\{/gi,'$1');
  if(!raw)throw Error('Введіть рядок розв’язання.');
- if(/[<>≤≥]/.test(raw))throw Error('Нерівності ця перевірка ще не вміє.');
- const pieces=raw.split(/(;|,(?!\d)|\s+(?:або|і|й|та)\s+)/i),parts=pieces.filter((_,i)=>i%2===0).map(s=>s.trim());
- const known=options.known??(task?.known||''),opts={...options,known},read1=s=>parse(s,opts);
- const kind=task?.type||(parts.some(p=>/[^=]=[^=]/.test(p))?'equation':'expr');
- const tree=answer?[word('Відповідь: ')]:[],values=[],equations=[],conditions=[];let poles=[],letter='',closed=true;
+ const pieces=split(raw),parts=pieces.filter((_,i)=>i%2===0).map(s=>s.trim());
+ const known=options.known??(task?.known||''),opts={...options,known},read1=(s,side=1)=>parse(s,{...opts,side});
+ const SIGN=/[=<>≤≥≠∈]/,several=parts.filter(p=>/=/.test(p)).length>1;
+ let kind=domain?'ineq':task?.type||(parts.some(p=>/[^=]=[^=]/.test(p))?'equation':parts.some(p=>/[<>≤≥∈]/.test(p))&&SIGN.test(parts[0])?'ineq':'expr');
+ const values=[],equations=[],conditions=[],poles=[],under=[],items=[],trees=[];
+ let letter='',closed=!domain,clause=0,rels=0,made1=false,pairs=false;
+ const note=e=>{poles.push(...e.poles);under.push(...e.under)};
+ const isConst=e=>fixedLetters(e.v),lone=e=>e.s.length===1&&e.s[0].t==='c'&&e.v.d===UNIT&&letters(e.v.n).length===1&&!hasMade(e.v.n);
  parts.forEach((part,i)=>{
-  if(i)tree.push(word(/або|і|й|та/i.test(pieces[2*i-1])?' '+pieces[2*i-1].trim()+' ':pieces[2*i-1].trim()+'  '));
+  const link=i?pieces[2*i-1].trim().toLowerCase():'';
+  if(link==='або')clause++;
+  const tree=[];trees.push({c:clause,link,tree});
   if(!part)throw Error('Між знаками «;» порожньо.');
+  const add1=item=>items.push({c:clause,poles:[],under:[],...item});
+  const own=(...es)=>({poles:es.flatMap(e=>e.poles),under:es.flatMap(e=>e.under)});
+  if(NONE.test(part)&&kind!=='expr'){equations.push({none:true});add1({t:'none'});tree.push(word(part));return}
+  if(ALL.test(part)&&kind!=='expr'){equations.push({all:true});add1({t:'all'});tree.push(word(part));return}
+  if(MANY.test(part)&&kind==='system'){add1({t:'many'});tree.push(word(part));return}
+  // (2; 3) is a pair in a system and an interval in an inequality
+  const among=part.match(/^([A-Za-zхуаХУА])\s*∈\s*(.+)$/),range=(among?.[2]??part).replace(/([)\]}])\s*[UuУуVv∪]\s*(?=[([{])/g,'$1∪');
+  const members=split(range,/^∪/).filter((_,k)=>k%2===0).map(s=>s.trim()),inside=s=>split(s.slice(1,-1),/^(?:;|,(?!\d))/).filter((_,k)=>k%2===0).map(x=>x.trim());
+  if(among||/^[([].*[)\]]$/.test(range)&&members.every(s=>/^[([{].*[)\]}]$/.test(s)&&(s[0]==='{'||inside(s).length===2))){
+   if(kind==='system'&&!among){
+    if(members.length>1)throw Error('Розв’язки системи пишіть через «;»: (1; 2); (3; 4).');
+    const at=inside(part).map(s=>read1(s));
+    if(at.length!==2||task.names.length!==2||!at.every(isConst))throw Error('Розв’язок системи пишіть як пару чисел: (x; y).');
+    at.forEach(note);pairs=true;add1({t:'pair',at:at.map(e=>e.v)});tree.push(sign('('),...at[0].s,word('; '),...at[1].s,sign(')'));return;
+   }
+   if(kind==='expr'||kind==='system')throw Error('Проміжок пишуть у розв’язанні нерівності.');
+   const x=among?letters(read1(among[1]).v.n)[0]:known[0]||'x',set=[];if(among)tree.push(sign(x),op('∈'));
+   members.forEach((s,k)=>{
+    if(k)tree.push(op('∪'));
+    if(!/^[([{].*[)\]}]$/.test(s))throw Error('Проміжок пишіть у дужках: (2; 5], (−∞; 3).');
+    const ends=inside(s);tree.push(sign(s[0]));
+    if(s[0]==='{'){for(const [n,e] of ends.entries()){const a=read1(e);if(!isConst(a))throw Error('У проміжку мають бути числа.');note(a);set.push({from:a.v,to:a.v,left:true,right:true});tree.push(...(n?[word('; ')]:[]),...a.s)}}
+    else{
+     if(ends.length!==2||!ends[0]||!ends[1])throw Error('Проміжок має два кінці через «;»: (2; 5].');
+     const [from,to]=ends.map((e,n)=>{
+      const far=e.replace(/\s/g,'').match(/^([-−–+]?)(?:∞|oo|оо)$/i);
+      if(far){if((far[1]&&far[1]!=='+')!==(n===0))throw Error('Ліворуч пишіть −∞, праворуч +∞.');if((n?s.at(-1):s[0])===(n?']':'['))throw Error('Біля нескінченності дужка завжди кругла.');return {s:[sign(n?'+∞':'−∞')]}}
+      const a=read1(e);if(!isConst(a))throw Error('У проміжку мають бути числа.');note(a);return a;
+     });
+     if(from.v&&to.v&&value(from.v,new Map())>value(to.v,new Map()))throw Error('У проміжку менше число стоїть ліворуч.');
+     set.push({from:from.v,to:to.v,left:s[0]==='[',right:s.at(-1)===']'});tree.push(...from.s,word('; '),...to.s);
+    }
+    tree.push(sign(s.at(-1)));
+   });
+   rels++;add1({t:'set',x,set});return;
+  }
   if(part.includes('≠')){
    const sides=part.split('≠');if(sides.length!==2)throw Error('Одна умова з ≠ за раз.');
-   const [a,b]=sides.map(read1);conditions.push(fadd(a.v,b.v,-1).n);tree.push(...a.s,op('≠'),...b.s);return;
+   const [a,b]=sides.map(s=>read1(s)),diff=fadd(a.v,b.v,-1);note(a);note(b);conditions.push(diff.n);if(kind==='ineq')closed=closed&&lone(a)&&isConst(b);
+   add1({t:'rel',op:'≠',diff,...own(a,b)});tree.push(...a.s,op('≠'),...b.s);return;
+  }
+  if(/[<>≤≥]/.test(part)){
+   const marks=part.match(/[<>≤≥]/g),sides=part.split(/[<>≤≥]/).map(s=>s.trim());
+   if(part.includes('±'))throw Error('Знак ± пишіть лише в рівнянні.');
+   if(part.includes('='))throw Error('В одній частині рядка або рівність, або нерівність.');
+   if(marks.length>2||marks.length===2&&/[<≤]/.test(marks[0])!==/[<≤]/.test(marks[1]))throw Error('Подвійну нерівність пишіть з однаковим напрямом знаків: 1 < x < 5.');
+   if(sides.some(s=>!s))throw Error('Запишіть обидві частини нерівності.');
+   const es=sides.map(s=>read1(s)),alone=es.filter(lone).length===1&&es.filter(isConst).length===es.length-1;
+   if(!alone||marks.length===2&&!lone(es[1]))closed=false;
+   es.forEach(note);rels++;tree.push(...es[0].s);
+   marks.forEach((m,k)=>{add1({t:'rel',op:options.flip?FLIPPED[m]:m,diff:fadd(es[k].v,es[k+1].v,-1),...own(es[k],es[k+1])});tree.push(op(m),...es[k+1].s)});return;
   }
   if(kind==='expr'){
    if(values.length)throw Error('В одному рядку має бути один вираз.');
    const sides=part.split('=').map(s=>s.trim());
    if(sides.length>1&&!sides[0]){sides.shift();tree.push(op('='))}
    if(sides.length>1&&!sides.at(-1))sides.pop();
-   sides.forEach((s,k)=>{const e=read1(s);if(k)tree.push(op('='));tree.push(...e.s);values.push(e.v);poles.push(...e.poles)});
+   sides.forEach((s,k)=>{if(s.includes('±'))throw Error('Знак ± пишіть лише в рівнянні.');const e=read1(s);if(k)tree.push(op('='));tree.push(...e.s);values.push(e.v);note(e)});
    return;
   }
-  if(NONE.test(part)){equations.push({none:true});tree.push(word(part));return}
-  if(ALL.test(part)){equations.push({all:true});tree.push(word(part));return}
   let sides=part.split('=').map(s=>s.trim());
+  const turns=part.includes('±')?[1,-1]:[1];
   if(sides.length===1){
    // x = 3; −3 and "Відповідь: 3; −3"
-   const e=read1(part);
-   if(!number(e.v.n)||e.v.d!==UNIT||!(letter||answer))throw Error('У цьому рядку має бути рівняння зі знаком «=».');
-   equations.push({root:number(e.v.n)});tree.push(...e.s);return;
+   turns.forEach((side,k)=>{
+    const e=read1(part,side);
+    if(!isConst(e)||!(letter||answer)||kind==='system')throw Error(kind==='ineq'?'У цьому рядку має бути нерівність або проміжок.':'У цьому рядку має бути рівняння зі знаком «=».');
+    const r=e.v.d===UNIT&&number(e.v.n),x=frac(new Map([[(letter||known[0]||'x')+'1',ONE]])),diff=fadd(x,e.v,-1);
+    equations.push(r?{root:r}:{n:diff.n,poles:e.poles});note(e);add1({t:'eq',diff,lone:true,...own(e)});if(!k)tree.push(...e.s);
+   });
+   return;
   }
   if(sides.length>2)throw Error('Одне рівняння — один знак «=».');
   if(!sides[0]||!sides[1])throw Error('Запишіть обидві частини рівняння.');
   // x1 = 3, x_2 = −3
   let index='';sides[0]=sides[0].replace(/^([A-Za-zхуаХУА])_?([1-9])$/,(_,v,n)=>{index=n;return v});
-  const [a,b]=sides.map(read1),lone=a.s.length===1&&a.s[0].t==='c'&&letters(a.v.n).length===1&&number(b.v.n)&&b.v.d===UNIT;
-  if(lone)letter=letters(a.v.n)[0];else closed=false;
-  const own=[...a.poles,...b.poles];poles.push(...own);
-  equations.push({n:fadd(a.v,b.v,-1).n,poles:own});tree.push(...a.s,...(index?[{t:'i',v:index}]:[]),op('='),...b.s);
+  turns.forEach((side,k)=>{
+   const [a,b]=sides.map(s=>read1(s,side)),single=lone(a)&&isConst(b);
+   if(single)letter=letters(a.v.n)[0];else closed=false;
+   note(a);note(b);const mine=own(a,b),diff=fadd(a.v,b.v,-1);
+   equations.push({n:diff.n,poles:mine.poles});add1({t:'eq',diff,index,lone:single,...mine});
+   if(!k)tree.push(...a.s,...(index?[{t:'i',v:index}]:[]),op('='),...b.s);
+  });
  });
  if(kind==='expr'&&!values.length)throw Error('У цьому рядку немає виразу.');
- if(closed&&!equations.length)closed=false;
- return {type:kind,tree,values,equations,conditions,poles,closed,
-  known:[...new Set([...values.flatMap(v=>[...letters(v.n),...letters(v.d)]),...equations.flatMap(e=>e.n?[...letters(e.n),...e.poles.flatMap(letters)]:[]),...conditions.flatMap(letters),...poles.flatMap(letters)])].join('')};
+ if(kind!=='expr'&&closed&&!equations.length&&!rels&&!pairs&&!items.some(e=>e.t==='many')&&kind!=='ineq')closed=false;
+ const all=[...values.flatMap(v=>[v.n,v.d]),...poles,...under.flatMap(v=>[v.n,v.d]),...conditions,...items.flatMap(e=>e.diff?[e.diff.n,e.diff.d]:e.t==='set'?[new Map([[e.x+'1',ONE]])]:[])];
+ const names=[...new Set(all.flatMap(letters))];
+ made1=all.some(hasMade)||under.length>0;
+ if(!task&&kind==='equation'&&names.length>1&&several)kind='system';
+ // In a system, and between inequalities, a comma joins what holds together: it is drawn with a brace.
+ const tree=[...(answer?[word('Відповідь: ')]:domain?[word('ОДЗ: ')]:[])];
+ for(let c=0;c<=clause;c++){
+  const group=trees.filter(t=>t.c===c),mine=items.filter(e=>e.c===c),letters1=new Set(mine.flatMap(e=>e.diff?letters(e.diff.n):[]));
+  if(c)tree.push(word(' або '));
+  const together=braced||kind==='system'&&letters1.size>1||mine.every(e=>e.t==='rel')&&mine.some(e=>e.op!=='≠');
+  if(group.length>1&&together&&group.slice(1).every(g=>/^[;,]$/.test(g.link))&&!mine.some(e=>e.index))tree.push({t:'s',rows:group.map(g=>g.tree)});
+  else group.forEach((g,k)=>{if(k)tree.push(word(/^[;,]$/.test(g.link)?g.link+'  ':' '+g.link+' '));tree.push(...g.tree)});
+ }
+ if(options.any)items.forEach((e,k)=>{e.c=k});
+ return {type:kind,tree,values,equations,conditions,poles,under,items,rels,closed,braced,answer,domain,pairs,advanced:made1||rels>0||braced&&kind!=='system'||domain,known:names.join('')};
 }
 // {all:false, p}: the real roots of p. {all:true, p}: every number except the roots of p.
 function solutions(line,v){
@@ -251,15 +379,368 @@ const exclude=(set,bad)=>set.all?{all:true,p:simple(product(set.p,bad))}:{all:fa
 const TIGHT='Якщо весь добуток стоїть у знаменнику, візьміть його в дужки, наприклад 5/(3x).';
 const POLE='Є число, за якого знаменник дорівнює нулю. Перевірте ОДЗ.';
 
+/* Roots, inequalities and systems.
+   Numbers are whole multiples of 2^-400. What is nearer to zero than 2^-100 is zero: two different answers of a school task are never that close.
+   A condition on x changes only where an expression in it is zero or stops to exist. Between two such places one number speaks for all. */
+const BITS=400n,WHOLE=1n<<BITS,TINY=1n<<(BITS-100n),abs=a=>a<0n?-a:a,near=(a,b)=>abs(a-b)<TINY,zero=a=>abs(a)<TINY,times1=(a,b)=>(a*b)>>BITS,real=r=>(r[0]<<BITS)/r[1];
+const DONE={equation:'Рівняння розв’язано',ineq:'Нерівність розв’язано',system:'Систему розв’язано'};
+const ONLY='Тут немає рівняння. Якщо це допустимі значення, почніть рядок словом «ОДЗ:».';
+const FLIP='Перевірте знак нерівності: після множення або ділення на від’ємне число він змінюється на протилежний.';
+const ANY='Кома або «;» між нерівностями означає, що виконуються всі. Якщо досить однієї, пишіть «або».';
+const STRANGE='Після піднесення до квадрата з’явився сторонній корінь. Підставте кожен корінь у рядок 1.',BOUND='Вираз під коренем не може бути від’ємним. Додайте умову або перевірте ОДЗ.';
+
+// The value of a polynomial where the letters have values: null where a root or a fraction inside does not exist.
+function at(p,point){
+ let sum=0n;
+ for(const [k,c] of p){
+  let m=real(c);
+  for(const [,v,n] of k.matchAll(PART)){
+   const x=isMade(v)?madeAt(v,point):point.get(v);
+   if(x===null||x===undefined)return null;
+   for(let i=Number(n);i;i--)m=times1(m,x);
+  }
+  sum+=m;
+ }
+ return sum;
+}
+function madeAt(v,point){
+ if(point.has(v))return point.get(v);
+ const {abs:bars,v:inside}=made.get(v);let x=value(inside,point);
+ if(x!==null)x=bars?abs(x):zero(x)?0n:x<0n?null:isqrt(x<<BITS);
+ point.set(v,x);return x;
+}
+function value(v,point){const d=at(v.d,point),n=at(v.n,point);return d===null||n===null||zero(d)?null:(n<<BITS)/d}
+const exists=(line,point)=>line.poles.every(p=>{const v=at(p,point);return v!==null&&!zero(v)})&&line.under.every(u=>{const v=value(u,point);return v!==null&&(zero(v)||v>0n)});
+
+// Real roots of a polynomial given by its coefficients: between two neighbouring extremes there is at most one.
+function numericRoots(list1){
+ const top=list1.reduce((m,c)=>abs(c)>m?abs(c):m,0n);if(top<TINY)return null;
+ let p=list1.map(c=>(c<<BITS)/top);while(zero(p.at(-1)))p.pop();
+ if(p.length<2)return [];
+ if(p.length===2)return [-(p[0]<<BITS)/p[1]];
+ const f=x=>p.reduceRight((s,c)=>times1(s,x)+c,0n),lead=abs(p.at(-1)),far=WHOLE+p.reduce((m,c)=>{const q=(abs(c)<<BITS)/lead;return q>m?q:m},0n);
+ const flat=x=>{let m=1n<<(BITS-150n);if(abs(x)>WHOLE)for(let i=1;i<p.length;i++)m=times1(m,abs(x));return abs(f(x))<=m};
+ const stops=[-far,...numericRoots(p.slice(1).map((c,i)=>c*BigInt(i+1))),far],out=[];
+ for(let i=0;i<stops.length;i++){
+  if(i&&i<stops.length-1&&flat(stops[i]))out.push(stops[i]);
+  if(i===stops.length-1)break;
+  let [a,b]=[stops[i],stops[i+1]];if(i&&flat(a)||i+2<stops.length&&flat(b))continue;
+  const up=f(a)<0n;if(up===f(b)<0n)continue;
+  while(b-a>1n){const m=(a+b)>>1n;if(f(m)<0n===up)a=m;else b=m}
+  out.push(b);
+ }
+ return tidy(out);
+}
+const tidy=xs=>xs.sort((a,b)=>a<b?-1:a>b?1:0).filter((x,i)=>!i||!near(x,xs[i-1]));
+// p = a + b·s without the symbol s: a² − b²·s² is zero wherever p is.
+function without1(p,s){
+ const {abs:bars,v}=made.get(s),n=bars?times(v.n,v.n):v.n,d=bars?times(v.d,v.d):v.d,parts=[];
+ for(const [k,c] of p){let up=0;const key=k.replace(PART,(m,l,e)=>l===s?(up=Number(e),''):m);(parts[up]||=new Map()).set(key,c)}
+ const half=Math.floor((parts.length-1)/2),power=(q,e)=>{let o=UNIT;for(;e;e--)o=times(o,q);return o};
+ let a=new Map(),b=new Map();
+ parts.forEach((q,up)=>{const e=up>>1,whole=times(q,times(power(n,e),power(d,half-e)));if(up%2)b=plus(b,whole);else a=plus(a,whole)});
+ return {a,b,free:b.size?plus(times(times(a,a),d),times(times(b,b),n),-1):a};
+}
+const last=p=>symbols(p).filter(v=>isMade(v)&&made.get(v).letters.length).at(-1);
+function numeric(p,x){
+ const out=[];
+ for(const [k,c] of p){let up=0;const key=k.replace(PART,(m,v,e)=>v===x?(up=Number(e),''):m);out[up]=(out[up]||0n)+at(new Map([[key,c]]),new Map())}
+ return Array.from(out,c=>c||0n);
+}
+// Where the polynomial can become zero. `only` leaves out the places that do not come from squaring.
+function zeros(p,x){
+ if(!p.size)return [];
+ const s=last(p);
+ if(!s)return numericRoots(numeric(p,x))||[];
+ const {a,b,free}=without1(p,s);
+ if(free.size){const own=last(free)?zeros(free,x):numericRoots(numeric(free,x));if(own)return own}
+ return tidy([...zeros(a,x),...zeros(b,x)]);
+}
+function places(line,x){
+ const seen=new Set(),out=[],polys=[...line.poles,...line.under.flatMap(u=>[u.n,u.d]),...line.items.flatMap(e=>e.diff?[e.diff.n,e.diff.d]:[]),...line.values.flatMap(v=>[v.n,v.d])];
+ for(let i=0;i<polys.length;i++){
+  const key=text(polys[i]);if(seen.has(key))continue;seen.add(key);
+  out.push(...zeros(polys[i],x));
+  for(const s of symbols(polys[i]).filter(isMade)){const {v}=made.get(s);polys.push(v.n,v.d)}
+ }
+ for(const e of line.items)if(e.t==='set')for(const r of e.set)for(const end of [r.from,r.to])if(end)out.push(value(end,new Map()));
+ return tidy(out);
+}
+function simplest(a,b){
+ // A short number strictly between a and b, for the explanation. The ends are known up to a tiny error.
+ a+=TINY;b-=TINY;
+ for(let d=1n;d<=64n;d*=2n){
+  let best=null;const from=(a*d>>BITS)+1n,to=b*d>>BITS;
+  for(const n of [0n,1n,-1n,2n,-2n,from,to])if(n*WHOLE>a*d&&n*WHOLE<b*d&&(best===null||abs(n)<abs(best)))best=n;
+  if(best!==null)return (best<<BITS)/d;
+ }
+ return (a+b)>>1n;
+}
+// All different situations on the number line: every place and one number from every gap.
+function spots(all){
+ const xs=tidy([...all]),out=[];
+ if(!xs.length)return [{x:0n}];
+ out.push({x:simplest(xs[0]-4n*WHOLE,xs[0])});
+ xs.forEach((x,i)=>{out.push({x,place:true});out.push({x:simplest(x,xs[i+1]??x+4n*WHOLE)})});
+ return out;
+}
+const SIGNS={'<':v=>v<0n&&!zero(v),'>':v=>v>0n&&!zero(v),'≤':v=>v<0n||zero(v),'≥':v=>v>0n||zero(v),'≠':v=>!zero(v),'=':zero};
+function holds(e,point){
+ if(e.t==='all')return true;
+ if(e.t==='none')return false;
+ if(e.t==='set'){const x=point.get(e.x);return e.set.some(r=>[[r.from,r.left,1n],[r.to,r.right,-1n]].every(([end,closed,way])=>{if(!end)return true;const d=(x-value(end,new Map()))*way;return zero(d)?closed:d>0n}))}
+ if(!exists(e,point))return false;
+ const v=value(e.diff,point);return v!==null&&SIGNS[e.op||'='](v);
+}
+const isRule=e=>e.t==='rel'||e.t==='set';
+function fits(line,point){
+ const clauses=[...new Set(line.items.map(e=>e.c))].map(c=>line.items.filter(e=>e.c===c)),lists=clauses.map(c=>c.filter(e=>!isRule(e)));
+ const some=l=>line.braced?l.every(e=>holds(e,point)):l.some(e=>holds(e,point)),rules=c=>c.filter(isRule).every(e=>holds(e,point));
+ // x = 2 або x = −1, x ≥ 0: the condition belongs to every root.
+ if(lists.every(l=>l.length))return lists.some(some)&&clauses.every(rules);
+ return clauses.some((c,i)=>rules(c)&&(!lists[i].length||some(lists[i])));
+}
+const here=(x,v)=>new Map([[x,v]]);
+
 function prepare(text){
+ if(made.size>5000){made.clear();madeKeys.clear()}
  const task=read(text);
  if(task.type==='expr'){if(task.values.length>1)throw Error('Запишіть один вираз або одне рівняння.');return task}
+ if(task.type==='system'){
+  task.names=[...task.known].sort();
+  if(task.rels||task.conditions.length)throw Error('Систему перевіряю лише з рівнянь, без нерівностей.');
+  try{task.found=solveLine(task,task.names)}catch(e){task.cannot=e.message}
+  return task;
+ }
  task.letter=task.known[0]||'x';
- if(task.known.length<2){task.bad=task.poles.reduce((p,q)=>simple(product(p,list(q,task.letter))),[ONE]);task.set=solutions(task,task.letter)}
+ if(task.type==='ineq'&&task.known.length>1)throw Error('Нерівності перевіряю лише з однією змінною.');
+ if(task.known.length<2&&!task.advanced){task.bad=task.poles.reduce((p,q)=>simple(product(p,list(q,task.letter))),[ONE]);task.set=solutions(task,task.letter)}
  return task;
 }
+const strange=(line,task)=>[...line.known].find(v=>!task.known.includes(v)&&task.known);
+function oneLetter(task,line){
+ if(task.known.length>1)throw Error('Із кількома буквами перевіряю не завжди. Перевірте цей рядок самі.');
+ return task.known[0]||line.known[0]||'x';
+}
+function judgeSet(task,line,at){
+ const x=oneLetter(task,line),other=strange(line,task),rule=task.type==='ineq',isList=line.items.every(e=>!isRule(e));
+ if(other)return {s:'bad',note:'У завданні немає такої букви: '+other+'.'};
+ const own=places(task,x),all=spots([...own,...places(line,x)]);
+ if(rule&&isList&&!line.items.some(e=>e.t==='all'||e.t==='none'))return helper(task,line,x,all);
+ // A double root and a root that squaring brings come from the same polynomial.
+ const roots1=!rule&&task.items.some(e=>e.diff&&hasMade(e.diff.n))?tidy(task.items.flatMap(e=>e.diff?zeros(e.diff.n,x):[])):[];
+ let lost=null,extra=null,squared=false,outside=false,any=false,anyHere=false;
+ for(const spot of all){
+  const a=fits(task,here(x,spot.x)),b=fits(line,here(x,spot.x));any||=a;anyHere||=b;
+  if(a&&!b){if(!lost||lost.place&&!spot.place)lost=spot}
+  if(b&&!a){
+   const out=!exists(task,here(x,spot.x));
+   if(!rule&&spot.place&&roots1.some(r=>near(r,spot.x))&&!out)squared=true;
+   else if(out)outside=true;
+   else if(rule&&under(task)&&!line.closed)squared=true;
+   else if(!extra||extra.place&&!spot.place)extra=spot;
+  }
+ }
+ if(rule){
+  const wrong=[lost,extra].filter(Boolean).sort((a,b)=>!!a.place-!!b.place)[0];
+  if(wrong){
+   if(!anyHere)return {s:'bad',note:'Нерівність рядка '+at+' має розв’язки, а ця ні.'};
+   if(wrong.place)return {s:'bad',note:'Перевірте крайні числа: чи входять вони у відповідь (строгий чи нестрогий знак).'};
+   return {s:'bad',note:'Перевірте при '+x+' = '+tell(wrong.x)+': рядок '+at+(wrong===lost?' це число справджує, а цей ні.':' це число не справджує, а цей справджує.')};
+  }
+  if(outside)return line.closed?{s:'bad',note:under(task)?BOUND:'У відповідь потрапило число, за якого знаменник дорівнює нулю.'}:{s:'warn',note:under(task)?BOUND:POLE};
+  if(squared)return {s:'warn',note:'Підносити до квадрата можна, лише коли обидві частини невід’ємні. Додайте умову.'};
+  return {s:'ok',note:'',done:finished(line)&&DONE[under1(task)>1?'system':'ineq']};
+ }
+ if(lost||extra){
+  if(lost&&!lost.place||extra&&!extra.place)return {s:'bad',note:'Змінилося, які числа підходять.'};
+  if(!anyHere)return {s:'bad',note:'Тут коренів немає, а рівняння рядка '+at+' корінь має.'};
+  if(!any)return {s:'bad',note:'Тут є корінь, а рівняння рядка '+at+' коренів не має.'};
+  return {s:'bad',note:lost&&extra?'Корені вже не ті, що в рядку '+at+'. Перевірте знаки й обчислення.':lost?'Загубився корінь. Рівняння рядка '+at+' має їх більше.':'З’явився зайвий корінь.'};
+ }
+ if((squared||outside)&&!any&&line.closed)return {s:'bad',note:'Це число рівняння рядка 1 не справджує. Підставте його й перевірте.'};
+ if(squared)return {s:'warn',note:STRANGE};
+ if(outside)return {s:'warn',note:task.poles.length?POLE:under(task)?STRANGE:BOUND};
+ return {s:'ok',note:'',done:line.closed&&DONE.equation};
+}
+const under=task=>task.under.length>0,under1=task=>task.items.some(e=>e.c)?1:task.rels;
+// x > 5, one condition in every clause
+const finished=line=>line.closed&&(line.items.some(e=>e.t==='set')||[...new Set(line.items.map(e=>e.c))].every(c=>{const own=line.items.filter(e=>e.c===c&&e.op!=='≠');return own.length<2||line.rels===1}));
+// The zeros that a pupil looks for before the intervals are marked.
+function helper(task,line,x,all){
+ const mine=all.filter(s=>fits(line,here(x,s.x))),on=f=>all.filter(s=>f(here(x,s.x))),same1=a=>a.length===mine.length&&a.every(s=>mine.includes(s));
+ const top=on(p=>task.items.some(e=>e.diff&&exists(e,p)&&zero(value(e.diff,p)??WHOLE))),top1=on(p=>task.items.some(e=>e.diff&&zero(at(e.diff.n,p)??WHOLE))),low=on(p=>task.poles.some(q=>zero(at(q,p)??WHOLE))),both=all.filter(s=>top.includes(s)||low.includes(s));
+ if([top,top1,low,both].some(same1))return {s:'ok',note:''};
+ throw Error('Це допоміжне рівняння перевірте самі.');
+}
+function judgeDomain(task,line){
+ const x=oneLetter(task,line),other=strange(line,task);
+ if(other)return {s:'bad',note:'У завданні немає такої букви: '+other+'.'};
+ const rules=task.type==='expr'?task.items:[];
+ for(const spot of spots([...places(task,x),...places(line,x)])){
+  const p=here(x,spot.x);if(!rules.every(e=>holds(e,p)))continue;
+  const a=exists(task,p),b=fits(line,p);if(a===b)continue;
+  return {s:'bad',note:a?'Завдання має зміст і для інших чисел, яких в ОДЗ немає.':under(task)?'До ОДЗ потрапило число, за якого вираз під коренем від’ємний або знаменник дорівнює нулю.':'До ОДЗ потрапило число, за якого знаменник дорівнює нулю.'};
+ }
+ return {s:'ok',note:''};
+}
+// Conditions written beside an expression: true, false (wrong) or null (to be looked at by the teacher).
+function boundsFit(line,task){
+ const names=[...new Set([...task.known,...line.known])];
+ if(names.length>1)return line.items.filter(isRule).every(e=>task.items.some(t=>t.op===e.op&&t.diff&&e.diff&&equal(t.diff,e.diff)))?true:null;
+ const x=names[0]||'x';let good=true;
+ for(const s of spots([...places(task,x),...places(line,x)])){
+  const p=here(x,s.x);if(!exists(task,p)||!task.items.every(e=>holds(e,p))||!exists({poles:line.poles,under:line.under},p))continue;
+  for(const e of line.items)if(!holds(e,p)){if(e.op==='≠')return false;good=null}
+ }
+ return good;
+}
+// A number for the explanation: exact when it is short.
+function tell(v,digits=2){
+ for(let d=1n;d<=60n;d++){const n=(v*d*2n+WHOLE)/(2n*WHOLE);for(const k of [n-1n,n,n+1n])if(near(v*d,k*WHOLE)){const r=R(k,d);return show(r)}}
+ const ten=10n**BigInt(digits),n=(abs(v)*ten*2n+WHOLE)/(2n*WHOLE),t=String(n).padStart(digits+1,'0');
+ return 'приблизно '+(v<0n?'−':'')+t.slice(0,-digits)+','+t.slice(-digits);
+}
+function compareValues(task,line,at1){
+ const names=[...new Set([...task.known,...line.known])].sort(),points=[];
+ if(names.length<2){
+  const x=names[0]||'x';if(names.length)for(const n of [2n,3n,1n,4n,9n,5n,-1n,-2n,16n,-3n,7n,100n,-100n])points.push([n*WHOLE]);
+  for(const s of spots([...places(task,x),...places(line,x)]))if(!s.place)points.push([s.x]);
+ }else{
+  const few=[2,3,1,4,9,5,-1,-2,7,.5,16,-3,6,-.5,8,25];
+  for(let k=0;k<160;k++)points.push(names.map((_,i)=>BigInt(2*few[k<16?(k+i)%16:(k*(2*i+3)+(k>>4)*(i+1)*5+i)%16])*WHOLE/2n));
+  for(const n of [2n,3n,-2n,-3n])points.push(names.map(()=>n*WHOLE));
+ }
+ const list1=p=>names.map(v=>v+' = '+tell(p.get(v))).join(', ');
+ let seen=0,wrong=null,rightAbove=0,gap=null;
+ for(const values of points){
+  const p=new Map(names.map((v,i)=>[v,values[i]]));
+  if(!task.items.every(e=>holds(e,p))||!exists(task,p))continue;
+  const a=value(task.values[0],p);if(a===null)continue;seen++;
+  const plain=new Map(names.map((v,i)=>[v,values[i]]));
+  for(const v of line.values){
+   const b=value(v,plain);
+   if(b===null||!exists(line,plain)){if(!line.poles.some(q=>{const d=at(q,plain);return d!==null&&zero(d)}))gap||=p;continue}
+   const size1=abs(a)>WHOLE?abs(a):WHOLE;
+   if(abs(a-b)<times1(size1,TINY)){if(values.every(c=>c>0n))rightAbove++;continue}
+   const above=values.every(c=>c>0n);if(!wrong||above&&!wrong.above)wrong={p,a,b,above};
+  }
+ }
+ if(!seen)throw Error('Не знаходжу чисел, за яких завдання має зміст. Перевірте його.');
+ if(wrong){
+  let k=2;while(k<12&&tell(wrong.a,k)===tell(wrong.b,k))k++;
+  const words='ядок '+at1+' дорівнює '+tell(wrong.a,k)+', а цей '+tell(wrong.b,k)+'.';
+  if(!names.length)return {s:'bad',note:'Р'+words};
+  return {s:'bad',note:(!wrong.above&&rightAbove?'Це правильно не завжди: √(a²) = |a|. ':'')+'Перевірте при '+list1(wrong.p)+': р'+words};
+ }
+ if(gap)return {s:'warn',note:'При '+list1(gap)+' рядок 1 має зміст, а цей ні. Потрібна умова, наприклад '+names[0]+' ≥ 0.'};
+ return null;
+}
+
+/* Systems of equations. A linear one is brought to its simplest form, in another one the letters are eliminated (resultant). */
+const degree=p=>Math.max(0,...[...p.keys()].map(k=>[...k.matchAll(PART)].reduce((s,m)=>s+Number(m[2]),0)));
+function linear(eqs,names){
+ const rows=eqs.map(e=>[...names.map(v=>e.diff.n.get(v+'1')||ZERO),neg(e.diff.n.get('')||ZERO)]);let r=0;
+ for(let c=0;c<=names.length&&r<rows.length;c++){
+  const k=rows.findIndex((row,i)=>i>=r&&row[c][0]);if(k<0)continue;
+  [rows[r],rows[k]]=[rows[k],rows[r]];const lead=rows[r][c];rows[r]=rows[r].map(v=>div(v,lead));
+  rows.forEach((row,i)=>{if(i!==r&&row[c][0]){const q=row[c];rows[i]=row.map((v,j)=>add(v,neg(mul(q,rows[r][j]))))}});
+  if(c===names.length)return {points:[]};
+  r++;
+ }
+ const kept=rows.slice(0,r);
+ return r===names.length?{points:[kept.map(row=>real(row.at(-1)))]}:{key:kept.map(row=>row.map(show).join()).join(';'),kept};
+}
+function polynomial(p){for(let s;s=last(p);){p=without1(p,s).free;if(!p.size)throw Error(HARD)}return p}
+const HARD='Цю систему дошка розв’язати не може. Перевірте рядки самі.';
+function resultant(p,q,y){
+ const by=f=>{const out=[];for(const [k,c] of f){let up=0;const key=k.replace(PART,(m,v,e)=>v===y?(up=Number(e),''):m);(out[up]||=new Map()).set(key,c)}return Array.from(out,c=>c||new Map())};
+ const a=by(p),b=by(q),m=a.length-1,n=b.length-1,size1=m+n;
+ if(!size1||size1>8)throw Error(HARD);
+ const rows=[...Array.from({length:n},(_,i)=>[a,m,i]),...Array.from({length:m},(_,i)=>[b,n,i])].map(([f,d,i])=>Array.from({length:size1},(_,j)=>f[d-(j-i)]&&j>=i?f[d-(j-i)]:new Map()));
+ const seen=new Map();
+ const minor=(r,used)=>{
+  if(r===size1)return UNIT;
+  if(seen.has(used))return seen.get(used);
+  let sum=new Map(),way=1;
+  for(let j=0;j<size1;j++){if(used>>j&1)continue;if(rows[r][j].size)sum=plus(sum,times(rows[r][j],minor(r+1,used|1<<j)),way);way=-way}
+  seen.set(used,sum);return sum;
+ };
+ return minor(0,0);
+}
+function solve(eqs,names){
+ if(eqs.every(e=>e.diff&&!e.poles.length&&!e.under.length&&number(e.diff.d)&&!hasMade(e.diff.n)&&degree(e.diff.n)<2))return linear(eqs,names);
+ const ps=eqs.map(e=>polynomial(e.diff.n)).filter(p=>p.size);
+ if(ps.some(p=>!letters(p).length))return {points:[]};
+ if(names.length!==2||ps.length<2)throw Error(HARD);
+ const [x,y]=names,roots1=(keep,drop)=>{
+  const alone=ps.find(p=>!letters(p).includes(drop));
+  const found=numericRoots(numeric(alone||resultant(ps[0],ps[1],drop),keep));if(!found)throw Error(HARD);return found;
+ };
+ const points=[];
+ for(const a of roots1(x,y))for(const b of roots1(y,x)){
+  const p=()=>new Map([[x,a],[y,b]]);if(eqs.every(e=>holds(e,p())))points.push([a,b]);
+ }
+ return {points};
+}
+// The clauses of a line, and also x1 = 2, y1 = 3; x2 = 3, y2 = 2.
+function cases(line){
+ const list1=line.items;
+ const key=e=>e.c+'/'+(list1.every(q=>q.index)?e.index:'');
+ return [...new Set(list1.map(key))].map(k=>list1.filter(e=>key(e)===k));
+}
+function solveLine(line,names){
+ const points=[],keep=q=>{if(!points.some(p=>p.every((v,i)=>near(v,q[i]))))points.push(q)};
+ if(line.items.every(e=>e.t==='many'))return {many:true};
+ for(const c of cases(line)){
+  if(c.some(e=>e.t==='none'))continue;
+  if(c.some(e=>e.t==='all'||e.t==='many'||e.t==='set'))throw Error('Цей рядок системи перевірте самі.');
+  if(c.every(e=>e.t==='pair')){c.forEach(e=>keep(e.at.map(v=>value(v,new Map()))));continue}
+  const r=solve(c.filter(e=>e.t==='eq'),names);
+  if(!r.points){if(cases(line).length>1)throw Error(HARD);return r}
+  r.points.filter(p=>c.filter(e=>e.t==='rel').every(e=>holds(e,new Map(names.map((v,i)=>[v,p[i]]))))).forEach(keep);
+ }
+ return {points};
+}
+function judgeSystem(task,line,at){
+ const other=strange(line,task),names=task.names,found=task.found,eqs=line.items.filter(e=>e.t==='eq');
+ if(other)return {s:'bad',note:'У системі немає такої букви: '+other+'.'};
+ if(!found)throw Error(task.cannot);
+ if(line.items.every(e=>e.t==='rel'))throw Error('У цьому рядку має бути рівняння.');
+ const wrong={s:'bad',note:'Розв’язок системи з рядка '+at+' цього рівняння не справджує. Перевірте знаки й обчислення.'};
+ // One equation that follows from the system, or the values of one letter
+ const used=new Set(eqs.flatMap(e=>letters(e.diff.n))),single=line.items.length===1||used.size===1&&eqs.every(e=>e.lone);
+ if(eqs.length&&eqs.length===line.items.length&&single){
+  if(!found.points){
+   if(eqs.length===1&&found.kept&&degree(eqs[0].diff.n)<2&&!hasMade(eqs[0].diff.n)&&!eqs[0].poles.length){
+    const row=names.map(v=>eqs[0].diff.n.get(v+'1')||ZERO),more=linear([...kept(found,names),eqs[0]],names);
+    return more.key===found.key?{s:'ok',note:''}:{...wrong,note:row.every(c=>!c[0])?'Ця рівність неправильна.':'Це рівняння з системи не випливає.'};
+   }
+   throw Error(HARD);
+  }
+  const points=found.points.map(p=>()=>new Map(names.map((v,i)=>[v,p[i]])));
+  if(!points.length)return eqs.every(e=>e.lone)?{s:'bad',note:'Система рядка '+at+' розв’язків не має.'}:{s:'ok',note:''};
+  const fit=points.every(p=>eqs.some(e=>holds(e,p()))),reached=eqs.every(e=>points.some(p=>holds(e,p())));
+  if(fit&&(reached||!eqs.every(e=>e.lone)))return {s:'ok',note:''};
+  if(reached&&eqs.every(e=>e.lone))return {s:'warn',note:'Це ще не всі значення '+[...used][0]+'.'};
+  return wrong;
+ }
+ const mine=solveLine(line,names);
+ if(mine.many||found.key||mine.key){
+  if(mine.many?found.key:mine.key===found.key)return {s:'ok',note:'',done:mine.many&&DONE.system};
+  return {s:'bad',note:found.key?'Система рядка '+at+' має безліч розв’язків, а ця ні.':'Ця система вже не рівносильна рядку '+at+': розв’язків стало безліч.'};
+ }
+ const has=(list1,q)=>list1.some(p=>p.every((v,i)=>near(v,q[i]))),lost=found.points.some(p=>!has(mine.points,p)),extra=mine.points.some(p=>!has(found.points,p));
+ if(!lost&&!extra)return {s:'ok',note:'',done:(line.closed||line.pairs)&&DONE.system};
+ if(!mine.points.length)return {s:'bad',note:'Тут розв’язків немає, а система рядка '+at+' розв’язок має.'};
+ if(!found.points.length)return {s:'bad',note:'Система рядка '+at+' розв’язків не має.'};
+ if(!extra&&line.closed&&!line.answer&&!line.pairs)return {s:'warn',note:'Система має ще розв’язки.'};
+ return {s:'bad',note:extra&&lost?'Розв’язки вже не ті, що в рядку '+at+'. Перевірте знаки й обчислення.':lost?'Загубився розв’язок. Система рядка '+at+' має їх більше.':'З’явився зайвий розв’язок. Підставте його в рядок 1.'};
+}
+const kept=(found,names)=>found.kept.map(row=>({diff:{n:row.reduce((p,c,i)=>plus(p,c[0]?new Map([[i<names.length?names[i]+'1':'',i<names.length?c:neg(c)]]):new Map()),new Map()),d:UNIT}}));
 const conditionsFit=(line,task)=>{
- if(!line.conditions.length)return true;
+ if(!line.conditions.length&&!line.rels)return true;
+ if(line.advanced||task.advanced)return boundsFit(line,task);
  const used=[...new Set([...task.known,...line.conditions.flatMap(letters)])];
  if(used.length>1)return null;
  const v=used[0]||'x',bad=[...task.poles,...line.poles].reduce((p,q)=>simple(product(p,list(q,v))),[ONE]);
@@ -279,10 +760,14 @@ function sample(task,line,at){
 }
 // {s: ok | warn | bad, note}; `at` is the number of the last right line, for the explanation.
 function judge(task,line,at){
+ if(line.domain)return judgeDomain(task,line);
+ if(task.type==='system')return judgeSystem(task,line,at);
+ if(task.type!=='expr'&&(task.advanced||line.advanced))return judgeSet(task,line,at);
  const fit=conditionsFit(line,task);
  if(fit===false)return {s:'bad',note:'Умова з ≠ не відповідає знаменникам.'};
  if(task.type==='expr'){
-  if(!line.values.every(v=>equal(task.values[0],v)))return {s:'bad',note:sample(task,line,at)};
+  if(task.advanced||line.advanced){const other=compareValues(task,line,at);if(other)return other}
+  else if(!line.values.every(v=>equal(task.values[0],v)))return {s:'bad',note:sample(task,line,at)};
   return fit===null?{s:'warn',note:'Вираз правильний, а умову з ≠ перевірте самі.'}:{s:'ok',note:''};
  }
  if(!task.set){
@@ -303,7 +788,7 @@ function judge(task,line,at){
  }
  const inside=roots(common(mine.p,task.bad));
  if(mine.all?inside<roots(task.bad):inside>0)return {s:'warn',note:POLE};
- return {s:'ok',note:'',done:line.closed};
+ return {s:'ok',note:'',done:line.closed&&DONE.equation};
 }
 const memory=new Map();
 function check(rows){
@@ -319,9 +804,13 @@ function check(rows){
   if(!task)return {s:'unknown',note:'Спершу виправте завдання.',tree:line.tree};
   try{
    const result=judge(task,line,at);
+   if(result.s==='bad'&&task.type==='equation'&&!line.domain&&line.items.every(e=>e.t==='rel'))throw Error(ONLY);
    if(result.s==='bad'){
     wrong=true;
-    try{if(/\//.test(row.expr)&&judge(task,read(row.expr,task,{tight:true}),at).s!=='bad')result.note=TIGHT}catch{}
+    const fits=options=>{try{return judge(task,read(row.expr,task,options),at).s!=='bad'}catch{return false}};
+    if(/\//.test(row.expr)&&fits({tight:true}))result.note=TIGHT;
+    else if(line.rels&&!line.domain&&fits({flip:true}))result.note=FLIP;
+    else if(line.rels>1&&!line.domain&&fits({any:true}))result.note=ANY;
    }else at=i+1;
    return {...result,tree:line.tree};
   }catch(e){return {s:'unknown',note:e.message,tree:line.tree}}
@@ -346,6 +835,13 @@ function measure(c,tree,f){
   }else if(n.t==='p'){
    const base=measure(c,n.s[0],f),up=measure(c,n.s[1],f*.62),lift=Math.max(f*.42,base.a-f*.34);
    m={w:base.w+up.w+f*.04,a:Math.max(base.a,lift+up.a),d:base.d,base,up,lift};
+  }else if(n.t==='r'){
+   const inside=measure(c,n.s,f);m={w:inside.w+f*.72,a:Math.max(f*.75,inside.a)+f*.14,d:inside.d,inside};
+  }else if(n.t==='b'){
+   const inside=measure(c,n.s,f);m={w:inside.w+f*.4,a:inside.a+f*.04,d:inside.d+f*.02,inside};
+  }else if(n.t==='s'){
+   const rows=n.rows.map(r=>measure(c,r,f)),gap=f*.22,tall=rows.reduce((t,r)=>t+r.a+r.d,gap*(rows.length-1));
+   m={w:Math.max(...rows.map(r=>r.w))+f*.62,a:tall/2+f*.28,d:tall/2-f*.28,rows,gap};
   }else if(n.t==='g'){
    const inside=measure(c,n.s,f),tall=inside.a>f*1.15||inside.d>f*.4;c.font=font('(',f);
    const side=tall?f*.3:c.measureText('(').width;m={w:inside.w+2*side,a:inside.a+(tall?f*.06:0),d:inside.d+(tall?f*.06:0),inside,tall,side};
@@ -364,6 +860,16 @@ function paint(c,plan,x,y,f){
   if(n.t==='f'){
    const line=y-f*.3;c.lineWidth=Math.max(1.2,f/16);c.beginPath();c.moveTo(at+f*.06,line);c.lineTo(at+m.w-f*.06,line);c.stroke();
    paint(c,m.top,at+(m.w-m.top.w)/2,line-f*.12-m.top.d,f);paint(c,m.low,at+(m.w-m.low.w)/2,line+f*.12+m.low.a,f);
+  }else if(n.t==='r'){
+   const top=y-m.a+f*.06,low=y+Math.min(m.d,f*.16+Math.max(0,m.d-f*.22));c.lineWidth=Math.max(1.2,f/16);
+   c.beginPath();c.moveTo(at+f*.06,y-f*.24);c.lineTo(at+f*.18,y-f*.32);c.lineTo(at+f*.34,low);c.lineTo(at+f*.54,top);c.lineTo(at+m.w-f*.06,top);c.stroke();
+   paint(c,m.inside,at+f*.6,y,f);
+  }else if(n.t==='b'){
+   c.lineWidth=Math.max(1.2,f/16);c.beginPath();for(const px of [at+f*.11,at+m.w-f*.11]){c.moveTo(px,y-m.a);c.lineTo(px,y+m.d)}c.stroke();paint(c,m.inside,at+f*.2,y,f);
+  }else if(n.t==='s'){
+   const top=y-m.a,low=y+m.d,mid=(top+low)/2,a=at+f*.12,b=at+f*.28,e=at+f*.42,r=f*.2;c.lineWidth=Math.max(1.3,f/15);
+   c.beginPath();c.moveTo(e,top);c.quadraticCurveTo(b,top,b,top+r);c.lineTo(b,mid-r);c.quadraticCurveTo(b,mid,a,mid);c.quadraticCurveTo(b,mid,b,mid+r);c.lineTo(b,low-r);c.quadraticCurveTo(b,low,e,low);c.stroke();
+   let line=top;for(const r of m.rows){paint(c,r,at+f*.6,line+r.a,f);line+=r.a+r.d+m.gap}
   }else if(n.t==='p'){paint(c,m.base,at,y,f);paint(c,m.up,at+m.base.w+f*.03,y-m.lift,f*.62)}
   else if(n.t==='g'){
    if(m.tall){
@@ -403,7 +909,7 @@ function layout(c,value){
   y+=l.h+GAP;
  });
  c.restore();
- const plan={w,h:Math.ceil(y+FOOT-GAP),lines,left,foot:y+2,hide:s.hide,done:!s.hide&&lines.length>1&&!!lines.at(-1).done&&lines.every(l=>l.s!=='bad')};
+ const plan={w,h:Math.ceil(y+FOOT-GAP),lines,left,foot:y+2,hide:s.hide,done:!s.hide&&lines.length>1&&lines.every(l=>l.s!=='bad')&&lines.at(-1).done};
  if(plans.size>120)plans.clear();
  plans.set(key,plan);return plan;
 }
@@ -431,7 +937,7 @@ function draw(c,value,x,y,w,h,button=false){
   c.save();c.translate(plan.left,l.base);c.scale(l.k,l.k);c.fillStyle=c.strokeStyle=INK;paint(c,l.f,0,0,SIZE);c.restore();
   l.notes.forEach((n,k)=>words(n.line,plan.left,l.under+12+k*18,n.own?GREY:color,'14'));
  });
- if(plan.done)words('✓ Рівняння розв’язано',PAD,plan.foot+24,GOOD,'600 15');
+ if(plan.done)words('✓ '+plan.done,PAD,plan.foot+24,GOOD,'600 15');
  if(button){
   const b=writeBox(plan);c.beginPath();c.roundRect(b.x,b.y,b.w,b.h,9);c.fillStyle=NAME;c.fill();
   words(plan.lines.length>1?'✎ Наступний рядок':'✎ Писати розв’язання',b.x+b.w/2,b.y+24,'#ffffff','600 15','center');
@@ -442,14 +948,16 @@ function draw(c,value,x,y,w,h,button=false){
 
 /* Window: a new task, or the lines of a solution that stands on the board */
 let dialog=null,card=null,shown='',editing=-1,taskMode=false;
-const KEYS=[['дріб','Дріб'],['( )','Дужки'],['→','До наступних дужок'],['^','Степінь'],['x','x'],['+','Плюс'],['−','Мінус'],['·','Помножити'],[':','Поділити'],['=','Дорівнює'],['≠','Не дорівнює'],['або','Або']];
+const KEYS=[['дріб','Дріб'],['( )','Дужки'],['→','До наступних дужок'],['^','Степінь'],['x','x'],['+','Плюс'],['−','Мінус'],['·','Помножити'],[':','Поділити'],['=','Дорівнює'],['≠','Не дорівнює'],['або','Або'],
+ ['√','Квадратний корінь'],['| |','Модуль'],['<','Менше'],['>','Більше'],['≤','Менше або дорівнює'],['≥','Більше або дорівнює'],
+ [';','Крапка з комою: між рівняннями системи, між числами'],['±','Плюс-мінус'],['∞','Нескінченність'],['∈','Належить'],['∪','Об’єднання проміжків'],['∅','Розв’язків немає']];
 const get=s=>dialog.querySelector(s);
 function press(key){
  const field=get('input'),a=field.selectionStart??field.value.length,b=field.selectionEnd??a,chosen=field.value.slice(a,b);
  if(key==='→'){const next=field.value.indexOf('(',b),end=next<0?field.value.length:next+1;field.focus();field.setSelectionRange(end,end);return}
- const text=key==='дріб'?'('+chosen+')/()':key==='( )'?'('+chosen+')':key==='або'?' або ':key;
+ const text=key==='дріб'?'('+chosen+')/()':key==='( )'?'('+chosen+')':key==='√'?'√('+chosen+')':key==='| |'?'|'+chosen+'|':key===';'?'; ':key==='або'?' або ':key;
  field.setRangeText(text,a,b,'end');
- const at=key==='дріб'?a+(chosen?chosen.length+4:1):key==='( )'&&!chosen?a+1:a+text.length;
+ const at=key==='дріб'?a+(chosen?chosen.length+4:1):!chosen&&(key==='( )'||key==='| |')?a+1:!chosen&&key==='√'?a+2:a+text.length;
  field.focus();field.setSelectionRange(at,at);preview();
 }
 function picture(view,tree,f=22){
@@ -490,8 +998,11 @@ function edit(i){
  editing=i;const field=get('input'),row=i<0?null:steps().rows[i];
  field.value=row?row.expr:'';
  get('[data-save]').textContent=taskMode?'Поставити на дошку':i<0?'Додати рядок':'Зберегти рядок '+(i+1);
- get('[data-cancel]').hidden=i<0;get('label span').textContent=taskLine()?'Вираз або рівняння':i<0?'Наступний рядок':'Рядок '+(i+1);
- field.placeholder=taskLine()?'наприклад, (x^2-16)/(x^2+4x)':'';
+ get('[data-cancel]').hidden=i<0;get('label span').textContent=taskLine()?'Вираз, рівняння, нерівність або система':i<0?'Наступний рядок':'Рядок '+(i+1);
+ field.placeholder=taskLine()?'наприклад, √48+√12 або 2x+y=5; x-y=1':'';
+ // Simplifying an expression needs no ∞ or ±.
+ const simple1=!taskLine()&&(()=>{try{return prepare(steps().rows[0].expr).type==='expr'}catch{return false}})();
+ [...get('.mbsc-keys').children].forEach((b,k)=>{b.hidden=simple1&&k>=18});
  render();preview();field.focus();
 }
 function render(){
@@ -503,7 +1014,7 @@ function render(){
   const m=marks[i],item=document.createElement('li'),open=document.createElement(i||mine?'button':'div'),n=document.createElement('b'),body=document.createElement('span'),view=document.createElement('canvas');
   item.dataset.s=m.s;item.toggleAttribute('data-now',editing===i);n.textContent=i+1;body.append(view);view.setAttribute('role','img');view.setAttribute('aria-label',row.expr);
   for(const text of [row.reason,m.note])if(text){const small=document.createElement('small');small.textContent=text;body.append(small)}
-  if(m.done&&i===s.rows.length-1&&marks.every(q=>q.s!=='bad')){const small=document.createElement('small');small.textContent='Рівняння розв’язано.';body.append(small)}
+  if(m.done&&i===s.rows.length-1&&marks.every(q=>q.s!=='bad')){const small=document.createElement('small');small.textContent=m.done+'.';body.append(small)}
   const sign=document.createElement('i');sign.textContent=LOOKS[m.s][2];sign.setAttribute('aria-label',{ok:'правильно',bad:'помилка',warn:'перевірте',unknown:'не перевірено'}[m.s]||'');
   open.append(n,body,sign);item.append(open);
   if(open.type==='submit'){open.type='button';open.title='Змінити рядок '+(i+1);open.onclick=()=>edit(i)}

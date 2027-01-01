@@ -63,7 +63,14 @@ function parse(text){
    if(s[i]==='{'){i++;power=until('}');i++}else power=[{t:'c',v:s[i++]}];
    return base.t==='pa'?[base,{t:'up',s:[power]}]:[{t:'pw',s:[[base],power]}];
   }
-  if(v==='√')return [{t:'r',s:[[{t:'c',v:s[i++]}]]}];
+  if(v==='√'){
+   // √49, √a, √{a|b} or √(x+1): a number, a letter, a fraction or what is in the brackets.
+   if(s[i]==='{'){i++;const top=until('|');i++;const low=until('}');i++;return [{t:'r',s:[[{t:'f',s:[top,low]}]]}]}
+   let end=i+1;
+   if(s[i]==='('){for(let depth=1;depth&&end<s.length;end++)depth+=s[end]==='('?1:s[end]===')'?-1:0;const inside=s.slice(i+1,end-1).join('');i=end;return [{t:'r',s:[parse(inside)]}]}
+   if(/\d/.test(s[i]))while(/\d/.test(s[end])||s[end]===','&&/\d/.test(s[end+1]))end++;
+   const inside=s.slice(i,end).map(v=>({t:'c',v}));i=end;return [{t:'r',s:[inside]}];
+  }
   return [{t:'c',v}];
  }
  return until('');
@@ -78,6 +85,7 @@ function pieces(c,tree,f,formula){
  }
  return {w:x,a,d,out};
 }
+const paint=(c,plan,x,base,f,formula)=>{for(const q of plan.out)formula.paint(c,q.part,x+q.x,base-q.lift,q.f)};
 const layouts=new Map();
 function layout(c,card,formula){
  if(layouts.has(card.id))return layouts.get(card.id);
@@ -180,6 +188,6 @@ function open(){
   view.width=w*k;view.height=h*k;const c=view.getContext('2d');c.scale(k,k);root.mb19.previewRefCard(c,button.dataset.card,w,h);
  }
 }
-const api={cards,find,parse,size,draw,open};
+const api={cards,find,parse,pieces,paint,size,draw,open};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.mbRefCards=api;
 })(typeof window==='object'?window:globalThis);

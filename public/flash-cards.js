@@ -1,5 +1,6 @@
 /* Flash cards: a pupil sees one side of a formula, recalls the other one and turns the card.
-   The formulas are the rows of the reference cards in ref-cards.js. The progress stays in this browser. */
+   The formulas are the rows of the reference cards in ref-cards.js. The progress stays in this browser.
+   A pupil's own link or their lasting board also keeps it on the server, where the teacher sees it. */
 (function(root){
 'use strict';
 const lib=typeof module==='object'&&module.exports?require('./ref-cards.js'):root.mbRefCards;
@@ -17,14 +18,18 @@ const cards=(topic,back)=>lib.find(topic).rows.map(([name,text])=>{
 const topics={'short-multiplication':'Скорочене множення',fractions:'Дроби',powers:'Степені'};
 const decks=Object.fromEntries(Object.keys(topics).map(topic=>[topic,{direct:cards(topic,false),reverse:cards(topic,true)}]));
 const all=Object.values(decks).flatMap(deck=>[...deck.direct,...deck.reverse]);
-const fresh=()=>({turn:0,last:'',cards:{}});
+const byId=new Map(all.map(card=>[card.id,card]));
+// `at` is the moment of the last answer, `n` and `miss` count the answers and the mistakes; `gone` holds cards started anew.
+const fresh=()=>({turn:0,last:'',cards:{},gone:{}});
 const count=(v,max=1e9)=>Number.isInteger(v)&&v>=0&&v<=max;
 function clean(raw){
  const out=fresh();if(!raw||typeof raw!=='object')return out;
  if(count(raw.turn))out.turn=raw.turn;
  if(typeof raw.last==='string')out.last=raw.last;
  for(const card of all){
-  const c=raw.cards?.[card.id];if(c&&count(c.level,KNOWN)&&count(c.due))out.cards[card.id]={level:c.level,due:Math.min(c.due,out.turn+GAPS[KNOWN])};
+  const c=raw.cards?.[card.id];if(c&&count(c.level,KNOWN)&&count(c.due)){
+   const n=count(c.n)?c.n:0;out.cards[card.id]={level:c.level,due:Math.min(c.due,out.turn+GAPS[KNOWN]),at:count(c.at,1e15)?c.at:0,n,miss:count(c.miss,n)?c.miss:0};
+  }else if(count(raw.gone?.[card.id],1e15))out.gone[card.id]=raw.gone[card.id];
  }
  return out;
 }
@@ -34,12 +39,58 @@ function next(deck,state){
  const waiting=list.filter(known).sort((a,b)=>known(a).due-known(b).due);
  return waiting[0]&&known(waiting[0]).due<=state.turn+1?waiting[0]:list.find(card=>!known(card))||waiting[0];
 }
-function answer(state,id,right){
+function answer(state,id,right,now=Date.now()){
  const c=state.cards[id],turn=state.turn+1,level=!right?0:c?Math.min(KNOWN,c.level+1):2;
- return {turn,last:id,cards:{...state.cards,[id]:{level,due:turn+GAPS[level]}}};
+ return {turn,last:id,cards:{...state.cards,[id]:{level,due:turn+GAPS[level],at:Math.max(now,atOf(state,id)+1),n:(c?.n||0)+1,miss:(c?.miss||0)+(right?0:1)}},gone:state.gone};
+}
+const atOf=(state,id)=>state.cards[id]?.at??state.gone[id]??-1;
+function restart(state,deck,now=Date.now()){
+ const out={...state,cards:{...state.cards},gone:{...state.gone}};
+ for(const {id} of deck)if(out.cards[id]){out.gone[id]=Math.max(now,atOf(state,id)+1);delete out.cards[id]}
+ return out;
+}
+
+/* Between devices a card travels as [level, turns to wait, at, n, miss]; level −1 means that it was started anew.
+   The turns are counted on each device apart, so only the wait has a meaning elsewhere. */
+function records(raw,now){
+ const out={};if(!raw||typeof raw!=='object')return out;
+ for(const {id} of all){
+  const r=Object.hasOwn(raw,id)?raw[id]:null;if(!Array.isArray(r)||r.length!==5||!r.every(Number.isSafeInteger))continue;
+  const [level,wait,at,n,miss]=r;if(level<-1||level>KNOWN||at<0||n<0||miss<0||miss>n)continue;
+  // On the server `now` holds back a clock that runs ahead, or it would win for ever.
+  out[id]=[level,Math.max(0,Math.min(wait,GAPS[KNOWN])),Math.min(at,now),n,miss];
+ }
+ return out;
+}
+// The later answer wins; of two at the same moment, the one after more answers.
+const later=(a,b)=>b[2]>a[2]||b[2]===a[2]&&b[3]>a[3];
+function merge(a,b){const out={...a};for(const [id,r] of Object.entries(b))if(!out[id]||later(out[id],r))out[id]=r;return out}
+const pack=state=>Object.fromEntries([...Object.entries(state.gone).map(([id,at])=>[id,[-1,0,at,0,0]]),...Object.entries(state.cards).map(([id,c])=>[id,[c.level,Math.max(0,c.due-state.turn),c.at,c.n,c.miss]])]);
+function adopt(state,raw){
+ const mine=pack(state),out={...state,cards:{...state.cards},gone:{...state.gone}};
+ for(const [id,r] of Object.entries(records(raw,Infinity))){
+  if(mine[id]&&!later(mine[id],r))continue;
+  const [level,wait,at,n,miss]=r;delete out.cards[id];delete out.gone[id];
+  if(level<0)out.gone[id]=at;else out.cards[id]={level,due:state.turn+wait,at,n,miss};
+ }
+ return out;
+}
+/* What the teacher sees: every formula once. It is confused while the last answers on either side were not yet
+   right twice after a mistake, and known when every side that was practised is known. */
+function overview(raw){
+ const got=records(raw,Infinity),seen=Object.values(got).filter(r=>r[0]>=0);
+ return {at:Math.max(0,...seen.map(r=>r[2])),topics:Object.entries(decks).map(([topic,{direct}])=>{
+  const out={topic,title:topics[topic],known:[],learning:[],confused:[],unseen:[]};
+  for(const card of direct){
+   const sides=[['direct',got[card.id]],['reverse',byId.has('r:'+card.id)&&got['r:'+card.id]]].filter(([,r])=>r&&r[0]>=0),bad=sides.filter(([,r])=>r[0]<2);
+   const sum=i=>sides.reduce((n,[,r])=>n+r[i],0),row={name:card.name,text:card.front+'='+card.back,n:sum(3),miss:sum(4),sides:bad.map(([side])=>side)};
+   out[!sides.length?'unseen':bad.length?'confused':sides.every(([,r])=>r[0]===KNOWN)?'known':'learning'].push(row);
+  }
+  return out;
+ })};
 }
 const learned=(deck,state)=>deck.filter(card=>state.cards[card.id]?.level===KNOWN).length;
-const api={topics,decks,fresh,clean,next,answer,learned,ROUND};
+const api={topics,decks,fresh,clean,next,answer,restart,learned,records,merge,pack,adopt,overview,ROUND};
 if(typeof module==='object'&&module.exports){module.exports=api;return}
 
 const $=(tag,props={},...children)=>{const el=Object.assign(document.createElement(tag),props);el.append(...children.filter(Boolean));return el};
@@ -81,6 +132,7 @@ const css=`
 .mbfc .mbfc-topics button{padding:6px 4px;font-size:15px}
 .mbfc small{color:#475569;font-size:15px;font-weight:400}
 .mbfc .mbfc-marks button{min-height:54px}
+.mbfc .mbfc-seen{font-size:14px;opacity:.85}
 .mbfc .mbfc-no{border-color:#b91c1c;background:#fff;color:#b91c1c}
 .mbfc .mbfc-yes{border-color:#15803d;background:#15803d;color:#fff}
 .mbfc .mbfc-main{border-color:var(--mm-fill,var(--accent));background:var(--mm-fill,var(--accent));color:var(--on,#fff)}
@@ -97,12 +149,23 @@ const css=`
 #mb-flash-cards h2{margin:0;font:700 18px/1.3 system-ui,sans-serif}
 #mb-flash-cards header button{width:44px;height:44px;padding:0;border:0;background:none;color:inherit;font-size:24px;line-height:1;cursor:pointer}`;
 
-function mount(place,{close,share,topic:asked}={}){
- if(!document.getElementById('mb-flash-cards-style'))document.head.append($('style',{id:'mb-flash-cards-style',textContent:css}));
- let state=fresh(),way='direct',topic='short-multiplication',shown=0,wrong=new Map();
- try{const raw=JSON.parse(localStorage.getItem(MEMORY));state=clean(raw);if(raw?.way==='reverse')way='reverse';if(Object.hasOwn(topics,raw?.topic))topic=raw.topic}catch{}
+/* The progress of a personal link. Only the full progress is sent, so a lost request is made good by the next one. */
+const valid=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
+async function exchange(key,cards,leaving){
+ const r=await fetch(root.MB_ROOMS_CONFIG.endpoint+'/api/rooms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'cards-sync',key,cards}),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',keepalive:!!leaving,signal:AbortSignal.timeout(15000)});
+ if(!r.ok)throw Object.assign(Error('Progress not saved'),{code:r.status});
+ return (await r.json()).cards;
+}
+let unmount=()=>{};
+const style=()=>{if(!document.getElementById('mb-flash-cards-style'))document.head.append($('style',{id:'mb-flash-cards-style',textContent:css}))};
+function mount(place,{close,share,topic:asked,key='',unsaved=false}={}){
+ unmount();style();
+ // Each link has its own memory: brothers and sisters, or the teacher, may open theirs in the same browser.
+ const memory=key?MEMORY+':'+key.slice(0,16):MEMORY;
+ let state=fresh(),turned=false,way='direct',topic='short-multiplication',shown=0,wrong=new Map();
+ try{const raw=JSON.parse(localStorage.getItem(memory));state=clean(raw);if(raw?.way==='reverse')way='reverse';if(Object.hasOwn(topics,raw?.topic))topic=raw.topic}catch{}
  if(Object.hasOwn(topics,asked||''))topic=asked;
- const keep=()=>{try{localStorage.setItem(MEMORY,JSON.stringify({...state,way,topic}))}catch{}};
+ const keep=()=>{try{localStorage.setItem(memory,JSON.stringify({...state,way,topic}))}catch{}};
  const deck=()=>decks[topic][way];
  const ways=$('div',{className:'mbfc-ways'},...[['direct','Зліва направо'],['reverse','Справа наліво']].map(([id,text])=>{
   const b=$('button',{type:'button',textContent:text,onclick:()=>{way=id;keep();start()}});b.dataset.way=id;return b;
@@ -113,7 +176,32 @@ function mount(place,{close,share,topic:asked}={}){
  }));
  subjects.setAttribute('role','group');subjects.setAttribute('aria-label','Тема карток');
  const count=$('p',{className:'mbfc-count'}),body=$('div',{className:'mbfc'});
- const view=$('div',{className:'mbfc'},subjects,ways,count,body);
+ const view=$('div',{className:'mbfc'},subjects,ways,count,body),seen=$('p',{className:'mbfc-seen'});
+ seen.setAttribute('role','status');
+ const tell=text=>{if(seen.textContent!==text)seen.textContent=text};
+ if(unsaved){tell('Немає зв’язку із сервером: цього разу вчитель не побачить вашого поступу.');view.append(seen)}
+ let timer=0,dirty=false,dead=false,running=false;
+ async function sync(leaving=false){
+  clearTimeout(timer);if(!key||dead)return;
+  if(running&&!leaving){dirty=true;return}
+  running=true;dirty=false;
+  try{
+   const cards=await exchange(key,pack(state),leaving);
+   state=adopt(state,cards);keep();tell('Ваш поступ бачить учитель.');
+   // Until the first card is turned, the progress from another device may choose a better one.
+   if(!shown&&!turned&&view.isConnected)ask(body.contains(document.activeElement));
+  }catch(e){
+   if(e.code===404){dead=true;tell('Це посилання вже не діє: учитель не бачить поступу. Попросіть нове.')}
+   else{dirty=true;tell('Немає зв’язку. Поступ збережено тут і буде надіслано пізніше.')}
+  }finally{running=false;if(dirty&&!dead&&view.isConnected)timer=setTimeout(sync,15000)}
+ }
+ const changed=()=>{keep();if(key){dirty=true;clearTimeout(timer);timer=setTimeout(sync,2500)}};
+ if(key){
+  view.append(seen);
+  const leave=()=>{if(document.hidden&&dirty)void sync(true)},back=()=>{if(dirty)void sync()};
+  document.addEventListener('visibilitychange',leave);root.addEventListener('online',back);
+  unmount=()=>{unmount=()=>{};clearTimeout(timer);if(dirty)void sync(true);document.removeEventListener('visibilitychange',leave);root.removeEventListener('online',back)};
+ }
  if(share){
   const link=$('button',{type:'button',className:'mbfc-link',textContent:'Скопіювати посилання для учня'}),said=$('p');said.setAttribute('role','status');
   link.onclick=async()=>{const url=share+'#'+topic;try{await navigator.clipboard.writeText(url);said.textContent='Посилання скопійовано. Учень відкриє картки «'+topics[topic]+'» без входу на дошку.'}catch{said.textContent=url}};
@@ -127,13 +215,14 @@ function mount(place,{close,share,topic:asked}={}){
   ask();
  }
  function ask(focus=false){
-  const card=next(deck(),state);tally();
+  turned=false;const card=next(deck(),state);tally();
   const side=$('button',{type:'button',className:'mbfc-card'},way==='direct'?$('span',{className:'mbfc-name',textContent:card.name}):null,formula(card.front+'=','mbfc-front'),$('small',{textContent:'Пригадайте й натисніть, щоб перевернути'}));
   side.onclick=()=>turn(card);body.replaceChildren(side);if(focus)side.focus({preventScroll:true});
  }
  function turn(card){
+  turned=true;
   const side=$('div',{className:'mbfc-card turned',tabIndex:-1},$('span',{className:'mbfc-name',textContent:card.name}),formula(card.front+'=','mbfc-front'),formula(card.back,'mbfc-back'));
-  const mark=right=>{state=answer(state,card.id,right);keep();if(!right)wrong.set(card.id,card);shown++;if(shown<ROUND)ask(true);else finish()};
+  const mark=right=>{state=answer(state,card.id,right);changed();if(!right)wrong.set(card.id,card);shown++;if(shown<ROUND)ask(true);else finish()};
   const marks=$('div',{className:'mbfc-marks'},$('button',{type:'button',className:'mbfc-no',textContent:'Була помилка',onclick:()=>mark(false)}),$('button',{type:'button',className:'mbfc-yes',textContent:'Правильно',onclick:()=>mark(true)}));
   body.replaceChildren(side,marks);side.focus({preventScroll:true});
  }
@@ -144,25 +233,35 @@ function mount(place,{close,share,topic:asked}={}){
    $('p',{textContent:wrong.size?'Ці формули варто повторити. Вони повертатимуться частіше:':'Усі відповіді правильні!'}),
    wrong.size?$('ul',{},...[...wrong.values()].map(card=>$('li',{},formula(card.front+'='+card.back,'')))):null,
    again,close?$('button',{type:'button',textContent:'Закрити',onclick:close}):null,
-   $('button',{type:'button',className:'mbfc-link',textContent:'Почати з нуля',onclick:()=>{for(const card of deck())delete state.cards[card.id];keep();start()}})));
+   $('button',{type:'button',className:'mbfc-link',textContent:'Почати з нуля',onclick:()=>{state=restart(state,deck());changed();start()}})));
   again.focus({preventScroll:true});
  }
- place.replaceChildren(view);start();
+ place.replaceChildren(view);start();if(key)void sync();
 }
 
 let dialog=null;
-function open(){
+// On a lasting board the room knows whose cards these are. Any other board leaves the progress in the browser.
+async function boardKey(){
+ const ask=root.mbPupil&&root.mbRoomCards?.();if(!ask)return {};
+ try{const key=await ask;return valid(key)?{key}:{unsaved:true}}catch{return {unsaved:true}}
+}
+async function open(){
  if(document.querySelector('dialog[open]'))return;
  if(!dialog){
   dialog=$('dialog',{id:'mb-flash-cards'},$('header',{},$('h2',{textContent:'Картки для запам’ятовування'}),$('button',{type:'button',textContent:'×',onclick:()=>dialog.close()})),$('div'));
   dialog.setAttribute('aria-label','Картки для запам’ятовування');dialog.querySelector('header button').setAttribute('aria-label','Закрити');
   dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()});
   dialog.addEventListener('keydown',e=>e.stopPropagation());
+  dialog.addEventListener('close',()=>unmount());
   document.body.append(dialog);
  }
- mount(dialog.lastElementChild,{close:()=>dialog.close(),share:root.mbPupil?'':new URL('./kartky.html',location.origin+location.pathname).href});
- dialog.showModal();dialog.querySelector('.mbfc-card').focus({preventScroll:true});
+ const place=dialog.lastElementChild,pupil=!!root.mbPupil;
+ place.replaceChildren($('p',{textContent:'Завантаження…'}));dialog.showModal();
+ const whose=pupil?await boardKey():{};if(!dialog.open)return;
+ mount(place,{...whose,close:()=>dialog.close(),share:pupil?'':new URL('./kartky.html',location.origin+location.pathname).href});
+ dialog.querySelector('.mbfc-card').focus({preventScroll:true});
 }
-root.mbFlashCards={...api,mount,open};
-const page=document.getElementById('mb-flash-page');if(page){const show=()=>mount(page,{topic:location.hash.slice(1)});show();root.addEventListener('hashchange',show)}
+root.mbFlashCards={...api,mount,open,formula(text){style();return formula(text,'mbfc')}};
+const page=document.getElementById('mb-flash-page');if(page){// kartky.html#fractions opens a topic, kartky.html#u=<key> is the personal link of a pupil.
+const show=()=>{const at=new URLSearchParams(location.hash.slice(1).replace(/^([a-z-]+)(?=&|$)/,'topic=$1')),key=at.get('u');mount(page,{topic:at.get('topic'),key:valid(key)?key:''})};show();root.addEventListener('hashchange',show)}
 })(typeof window==='object'?window:globalThis);

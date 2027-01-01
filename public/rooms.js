@@ -379,6 +379,8 @@ window.mbLasting=Object.freeze({
   if(this.sid()===sid&&bridge())return {raw:bridge().read(),page:window.mbBoardPages?.page};
   const d=await openLasting(sid),board=await call('board-read',{room:d.room,token:d.token,packed:true});return board.raw?{raw:board.raw}:null;
  },
+ // Who answered which exercise there: the first answers of each person, under the names they go by on that board.
+ async answers(sid){const d=this.sid()===sid?auth():await openLasting(sid);return (await call('exercise-list',{room:d.room,token:d.token})).people},
  // Files made from this board carry the same name.
  name:()=>inWorkspace()&&session?.role==='owner'&&session.permanent&&session.label||'',
  // bring: the storage key of the personal board whose pages join this one.
@@ -2530,6 +2532,13 @@ window.mbTeacher={active:teacherActive,ask:action=>call(action),call:(action,dat
  if(!document.getElementById('mb-teacher-menu-login')?.getClientRects().length)document.querySelector('#mb1708-toolbar [data-menu][aria-expanded=false]')?.click();
  open('auth');
 }};
+// The key of this pupil's own card progress, or null where the board is not a lasting one.
+let cardsKey={room:'',key:''};
+window.mbRoomCards=()=>{
+ if(!inWorkspace()||!session?.permanent||session.role==='owner')return null;
+ const room=session.room;if(cardsKey.room===room)return Promise.resolve(cardsKey.key);
+ return call('cards-mine',auth()).then(d=>{cardsKey={room,key:d.key};return d.key});
+};
 window.mbRoomAccess=()=>({role:session?.role||'',canEdit:session?.role==='owner'||canEdit,live:!stopped&&!conflicted});
 function roleLabel(r){return r==='pending'?'Очікує дозволу':r==='owner'?'Учитель':r==='editor'||r==='guest'?'Редактор':'Спостерігач'}
 function updatePolicy(d){if(!session||!d)return;if(session.role==='owner'){

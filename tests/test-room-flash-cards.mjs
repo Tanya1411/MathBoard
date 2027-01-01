@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {value} from './formula-value.mjs';
-const {decks,fresh,clean,next,answer,learned}=createRequire(import.meta.url)('../public/flash-cards.js');
+const {decks,fresh,clean,next,answer,learned,restart,pack,adopt,merge,records,overview}=createRequire(import.meta.url)('../public/flash-cards.js');
 const everything=Object.values(decks).flatMap(d=>[...d.direct,...d.reverse]);
 for(const card of everything)assert(Math.abs(value(card.front)-value(card.back))<1e-9*Math.abs(value(card.back)),card.id);
 assert.deepEqual(Object.values(decks).map(d=>[d.direct.length,d.reverse.length]),[[7,7],[8,7],[8,6]]);
@@ -21,4 +21,24 @@ for(const [topic,ways] of Object.entries(decks))for(const [way,deck] of Object.e
  better=answer(better,hard,true);assert.equal(learned(deck,better),deck.length);
 }
 for(const bad of [null,5,{turn:-1,cards:5},{turn:'x',cards:{'(a+b)^2':{level:9,due:1}}}])assert.deepEqual(clean(bad),fresh());
+// Two devices with turns of their own agree on every card, also on one that was started anew.
+{
+ const deck=decks.powers.direct,[x,y,z]=deck.map(c=>c.id);let t=1000;
+ let phone=answer(answer(fresh(),x,false,t++),y,true,t++),laptop=fresh();
+ laptop=adopt(laptop,pack(phone));assert.deepEqual(pack(laptop),pack(phone));
+ for(let i=0;i<30;i++)laptop=answer(laptop,z,true,t++);laptop=answer(laptop,x,true,t++);
+ const server=merge(records(pack(phone),t),records(pack(laptop),t));phone=adopt(phone,server);
+ assert.deepEqual([phone.cards[x].level,phone.cards[x].n,phone.cards[x].miss,phone.cards[z].level],[1,2,1,3]);assert.equal(phone.turn,2);assert(phone.cards[z].due<=22);
+ assert.deepEqual(adopt(laptop,pack(answer(fresh(),x,false,5))),laptop,'an older answer changes nothing');
+ phone=restart(phone,deck,t++);assert.deepEqual(phone.cards,{});laptop=adopt(laptop,pack(phone));assert.deepEqual(laptop.cards,{});
+ assert.deepEqual(clean(JSON.parse(JSON.stringify(laptop))),laptop);assert.equal(pack(answer(laptop,x,true,1))[x][0],2,'answered again after the start anew, even by a slow clock');
+}
+// The teacher sees each formula once, and a mistake on either side counts.
+{
+ const s='(a+b)^2',d='(a−b)^2',k='a^3+b^3',v=raw=>overview(raw).topics[0],names=l=>l.map(r=>r.name);
+ const t=v({[s]:[3,20,9,2,0],['r:'+s]:[1,5,8,3,2],[d]:[3,20,7,2,0],['r:'+k]:[2,10,6,1,0]});
+ assert.deepEqual([names(t.confused),names(t.known),names(t.learning),t.unseen.length],[['Квадрат суми'],['Квадрат різниці'],['Сума кубів'],4]);
+ assert.deepEqual([t.confused[0].n,t.confused[0].miss,t.confused[0].sides],[5,2,['reverse']]);
+ assert.equal(overview({[s]:[3,20,9,2,0]}).at,9);assert.equal(overview(undefined).at,0);assert.equal(v({[s]:[-1,0,9,0,0]}).unseen.length,7);
+}
 console.log('Flash cards: OK');

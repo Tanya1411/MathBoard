@@ -1,7 +1,7 @@
 /* MathBoard: the teacher's private list of students, lessons and payments.
    Data stays in this browser and, after Google sign-in, in one private file on the teacher's own Drive.
    Nothing here is sent to the MathBoard server, to rooms or into lesson files, except the random id
-   of an entry when the teacher opens its lasting board, and, once Telegram reminders are connected, the
+   of an entry when the teacher opens its lasting board or its flash cards, and, once Telegram reminders are connected, the
    times of coming lessons; a summary for parents only passes through it. An entry may be one pupil or a whole group. A group either pays as one entry
    or has members from the same list, and then every member pays the price of the lesson separately. */
 (()=>{'use strict';
@@ -34,7 +34,7 @@ function cleanRecord(kind,r){
  if(r.del===true)return {id:r.id,t:r.t,del:true};
  if(kind==='students'){
   const name=line(r.name,80),members=cleanMembers(r.members);
-  return name&&whole(r.price,0,1e6)?{id:r.id,t:r.t,name,price:r.price,note:line(r.note,300),...(r.board===true?{board:true}:{}),...(members.length?{members}:{})}:null;
+  return name&&whole(r.price,0,1e6)?{id:r.id,t:r.t,name,price:r.price,note:line(r.note,300),...(r.board===true?{board:true}:{}),...(r.cards===true?{cards:true}:{}),...(members.length?{members}:{})}:null;
  }
  if(!validId(r.sid)||!validDate(r.date))return null;
  if(kind==='payments')return whole(r.amount,1,1e7)?{id:r.id,t:r.t,sid:r.sid,date:r.date,amount:r.amount,lid:validId(r.lid)?r.lid:''}:null;
@@ -431,7 +431,66 @@ async function deleteStudent(s){
   if(!signedIn()){await window.mbDialogs.alert('Увійдіть через Google, щоб разом видалити й постійну дошку.');return;}
   try{await boards().remove(s.id);}catch(e){await boardError(e);return;}
  }
+ if((s.board||s.cards)&&boards()){
+  if(!signedIn()){await window.mbDialogs.alert('Увійдіть через Google, щоб разом видалити й поступ карток.');return;}
+  try{await window.mbTeacher.call('cards-drop',{sid:s.id});}catch(e){await boardError(e);return;}
+ }
  change(d=>removeStudent(d,s.id));openStudent='';render();
+}
+
+/* ---------- Flash cards of a pupil ---------- */
+// The server keeps the progress; here it is only shown. Several rows mean several pupils on the board of a group.
+const cardRows=new Map();let openCards='';
+const cardsOf=()=>boards()&&window.mbFlashCards?.overview;
+const cardError=e=>boardError(e?.limit?{message:'Забагато посилань на картки. Видаліть поступ, який уже не потрібен.'}:e);
+async function loadCards(sid){
+ const who=account;cardRows.set(sid,{...cardRows.get(sid),loading:true});paintCards(sid);
+ let next;try{next={rows:(await window.mbTeacher.call('cards-read',{sid})).rows};}catch(e){next={rows:cardRows.get(sid)?.rows,error:e?.code===429?'Забагато запитів. Спробуйте трохи згодом.':'Не вдалося завантажити поступ.'};}
+ if(who===account){cardRows.set(sid,next);paintCards(sid);}
+}
+// Only this part is drawn anew, so that an answer from the server never touches what is being typed.
+function paintCards(sid){const box=dialog?.querySelector('[data-cards]'),s=data.students.get(sid);if(box?.dataset.cards===sid&&s&&!s.del)box.replaceChildren(...cardsBody(s));}
+function cardTopic(t){
+ const formula=(row,more='')=>h('li',{title:row.name},window.mbFlashCards.formula(row.text),more&&h('small',{text:more}));
+ const side=row=>row.sides.length===1?(row.sides[0]==='direct'?', зліва направо':', справа наліво'):'';
+ const group=(title,rows,cls,more)=>rows.length>0&&h('div',{class:'st-card-group '+cls},h('b',{text:title+': '+rows.length}),h('ul',{},rows.map(row=>formula(row,more?.(row)))));
+ return h('section',{class:'st-card-topic','aria-label':t.title},h('strong',{text:t.title}),
+  group('Плутає',t.confused,'st-card-bad',row=>'помилок '+row.miss+' з '+row.n+side(row)),group('Знає',t.known,'st-card-good'),group('Ще вчить',t.learning,''),
+  t.unseen.length>0&&h('small',{text:'Ще не траплялися: '+t.unseen.length}));
+}
+function cardsBody(s){
+ if(!signedIn())return [h('small',{text:'Увійдіть через Google, щоб бачити, які формули учень знає, а які плутає.'}),h('div',{class:'st-row'},button('Увійти через Google',()=>withTeacher(()=>{open();view='people';openStudent=openCards=s.id;render();void loadCards(s.id);}),'st-main'))];
+ const state=cardRows.get(s.id)||{},rows=(state.rows||[]).map(row=>({...row,view:window.mbFlashCards.overview(row.cards)})),grouped=activeMembers(s,today()).length>0;
+ const fieldURL=h('input',{readonly:true,hidden:true,'aria-label':'Посилання на картки: '+s.name,onclick:()=>fieldURL.select()});
+ const copy=button('Посилання на картки',async()=>{
+  copy.disabled=true;
+  try{
+   const {key}=await window.mbTeacher.call('cards-link',{sid:s.id});
+   if(!data.students.get(s.id).cards)change(d=>put(d,'students',{...d.students.get(s.id),cards:true}));
+   fieldURL.value=new URL('./kartky.html',location.origin+location.pathname).href+'#u='+key;
+   try{await navigator.clipboard.writeText(fieldURL.value);copy.textContent='Скопійовано';}catch{fieldURL.hidden=false;fieldURL.focus();fieldURL.select();}
+  }catch(e){await cardError(e);}finally{copy.disabled=false;}
+ },rows.length?'':'st-main',{'aria-label':'Скопіювати посилання на картки: '+s.name});
+ const drop=row=>button('Видалити поступ',async()=>{
+  if(!await window.mbDialogs.confirm('Видалити поступ карток: «'+(row.name||s.name)+'»? Якщо учень має особисте посилання на картки, воно перестане діяти.'))return;
+  try{await window.mbTeacher.call('cards-drop',{sid:s.id,id:row.id});}catch(e){await boardError(e);}
+  await loadCards(s.id);
+ },'st-danger',{'aria-label':'Видалити поступ карток: '+(row.name||s.name)});
+ const when=at=>new Date(at).toLocaleString('uk-UA',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
+ return [
+  h('small',{text:grouped?'Поступ учнів, які відкривають картки на дошці групи. Особисте посилання є в картці кожного учня.':'Надішліть учневі його особисте посилання. Картки, які учень відкриває на постійній дошці, враховуються й без нього.'}),
+  h('div',{class:'st-link-row'},!grouped&&copy,button(state.loading?'Завантаження…':'Оновити',()=>loadCards(s.id),'',{disabled:!!state.loading,'aria-label':'Оновити поступ карток'}),fieldURL),
+  state.error&&h('p',{class:'st-empty',role:'status',text:state.error}),
+  state.rows&&!rows.some(row=>row.view.at)&&h('p',{class:'st-empty',text:'Учень ще не відповідав на картки.'}),
+  rows.filter(row=>row.view.at).map(row=>h('article',{class:'st-cards','aria-label':'Поступ карток: '+(row.name||s.name)},
+   h('span',{},(rows.length>1||grouped)&&h('b',{text:(row.name||'За посиланням')+'. '}),'Остання відповідь: '+when(row.view.at)),
+   row.view.topics.filter(t=>t.known.length+t.learning.length+t.confused.length).map(cardTopic),h('div',{class:'st-row'},drop(row)))),
+  rows.some(row=>row.view.at)&&h('small',{text:'Учень сам позначає, чи відповів правильно. «Знає»: щонайменше дві правильні відповіді поспіль, а після помилки три.'})
+ ].flat().filter(Boolean);
+}
+function cardsBox(s){
+ return h('details',{class:'st-card-box',open:openCards===s.id,ontoggle:e=>{const on=e.currentTarget.open;if(on===(openCards===s.id))return;openCards=on?s.id:'';if(on&&signedIn())void loadCards(s.id);}},
+  h('summary',{text:'Картки формул: що знає, а що плутає'}),h('div',{class:'st-cards-body','data-cards':s.id},cardsBody(s)));
 }
 
 function paintRemindTab(){
@@ -674,7 +733,7 @@ function studentDetails(s,b){
  const when=h('input',{type:'date',value:today(),required:true,'aria-label':'Дата оплати'});
  const paid=alive(data,'payments').filter(x=>x.sid===s.id).sort((x,y)=>x.date<y.date?1:x.date>y.date?-1:y.t-x.t);
  return h('div',{class:'st-details'},
-  boards()&&linkRow(s),
+  boards()&&linkRow(s),cardsOf()&&cardsBox(s),
   (!grouped||p.debt>0)&&h('form',{class:'st-pay',onsubmit:e=>{e.preventDefault();change(d=>put(d,'payments',{id:uid(),sid:s.id,date:when.value,amount:Number(amount.value),lid:''}));render();}},amount,when,h('button',{type:'submit',class:'st-main',text:'Записати оплату'}),payReminder(s,p.debt)),
   h('div',{class:'st-row'},h('span',{text:next?'Наступне заняття: '+dayTitle(next.date)+', '+next.time:'Занять не заплановано'}),button('+ Заняття',()=>startLesson(today(),s.id))),
   !grouped&&held&&h('div',{class:'st-row'},h('span',{text:'Останнє заняття: '+dayTitle(held.date)+', '+held.time}),summaryButton(held,'',s.id)),
@@ -781,7 +840,7 @@ function refreshView(){if(!['form','summary'].includes(view)&&!dialog?.querySele
 function showToday(){const day=dialog.querySelector('.st-today'),body=dialog.querySelector('[data-st-body]');if(day&&matchMedia('(max-width:900px)').matches)body.scrollTop+=day.getBoundingClientRect().top-body.getBoundingClientRect().top-8;}
 function open(){
  if(!allowed()||dialog?.open||document.querySelector('dialog[open]'))return;
- load();shownWeek=weekStart(today());shownMonth=today().slice(0,7);openStudent='';editing=null;view=people().length?'week':'people';
+ load();shownWeek=weekStart(today());shownMonth=today().slice(0,7);openStudent=openCards='';cardRows.clear();editing=null;view=people().length?'week':'people';
  if(!dialog){
   style();dialog=h('dialog',{id:'mb-students','aria-label':'Учні, розклад і оплати'});
   const tab=(id,text)=>button(text,()=>{view=id;editing=null;render();},'',{'data-st-tab':id});
@@ -835,6 +894,13 @@ function style(){
 #mb-students .st-details{display:grid;gap:12px;padding:12px;border-top:1px solid var(--line)}#mb-students .st-details>.st-danger{justify-self:start}
 #mb-students .st-members{position:relative;z-index:1;justify-content:flex-start;pointer-events:none}#mb-students .st-members>*{pointer-events:auto;max-width:100%;text-align:left;overflow-wrap:anywhere}
 #mb-students .st-group{display:grid;gap:8px}#mb-students .st-group summary{padding:9px 0;cursor:pointer;font-weight:600}#mb-students .st-group>*+*{margin-top:8px}#mb-students div.st-group>*+*{margin-top:0}
+#mb-students .st-card-box>summary{padding:9px 0;cursor:pointer;font-weight:600}
+#mb-students .st-cards-body,#mb-students .st-cards{display:grid;gap:10px}#mb-students .st-cards{padding-top:10px;border-top:1px solid var(--line)}
+#mb-students .st-people .st-card-topic{display:grid;gap:8px;padding:10px 12px}
+#mb-students .st-card-group{display:grid;gap:4px}#mb-students .st-card-group ul{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+#mb-students .st-card-group li{display:grid;gap:2px;max-width:100%;padding:5px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#0f172a;overflow-x:auto}#mb-students .st-card-group li small{color:#475569}
+#mb-students .st-card-group .mbfc{display:block;color:inherit;font:500 18px/1.35 Cambria,"Times New Roman",serif;white-space:nowrap}
+#mb-students .st-card-bad li{border-color:#dc6262}#mb-students .st-card-good li{border-color:#2f9e6e}
 #mb-students .st-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
 #mb-students .st-history{list-style:none;margin:0;padding:0;max-height:180px;overflow:auto}#mb-students .st-history li{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line)}#mb-students .st-history .st-x{margin-left:auto;border:0}
 #mb-students .st-form{display:grid;gap:12px;width:100%;max-width:620px;margin:0 auto}#mb-students .st-form>strong{font-size:17px}#mb-students .st-empty{margin:8px 0;color:var(--muted)}
@@ -872,7 +938,7 @@ async telegramPupils(){
  return remind?.active?people().filter(s=>linkedCount(s.id)).map(s=>({id:s.id,name:s.name,group:activeMembers(s,today()).length>0})):[];
 },
 // Whose work it is, when the teacher writes down a result: from this browser's copy, without Drive.
-pupils:()=>people().map(s=>({id:s.id,name:s.name,board:s.board===true,group:activeMembers(s,today()).length>0})),
+pupils:()=>people().map(s=>{const members=activeMembers(s,today());return {id:s.id,name:s.name,board:s.board===true,group:members.length>0,members}}),
 // The window for shared boards offers the same list, so every shared board is kept under a name from it.
 boardChoices:()=>allowed()&&!inRoom()&&boards()?people().map(s=>({id:s.id,name:s.name,board:s.board===true})):[],
 lessonNow(){
