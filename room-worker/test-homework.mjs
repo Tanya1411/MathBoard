@@ -131,6 +131,7 @@ for(const [name,o] of objects)if(name.startsWith('homework'))assert.equal(o.stor
 // Mock НМТ: the server's clock, one attempt, points and the result of a paper that was never handed in.
 {
  const {createRequire}=await import('node:module'),{variant}=createRequire(import.meta.url)('../public/nmt-variant.js'),paper=variant(),real=Date.now;let shift=0;Date.now=()=>real()+shift;
+ const jpeg='data:image/jpeg;base64,/9j/'+'A'.repeat(4000),photo=async(key,expect=201)=>{const r=await worker.fetch(new Request('https://rooms.example/api/rooms/photo/'+key.id,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({...key,data:jpeg})}),env);assert.equal(r.status,expect);return (await r.json()).photo};
  const wrongOf=t=>t.kind==='short'?'12345':t.kind==='match'?'---':t.answer==='А'?'Б':'А';
  await call({action:'homework-create',teacherToken,title:'x',exam:true,tasks:paper.slice(1)},400);
  await call({action:'homework-create',teacherToken,title:'x',exam:true,tasks:paper.map((t,i)=>i?t:{...t,answer:'Е'})},400);
@@ -143,17 +144,21 @@ for(const [name,o] of objects)if(name.startsWith('homework'))assert.equal(o.stor
  const handed=await call({action:'homework-submit',...key,answers});
  assert.equal(handed.points.reduce((n,p)=>n+p,0),28);assert.deepEqual([handed.points[0],handed.points[15],handed.points[21]],[0,2,0]);assert(handed.tasks[0].ref&&!/"answer"/.test(JSON.stringify(handed.tasks)));
  assert.equal((await call({action:'homework-submit',...key,answers:paper.map(t=>t.answer)})).points[0],0,'one attempt');
+ // A photo after the hand-in reaches the teacher and changes no points.
+ const after=await photo(key),seen=await call({action:'homework-open',...key});assert.deepEqual(seen.photos,[after]);assert.deepEqual(seen.points,handed.points);
+ assert.equal((await call({action:'homework-photo-read',teacherToken,id:row.id,photo:after})).data,jpeg);
  await call({action:'homework-save',...key,answers},409);
  // The second pupil closes the page: the alarm hands in what was saved.
  const two=await call({action:'homework-join',id:row.id,name:'Назар'}),his={id:row.id,pupil:two.pupil,token:two.token},store=objects.get('homework:'+row.id);
  await call({action:'homework-save',...his,answers:paper.map((t,i)=>i<5?t.answer:'')});
+ const draft=await photo(his);await call({action:'homework-photo-read',teacherToken,id:row.id,photo:draft},404);await call({action:'homework-photo-read',...key,photo:draft},404);
  assert(store.storage.alarm>Date.now()+3600000&&store.storage.alarm<=Date.now()+3660000);
  let rep=await call({action:'homework-report',teacherToken,id:row.id});assert.equal(rep.works.find(w=>w.name==='Назар').submitted,0);
  shift+=3600000+61000;
  await call({action:'homework-save',...his,answers:paper.map(t=>t.answer)},409);
  await store.alarm();
  rep=await call({action:'homework-report',teacherToken,id:row.id});const late=rep.works.find(w=>w.name==='Назар');
- assert.equal(late.points.reduce((n,p)=>n+p,0),5);assert(late.submitted&&!('unsent' in late));assert.equal(store.storage.alarm,row.expires);
+ assert.equal(late.points.reduce((n,p)=>n+p,0),5);assert(late.submitted&&!('unsent' in late));assert.deepEqual(late.photos,[draft]);assert(!late.marks.includes(null),'an empty answer with a photo is still an empty answer');assert.equal(store.storage.alarm,row.expires);
  // Without the alarm a late hand-in changes nothing either.
  const three=await call({action:'homework-join',id:row.id,name:'Іра'});shift+=3600000+61000;
  assert.equal((await call({action:'homework-submit',id:row.id,pupil:three.pupil,token:three.token,answers:paper.map(t=>t.answer)})).points.reduce((n,p)=>n+p,0),0);

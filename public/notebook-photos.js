@@ -19,7 +19,8 @@ async function smallPhoto(file){
  }catch{throw Error('Не вдалося відкрити «'+file.name+'». Оберіть фото у форматі JPG або PNG.')}
  finally{c.width=c.height=1;URL.revokeObjectURL(url)}
 }
-function photoCard(ids,ask,handedIn,changed){
+// `words` replaces what the card says: `about` the photos, and when one is `added`.
+function photoCard(ids,ask,handedIn,changed,words={}){
  style();
  const list=$('div',{className:'mbn-photos'}),status=$('p',{className:'soft'}),pick=$('input',{type:'file',accept:'image/*',multiple:true,hidden:true}),add=$('button',{type:'button',onclick:()=>pick.click()});
  status.setAttribute('role','status');
@@ -45,7 +46,7 @@ function photoCard(ids,ask,handedIn,changed){
     const {photo}=await ask('photo-put',{data:t.img.src});t.id=photo;changed?.(tiles.filter(x=>x.id).length);
     // Removed while it was on its way.
     if(t.gone)return ask('photo-delete',{photo}).catch(()=>{});
-    status.textContent=handedIn()?'Фото додано. Натисніть «Здати ще раз», щоб учитель його перевірив.':'Фото додано. Учитель побачить його, коли ви здасте роботу.';
+    status.textContent=words.added||(handedIn()?'Фото додано. Натисніть «Здати ще раз», щоб учитель його перевірив.':'Фото додано. Учитель побачить його, коли ви здасте роботу.');
    }catch(e){t.failed=true;t.again.hidden=false;status.textContent=e.code===413?'Для цієї роботи більше фото додати не можна.':e.message}
    finally{t.element.classList.remove('busy')}
   });
@@ -59,7 +60,7 @@ function photoCard(ids,ask,handedIn,changed){
  };
  for(const id of ids){const t=tile(id);ask('photo-read',{photo:id}).then(d=>{t.img.src=d.data},()=>{})}
  paint();
- return {card:$('section',{className:'card mbn-card'},$('h2',{textContent:'Розв’язання із зошита'}),$('p',{className:'soft',textContent:'Сфотографуйте сторінки, щоб учитель побачив хід думок. Інші учні й батьки фото не бачать.'}),list,$('div',{className:'row'},add),pick,status),
+ return {card:$('section',{className:'card mbn-card'},$('h2',{textContent:'Розв’язання із зошита'}),$('p',{className:'soft',textContent:(words.about||'Сфотографуйте сторінки, щоб учитель побачив хід думок.')+' Інші учні й батьки фото не бачать.'}),list,$('div',{className:'row'},add),pick,status),
   // True when everything that was chosen has reached the server.
   ready:async()=>{await queue;return !tiles.some(t=>t.failed)}};
 }
