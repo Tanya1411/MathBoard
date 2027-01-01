@@ -41,7 +41,8 @@ export async function expand(bytes,limit){
 
 export class BoardStore{
  // `kept` names the photos that recorded lessons still show.
- constructor(storage,kept=async()=>new Set()){this.storage=storage;this.kept=kept;this.cache=null}
+ // `held` names those of lessons put away: they stay whatever happens.
+ constructor(storage,kept=async()=>new Set(),held=async()=>new Set()){this.storage=storage;this.kept=kept;this.held=held;this.cache=null}
  // The record: revision, author, page count and the list of earlier versions. Never the content.
  async read(){
   const b=await this.storage.get('board');
@@ -122,7 +123,7 @@ export class BoardStore{
  }
  // Photos no kept version shows. A fresh one may belong to a save that is still on its way.
  async unused(index,added,now){
-  const board=await this.read(),used=new Set([added]);
+  const board=await this.read(),used=new Set([added,...await this.held()]);
   for(const v of [...(board.history||[]),board])if(v.revision)for(const ref of Object.values(JSON.parse(await this.content(board,v.revision)).imgs||{}))if(imageRef(ref))used.add(ref.slice(6));
   return Object.keys(index).filter(h=>!used.has(h)&&now-index[h].at>YOUNG);
  }

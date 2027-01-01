@@ -83,6 +83,8 @@
   Cache-Control: no-cache
 /voice-gate.js
   Cache-Control: no-cache
+/lesson-archive.js
+  Cache-Control: no-cache
 /lesson-replay.js
   Cache-Control: no-cache
 

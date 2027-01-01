@@ -178,7 +178,7 @@ try:
         assert pupil.locator("#mb-steps li button").count() == 0, "the task belongs to the teacher"
         pupil.tap('#mb-steps button[aria-label="Дріб"]')
         pupil.keyboard.type("(x-4)(x+4)")
-        pupil.tap('#mb-steps button[aria-label="До наступних дужок"]')
+        pupil.tap('#mb-steps button[aria-label="Далі"]')
         pupil.keyboard.type("x(x+4)")
         shot(pupil, "pupil-typing")
         pupil.tap("#mb-steps [data-save]")

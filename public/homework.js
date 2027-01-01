@@ -162,7 +162,7 @@ const plainName=v=>v.trim().toLocaleLowerCase('uk');
 async function groupBoard(sid){
  try{
   const people=await window.mbLasting.answers(sid);if(!people.length)return {names:[],of:()=>({})};
-  const saved=await window.mbLasting.read(sid),by=new Map();
+  const saved=await window.mbLasting.work(sid),by=new Map();
   // One pupil may be there twice, from two devices: the newest answer to an exercise counts.
   for(const {name,answers} of people){
    const p=by.get(plainName(name))||{name,answers:{}};by.set(plainName(name),p);
@@ -184,7 +184,7 @@ async function exercisesOf(name,group=null){
  const sid=named.length===1?named[0].id:named.some(s=>s.id===here)||!named.length?here:'',s=list.find(x=>x.id===sid);
  const own=async()=>{
   if(!sid||s?.group||sid!==here&&!s?.board||!window.mbExerciseTopics)return {};
-  try{const saved=await window.mbLasting.read(sid);return saved?window.mbExerciseTopics(saved.raw):{}}catch(e){console.warn('MathBoard warm-up:',e?.message);return {}}
+  try{const saved=await window.mbLasting.work(sid);return saved?window.mbExerciseTopics(saved.raw):{}}catch(e){console.warn('MathBoard warm-up:',e?.message);return {}}
  };
  const groups=sid&&window.mbLasting?.answers?list.filter(g=>g.group&&g.board&&g.id!==group?.sid&&g.members?.includes(sid)):[];
  // On the board of the group the pupil may go by the name from «Учні» or by the one under the homework.
