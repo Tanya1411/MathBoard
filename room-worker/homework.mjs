@@ -21,6 +21,7 @@ export async function homeworkPhoto(req,env,id){
  const body=await req.arrayBuffer();if(body.byteLength>limit)return err('Photo too large',413);
  return stub(env,'homework:'+id).fetch('https://room.internal/homework-photo-put',{method:'POST',body});
 }
+const GRADED='Домашнє, оцінене вчителем';
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 const err=(message,status=400)=>json({error:message},status);
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
@@ -133,7 +134,7 @@ export async function homeworkRequest(d,env,teacher,plan){
   const name=pupilName(d.name),topics=cleanTopics(d.topics);if(!name)return err('Invalid name');if(!topics)return err('Invalid topics');
   const sum=i=>Object.values(topics).reduce((n,t)=>n+t[i],0);
   const id=valid(d.work)?d.work:random();
-  const saved=await inside(env,account,action,{id,title:'Домашнє, оцінене вчителем',name,key:nameKey(name),at:Date.now(),right:sum(0),wait:0,total:sum(1),topics});
+  const saved=await inside(env,account,action,{id,title:GRADED,name,key:nameKey(name),at:Date.now(),right:sum(0),wait:0,total:sum(1),topics});
   if(!saved.ok||typeof d.sid!=='string')return saved;
   const miss=Object.entries(topics).filter(([,[right,total]])=>right<total).map(([topic])=>missOf({topic})).filter(Boolean);
   return json({saved:true,again:await comeBack(env,teacher,{id,sid:d.sid,miss,graded:Object.keys(topics)})});
@@ -322,7 +323,7 @@ async function accountStorage(storage,action,d){
  const results=(await rows(storage,'result:')).sort((a,b)=>b.at-a.at);
  const summary=(list,name)=>{
   const topics={};for(const r of list)for(const [topic,[right,total]] of Object.entries(r.topics)){const row=topics[topic]??=[0,0];row[0]+=right;row[1]+=total}
-  return {name,topics,works:list.map(({id,title,at,right,wait,total,exam})=>({id,title,at,right,wait,total,...(exam?{exam}:{})}))};
+  return {name,topics,works:list.map(({id,title,at,right,wait,total,exam,topics})=>({id,title,at,right,wait,total,...(exam?{exam}:{}),...(title===GRADED?{graded:topics}:{})}))};
  };
  if(action==='homework-parent-row'){
   if(!results.some(r=>r.key===d.key))return err('Invalid pupil',404);
@@ -332,7 +333,7 @@ async function accountStorage(storage,action,d){
  if(action==='homework-child'){
   const list=results.filter(r=>r.key===d.key);
   if(await storage.get('parent:'+d.key)!==d.token||!list.length)return err('Link invalid',404);
-  const {name,topics,works}=summary(list,list[0].name);return json({name,topics,works:works.map(({id,...w})=>w)});
+  const {name,topics,works}=summary(list,list[0].name);return json({name,topics,works:works.map(({id,graded,...w})=>w)});
  }
  if(action==='homework-pupil-delete'){
   const works=(await rows(storage,'hw:')).map(r=>r.id),token=await storage.get('parent:'+d.key)||null;

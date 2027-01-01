@@ -75,10 +75,11 @@ export async function tasksWrong(storage,person){
  const rows=(await storage.get(TASKS))?.[person]||{};return o=>isTask(o)&&rows[taskKey(o)]?.[0]===false;
 }
 
-// For the teacher: answers under the names that people go by on this board.
+// For the teacher: answers under the names that people go by on this board, and which homework every handed-in work is,
+// so that the map of progress does not count tasks both by the board and by the teacher's grade.
 export async function exerciseList(storage,s){
  const all=await storage.get(STORE)||{};
- return json({people:(s.people||[]).filter(p=>p.approved&&all[p.id]).map(p=>({name:p.name,answers:Object.fromEntries(Object.entries(all[p.id]).map(([key,[answer,at]])=>[key,[answer,at]]))}))});
+ return json({handed:(s.handed||[]).map(({id,key,was})=>({key,ids:[...was||[],id]})),people:(s.people||[]).filter(p=>p.approved&&all[p.id]).map(p=>({name:p.name,answers:Object.fromEntries(Object.entries(all[p.id]).map(([key,[answer,at]])=>[key,[answer,at]]))}))});
 }
 export async function exercisesForget(storage,person){
  for(const store of [STORE,TASKS]){const all=await storage.get(store);if(all?.[person]){delete all[person];await storage.put(store,all)}}

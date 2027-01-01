@@ -197,6 +197,56 @@ try:
         if SHOTS:
             Path(SHOTS, "kartynka.png").write_bytes(file)
 
+        # Homework on the board: three right answers that the teacher has graded as well are three, not six.
+        state = exchange({"action": "board-read", **owner})["body"]
+        board = json.loads(state["raw"])
+        sums = lambda n, reply: text_at(n, f"{n % 100}. 2 + 3 =", mbTask=n % 100, mbTaskKey=base64.b64encode(b"5").decode(), mbTaskRef="7|Лінійні рівняння|0", mbTaskReply=reply, lessonStage="h1")
+        home = board["pages"][1]
+        home += [sums(421, "5"), sums(422, "5"), {**sums(423, "5"), "mbTaskRef": "7|Степінь з натуральним показником|0"}]
+        board["lessonV4"]["pages"][1]["blocks"] = [{"name": "Домашнє завдання", "stage": "h1", "x": 0, "y": 0, "w": 900, "h": 900}]
+        written = exchange({"action": "board-write", "base": state["revision"], "raw": json.dumps(board), **owner})
+        assert written["status"] == 200, written
+        code = exchange({"action": "lasting-open", "teacherToken": "fixture", "sid": "s1"})["body"]["code"]
+        pupil = exchange({"action": "lasting-join", "code": code, "person": {"name": "Андрій"}, "name": "Андрій"})["body"]
+        members = exchange({"action": "status", **owner})["body"]["members"]
+        asked = next(m for m in members if m["role"] == "pending")
+        assert exchange({"action": "role-set", "id": asked["id"], "role": "editor", **owner})["status"] == 200
+        me = {"room": pupil["room"], "token": pupil["token"]}
+
+        def hand_in():
+            done = exchange({"action": "work-submit", "key": "s:h1", **me})
+            assert done["status"] == 200, done
+            return other.evaluate("mbTeacher.call('lasting-handed',{}).then(d=>d.handed.at(-1).id)")
+
+        def grade(work, result):
+            other.evaluate("([work,topics])=>mbTeacher.call('homework-grade',{...(work?{work}:{}),name:'Андрій',topics})", [work, {"Лінійні рівняння": result}])
+            win.get_by_role("button", name="Оновити").click()
+            win.locator(".pm-page").wait_for()
+            return next(t for t in rows(win, "Теми") if "Лінійні рівняння" in t), win.locator(".pm-page").inner_text()
+
+        first = hand_in()
+        row, text = grade(first, [2, 2])
+        assert "2 з 2" in row and row.startswith("?") and "обережніший" not in text, row
+        # Another topic of the same homework, which the grade does not name, still counts.
+        assert any("Степінь з натуральним показником" in t and "1 з 1" in t for t in rows(win, "Теми")), rows(win, "Теми")
+        # Changed and handed in again: the new grade replaces the old one.
+        exchange({"action": "fixture-clock", "ms": 10000})
+        state = exchange({"action": "board-read", **me})["body"]
+        board = json.loads(state["raw"])
+        board["pages"][1].append(text_at(430, "Виправлено", studentWork=True))
+        written = exchange({"action": "board-write", "base": state["revision"], "raw": json.dumps(board), **me})
+        assert written["status"] == 200, written
+        second = hand_in()
+        assert second != first
+        row, text = grade(second, [1, 2])
+        assert "1 з 2" in row and "обережніший" not in text, row
+        # A grade that names no work may be about the same tasks: the map says so and takes the careful count.
+        other.evaluate("mbTeacher.call('homework-grade',{name:'Андрій',topics:{'Степінь з натуральним показником':[4,4]}})")
+        row, text = grade(second, [1, 2])
+        assert "1 з 2" in row and any("Степінь з натуральним показником" in t and "4 з 4" in t for t in rows(win, "Теми")), rows(win, "Теми")
+        assert "обережніший підрахунок: Степінь з натуральним показником" in text, text
+        exchange({"action": "fixture-clock", "ms": 0})
+
         # What could not be loaded is named, on the picture too; the rest stays.
         broken.add("homework-list")
         win.get_by_role("button", name="Оновити").click()

@@ -663,6 +663,13 @@ window.mbLessonFacts=(raw,page=-1)=>{
 };
 // room-worker/handed.mjs has the same rule and the same keys.
 const workKey=(title,block)=>block?.stage?'s:'+block.stage:'n:'+title+'|'+(block?.name||'');
+// The objects of a page by homework, [{key, objects}]; what is not homework has an empty key.
+window.mbHomeworkParts=(page,meta)=>{
+ const title=meta?.title||'',parts=new Map([['',[]]]),blocks=(meta?.blocks||[]).filter(b=>b&&typeof b.name==='string'&&isHomework(b.name));
+ const inside=(o,b)=>b.stage?o.lessonStage===b.stage:o.a?.x>=b.x&&o.a.x<=b.x+b.w&&o.a.y>=b.y&&o.a.y<=b.y+b.h;
+ for(const o of page){const b=blocks.find(b=>inside(o,b)),key=b?workKey(title,b):isHomework(title)?workKey(title):'';if(!parts.has(key))parts.set(key,[]);parts.get(key).push(o)}
+ return [...parts].map(([key,objects])=>({key,objects}));
+};
 // «Здати» is there while the pupil is at the homework; the teacher is told at once.
 let sending=false;
 function paintHandIn(work,list){
