@@ -266,8 +266,14 @@ try:
         shot(teacher, "own-error-board")
         assert teacher.evaluate("mbExerciseTopics(mb311RoomBoard.read())") == {"Раціональні дроби": [0, 1]}
         assert teacher.evaluate("mb408Lesson.validate(mb311RoomBoard.read()).pages[0].find(o=>o.errorTask).errorTask.rows.length") == 3
+        board_then = teacher.evaluate("mb311RoomBoard.read()")
         teacher.keyboard.press("Control+z")
         teacher.wait_for_timeout(200)
+        # On the board of a group the room notes the first answer of each person; those to the old lines do not count any more.
+        people = call(action="exercise-list", **owner)["people"]
+        assert [p["name"] for p in people] == ["Андрій"] and len(people[0]["answers"]) == 2, people
+        mine = teacher.evaluate("([raw,answers])=>mbExerciseTopicsOf(raw,answers)", [board_then, people[0]["answers"]])
+        assert mine == {"Раціональні дроби": [0, 1]}, mine
         print("PASS the teacher changes the exercise, the mistake counts for its topic", flush=True)
 
         # Both exercises are at hand for another board; the window starts empty after an exercise is placed.
