@@ -1,5 +1,5 @@
-/* Textbooks of the teacher: a PDF or DjVu is kept in this browser, opens at the page where the teacher stopped,
-   and one exercise is cut out of it and put on the board. The book itself never leaves the device. */
+/* Textbooks of the teacher: a PDF or DjVu is kept in this browser and on the teacher's own Google Drive, opens on every
+   device at the page where the teacher stopped, and one exercise is cut out of it and put on the board. */
 (function(){
 'use strict';
 const $=(tag,props={},...children)=>{const el=Object.assign(document.createElement(tag),props);el.append(...children);return el};
@@ -25,7 +25,10 @@ async function shelf(mode,work){
 }
 const all=async()=>(await shelf('readonly',books=>books.getAll())).sort((a,b)=>a.name.localeCompare(b.name,'uk'));
 const fileOf=id=>shelf('readonly',(_,files)=>files.get(id));
-const keep=book=>shelf('readwrite',books=>books.put(book));
+const record=id=>shelf('readonly',books=>books.get(id));
+// Only the named fields change, so a turned page and a finished upload never undo each other, and a removed book does not return.
+const patch=(id,fields)=>shelf('readwrite',books=>{books.get(id).onsuccess=e=>{if(e.target.result)books.put({...e.target.result,...fields})}});
+const drop=id=>shelf('readwrite',(list,files)=>{list.delete(id);files.delete(id)});
 
 /* ---------- Numbers: `shift` is how many pages of the file come before the page with number 1 ---------- */
 const printed=(book,n)=>n-(book.shift||0);
@@ -61,11 +64,13 @@ function build(){
 #mb-textbook .mbtb-page{position:relative;margin:0 auto;cursor:crosshair;touch-action:none;user-select:none;-webkit-user-select:none}
 #mb-textbook canvas{display:block;width:100%;height:100%;background:#fff}
 #mb-textbook .mbtb-box{position:absolute;border:2px solid #1d4ed8;background:#1d4ed81f;pointer-events:none}
-#mb-textbook .mbtb-empty{display:grid;place-content:center;justify-items:center;gap:12px;height:100%;padding:16px;text-align:center}
-#mb-textbook .mbtb-empty p{margin:0;max-width:420px}
+#mb-textbook :is(.mbtb-empty,.mbtb-far){display:grid;place-content:center;justify-items:center;gap:12px;height:100%;padding:16px;text-align:center}
+#mb-textbook :is(.mbtb-empty,.mbtb-far) p{margin:0;max-width:420px}
 #mb-textbook footer{justify-content:space-between}
 #mb-textbook footer p{flex:1 1 200px;margin:0;font-size:13px;color:var(--muted)}
-#mb-textbook footer p.bad{color:#dc2626}
+#mb-textbook footer p.bad,#mb-textbook .mbtb-cloud.bad{color:#dc2626}
+#mb-textbook .mbtb-cloud{display:flex;align-items:center;gap:8px;margin:0;font-size:12px;color:var(--muted)}
+#mb-textbook .mbtb-cloud button{flex:none;min-height:32px;padding:4px 10px;font-size:12px;color:var(--ink)}
 #mb-textbook :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 @media(max-width:560px){#mb-textbook{padding:8px}#mb-textbook header.mbtb-filled h2,#mb-textbook label>.mbtb-word{display:none}#mb-textbook nav,#mb-textbook nav form{gap:6px;flex-wrap:nowrap}#mb-textbook nav input{width:62px;padding:6px}#mb-textbook [data-short]{font-size:0;min-width:44px;padding:0;flex:none}#mb-textbook [data-short]::after{content:attr(data-short);font-size:18px}#mb-textbook footer>button{flex:1}#mb-textbook footer p{flex-basis:100%}}`}));
  const button=(text,onclick,props={})=>$('button',{type:'button',textContent:text,onclick,...props});
@@ -78,7 +83,7 @@ function build(){
   real:$('input',{type:'text',inputMode:'numeric',autocomplete:'off',maxLength:5}),
   view:$('div',{className:'mbtb-view'}),page:$('div',{className:'mbtb-page'}),canvas:$('canvas'),box:$('div',{className:'mbtb-box',hidden:true}),
   file:$('input',{type:'file',accept:'.pdf,.djvu,.djv,application/pdf',hidden:true}),
-  remove:button('Прибрати',remove,{title:'Прибрати цей підручник із браузера'}),
+  remove:button('Прибрати',remove,{title:'Прибрати цей підручник'}),
   add:button('+ Підручник',()=>ui.file.click()),
   status:$('p'),whole:button('Уся сторінка',putPage,{title:'Додати цю сторінку підручника новою сторінкою дошки'}),
   cut:button('Вирізане на дошку',putCut,{className:'main'})
@@ -87,15 +92,17 @@ function build(){
  ui.number.setAttribute('aria-label','Номер сторінки');ui.list.setAttribute('aria-label','Підручник');ui.status.setAttribute('role','status');ui.canvas.setAttribute('aria-label','Сторінка підручника');
  for(const b of [ui.prev,ui.next,ui.remove,ui.whole])b.setAttribute('aria-label',b.title);
  ui.page.append(ui.canvas,ui.box);
- ui.empty=$('div',{className:'mbtb-empty'},$('p',{textContent:'Додайте підручник у PDF або DjVu. Він збережеться в цьому браузері й відкриватиметься на тій сторінці, де ви зупинилися. Учні його не бачать, лише те, що ви поставите на дошку.'}),button('Вибрати файл',()=>ui.file.click(),{className:'main'}));
- ui.view.append(ui.page,ui.empty);
+ ui.empty=$('div',{className:'mbtb-empty'},$('p',{textContent:'Додайте підручник у PDF або DjVu. Він відкриватиметься на тій сторінці, де ви зупинилися. Якщо ви ввійшли через Google, файл збережеться й на вашому Google Диску та буде на всіх ваших пристроях. Учні його не бачать, лише те, що ви поставите на дошку.'}),button('Вибрати файл',()=>ui.file.click(),{className:'main'}));
+ ui.far=$('div',{className:'mbtb-far',hidden:true},ui.farText=$('p'),ui.bring=button('',()=>bring(book),{className:'main'}));
+ ui.view.append(ui.page,ui.empty,ui.far);
+ ui.cloud=$('p',{className:'mbtb-cloud',hidden:true},ui.cloudText=$('span'),ui.cloudDo=button('',()=>ui.cloudDo.run()));
  ui.nav=$('nav',{},ui.prev,$('form',{noValidate:true,onsubmit:e=>{e.preventDefault();jump()}},$('label',{},$('span',{className:'mbtb-word',textContent:'Сторінка'}),ui.number),ui.total,button('Перейти',jump)),ui.next,ui.shift);
  ui.fix=$('form',{hidden:true,noValidate:true,onsubmit:e=>{e.preventDefault();align()}},$('label',{},'Який номер надруковано на цій сторінці?',ui.real),button('Зберегти',align));
  ui.foot=$('footer',{},ui.status,ui.whole,ui.cut);
- dialog=$('dialog',{id:'mb-textbook'},ui.head=$('header',{},$('h2',{textContent:'Підручник'}),ui.list,ui.remove,ui.add,button('×',()=>dialog.close(),{className:'mbtb-close',ariaLabel:'Закрити'})),ui.nav,ui.fix,ui.view,ui.foot,ui.file);
+ dialog=$('dialog',{id:'mb-textbook'},ui.head=$('header',{},$('h2',{textContent:'Підручник'}),ui.list,ui.remove,ui.add,button('×',()=>dialog.close(),{className:'mbtb-close',ariaLabel:'Закрити'})),ui.nav,ui.fix,ui.view,ui.foot,ui.cloud,ui.file);
  dialog.setAttribute('aria-label','Підручник');
  ui.file.onchange=()=>{const f=ui.file.files[0];ui.file.value='';if(f)add(f)};
- dialog.addEventListener('close',()=>{flush();release()});
+ dialog.addEventListener('close',()=>{flush();tell();release()});
  // Keys and pasted text in this window do not reach the board.
  for(const type of ['keyup','paste','copy','cut'])dialog.addEventListener(type,e=>e.stopPropagation());
  dialog.addEventListener('keydown',e=>{
@@ -109,17 +116,18 @@ function build(){
  document.body.append(dialog);
 }
 function sync(){
- const ready=!!doc&&!busy;
- ui.list.replaceChildren(...books.map(b=>$('option',{value:b.id,textContent:b.name,selected:b.id===book?.id})));
+ const ready=!!doc&&!busy,shown=books.length&&!book?.away;
+ ui.list.replaceChildren(...books.map(b=>$('option',{value:b.id,textContent:(b.away?'☁ ':'')+b.name,selected:b.id===book?.id})));
  ui.head.classList.toggle('mbtb-filled',!!books.length);
  ui.list.hidden=ui.remove.hidden=!books.length;ui.empty.hidden=!!books.length;
- ui.nav.hidden=ui.foot.hidden=ui.page.hidden=!books.length;ui.add.hidden=!books.length;
+ ui.nav.hidden=ui.foot.hidden=ui.page.hidden=!shown;ui.add.hidden=!books.length;
  ui.list.disabled=ui.remove.disabled=ui.add.disabled=busy;
  if(!doc)ui.fix.hidden=true;
  ui.number.disabled=ui.shift.disabled=ui.whole.disabled=!ready;
  ui.prev.disabled=!ready||book.page<=1;ui.next.disabled=!ready||book.page>=doc.numPages;
  ui.cut.disabled=!ready||!box;
  if(doc){ui.number.value=label(book,book.page);ui.number.placeholder='—';ui.total.textContent='із '+Math.max(1,printed(book,doc.numPages))}
+ paintCloud();
 }
 const hint=()=>status(label(book,book.page)?'Обведіть вправу, щоб поставити на дошку лише її.':'На цій сторінці немає номера. Обведіть вправу, щоб поставити на дошку лише її.');
 function release(){turn++;render?.cancel();render=null;task?.destroy?.().catch(()=>{});task=doc=null;box=null;busy=false}
@@ -131,20 +139,25 @@ async function open(){
  books=[];book=null;box=null;sync();dialog.showModal();
  try{
   await flush();books=await all();if(!dialog.open)return;
-  let last='';try{last=localStorage.getItem(LAST)}catch{}
-  const first=books.find(b=>b.id===last)||books[0];
-  if(first)await show(first);else sync();
+  void meet();
+  const first=latest();if(first)await show(first);else sync();
  }catch(e){fail(e)}
+}
+function latest(){
+ let last='';try{last=localStorage.getItem(LAST)}catch{}
+ return books.find(b=>b.id===last)||books.slice().sort((a,b)=>(b.at||0)-(a.at||0))[0];
 }
 function fail(e){if(dialog.open){ui.foot.hidden=false;status(reader().pdfError(e),true)}}
 async function show(next){
  release();const mine=turn;book=next;clear();sync();status('Відкриваємо підручник…');
  try{localStorage.setItem(LAST,book.id)}catch{}
+ if(book.away)return;
  try{
   const file=await fileOf(book.id);if(mine!==turn)return;
+  if(!file&&book.drive?.id&&book.size){book.away=true;sync();return}
   if(!file)throw Error('Файла цього підручника вже немає в браузері. Приберіть його й додайте знову.');
   const opened=await reader().openBook(file);
-  if(mine!==turn){opened.destroy?.().catch(()=>{});return}
+  opened.promise.catch(()=>{});if(mine!==turn){opened.destroy?.().catch(()=>{});return}
   task=opened;opened.broken?.catch(e=>{if(task===opened){release();clear();sync();fail(e)}});
   const ready=await task.promise;if(mine!==turn)return;
   doc=ready;book.page=Math.min(Math.max(1,book.page||1),doc.numPages);
@@ -159,15 +172,16 @@ async function add(file){
   file=await reader().detectFile(file);
   if(!['pdf','djvu'].includes(reader().fileKind(file)))throw Error('Виберіть підручник у форматі PDF або DjVu.');
   opened=await reader().openBook(file);await Promise.race([opened.promise.then(d=>d.getPage(1)),opened.broken||new Promise(()=>{})]);
+  const known=await sameBook(file);
   if(mine!==turn)return;
   status('Зберігаємо підручник у браузері…');
-  const made={id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),name:file.name.replace(/\.[^.]+$/,'').trim().slice(0,120)||'Підручник',page:1,shift:0};
-  await shelf('readwrite',(list,files)=>{list.put(made);files.put(file,made.id)});
+  const made=known||{id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),name:title(file.name),page:1,shift:0,at:Date.now(),size:file.size};
+  if(!known||known.away)await shelve(made,file);
   await flush();
   // Ask the browser not to clear the books when the device runs low on space.
   navigator.storage?.persist?.().catch(()=>{});
-  books=await all();if(mine!==turn)return;
-  busy=false;await show(books.find(b=>b.id===made.id));
+  const kept=await all();books=[...kept,...books.filter(b=>b.away&&!kept.some(k=>k.id===b.id))];if(mine!==turn)return;
+  busy=false;await show(books.find(b=>b.id===made.id));void send();
  }catch(e){
   if(mine!==turn)return;
   busy=false;const back=book;
@@ -176,18 +190,167 @@ async function add(file){
 }
 async function remove(){
  const gone=book;
- if(!gone||busy||!await window.mbDialogs.confirm('Прибрати «'+gone.name+'» із цього браузера? Те, що вже стоїть на дошці, залишиться.')||!dialog.open)return;
+ if(!gone||busy)return;
+ const everywhere=linked(gone)&&ready();
+ if(!await window.mbDialogs.confirm('Прибрати «'+gone.name+'»'+(everywhere?' з усіх ваших пристроїв? Файл потрапить у кошик вашого Google Диска, звідки його можна повернути протягом 30 днів.':gone.drive?.id?' лише з цього пристрою? На Google Диску файл залишиться.':' із цього браузера?')+' Те, що вже стоїть на дошці, залишиться.')||!dialog.open)return;
  try{
-  clearTimeout(saving);unsaved=null;await shelf('readwrite',(list,files)=>{list.delete(gone.id);files.delete(gone.id)});
-  release();clear();books=books.filter(b=>b.id!==gone.id);book=null;
-  if(books[0])await show(books[0]);else sync();
+  if(everywhere){await drive().trash(gone.drive.id);there=there.filter(f=>f.id!==gone.drive.id)}
+  if(unsaved?.id===gone.id)unsaved=null;untold.delete(gone.id);await drop(gone.id);
+  await forget(gone);
  }catch(e){fail(e)}
+}
+async function forget(gone){
+ books=books.filter(b=>b.id!==gone.id);
+ if(book?.id!==gone.id){sync();return}
+ release();clear();book=null;
+ if(books[0]&&dialog.open)await show(books[0]);else sync();
+}
+
+/* ---------- The same shelf on the teacher's Google Drive ----------
+   `drive` of a book: {account,id}; an empty id means that the file was deleted there and is not sent again by itself.
+   `away`: the book is on the Drive but not yet on this device; such a book is never written to this browser. */
+let who='',there=[],meeting=0,checking=false,missed='',sending=null,waiting=null;
+const jobs=new Map(),failed=new Map(),untold=new Map();
+const drive=()=>window.mbTextbookDrive,ready=()=>!!drive()?.ready(),linked=b=>!!b?.drive?.id&&b.drive.account===who;
+const title=name=>name.replace(/\.[^.]+$/,'').trim().slice(0,120)||'Підручник';
+const shelve=({away,...made},file)=>shelf('readwrite',(list,files)=>{list.put(made);files.put(file,made.id)});
+const hash=async file=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())),v=>v.toString(16).padStart(2,'0')).join('');
+const why=e=>/storageQuota/.test(e?.message)?'на Диску бракує місця.':navigator.onLine===false||/мережі|вчасно/.test(e?.message)?'немає стабільного зв’язку.':e?.message||'спробуйте ще раз.';
+const place=b=>({page:String(b.page||1),shift:String(b.shift||0),at:String(b.at||0)});
+function fromDrive(f){
+ const n=(k,d)=>Number.isSafeInteger(Number(f.appProperties?.[k]??NaN))?Number(f.appProperties[k]):d;
+ return {name:title(f.name),page:Math.max(1,n('page',1)),shift:n('shift',0),at:n('at',0),size:Number(f.size)||0,sha:f.sha256Checksum||'',type:f.mimeType,drive:{account:who,id:f.id}};
+}
+// Choosing the same file again opens the book that is already here instead of a second one.
+async function sameBook(file){
+ let mark='';
+ for(const b of books){
+  const own=b.away?null:await fileOf(b.id);
+  if((own?own.size:b.size)!==file.size)continue;
+  try{mark||=await hash(file);if((own?await hash(own):b.sha)===mark)return b}catch{return null}
+ }
+ return null;
+}
+// Compares the two shelves: the later place in a book wins, and books of other devices join the list.
+async function meet(){
+ const mine=++meeting,here=()=>mine===meeting&&dialog.open;
+ missed='';failed.clear();checking=true;paintCloud();
+ try{
+  if(!ready()&&window.mbUnifiedAccount?.active())await window.mbUnifiedAccount.renew();
+  if(!here()||!ready())return;
+  const account=await drive().account(),list=await drive().list();if(!here())return;
+  who=account;there=list;
+  for(const b of books.filter(b=>linked(b)&&!b.away)){
+   const f=there.find(f=>f.id===b.drive.id);
+   if(!f){
+    const state=await drive().state(b.drive.id);if(!here())return;
+    if(state==='removed'){await drop(b.id);if(!here())return;await forget(b)}
+    else if(state==='gone')await link(b,{account,id:''});
+    continue;
+   }
+   await follow(b,fromDrive(f));if(!here())return;
+  }
+  for(const f of there)if(!books.some(b=>b.drive?.id===f.id))books.push({...fromDrive(f),id:'drive-'+f.id,away:true});
+  books.sort((a,b)=>a.name.localeCompare(b.name,'uk'));
+  checking=false;
+  if(!book&&books.length&&!busy)await show(latest());else sync();
+  void send();
+ }catch(e){if(here())missed=why(e)}
+ finally{if(mine===meeting){checking=false;paintCloud()}}
+}
+async function link(b,to,more={}){Object.assign(b,{drive:to,...more});await patch(b.id,{drive:to,...more})}
+async function follow(b,far){
+ const fields={name:far.name};
+ if(far.at>(b.at||0))Object.assign(fields,{page:far.page,shift:far.shift,at:far.at});
+ else if((b.at||0)>far.at){untold.set(b.id,b);tell()}
+ const moved=fields.at&&b===book&&doc&&!busy;
+ Object.assign(b,fields);await patch(b.id,fields);
+ if(moved&&b===book&&doc){b.page=Math.min(b.page,doc.numPages);clear();paint()}
+}
+// The place in the book goes to the Drive a little after the last turned page and when the window closes.
+let telling=0;
+function tell(){
+ clearTimeout(telling);if(!ready())return;
+ for(const [id,b] of untold){
+  const file=(books.find(x=>x.id===id)||b).drive;
+  if(linked({drive:file})){untold.delete(id);drive().note(file.id,place(b)).catch(()=>{})}
+ }
+}
+// Books go to the Drive one by one. A call needs the whole connection, so they wait for its end.
+function send(){
+ clearTimeout(waiting);
+ return sending||=(async()=>{
+  for(let b;ready()&&who&&(b=books.find(b=>!b.away&&!b.drive&&!failed.has(b.id)));){
+   if(window.mbLivekitPanel?.callAudio?.().inCall){waiting=setTimeout(send,30000);break}
+   jobs.set(b.id,0);paintCloud();
+   try{await sendBook(b)}catch(e){failed.set(b.id,why(e))}
+   finally{jobs.delete(b.id);paintCloud()}
+  }
+ })().finally(()=>{sending=null;paintCloud()});
+}
+async function sendBook(b){
+ const account=who,work=async()=>{
+  const now=await record(b.id),file=now&&await fileOf(b.id);
+  if(!file){failed.set(b.id,'файла немає в цьому браузері.');return}
+  if(now.drive){b.drive=now.drive;return} // another tab has done it
+  // The same file may have come from another device before.
+  const alike=there.filter(f=>Number(f.size)===file.size&&f.sha256Checksum&&!books.some(x=>!x.away&&x.drive?.id===f.id));
+  const mark=alike.length?await hash(file).catch(()=>''):'',twin=alike.find(f=>f.sha256Checksum===mark);
+  const type=reader().fileKind(file)==='djvu'?'image/vnd.djvu':'application/pdf';
+  const id=twin?.id||await drive().save(file.type===type?file:new File([file],file.name,{type}),b.name+(type==='application/pdf'?'.pdf':'.djvu'),place(b),part=>{jobs.set(b.id,part);paintCloud()});
+  if(!await record(b.id)){if(!twin)await drive().trash(id);return} // removed on the way
+  await link(b,{account,id},{size:file.size,type});
+  // The list may have been read anew while the file was on its way.
+  const live=books.find(x=>x.id===b.id);if(live&&live!==b)Object.assign(live,{drive:b.drive,size:b.size,type});
+  if(twin){books=books.filter(x=>!x.away||x.drive.id!==id);if(live)await follow(live,fromDrive(twin));sync()}
+  else tell();
+ };
+ await (navigator.locks?.request?navigator.locks.request('mathboard-textbook-'+b.id,work):work());
+}
+async function bring(b){
+ if(!b?.away||jobs.has(b.id)||!ready())return paintCloud();
+ jobs.set(b.id,0);failed.delete(b.id);paintCloud();
+ try{
+  const raw=await drive().read(b.drive.id,b.size,part=>{jobs.set(b.id,part);paintCloud()});
+  const live=books.find(x=>x.id===b.id);if(!live)return;
+  await shelve(live,new File([raw],live.name+(live.type==='application/pdf'?'.pdf':'.djvu'),{type:live.type}));
+  delete live.away;navigator.storage?.persist?.().catch(()=>{});
+  if(dialog.open&&book?.id===live.id)await show(live);
+ }catch(e){failed.set(b.id,why(e))}
+ finally{jobs.delete(b.id);if(dialog.open)sync()}
+}
+function paintCloud(){
+ const b=book,part=jobs.get(b?.id),percent=Math.min(99,Math.floor((part||0)*100))+'%',bad=failed.get(b?.id);
+ ui.far.hidden=!b?.away;
+ if(b?.away){
+  ui.farText.textContent=bad?'Не вдалося завантажити: '+bad:'«'+b.name+'» є на вашому Google Диску. Завантажте його на цей пристрій один раз, далі він відкриватиметься одразу.';
+  ui.bring.disabled=part!==undefined;
+  ui.bring.textContent=part!==undefined?'Завантажуємо… '+percent:'Завантажити ('+Math.max(1,Math.round(b.size/1048576))+' МБ)';
+ }
+ const again=()=>{failed.delete(b?.id);void send()};
+ const [text,label='',run=null,wrong=false]=
+  !ready()?checking?['Перевіряємо ваш Google Диск…']:!window.mbUnifiedAccount||navigator.onLine===false?['']:
+   ['Увійдіть через Google, щоб підручники були на всіх ваших пристроях.','Увійти',()=>{dialog.close();window.mbUnifiedAccount.open()}]:
+  part!==undefined&&!b.away?['Зберігаємо на ваш Google Диск: '+percent+'. Не закривайте вкладку з дошкою.']:
+  checking&&!linked(b)?['Перевіряємо ваш Google Диск…']:
+  missed?['Google Диск недоступний: '+missed,'Ще раз',meet,true]:
+  !b||b.away?['']:
+  bad?['Не збережено на Google Диск: '+bad,'Ще раз',again,true]:
+  linked(b)?['☁ Є на вашому Google Диску, відкриється на всіх ваших пристроях.']:
+  b.drive?.id?['Збережено на Google Диску іншого вашого акаунта.']:
+  b.drive?['Файл видалено з Google Диска, він є лише на цьому пристрої.','Зберегти знову',async()=>{await link(b,undefined);again()}]:
+  [window.mbLivekitPanel?.callAudio?.().inCall?'Збережемо на ваш Google Диск, коли закінчиться відеозв’язок.':'Чекає на збереження на ваш Google Диск.'];
+ ui.cloud.hidden=!text;ui.cloudText.textContent=text;ui.cloud.classList.toggle('bad',wrong);
+ ui.cloudDo.hidden=!label;ui.cloudDo.textContent=label;ui.cloudDo.run=run;
 }
 
 /* ---------- Pages ---------- */
 let unsaved=null;
-function flush(){clearTimeout(saving);const now=unsaved;unsaved=null;return now?keep(now).catch(()=>{}):null}
-function remember(){unsaved={...book};clearTimeout(saving);saving=setTimeout(flush,250)}
+function flush(){clearTimeout(saving);const now=unsaved;unsaved=null;return now?patch(now.id,{page:now.page,shift:now.shift,at:now.at}).catch(()=>{}):null}
+function remember(){
+ book.at=Date.now();unsaved={...book};clearTimeout(saving);saving=setTimeout(flush,250);
+ untold.set(book.id,book);clearTimeout(telling);telling=setTimeout(tell,4000);
+}
 function go(n){if(!doc||busy||n<1||n>doc.numPages||n===book.page)return;book.page=n;clear();ui.fix.hidden=true;ui.view.scrollTop=0;remember();paint()}
 function jump(){
  if(!doc)return;
