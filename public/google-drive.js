@@ -623,6 +623,53 @@ async function studentsSession(){
   }};
 }
 window.mbStudentsDrive={ready:authOK,session:studentsSession};
+// Textbooks of the teacher: large files in the same folder, never listed among lessons. Numbers of pages stand in appProperties.
+const bookTag='textbook-v1',bookUpload='https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,size&ignoreDefaultVisibility=true';
+// A book may travel for many minutes, so only a minute without a single byte ends it.
+function bookStall(stop){let timer;const moved=()=>{clearTimeout(timer);timer=setTimeout(stop,60000);};moved();return {moved,end:()=>clearTimeout(timer)};}
+const bookURL=id=>base+'/'+encodeURIComponent(id);
+const bookPatch=(id,body)=>request(bookURL(id)+'?fields=id',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+async function bookList(){
+ const files=[];let next='';
+ do{
+  const p=new URLSearchParams({q:"trashed = false and 'me' in owners and appProperties has { key='mmcoMathBoard' and value='"+bookTag+"' }",fields:'nextPageToken,files(id,name,mimeType,size,sha256Checksum,appProperties)',orderBy:'createdTime',pageSize:'100'});
+  if(next)p.set('pageToken',next);
+  const part=readListing(await(await request(base+'?'+p)).json());files.push(...part.files);next=part.next;
+ }while(next&&files.length<1000);
+ return files;
+}
+// 'there'; 'removed' by the teacher in MathBoard on another device; 'gone' when the file was deleted on the Drive itself.
+async function bookState(id){
+ try{const f=await(await request(bookURL(id)+'?fields=id,trashed,appProperties')).json();return f.trashed===false?'there':f.appProperties?.removed==='1'?'removed':'gone';}
+ catch(e){if(e.httpStatus===404)return 'gone';throw e;}
+}
+async function bookSave(file,name,props,progress){
+ const meta={name:name,mimeType:file.type,parents:[await driveFolder()],appProperties:{mmcoMathBoard:bookTag,...props}};
+ const place=(await request(bookUpload,{method:'POST',headers:{'Content-Type':'application/json; charset=UTF-8','X-Upload-Content-Type':file.type},body:JSON.stringify(meta)})).headers.get('Location');
+ if(!place)throw Error('Google Drive не відкрив завантаження.');
+ // The address of the upload carries its own permission, so a token renewed on the way does no harm. Only XMLHttpRequest tells how much is sent.
+ const saved=await new Promise((resolve,reject)=>{
+  const x=new XMLHttpRequest(),stall=bookStall(()=>x.abort()),lost=()=>{stall.end();reject(Error('Тимчасова помилка мережі Google Drive.'));};
+  x.open('PUT',place);x.responseType='json';
+  x.upload.onprogress=e=>{stall.moved();if(e.total)progress(e.loaded/e.total);};
+  x.onerror=x.onabort=lost;
+  x.onload=()=>{stall.end();if(x.status===200||x.status===201)resolve(x.response);else reject(Error('Google Drive: HTTP '+x.status+' ('+(x.response?.error?.errors?.[0]?.reason||'')+').'));};
+  x.send(file);
+ });
+ if(typeof saved?.id!=='string'||!saved.id||Number(saved.size)!==file.size)throw Error('Google Drive не підтвердив файл.');
+ return saved.id;
+}
+async function bookRead(id,size,progress){
+ const control=new AbortController(),stall=bookStall(()=>control.abort());
+ try{
+  const reader=(await request(bookURL(id)+'?alt=media',{signal:control.signal})).body.getReader(),chunks=[];let n=0;
+  for(let part;!(part=await reader.read()).done;){stall.moved();chunks.push(part.value);n+=part.value.byteLength;progress(n/size);}
+  if(n!==size)throw Error('Файл завантажився не повністю.');
+  return new Blob(chunks);
+ }finally{stall.end();}
+}
+window.mbTextbookDrive={ready:authOK,account:allIdentity,list:bookList,state:bookState,save:bookSave,read:bookRead,note:(id,props)=>bookPatch(id,{appProperties:props}),
+ async trash(id){try{await bookPatch(id,{trashed:true,appProperties:{removed:'1'}});}catch(e){if(e.httpStatus!==404)throw e;}}};
 // v322: template files use a separate type tag and never acquire a lesson autosave binding.
 const templateTag='template-v1',templateMax=4*1024*1024+4096;
 function readListing(data){
