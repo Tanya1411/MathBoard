@@ -986,7 +986,7 @@ function install(){
 window.addEventListener('storage',e=>{if(dialog?.open&&(e.key===ACTIVE||e.key===PREFIX+account)&&!syncing){load();refreshView();}});
 window.addEventListener('online',()=>{if(dirty)scheduleSync(1000);});
 // Google Drive calls this after sign-in or token renewal, also when this window is closed.
-window.mbStudents={open,driveChanged(){
+window.mbStudents={open,refresh:sync,driveChanged(){
  void readHanded();
  if(!driveReady()){paintSync();return;}
  // Reminders need a fresh schedule even if this window stays closed all day.

@@ -199,6 +199,21 @@ try:
             assert alone.evaluate("JSON.parse(localStorage.getItem('mb-own-lasting-v1')).length") == 1
             assert not asked, asked
             alone.close()
+        # Nothing but the copy itself tells whose tab it is: pupils never receive the answers of a stage.
+        kept = board.evaluate("""room=>{
+         const before={...localStorage},key='mathboard-v1:workspace:'+room,d=JSON.parse(before[key]);
+         d.pages[0][0].teacherOnly='g-etap-1';localStorage.setItem(key,JSON.stringify(d));
+         for(const k of Object.keys(before))if(/^(mathboard-students|mb-own-lasting)/.test(k))localStorage.removeItem(k);
+         return before}""", board.url.split("mbWorkspace=")[1][:32])
+        alone = teacher.new_page()
+        alone.add_init_script("if(location.origin!=='null')sessionStorage.removeItem('mb-teacher-session-v1')")
+        alone.goto(board.url, wait_until="domcontentloaded")
+        alone.wait_for_function(READY, timeout=20000)
+        alone.locator("#mb-teacher-menu-login").wait_for()
+        alone.locator("#mb-room-stopped").get_by_role("button", name="Повернутися на дошку").wait_for()
+        assert alone.evaluate(lines) == 1
+        alone.close()
+        board.evaluate("d=>{for(const k in d)localStorage.setItem(k,d[k])}", kept)
         # Two tabs with different copies in one browser: the first one waits until it is loaded again.
         board.reload(wait_until="domcontentloaded")
         board.wait_for_function(READY, timeout=20000)

@@ -2836,13 +2836,17 @@ let teacherCopy=null;
 function teacherCutOff(){
  if(!stopped||session||joiningLasting||!new URLSearchParams(location.search).has('mbOnlineRoom'))return false;
  if(ownLasting()||onceEnd()||ownPupils().length)return true;
- if(teacherCopy===null&&bridge())try{teacherCopy=JSON.parse(bridge().read()).pages.some(p=>p.some(o=>o.teacherOnly===true))}catch{}
+ if(teacherCopy===null&&bridge())try{
+  // While the page starts, the board is still empty and says nothing.
+  const all=JSON.parse(bridge().read()).pages.flat();if(all.length)teacherCopy=all.some(o=>o.teacherOnly);
+ }catch{}
  return !!teacherCopy;
 }
 async function findOwn(){
  const room=new URLSearchParams(location.search).get('mbOnlineRoom');
  // After a sign-in the list of pupils may still be on its way from Drive.
- for(let i=0;!ownPupils().length&&i<32;i++)await new Promise(r=>setTimeout(r,250));
+ if(!ownPupils().length)void window.mbStudents?.refresh?.();
+ for(let i=0;!ownPupils().length&&i<60;i++)await new Promise(r=>setTimeout(r,250));
  for(const p of ownPupils())if((await openLasting(p.id)).room===room){rememberOwn(room,p.id,p.name);return {room,sid:p.id,label:p.name}}
  return null;
 }
