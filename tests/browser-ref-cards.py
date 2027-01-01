@@ -79,6 +79,16 @@ try:
         page.keyboard.press("Control+z")
         page.wait_for_timeout(200)
 
+        # The quadratic equations: wider than the roots, and the picture in the window is not empty.
+        page.evaluate("window.mb19.addRefCard('quadratics')")
+        quadratics = models(page, "ref-card")[-1]
+        assert quadratics["refCard"] == "quadratics" and quadratics["b"]["x"] - quadratics["a"]["x"] > 300
+        if SHOTS:
+            page.wait_for_timeout(400)
+            page.screenshot(path=f"{SHOTS}/kvadratni-na-doshtsi.png")
+        page.keyboard.press("Control+z")
+        page.wait_for_timeout(200)
+
         # A card survives saving and opening; an unknown card does not break the page.
         kept = page.evaluate("JSON.stringify(window.mb408Lesson.validate(window.mb311RoomBoard.read()))")
         assert '"refCard":"short-multiplication"' in kept
