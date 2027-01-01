@@ -2532,6 +2532,13 @@ window.mbTeacher={active:teacherActive,ask:action=>call(action),call:(action,dat
  if(!document.getElementById('mb-teacher-menu-login')?.getClientRects().length)document.querySelector('#mb1708-toolbar [data-menu][aria-expanded=false]')?.click();
  open('auth');
 }};
+// The key of this pupil's own card progress, or null where the board is not a lasting one.
+let cardsKey={room:'',key:''};
+window.mbRoomCards=()=>{
+ if(!inWorkspace()||!session?.permanent||session.role==='owner')return null;
+ const room=session.room;if(cardsKey.room===room)return Promise.resolve(cardsKey.key);
+ return call('cards-mine',auth()).then(d=>{cardsKey={room,key:d.key};return d.key});
+};
 window.mbRoomAccess=()=>({role:session?.role||'',canEdit:session?.role==='owner'||canEdit,live:!stopped&&!conflicted});
 function roleLabel(r){return r==='pending'?'Очікує дозволу':r==='owner'?'Учитель':r==='editor'||r==='guest'?'Редактор':'Спостерігач'}
 function updatePolicy(d){if(!session||!d)return;if(session.role==='owner'){
