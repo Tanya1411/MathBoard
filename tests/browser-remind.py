@@ -344,6 +344,60 @@ try:
         page.wait_for_timeout(1000)
         assert back.is_checked()
         shot(page, "povertaty-pomylky")
+
+        # A group opens one link of the bot, and everybody gets back their own mistakes in their own chat.
+        hint = box.get_by_text("Щоб учень групи отримував задачі")
+        assert hint.count() == 0
+        box.get_by_role("button", name="Учні та оплати").click()
+        box.get_by_label("Ім’я учня або назва групи").fill("Група 8-А")
+        box.locator("form.st-new").first.locator("[type=submit]").click()
+        person = box.locator(".st-person", has_text="Група 8-А")
+        person.wait_for()
+        if person.get_attribute("aria-expanded") != "true":
+            person.click()
+        box.get_by_text("Це група, де кожен платить окремо").click()
+        box.locator("details.st-group").get_by_role("button", name="Софія").click()
+        page.locator("#mb-action-dialog").get_by_role("button", name="Застосувати").click()
+        box.get_by_text("Склад групи: 1 учень").wait_for()
+        box.get_by_role("button", name="Нагадування", exact=True).click()
+        hint.wait_for()
+        # The tab is drawn again once the server has answered.
+        page.wait_for_timeout(1000)
+        box.get_by_role("button", name="Скопіювати посилання: Група 8-А").click()
+        for _ in range(40):
+            group = [row for row in json.loads(telegram()["stored"]) if row[0].startswith("reminders:")][0][1:]
+            tokens = [v["token"] for k, v in group if k.startswith("link:") and not v["chats"]]
+            if tokens:
+                break
+            page.wait_for_timeout(200)
+        for chat in (31, 32):
+            telegram(chat=chat, text="/start " + tokens[-1])
+        telegram()
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        box.get_by_text("✓ Підключено: 2").wait_for()
+        shot(page, "hrupa")
+        box.get_by_role("button", name="Закрити").click()
+        page.evaluate("mbHomework.create([0,1].map(i=>mbTopicTasks.similar('7|Формули скороченого множення|'+i)))")
+        work.get_by_role("button", name="Отримати посилання").click()
+        work.get_by_role("button", name="Група 8-А").click()
+        work.get_by_role("button", name="✓ Група 8-А").wait_for()
+        links = {m["chat_id"]: m["text"] for m in telegram()["messages"]}
+        assert set(links) == {31, 32} and links[31] != links[32], links
+        before = len(waiting())
+        assert hand_in(base + re.search(r"/homework\.html\?u=g[a-f0-9]{12}#[a-f0-9]{64}", links[32])[0], "Софія") == 2
+        assert [x.get("chat") for x in waiting()[before:]] == [32], waiting()
+        # The works that the bot has made stay folded below the teacher's own.
+        page.evaluate("mbHomework.open('works')")
+        folded = work.get_by_text("Повторення помилок від бота: 1 · здали: 1")
+        folded.wait_for()
+        assert not work.locator(".mbh-again article").first.is_visible()
+        folded.click()
+        work.locator(".mbh-again article").first.get_by_text("Повторення: ").wait_for()
+        shot(page, "roboty-bota")
+        work.get_by_role("button", name="Закрити").click()
+        page.click("#mb-students-open")
+        box.get_by_role("button", name="Нагадування", exact=True).click()
+        page.wait_for_timeout(1000)
         back.uncheck()
         for _ in range(40):
             if "remind-again" not in telegram()["stored"]:

@@ -6,7 +6,7 @@ import {veil} from './pages.mjs';
 import {remindHanded} from './remind.mjs';
 import {MAX_PHOTO,MAX_PHOTOS,PHOTO} from './homework.mjs';
 import {missOf} from './again.mjs';
-import checker from '../public/task-check.js';
+import {isTask,taskRight} from './exercises.mjs';
 export const WORK_ACTIONS=['work-submit','work-seen'];
 // Photos of the pupil's notebook. The room keeps them apart from the board, so they are never sent with it.
 export const PHOTO_ACTIONS=['work-photo-put','work-photo-read','work-photo-delete'];
@@ -31,10 +31,10 @@ function works(d){
 }
 
 // Ready tasks of this homework whose typed answer is wrong, as in public/task-panel.js. Writing by hand is for the teacher to judge.
-const open=v=>{try{return new TextDecoder().decode(Uint8Array.from(atob(v),c=>c.charCodeAt(0)))}catch{return ''}};
 const belongs=(o,b)=>!b||(b.stage?o.lessonStage===b.stage:o.a?.x>=b.x&&o.a.x<=b.x+b.w&&o.a.y>=b.y&&o.a.y<=b.y+b.h);
-function mistakes(d,{page,block}){
- const wrong=d.pages[page].filter(o=>o.mbTask&&typeof o.text==='string'&&typeof o.mbTaskReply==='string'&&typeof o.mbTaskKey==='string'&&belongs(o,block)&&checker.check(o.mbTaskReply,open(o.mbTaskKey),o.text.replace(/^\d+\. /,''))===false);
+const isWrong=o=>isTask(o)&&typeof o.mbTaskReply==='string'&&taskRight(o)===false;
+function mistakes(d,{page,block},wrongIn=isWrong){
+ const wrong=d.pages[page].filter(o=>wrongIn(o)&&belongs(o,block));
  return [...new Set(wrong.map(o=>missOf({ref:String(o.mbTaskRef||'')})).filter(Boolean))].slice(0,30);
 }
 
@@ -73,7 +73,7 @@ export async function workPhoto(storage,s,member,action,d,raw,now,random){
  await drop([photo]);return {change:{deleted:true}};
 }
 // Returns an error or what the teacher's own object has to learn.
-export function handedChange(s,member,action,d,raw,now,random){
+export function handedChange(s,member,action,d,raw,now,random,ownWrong){
  if(!s.permanent)return {error:err('Not a lasting board',409)};
  const about={subject:s.lasting.subject,sid:s.lasting.sid};
  if(action==='work-seen'){
@@ -85,8 +85,11 @@ export function handedChange(s,member,action,d,raw,now,random){
  const seen=typeof d.key==='string'&&JSON.parse(veil(raw)),work=seen&&works(seen).find(w=>w.key===d.key);
  if(!work)return {error:err('Homework unavailable',409)};
  let row=s.handed?.find(h=>h.person===member.person&&h.key===work.key);
- // The same homework from two people means a group: its chat does not get the mistakes of one of them.
- const others=(s.handed||[]).filter(h=>h.key===work.key&&h.person!==member.person).map(h=>h.id),wrong=others.length?{drop:others}:{miss:mistakes(seen,work)};
+ // On the board of a group a pupil known from «Учні» gets own mistakes, in the chat of their own link.
+ // Nobody knows whose the others are, and the same homework from two people means a group as well: its chat does not get the mistakes of one of them.
+ const sidOf=id=>s.people?.find(p=>p.id===id)?.sid,pupil=sidOf(member.person);
+ const others=(s.handed||[]).filter(h=>h.key===work.key&&h.person!==member.person&&!sidOf(h.person)).map(h=>h.id);
+ const wrong=pupil?{pupil,miss:mistakes(seen,work,ownWrong)}:others.length||s.people?.some(p=>p.sid)?{drop:others}:{miss:mistakes(seen,work)};
  // A second press changes nothing; it only repeats a message that may have been lost on the way.
  if(row&&!row.edited)return row.seen?{}:{push:{...about,row:news(s,row),...wrong}};
  const again=!!row;s.handed=(s.handed||[]).filter(h=>h!==row).slice(1-MAX_ROWS);
@@ -119,7 +122,7 @@ export async function handedFollow(env,answer,inside){
  if(!kept.ok)return err('Teacher not told',503);
  if((await kept.json()).fresh)try{await remindHanded(env,push.subject,push.sid,push.row)}catch{/* It is in «Учні» all the same. */}
  // Similar tasks will come to the pupil in some days, also when the teacher has no time to grade the work.
- if(push.drop||push.miss?.length)try{await inside('reminders:'+push.subject,'remind-again',push.drop?{drop:push.drop}:{sid:push.sid,id:push.row.id,miss:push.miss})}catch{/* The work is handed in all the same. */}
+ if(push.drop?.length||push.miss?.length)try{await inside('reminders:'+push.subject,'remind-again',push.drop?{drop:push.drop}:{sid:push.pupil||push.sid,id:push.row.id,miss:push.miss})}catch{/* The work is handed in all the same. */}
  return json(rest);
 }
 export async function handedRequest(d,teacher,inside){

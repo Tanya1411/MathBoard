@@ -115,7 +115,10 @@ async function open(next){
 const empty=text=>[$('p',{textContent:text})];
 function works(rows){
  if(!rows.length)return empty('Тут будуть ваші роботи. Відкрийте «Задачі», позначте потрібні будиночком і натисніть «Задати додому».');
- return rows.map(r=>$('article',{},$('button',{type:'button',className:'mbh-open',onclick:()=>report(r.id)},$('strong',{textContent:r.title}),$('span',{textContent:plural(r.count,'задача','задачі','задач')+' · '+date(r.created)+' · здали: '+r.submitted+(r.wait?' · перевірте: '+r.wait:'')}))));
+ const row=r=>$('article',{},$('button',{type:'button',className:'mbh-open',onclick:()=>report(r.id)},$('strong',{textContent:r.title}),$('span',{textContent:plural(r.count,'задача','задачі','задач')+' · '+date(r.created)+' · здали: '+r.submitted+(r.wait?' · перевірте: '+r.wait:'')})));
+ // The bot makes a work for each pupil who had mistakes; for a group that is many, so they stay folded below the teacher's own.
+ const own=rows.filter(r=>!r.again),back=rows.filter(r=>r.again);
+ return [...own.map(row),...(back.length?[$('details',{className:'mbh-again'},$('summary',{textContent:'Повторення помилок від бота: '+back.length+' · здали: '+back.filter(r=>r.submitted).length}),$('div',{className:'mbh-list'},...back.map(row)))]:[])];
 }
 function sets(rows){
  if(!rows.length)return empty('Тут будуть набори задач, які ви збережете, щоб задавати їх різним учням.');
