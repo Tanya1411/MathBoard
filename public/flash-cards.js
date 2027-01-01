@@ -8,14 +8,14 @@ const MEMORY='mb-flash-cards-v1',ROUND=12,KNOWN=3;
 // How many turns later a card returns: after a mistake, then after each right answer.
 const GAPS=[3,5,10,20];
 
-// Seen from the right, these have more than one answer: a = …, 1 = …, a/b = …
-const ONE_WAY=['a^0','a^1','{ac|bc}'];
+// Seen from the right, these have more than one answer: a = …, 1 = …, a/b = …, a − b = …
+const ONE_WAY=['a^0','a^1','{ac|bc}','(√a)^2','(√a−√b)(√a+√b)'];
 // A card is remembered by its formula, so the order of the rows may change.
 const cards=(topic,back)=>lib.find(topic).rows.map(([name,text])=>{
  const at=text.indexOf('='),left=text.slice(0,at),right=text.slice(at+1);
  return back?{id:'r:'+left,name,front:right,back:left}:{id:left,name,front:left,back:right};
 }).filter(card=>!back||!ONE_WAY.includes(card.back));
-const topics={'short-multiplication':'Скорочене множення',fractions:'Дроби',powers:'Степені'};
+const topics={'short-multiplication':'Скорочене множення',fractions:'Дроби',powers:'Степені',roots:'Корені'};
 const decks=Object.fromEntries(Object.keys(topics).map(topic=>[topic,{direct:cards(topic,false),reverse:cards(topic,true)}]));
 const all=Object.values(decks).flatMap(deck=>[...deck.direct,...deck.reverse]);
 const byId=new Map(all.map(card=>[card.id,card]));
@@ -94,10 +94,16 @@ const api={topics,decks,fresh,clean,next,answer,restart,learned,records,merge,pa
 if(typeof module==='object'&&module.exports){module.exports=api;return}
 
 const $=(tag,props={},...children)=>{const el=Object.assign(document.createElement(tag),props);el.append(...children.filter(Boolean));return el};
+// The sign of a root stretches to the height of what is under it.
+function radical(){
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS(svg.namespaceURI,'path');
+ svg.setAttribute('viewBox','0 0 10 20');svg.setAttribute('preserveAspectRatio','none');path.setAttribute('d','M0 12.5 2.2 11 5.4 19.5 10 0');svg.append(path);return svg;
+}
 // The tree of a formula from ref-cards.js; signs in a power stand close to the letters.
 function paint(tree,tight){
  return tree.flatMap(n=>{
   if(n.t==='f')return [$('span',{className:'mbfc-frac'},...n.s.map(part=>$('span',{},...paint(part,tight))))];
+  if(n.t==='r')return [$('span',{className:'mbfc-root'},radical(),...paint(n.s[0],tight))];
   if(n.t==='pa')return [$('span',{className:'mbfc-tall',textContent:'('}),...paint(n.s[0],tight),$('span',{className:'mbfc-tall',textContent:')'})];
   if(n.t==='pw')return [...paint(n.s[0],tight),$('sup',{},...paint(n.s[1],true))];
   if(n.t==='up')return [$('sup',{className:'mbfc-high'},...paint(n.s[0],true))];
@@ -105,7 +111,7 @@ function paint(tree,tight){
   return [n.v==='‒'?'−':!tight&&/[+−=:]/.test(n.v)?' '+n.v+' ':n.v];
  });
 }
-const spoken=text=>text.replace(/\^2/g,'²').replace(/\^3/g,'³').replace(/\^\{([^{}]*)\}/g,' у степені ($1)').replace(/\^(\w)/g,' у степені $1').replace(/\{([^{}|]*)\|([^{}|]*)\}/g,'($1)/($2)').replace(/\[/g,'(').replace(/\]/g,')').replace(/[+−=]/g,' $& ');
+const spoken=text=>text.replace(/√(\{[^{}]*\})/g,'√($1)').replace(/\^2/g,'²').replace(/\^3/g,'³').replace(/\^\{([^{}]*)\}/g,' у степені ($1)').replace(/\^(\w)/g,' у степені $1').replace(/\{([^{}|]*)\|([^{}|]*)\}/g,'($1)/($2)').replace(/\|([^|]*)\|/g,'модуль $1').replace(/√/g,' корінь із ').replace(/\[/g,'(').replace(/\]/g,')').replace(/[+−=]/g,' $& ').replace(/ {2,}/g,' ').trim();
 function formula(text,className){
  const el=$('span',{className},...paint(lib.parse(text)));el.setAttribute('role','img');el.setAttribute('aria-label',spoken(text));return el;
 }
@@ -126,9 +132,15 @@ const css=`
 .mbfc .mbfc-frac{display:inline-flex;flex-direction:column;vertical-align:middle;margin:0 .12em;line-height:1.25;text-align:center}
 .mbfc .mbfc-frac>span{padding:0 .15em;white-space:nowrap}
 .mbfc .mbfc-frac>span:first-child{border-bottom:.06em solid}
+.mbfc .mbfc-root{position:relative;display:inline-block;margin:0 .06em;padding:.1em .1em 0 .55em;line-height:1.15;white-space:nowrap}
+.mbfc .mbfc-root::after{content:"";position:absolute;inset:0 0 auto .5em;border-top:.06em solid}
+.mbfc .mbfc-root svg{position:absolute;left:0;top:0;width:.52em;max-width:none;height:100%;overflow:visible;color:inherit}
+.mbfc .mbfc-root path{fill:none;stroke:currentColor;stroke-width:.06em;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.mbfc .mbfc-frac>span:last-child>.mbfc-root{margin-top:.14em}
 .mbfc .mbfc-tall{display:inline-block;transform:scaleY(2);vertical-align:middle;line-height:1}
 .mbfc .mbfc-high{vertical-align:1.7em}
-.mbfc .mbfc-topics{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr) minmax(0,1fr);gap:8px}
+.mbfc .mbfc-topics{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media(min-width:480px){.mbfc .mbfc-topics{grid-template-columns:minmax(0,1.7fr) repeat(3,minmax(0,1fr))}}
 .mbfc .mbfc-topics button{padding:6px 4px;font-size:15px}
 .mbfc small{color:#475569;font-size:15px;font-weight:400}
 .mbfc .mbfc-marks button{min-height:54px}

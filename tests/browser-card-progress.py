@@ -152,6 +152,20 @@ try:
         box.locator("summary").first.evaluate("e => e.scrollIntoView()")
         shot(page, "postup-u-vchytelia")
 
+        # The roots come to the teacher as well.
+        plain.click("[data-topic=roots]")
+        for _ in range(6):
+            turn(plain, lambda name: not name.startswith("Корінь із квадрата"))
+        plain.wait_for_timeout(3500)
+        box.get_by_role("button", name="Оновити поступ карток").click()
+        roots = box.locator(".st-card-topic[aria-label=Корені]")
+        roots.wait_for()
+        assert roots.locator(".st-card-bad li").get_attribute("title") == "Корінь із квадрата, a будь-яке"
+        assert roots.locator(".st-card-bad .mbfc-root").count() == 1
+        roots.evaluate("e => e.scrollIntoView({block: 'center'})")
+        shot(page, "koreni-u-vchytelia")
+        plain.click("[data-topic=short-multiplication]")
+
         # Without a connection nothing is lost: it goes later, also when the page has been closed meanwhile.
         offline.add("cards-sync")
         turn(plain, lambda name: True)
