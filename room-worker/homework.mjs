@@ -212,8 +212,8 @@ async function nextAlarm(storage,hw){
  const ends=hw.exam?(await rows(storage,'work:')).filter(w=>!w.submitted).map(w=>w.until+GRACE):[];
  await storage.setAlarm(Math.min(hw.expires,...ends));
 }
-// With photos an empty field means «solved in the notebook», and that is for the teacher to judge.
-function handIn(hw,work,at){work.sent=work.answers.slice();work.marks=hw.tasks.map((t,i)=>{const m=mark(t,work.sent[i]);return m===''&&work.photos?.length?null:m});work.submitted=at;work.tries=(work.tries||0)+1;missed(work,work.marks.flatMap((m,i)=>m===false?[i]:[]))}
+// With photos an empty field means «solved in the notebook», and that is for the teacher to judge. In an exam only the answers count.
+function handIn(hw,work,at){work.sent=work.answers.slice();work.marks=hw.tasks.map((t,i)=>{const m=mark(t,work.sent[i]);return m===''&&work.photos?.length&&!hw.exam?null:m});work.submitted=at;work.tries=(work.tries||0)+1;missed(work,work.marks.flatMap((m,i)=>m===false?[i]:[]))}
 function missed(work,add,gone=-1){work.missed=[...new Set([...work.missed||[],...add])].filter(i=>i!==gone)}
 const photoIds=work=>(work.photos||[]).map(p=>p.id);
 const rows=async(storage,prefix)=>[...(await storage.list({prefix})).values()];
@@ -249,7 +249,7 @@ export async function homeworkStorage(storage,action,d,allow){
  // The topic of a task is a hint, so `ref` appears only with the result.
  const openExam=work=>({id:hw.id,title:hw.title,expires:hw.expires,exam:true,count:hw.tasks.length,minutes:nmt.minutes,
   ...(work?{tasks:hw.tasks.map(({text,fig,kind,options,rows,ref})=>({text,kind,...(options?{options}:{}),...(rows?{rows}:{}),...(fig?{fig}:{}),...(ref&&work.submitted?{ref}:{})})),
-   name:work.name,answers:work.answers,submitted:work.submitted||0,tries:work.tries||0,sent:work.sent||[],left:Math.max(0,work.until-now),marks:work.submitted?marksOf(hw,work):[],points:work.submitted?pointsOf(hw,work):[]}:{})});
+   name:work.name,answers:work.answers,submitted:work.submitted||0,tries:work.tries||0,sent:work.sent||[],left:Math.max(0,work.until-now),marks:work.submitted?marksOf(hw,work):[],points:work.submitted?pointsOf(hw,work):[],photos:photoIds(work)}:{})});
  const open=work=>hw.exam?openExam(work):({id:hw.id,title:hw.title,expires:hw.expires,tasks:hw.tasks.map(({text,hint,fig,ref})=>({text,hint,...(fig?{fig}:{}),...(ref?{ref}:{})})),
   ...(work?{name:work.name,answers:work.answers,submitted:work.submitted||0,tries:work.tries||0,sent:work.sent||[],marks:work.submitted?marksOf(hw,work):[],photos:photoIds(work)}:{})});
  if(!allow(valid(d.pupil)?d.pupil:'guest'))return err('Too many requests',429);
@@ -269,7 +269,7 @@ export async function homeworkStorage(storage,action,d,allow){
  if(action==='homework-open')return json(open(work));
  if(!work)return err('Work unavailable',403);
  if(action.startsWith('homework-photo-')){
-  if(hw.exam)return err('No photos in an exam');
+  // In an exam too, and also after its time: a photo changes no points.
   if(action==='homework-photo-put'){
    if(typeof d.data!=='string'||d.data.length>MAX_PHOTO||!PHOTO.test(d.data))return err('Invalid photo');
    const used=(await rows(storage,'work:')).reduce((n,w)=>n+(w.photos||[]).reduce((m,p)=>m+p.n,0),0);

@@ -98,7 +98,7 @@ try:
         assert pupil.locator(".time").inner_text().startswith(("60:00", "59:5"))
         work = url.split("#")[1]
         tasks = exchange({"action": "homework-report", "teacherToken": "fixture", "id": work})["body"]["tasks"]
-        cards = pupil.locator("main > section.card")
+        cards = pupil.locator("main > section.card:not(.mbn-card)")
         assert cards.count() == 22
         pupil.evaluate("document.querySelector('.reference').open=true")
         assert pupil.locator(".reference mb-frac").count() > 15
@@ -138,6 +138,18 @@ try:
         pupil.reload()
         pupil.locator(".time").wait_for()
         assert pupil.locator(".jumps .done").count() == 21
+        # A photo of the draft during the exam.
+        sheet = context(900, 1200).new_page()
+        sheet.set_content("""<body style="margin:0;height:100vh;background:#fbfaf3 repeating-linear-gradient(#0000 0 38px,#b9cde8 38px 40px);font:italic 40px/80px cursive;color:#1b3f94;padding:40px;box-sizing:border-box">21) D = b² − 4ac =<br>= 49 − 40 = 9<br>x = 5, x = 2<br><br>22) V = πr²h = 36π</body>""")
+        draft = {"name": "chernetka.png", "mimeType": "image/png", "buffer": sheet.screenshot()}
+        sheet.close()
+        chooser = pupil.locator("input[type=file]")
+        chooser.set_input_files(draft)
+        pupil.get_by_text("Фото додано. Учитель побачить його разом із роботою.").wait_for()
+        pupil.locator(".mbn-card").scroll_into_view_if_needed()
+        shot(pupil, "nmt-photo")
+        pupil.reload()
+        pupil.wait_for_function("document.querySelector('.mbn-photos img')?.naturalWidth===900")
         pupil.click(".bottom .main")
         assert "Без повної відповіді: 1" in pupil.locator(".bottom").inner_text()
         shot(pupil, "nmt-finish")
@@ -147,10 +159,16 @@ try:
         assert pupil.locator('[data-mark="ok"]').count() == 20
         assert pupil.evaluate("document.documentElement.scrollWidth<=innerWidth")
         shot(pupil, "nmt-result")
+        # And one more with the result on the screen; the points stay.
+        chooser.set_input_files(draft)
+        pupil.wait_for_function("document.querySelectorAll('.mbn-photos figure:not(.busy)').length===2")
         pupil.click("text=Потренуватися на схожих")
         assert pupil.locator(".answer .main").count() == 2
         pupil.click("text=Повернутися до роботи")
         pupil.locator(".score").wait_for()
+        pupil.reload()
+        pupil.wait_for_function("[...document.querySelectorAll('.mbn-photos img')].filter(i=>i.naturalWidth===900).length===2")
+        assert pupil.locator(".score").inner_text() == "180"
 
         # Another pupil runs out of time: the page hands the paper in by itself.
         late = context(1100, 800)
@@ -164,16 +182,26 @@ try:
         slow.locator(f'input[name="q0"][value="{tasks[0]["answer"]}"]').check()
         slow.clock.run_for(3000)
         slow.get_by_text("Збережено").wait_for()
+        # The time runs out while a photo waits for a connection: the work goes in, the photo can be sent after it.
+        late.route("**/api/rooms/photo/*", lambda r: r.abort())
+        slow.locator("input[type=file]").set_input_files(draft)
+        slow.get_by_text("Надіслати ще раз").wait_for()
+        late.unroute("**/api/rooms/photo/*")
         exchange({"action": "fixture-clock", "ms": 3600000})
         slow.clock.fast_forward(3601000)
         slow.locator(".score").wait_for()
         assert "1 з 32" in slow.locator(".prize").inner_text() and "Не складено" in slow.locator(".score").inner_text()
+        slow.get_by_text("Надіслати ще раз").click()
+        slow.get_by_text("Фото додано. Учитель побачить").wait_for()
+        assert slow.locator(".mbn-card button", has_text="Додати ще фото").is_enabled()
 
         home.get_by_text("Усі роботи").click()
         home.locator(".mbh-open").first.click()
         assert "28 з 32 · 180" in home.locator("tbody").inner_text() and "1 з 32 · не складено" in home.locator("tbody").inner_text()
         home.locator("tbody button", has_text="Оля").click()
         assert home.locator(".mbh-answers > .mbh-answer").count() == 2
+        board.wait_for_function("[...document.querySelectorAll('.mbh-photos img')].filter(i=>i.naturalWidth===900).length===2")
+        assert home.locator("tbody button", has_text="📷").count() == 2
         shot(board, "nmt-report")
         home.get_by_text("На дошку").first.click()
         assert "на дошці" in home.locator(".mbh-note").inner_text()
