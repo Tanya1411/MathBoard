@@ -176,7 +176,7 @@ try:
         board.wait_for_function(on_board + "===9")
         assert "Іван: Теорема Вієта (0 з 1)" in board.locator(".mbtt-status").inner_text()
 
-        # Exercises on the pupil's own permanent board join the homework; on the board of a group nobody knows whose they are.
+        # Exercises on the pupil's own permanent board join the homework; on the board of a group the teacher chooses a pupil.
         board.evaluate("""()=>{const wrong=k=>({kind:'find-error',errorTask:k,errorPicks:[mbFindError.find(k).bad===1?2:1]}),raw=JSON.stringify({pages:[[wrong('fraction-add')],[wrong('fraction-cancel'),{kind:'find-error',errorTask:'power-minus',errorPicks:[]}]]});
           window.realLasting=mbLasting;window.realPupils=mbStudents.pupils;window.mbLasting={...mbLasting,sid:()=>'s9',read:async()=>({raw})}}""")
         board.click(".mbtt-warm")
@@ -185,6 +185,7 @@ try:
         assert "Іван: Раціональні дроби (0 з 2), Теорема Вієта (0 з 1). Враховано вправи з дошки." in said, said
         board.evaluate("mbStudents.pupils=()=>[{id:'s9',name:'Ваня, 8 клас',board:true,group:true}]")
         board.click(".mbtt-warm")
+        home.get_by_role("button", name="Іван").click()
         board.wait_for_function(on_board + "===16")
         assert "дроби" not in board.locator(".mbtt-status").inner_text()
         # From another board: the pupil is found by name, and only a pupil who has a board.
