@@ -33,4 +33,19 @@ assert.equal(own.trouble('order',solution),'');assert.match(own.trouble('order',
 assert.match(own.trouble('order',{...solution,rows:['=x','=1']}),/щонайменше 3/);assert.match(own.trouble('order',{...solution,given:' '}),/умову/);
 assert.match(own.trouble('error',{...wrong,bad:0}),/Позначте/);assert.match(own.trouble('error',{...wrong,fix:'= (x−3)/x'}),/збігається/);assert.equal(own.trouble('error',wrong),'');
 assert.deepEqual(['2x=6','x+y=5; x-y=1','x<3','2^3','Периметр'].map(own.suggest),['Розв’язати рівняння','Розв’язати систему','Розв’язати нерівність','Обчислити','Розв’язати задачу']);
+
+// The list on every device. The later word wins, whichever device says it first.
+const one={kind:'order',task:{given:'1'}},two={kind:'error',task:{given:'2'}},at=(v,n,del)=>({...v,at:n,...(del?{del:true}:{})});
+assert.deepEqual(own.merge([at(one,1)],[at(two,5),at(one,3)]),[at(two,5),at(one,3)]);
+assert.deepEqual(own.merge([at(one,4,true)],[at(one,3)]),own.merge([at(one,3)],[at(one,4,true)]));
+assert.equal(own.merge([at(one,4,true)],[at(one,3)])[0].del,true);assert.equal(own.merge([at(one,4,true)],[at(one,5)])[0].del,undefined);assert.equal(own.merge([at(one,4)],[at(one,4,true)])[0].del,true);
+assert.deepEqual(own.merge([at(one,2),at(two,2)]),own.merge([at(two,2)],[at(one,2)]),'two devices write the same file');
+// Two full lists of the first version fit together; they are older than anything with a time.
+const many=(from,n)=>Array.from({length:n},(_,i)=>({kind:'order',task:{...solution,given:'x+'+(from+i)}}));
+const joined=own.merge(own.dated(many(0,60)),own.dated(many(100,60)),[at(one,Date.now())]);
+assert.equal(joined.length,121);assert.deepEqual(joined[0].task,one.task);assert.deepEqual(own.dated(many(0,3)).map(v=>[v.task.given,v.at]),[['x+0',3],['x+1',2],['x+2',1]]);
+assert.deepEqual(own.dated([null,{kind:'odd',task:solution},{kind:'order',task:{}},{kind:'order',task:solution}]).map(v=>v.task),[solution]);assert.deepEqual(own.dated({}),[]);
+// A kind made by a newer version stays in the file; a damaged file is never taken for an empty one.
+const newer={kind:'later',task:{a:1},at:7};assert.deepEqual(own.decode(own.encode([newer])),[newer]);assert.deepEqual(own.decode(own.encode([newer,null,{kind:'order'},{...newer,at:'7'}])),[newer]);
+for(const raw of ['','{}','[]',own.encode([]).replace('"version":1','"version":2')])assert.throws(()=>own.decode(raw));
 console.log('Exercises of the teacher: OK');

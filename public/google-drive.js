@@ -442,7 +442,7 @@ window.addEventListener('beforeunload',e=>{if(binding&&binding.latest!==binding.
 function adoptSession(value,expiry){
  if(token!==value){allReset();mb709CloudTabs.clear();if(binding)detach('Сеанс Google оновлено. Відкрийте файл повторно для автозбереження.');lessons=[];nextPage='';listed=false;if(dialog){for(const [selector,value] of [['[data-name]','MathBoard — урок'],['[data-search]',''],['[data-sort]','new']]){const field=dialog.querySelector(selector);if(field)field.value=value;}const star=dialog.querySelector('[data-starred]');if(star)star.checked=false;}}
  token=value;expires=expiry;if(dialog)renderList();if(authOK())allKick(100);
- window.mbStudents?.driveChanged();
+ window.mbStudents?.driveChanged();window.mbOwnExercise?.driveChanged();
 }
 let profile=null;
 async function showProfile(){const account=token,host=dialog;const data=await(await request('https://www.googleapis.com/drive/v3/about?fields=user(displayName,emailAddress)')).json();if(token!==account||!authOK()||dialog!==host||!host?.open)throw Error('Сеанс Google змінився.');if(!data?.user||typeof data.user.displayName!=='string'&&typeof data.user.emailAddress!=='string')throw Error('Профіль Drive недоступний.');profile={account,label:[data.user.displayName,data.user.emailAddress].filter(v=>typeof v==='string'&&v).join(' · ')};refresh();}
@@ -602,27 +602,28 @@ async function saveSharedCopy({key,name,raw,once}){
  });
 }
 window.mbSharedDrive={ready:authOK,save:saveSharedCopy,changed:allStatusSoon};
-// The teacher's private students, lessons and payments: one owned file with its own type tag, never listed among lessons.
-const studentsTag='students-v1',studentsMax=5*1024*1024;
-async function studentsSession(){
+// Private lists of the teacher: one owned file with its own type tag for each, never listed among lessons.
+const listMax=5*1024*1024;
+const listSession=(tag,name,folder)=>async()=>{
  const own=token,id=await allIdentity();
  const ensure=()=>{if(token!==own||!authOK())throw Error('Сеанс Google змінився.');};
  ensure();
  return {account:id,
   async load(){
-   const p=new URLSearchParams({q:"trashed = false and 'me' in owners and appProperties has { key='mmcoMathBoard' and value='"+studentsTag+"' }",fields:'files(id,name)',orderBy:'createdTime',pageSize:'20'});
+   const p=new URLSearchParams({q:"trashed = false and 'me' in owners and appProperties has { key='mmcoMathBoard' and value='"+tag+"' }",fields:'files(id,name)',orderBy:'createdTime',pageSize:'20'});
    ensure();const found=readListing(await(await request(base+'?'+p)).json()).files,out=[];
-   for(const f of found){ensure();out.push({id:f.id,raw:await(await bounded(await request(base+'/'+encodeURIComponent(f.id)+'?alt=media'),studentsMax)).text()});}
+   for(const f of found){ensure();out.push({id:f.id,raw:await(await bounded(await request(base+'/'+encodeURIComponent(f.id)+'?alt=media'),listMax)).text()});}
    ensure();return out;
   },
   async save(fileId,raw){
    ensure();
    if(fileId){await request('https://www.googleapis.com/upload/drive/v3/files/'+encodeURIComponent(fileId)+'?uploadType=media&fields=id',{method:'PATCH',headers:{'Content-Type':'application/json; charset=UTF-8'},body:raw});ensure();return;}
-   const payload=thumbnailUpload(raw,{name:'MathBoard — учні, розклад і оплати.json',mimeType:'application/json',appProperties:{mmcoMathBoard:studentsTag}});
+   const payload=thumbnailUpload(raw,{name,mimeType:'application/json',...(folder?{parents:[await driveFolder()]}:{}),appProperties:{mmcoMathBoard:tag}});
    await request('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id&ignoreDefaultVisibility=true',{method:'POST',headers:{'Content-Type':payload.type},body:payload.body});ensure();
   }};
-}
-window.mbStudentsDrive={ready:authOK,session:studentsSession};
+};
+window.mbStudentsDrive={ready:authOK,session:listSession('students-v1','MathBoard — учні, розклад і оплати.json')};
+window.mbOwnExerciseDrive={ready:authOK,session:listSession('own-exercises-v1','MathBoard — власні вправи.json',true)};
 // Textbooks of the teacher: large files in the same folder, never listed among lessons. Numbers of pages stand in appProperties.
 const bookTag='textbook-v1',bookUpload='https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,size&ignoreDefaultVisibility=true';
 // A book may travel for many minutes, so only a minute without a single byte ends it.
