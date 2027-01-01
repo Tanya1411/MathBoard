@@ -1,13 +1,15 @@
 // The value of a formula written as in ref-cards.js, to check that the exercises and the cards are right.
 import assert from 'node:assert/strict';
 const LETTERS={a:1.7,b:2.9,c:3.7,d:1.3,m:5,n:3,x:2.3,y:1.9};
-export function value(text,shift=0){
+// `own` gives letters of its own, for formulas whose letters depend on each other.
+export function value(text,shift=0,own){
  let js=text.replace(/\^\{([^{}]*)\}/g,'^($1)').replace(/\[/g,'(').replace(/\]/g,')').replace(/,/g,'.');
  js=js.replace(/\{([^{}|]*)\|([^{}|]*)\}/g,'(($1)/($2))').replace(/\|([^|]*)\|/g,'@($1)').replace(/ /g,'').replace(/[−‒]/g,'-').replace(/·/g,'*').replace(/:/g,'/');
  // √49, √a, √(…) and |a|; the cards write the minus of a number with a figure dash.
  js=js.replace(/√(\d+(?:\.\d+)?|[a-z])/g,'√($1)').replace(/([\da-z)])(?=[a-z(√@])/g,'$1*').replace(/\^\*?/g,'**').replace(/√/g,'Math.sqrt').replace(/@/g,'Math.abs');
  assert.match(js.replace(/Math\.(?:sqrt|abs)/g,''),/^[\d.a-z+\-*/()]+$/,text);
- return Function(...Object.keys(LETTERS),'return '+js)(...Object.values(LETTERS).map(v=>v+shift));
+ const letters=own||Object.fromEntries(Object.entries(LETTERS).map(([k,v])=>[k,v+shift]));
+ return Function(...Object.keys(letters),'return '+js)(...Object.values(letters));
 }
 const near=(a,b)=>Math.abs(a-b)<1e-6*Math.max(1,Math.abs(a),Math.abs(b));
 export const same=(a,b)=>[0,.6,-7.1].every(s=>near(value(a,s),value(b,s)));

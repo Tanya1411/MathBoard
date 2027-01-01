@@ -8,14 +8,14 @@ const MEMORY='mb-flash-cards-v1',ROUND=12,KNOWN=3;
 // How many turns later a card returns: after a mistake, then after each right answer.
 const GAPS=[3,5,10,20];
 
-// Seen from the right, these have more than one answer: a = …, 1 = …, a/b = …, a − b = …
-const ONE_WAY=['a^0','a^1','{ac|bc}','(√a)^2','(√a−√b)(√a+√b)'];
+// Seen from the right, these have more than one answer: a = …, 1 = …, a/b = …, a − b = …, x = …
+const ONE_WAY=['a^0','a^1','{ac|bc}','(√a)^2','(√a−√b)(√a+√b)','x'];
 // A card is remembered by its formula, so the order of the rows may change.
-const cards=(topic,back)=>lib.find(topic).rows.map(([name,text])=>{
- const at=text.indexOf('='),left=text.slice(0,at),right=text.slice(at+1);
- return back?{id:'r:'+left,name,front:right,back:left}:{id:left,name,front:left,back:right};
+const cards=(topic,back)=>lib.find(topic).rows.map(([name,text,key])=>{
+ const at=text.indexOf('='),left=text.slice(0,at),right=text.slice(at+1),id=key||left;
+ return back?{id:'r:'+id,name,front:right,back:left}:{id,name,front:left,back:right};
 }).filter(card=>!back||!ONE_WAY.includes(card.back));
-const topics={'short-multiplication':'Скорочене множення',fractions:'Дроби',powers:'Степені',roots:'Корені'};
+const topics={'short-multiplication':'Скорочене множення',fractions:'Дроби',powers:'Степені',roots:'Корені',quadratics:'Квадратні рівняння'};
 const decks=Object.fromEntries(Object.keys(topics).map(topic=>[topic,{direct:cards(topic,false),reverse:cards(topic,true)}]));
 const all=Object.values(decks).flatMap(deck=>[...deck.direct,...deck.reverse]);
 const byId=new Map(all.map(card=>[card.id,card]));
@@ -107,11 +107,11 @@ function paint(tree,tight){
   if(n.t==='pa')return [$('span',{className:'mbfc-tall',textContent:'('}),...paint(n.s[0],tight),$('span',{className:'mbfc-tall',textContent:')'})];
   if(n.t==='pw')return [...paint(n.s[0],tight),$('sup',{},...paint(n.s[1],true))];
   if(n.t==='up')return [$('sup',{className:'mbfc-high'},...paint(n.s[0],true))];
-  if(/[a-z]/.test(n.v))return [$('i',{textContent:n.v})];
-  return [n.v==='‒'?'−':!tight&&/[+−=:]/.test(n.v)?' '+n.v+' ':n.v];
+  if(/[a-z]/i.test(n.v))return [$('i',{textContent:n.v})];
+  return [n.v==='‒'?'−':!tight&&/[+−±=:]/.test(n.v)?' '+n.v+' ':n.v];
  });
 }
-const spoken=text=>text.replace(/√(\{[^{}]*\})/g,'√($1)').replace(/\^2/g,'²').replace(/\^3/g,'³').replace(/\^\{([^{}]*)\}/g,' у степені ($1)').replace(/\^(\w)/g,' у степені $1').replace(/\{([^{}|]*)\|([^{}|]*)\}/g,'($1)/($2)').replace(/\|([^|]*)\|/g,'модуль $1').replace(/√/g,' корінь із ').replace(/\[/g,'(').replace(/\]/g,')').replace(/[+−=]/g,' $& ').replace(/ {2,}/g,' ').trim();
+const spoken=text=>text.replace(/√(\{[^{}]*\})/g,'√($1)').replace(/\^2/g,'²').replace(/\^3/g,'³').replace(/\^\{([^{}]*)\}/g,' у степені ($1)').replace(/\^(\w)/g,' у степені $1').replace(/\{([^{}|]*)\|([^{}|]*)\}/g,'($1)/($2)').replace(/\|([^|]*)\|/g,'модуль $1').replace(/√/g,' корінь із ').replace(/\[/g,'(').replace(/\]/g,')').replace(/[+−±=]/g,' $& ').replace(/ {2,}/g,' ').trim();
 function formula(text,className){
  const el=$('span',{className},...paint(lib.parse(text)));el.setAttribute('role','img');el.setAttribute('aria-label',spoken(text));return el;
 }
@@ -139,9 +139,8 @@ const css=`
 .mbfc .mbfc-frac>span:last-child>.mbfc-root{margin-top:.14em}
 .mbfc .mbfc-tall{display:inline-block;transform:scaleY(2);vertical-align:middle;line-height:1}
 .mbfc .mbfc-high{vertical-align:1.7em}
-.mbfc .mbfc-topics{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-@media(min-width:480px){.mbfc .mbfc-topics{grid-template-columns:minmax(0,1.7fr) repeat(3,minmax(0,1fr))}}
-.mbfc .mbfc-topics button{padding:6px 4px;font-size:15px}
+.mbfc .mbfc-topics{display:flex;flex-wrap:wrap;gap:8px}
+.mbfc .mbfc-topics button{flex:1 1 auto;padding:6px 12px;font-size:15px}
 .mbfc small{color:#475569;font-size:15px;font-weight:400}
 .mbfc .mbfc-marks button{min-height:54px}
 .mbfc .mbfc-seen{font-size:14px;opacity:.85}

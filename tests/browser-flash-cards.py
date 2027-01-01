@@ -79,7 +79,7 @@ try:
         page.goto(base + "/kartky.html#fractions")
         page.wait_for_selector("[data-topic=fractions][aria-pressed=true]")
         page.click("[data-way=direct]")
-        for topic in ("fractions", "powers", "roots"):
+        for topic in ("fractions", "powers", "roots", "quadratics"):
             page.click(f"[data-topic={topic}]")
             for n in range(8):
                 turn(page, lambda name: True) if n else page.click(".mbfc-card")
