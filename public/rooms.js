@@ -408,7 +408,7 @@ window.mbLasting=Object.freeze({
   }
   if(demo)await call('mode-set',{room:d.room,token:d.token,mode:'demo'});
   if(session?.role==='owner')rememberOwner(session);
-  save({...d,endpoint:endpoint(),label});rememberOwn(d.room,sid,label);
+  save({...d,endpoint:endpoint(),label,sid});rememberOwn(d.room,sid,label);
   if(!sessionStorage.getItem(key)?.includes(d.room))throw Error('Для входу дозвольте збереження даних цієї вкладки.');
   try{
    for(const [name,on] of [[videoNextKey,video],[welcomeKey,welcome]])if(on)sessionStorage.setItem(name,d.room);
@@ -2821,11 +2821,21 @@ function rememberOnce(d){
 }
 function onceEnd(){const room=new URLSearchParams(location.search).get('mbOnlineRoom');return onceBoards().find(b=>b?.room===room)?.expires||0}
 function onceEnding(){return !stopped&&inWorkspace()&&session.role==='owner'&&!session.permanent&&session.expires-Date.now()<onceWarning}
+// The note about a board can be missing: the tab is older than the notes, or the browser had no room for one.
+// Then the boards of the teacher's own pupils are asked, one by one, which of them lives at this address.
+const ownPupils=()=>(window.mbStudents?.pupils?.()||[]).filter(p=>p.board);
+async function findOwn(){
+ const room=new URLSearchParams(location.search).get('mbOnlineRoom');
+ for(const p of ownPupils())if((await openLasting(p.id)).room===room){rememberOwn(room,p.id,p.name);return {room,sid:p.id,label:p.name}}
+ return null;
+}
 async function returnToOwn(){
- const own=ownLasting();if(!own)return;
+ let own=ownLasting();
  if(!teacherActive()){window.mbTeacher.signIn();throw Error('Увійдіть через Google, а потім ще раз натисніть «Повернутися на дошку».')}
+ own||=await findOwn();
+ if(!own)throw Error('Серед дошок ваших учнів цієї немає. Збережіть копію у файл, а потрібну дошку відкрийте через «Учні».');
  const d=await openLasting(own.sid);if(d.room!==own.room)throw Error('Ця дошка вже має іншу адресу. Відкрийте її через «Учні».');
- save({...d,endpoint:endpoint(),label:own.label});location.assign(boardURL(d));
+ save({...d,endpoint:endpoint(),label:own.label,sid:own.sid});location.assign(boardURL(d));
 }
 function writingStopped(){return conflicted&&session?.role!=='owner'}
 // What the server said when the board had no room for new writing; empty again after the next successful save.
@@ -2840,7 +2850,7 @@ function paintStopped(){
  stoppedBox=make('section');stoppedBox.id='mb-room-stopped';stoppedBox.dataset.kind=kind;stoppedBox.setAttribute('role','alert');
  const say=make('p',lost?'Цю вкладку від’єднано від спільної дошки. Те, що ви тут змінюєте, бачите лише ви.':owner?'На цьому пристрої дошка відрізняється від спільної. Нові записи не зберігаються, і учні їх не бачать.':'На цьому пристрої дошка відрізняється від дошки вчителя, тому писати поки не можна.');
  const end=lost&&!mine?onceEnd():0;
- if(end)say.textContent=(end-Date.now()<60000?'Час цієї тимчасової дошки минув: вона діє 4 години. Учні її вже не бачать, а ваша копія лишилася тут.':'Цю вкладку від’єднано від тимчасової дошки. Те, що ви тут змінюєте, бачите лише ви.')+' Щоб продовжити, збережіть копію у файл і відкрийте її на постійній дошці учня.';
+ if(end)say.textContent=(end-Date.now()<60000?'Час цієї тимчасової дошки минув: вона діє 4 години. Учні її вже не бачать, а ваша копія лишилася тут.':'Цю вкладку від’єднано від тимчасової дошки. Те, що ви тут змінюєте, бачите лише ви.')+' Щоб продовжити, збережіть копію у файл. На постійній дошці учня додайте її через «Відкрити» → «Додати в кінець».';
  if(kind==='ending')say.textContent='Ця дошка тимчасова й зникне о '+new Date(session.expires).toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit'})+'. Щоб записи лишилися у вас, збережіть копію у файл.';
  if(kind==='full'){
   say.textContent=owner?boardFull:'Дошка заповнена, тому нові записи не зберігаються. Скажіть про це вчителю.';
@@ -2855,7 +2865,11 @@ function paintStopped(){
   finally{update.disabled=keep.disabled=false}
  };
  update.onclick=act(async()=>{for(let i=0;syncBusy&&i<50;i++)await new Promise(r=>setTimeout(r,100));await reloadServer()});
- if(lost){update.hidden=!mine;update.onclick=act(returnToOwn)}
+ if(lost){
+  // The list of pupils may load later than this message.
+  const offer=(tries=0)=>{update.hidden=!mine&&(!!end||!ownPupils().length);if(update.hidden&&!end&&update.isConnected&&tries<40)setTimeout(offer,250,tries+1)};
+  setTimeout(offer);update.hidden=!mine;update.onclick=act(returnToOwn);
+ }
  if(kind==='ending')update.hidden=true;
  keep.onclick=act(downloadLocal);
  const row=make('div');row.append(update,keep);
@@ -3296,7 +3310,7 @@ window.mbRoomCopy=Object.freeze({
 // Before the board is left or erased its last lines get a few seconds to reach the Drive.
 const lastCopy=async()=>{await copying;await copyToDrive(true)};
 const copyBeforeLeaving=()=>Promise.race([lastCopy(),new Promise(r=>setTimeout(r,6000))]);
-function startRoomBoard(){if(session?.role==='owner')setInterval(()=>void copyToDrive(),10000);if(session?.role==='owner'&&!session.permanent){rememberOnce(session);setTimeout(paintStopped,Math.max(0,session.expires-onceWarning-Date.now())+500)}paintSync('Підключення до спільної дошки…');scheduleSync(100);startLive();installRoomVideo();void bringPages().then(()=>{void openVideoNext();welcomeTeacher()})}
+function startRoomBoard(){if(session?.role==='owner')setInterval(()=>void copyToDrive(),10000);if(session?.role==='owner'&&session.permanent&&session.sid&&!ownLasting())rememberOwn(session.room,session.sid,session.label);if(session?.role==='owner'&&!session.permanent){rememberOnce(session);setTimeout(paintStopped,Math.max(0,session.expires-onceWarning-Date.now())+500)}paintSync('Підключення до спільної дошки…');scheduleSync(100);startLive();installRoomVideo();void bringPages().then(()=>{void openVideoNext();welcomeTeacher()})}
 // The save badge and the buttons above it stay clear of the page buttons, also when the strip of pages is open below them.
 function liftFloats(){
  const box=selector=>document.querySelector(selector)?.getBoundingClientRect();

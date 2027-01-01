@@ -165,6 +165,24 @@ try:
         assert "бачите лише ви" in alone.locator("#mb-room-stopped").inner_text()
         shot(alone, "vidiednano")
         alone.close()
+        # The browser may hold no note about the board: then it is found among the pupils of the teacher, with everything on it.
+        lines = "JSON.parse(mb311RoomBoard.read()).pages[0].length"
+        board.evaluate("localStorage.removeItem('mb-own-lasting-v1')")
+        alone = teacher.new_page()
+        alone.add_init_script("if(!sessionStorage.getItem('mb-signed-out')){sessionStorage.setItem('mb-signed-out','1');sessionStorage.removeItem('mb-teacher-session-v1')}")
+        alone.goto(board.url, wait_until="domcontentloaded")
+        back = alone.locator("#mb-room-stopped").get_by_role("button", name="Повернутися на дошку")
+        back.wait_for()
+        assert alone.evaluate("!!mbTeacher.active()") is False
+        alone.reload(wait_until="domcontentloaded")
+        alone.wait_for_function(READY, timeout=20000)
+        assert alone.evaluate("!!mbTeacher.active()")
+        back.click()
+        alone.wait_for_function(READY, timeout=20000)
+        alone.wait_for_function(SAVED, timeout=20000)
+        assert alone.evaluate(lines) == 1 and "Група 8-А" in alone.locator("#mb311-sync-badge").text_content()
+        assert alone.evaluate("JSON.parse(localStorage.getItem('mb-own-lasting-v1')).length") == 1
+        alone.close()
 
         # Two pupils of the group open one link: one signs in with Google, the other has no account.
         pupils = []
