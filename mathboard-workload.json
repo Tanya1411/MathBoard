@@ -1,26 +1,26 @@
 {
   "empty": {
-    "heap_mib": 4.6,
-    "dom_nodes": 7338,
-    "task_ms": 1297.54
+    "heap_mib": 4.42,
+    "dom_nodes": 7284,
+    "task_ms": 1269.68
   },
   "objects": 100,
   "pages": 5,
-  "draw_seconds": 11.29,
+  "draw_seconds": 12.89,
   "loaded": {
-    "heap_mib": 9.75,
-    "dom_nodes": 7391,
-    "task_ms": 8858.13
+    "heap_mib": 9.54,
+    "dom_nodes": 7337,
+    "task_ms": 10005.75
   },
   "after_60s": {
-    "heap_mib": 9.74,
-    "dom_nodes": 7391,
-    "task_ms": 9151.9
+    "heap_mib": 9.52,
+    "dom_nodes": 7337,
+    "task_ms": 10348.86
   },
   "after_reload": {
-    "heap_mib": 4.96,
-    "dom_nodes": 6612,
-    "task_ms": 763.89
+    "heap_mib": 4.76,
+    "dom_nodes": 6583,
+    "task_ms": 575.34
   },
   "page_errors": []
 }
