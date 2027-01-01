@@ -240,9 +240,11 @@ function tick(force=false){
  paintDots(view,c);
  return true;
 }
-// Numbers of the tasks on this page: one tap brings a task into view.
+// Numbers of the tasks on this page: one tap brings a task into view. Away from the tasks, such as at another stage
+// of the lesson, the numbers would seem to belong to what is shown there. Half a screen below a task is room to solve it.
+const near=(t,c)=>t.y<c.height&&t.bottom+c.height/2>0&&t.x<c.width&&t.right>0;
 function paintDots(view,c){
- dots.hidden=view.tasks.length<2;if(dots.hidden)return;
+ dots.hidden=view.tasks.length<2||!view.tasks.some(t=>near(t,c));if(dots.hidden)return;
  let now=view.tasks.findLast(t=>t.y<c.height*.45)||view.tasks[0];
  const mark=JSON.stringify(view.tasks.map(t=>[t.id,t.number,verdictOf(t),t===now]));
  if(dots.dataset.mark===mark)return;dots.dataset.mark=mark;
@@ -331,6 +333,12 @@ const css=`
 #mb-task-dots button:hover{background:#dfe7f5}
 #mb-task-dots [data-verdict=ok]{color:#137a3c}#mb-task-dots [data-verdict=bad]{color:#b3261e}
 #mb-task-dots [aria-current]{background:#172033!important;color:#fff!important}
+:root:is([data-board-theme=dark],[data-board-theme=green]) #mb-task-dots{border-color:#4b5872;background:#172033f0}
+:root:is([data-board-theme=dark],[data-board-theme=green]) #mb-task-dots button{color:#e8eff8}
+:root:is([data-board-theme=dark],[data-board-theme=green]) #mb-task-dots button:hover{background:#2f3c57}
+:root:is([data-board-theme=dark],[data-board-theme=green]) #mb-task-dots [data-verdict=ok]{color:#86efac}
+:root:is([data-board-theme=dark],[data-board-theme=green]) #mb-task-dots [data-verdict=bad]{color:#ffb4ab}
+:root:is([data-board-theme=dark],[data-board-theme=green]) #mb-task-dots [aria-current]{background:#e8eff8!important;color:#172033!important}
 @media(max-width:700px){#mb-topic-tasks{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-width:none;height:50dvh;gap:7px;padding:8px 10px 10px}#mb-topic-tasks :is(button,select){min-height:40px}#mb-topic-tasks .mbtt-mark{min-height:38px}}
 @media(pointer:coarse){#mb-task-bars .mbta button{width:36px;height:36px}#mb-task-bars .mbf-field{min-height:36px}#mb-task-bars .mbf-field.mbf-plain{height:36px}#mb-task-bars input{font-size:16px}#mb-task-dots button{min-width:36px;height:36px}}
 @media(max-width:350px){html:root body.mb1708-mobile.mb669-active #mb1708-drawer .bar>.top,html:root body.mb1708-mobile.mb669-active #mb1708-drawer .bar>.top>.mb18-left-cluster{flex-wrap:wrap!important}html:root body.mb1708-mobile.mb669-active #mb1708-drawer .bar>.top>.mb18-left-cluster{flex:1 1 100%!important}}
