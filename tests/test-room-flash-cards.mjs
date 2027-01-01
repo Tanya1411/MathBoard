@@ -2,10 +2,15 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {value} from './formula-value.mjs';
+import {cardsBodyLimit} from '../room-worker/cards.mjs';
 const {decks,fresh,clean,next,answer,learned,restart,pack,adopt,merge,records,overview}=createRequire(import.meta.url)('../public/flash-cards.js');
 const everything=Object.values(decks).flatMap(d=>[...d.direct,...d.reverse]);
 for(const card of everything)assert(Math.abs(value(card.front)-value(card.back))<1e-9*Math.abs(value(card.back)),card.id);
-assert.deepEqual(Object.values(decks).map(d=>[d.direct.length,d.reverse.length]),[[7,7],[8,7],[8,6]]);
+assert.deepEqual(Object.values(decks).map(d=>[d.direct.length,d.reverse.length]),[[7,7],[8,7],[8,6],[8,6]]);
+// The root of a square is the modulus also for a negative number, and the warning on the card is right.
+assert.equal(value('√(a^2)',-5),value('|a|',-5));assert(value('a',-5)<0);assert.notEqual(value('√(a+b)'),value('√a+√b'));
+// The full progress of a pupil fits into one request.
+assert(Buffer.byteLength(JSON.stringify({action:'cards-sync',key:'0'.repeat(64),cards:Object.fromEntries(everything.map(c=>[c.id,[3,20,1e13,99999,99999]]))}))<cardsBodyLimit('cards-sync'));
 for(const [topic,ways] of Object.entries(decks))for(const [way,deck] of Object.entries(ways)){
  const name=topic+' '+way;assert.equal(new Set(deck.map(c=>c.id)).size,deck.length);
  const hard=deck[1].id,seen=[];let state=fresh();
