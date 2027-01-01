@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 import threading
+import time
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -14,7 +15,7 @@ API = "https://rooms.fixture.invalid"
 SHOTS = os.environ.get("MB_SHOTS")
 WEEK = 7 * 86400000
 # A stand-in for Google's button. The account chosen in the browser is window.fixtureAccount.
-GSI = """window.google={accounts:{oauth2:{initCodeClient(){return {requestCode(){}}}},id:{
+GSI = """window.google={accounts:{oauth2:{initCodeClient(o){return {requestCode(){if(window.fixtureTeacher)o.callback({code:'fixture'})}}}},id:{
  initialize(o){window.fixtureGoogle=o},
  renderButton(host){const b=document.createElement('button');b.type='button';b.textContent='Увійти через Google';b.onclick=()=>window.fixtureGoogle.callback({credential:'fixture:'+window.fixtureAccount});host.append(b)}}}};"""
 
@@ -49,6 +50,8 @@ def route(r):
         headers = {"Access-Control-Allow-Origin": base, "Access-Control-Allow-Methods": "POST,OPTIONS", "Access-Control-Allow-Headers": "content-type", "Content-Type": "application/json"}
         if r.request.method == "OPTIONS":
             return r.fulfill(status=204, headers=headers, body="")
+        if request_json(r.request)["action"] == "google-login":
+            return r.fulfill(status=200, headers=headers, body=json.dumps({"teacherToken": "fixture", "expires": int(time.time() * 1000) + 3600000, "accessToken": "fixture", "expiresIn": 3600, "displayName": "Вчитель", "scopes": []}))
         sent.append(json.dumps(request_json(r.request), ensure_ascii=False))
         result = exchange(request_json(r.request))
         return r.fulfill(status=result["status"], headers=headers, body=json.dumps(result["body"]))
@@ -165,24 +168,41 @@ try:
         assert "бачите лише ви" in alone.locator("#mb-room-stopped").inner_text()
         shot(alone, "vidiednano")
         alone.close()
-        # The browser may hold no note about the board: then it is found among the pupils of the teacher, with everything on it.
+        # The browser may hold no note about the board. The teacher signs in right there: the same tab finds the board and goes back.
         lines = "JSON.parse(mb311RoomBoard.read()).pages[0].length"
-        board.evaluate("localStorage.removeItem('mb-own-lasting-v1')")
-        alone = teacher.new_page()
-        alone.add_init_script("if(!sessionStorage.getItem('mb-signed-out')){sessionStorage.setItem('mb-signed-out','1');sessionStorage.removeItem('mb-teacher-session-v1')}")
-        alone.goto(board.url, wait_until="domcontentloaded")
-        back = alone.locator("#mb-room-stopped").get_by_role("button", name="Повернутися на дошку")
-        back.wait_for()
-        assert alone.evaluate("!!mbTeacher.active()") is False
-        alone.reload(wait_until="domcontentloaded")
-        alone.wait_for_function(READY, timeout=20000)
-        assert alone.evaluate("!!mbTeacher.active()")
-        back.click()
-        alone.wait_for_function(READY, timeout=20000)
-        alone.wait_for_function(SAVED, timeout=20000)
-        assert alone.evaluate(lines) == 1 and "Група 8-А" in alone.locator("#mb311-sync-badge").text_content()
-        assert alone.evaluate("JSON.parse(localStorage.getItem('mb-own-lasting-v1')).length") == 1
-        alone.close()
+        for drawn in (False, True):
+            board.evaluate("localStorage.removeItem('mb-own-lasting-v1')")
+            alone = teacher.new_page()
+            alone.add_init_script("window.fixtureTeacher=true;if(location.origin!=='null'&&!sessionStorage.getItem('mb-signed-out')){sessionStorage.setItem('mb-signed-out','1');sessionStorage.removeItem('mb-teacher-session-v1')}else if(location.origin!=='null'&&!sessionStorage.getItem('mb310-room-session'))sessionStorage.removeItem('mb-teacher-session-v1')")
+            alone.goto(board.url, wait_until="domcontentloaded")
+            alone.wait_for_function(READY, timeout=20000)
+            alone.locator("#mb-room-stopped").get_by_role("button", name="Повернутися на дошку").wait_for()
+            for button in ("#mb-teacher-menu-login", "#mb-livekit-open", "#mb-students-open"):
+                alone.locator(button).wait_for()
+            assert "Увійти" in alone.locator("#mb-teacher-menu-login").inner_text()
+            shot(alone, "vidiednano-uviity")
+            if drawn:
+                draw(alone, 320)
+                alone.wait_for_function(lines + "===2")
+            asked = []
+            alone.on("dialog", lambda d: (asked.append(d.type), d.accept()))
+            alone.locator("#mb-teacher-menu-login").click()
+            alone.locator("#mb310-rooms [data-teacher-google] button").click()
+            if drawn:
+                # What was drawn meanwhile is still on the screen, and the shared board is as it was.
+                alone.locator("#mb-room-stopped[data-kind=differs]").wait_for(timeout=20000)
+                assert alone.evaluate(lines) == 2 and board.evaluate(lines) == 1
+                alone.locator("#mb-room-stopped").get_by_role("button", name="Відкрити спільну дошку").click()
+                alone.locator("#mb-action-dialog").get_by_role("button", name="Продовжити").click()
+            alone.wait_for_function(SAVED, timeout=20000)
+            assert alone.evaluate(lines) == 1 and "Група 8-А" in alone.locator("#mb311-sync-badge").text_content()
+            assert alone.evaluate("JSON.parse(localStorage.getItem('mb-own-lasting-v1')).length") == 1
+            assert not asked, asked
+            alone.close()
+        # Two tabs with different copies in one browser: the first one waits until it is loaded again.
+        board.reload(wait_until="domcontentloaded")
+        board.wait_for_function(READY, timeout=20000)
+        board.wait_for_function(SAVED, timeout=20000)
 
         # Two pupils of the group open one link: one signs in with Google, the other has no account.
         pupils = []

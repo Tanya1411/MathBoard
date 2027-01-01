@@ -388,7 +388,7 @@ const button=(text,onclick,cls='',props={})=>h('button',{type:'button',class:cls
 const field=(label,input)=>h('label',{},h('span',{text:label}),input);
 // On a shared board the list belongs to its teacher.
 const inRoom=()=>new URLSearchParams(location.search).has('mbOnlineRoom');
-const allowed=()=>{const p=new URLSearchParams(location.search);return (!inRoom()||window.mbRoomAccess?.().role==='owner')&&!p.has('mbSharedCopy')&&!document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom');};
+const allowed=()=>{const p=new URLSearchParams(location.search);return (!inRoom()||window.mbRoomAccess?.().role==='owner'||window.mbRoomAccess?.().cutOff)&&!p.has('mbSharedCopy')&&!document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom');};
 const people=()=>alive(data,'students').sort((a,b)=>a.name.localeCompare(b.name,'uk'));
 const book=()=>ledger(data,localMoment(new Date()),addDays(shownWeek>today()?shownWeek:today(),70));
 
@@ -1020,6 +1020,7 @@ sendHomework:(s,row)=>remindCall('homework',{sid:s.id,id:row.id,title:row.title,
 // Back from Telegram: show that the chat is connected.
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;if(Date.now()-handedRead>60000)void readHanded();if(dialog?.open&&view==='remind')void loadRemindView();else if(dialog?.open&&view==='summary'&&signedIn()&&driveReady())void loadSummaryPeople(summary);else if(remindHint()&&signedIn()&&allowed()&&Date.now()-remindRead>60000)scheduleSync(500);});
 load();
+window.addEventListener('mb-cut-off',()=>install());
 new MutationObserver(install).observe(document.body,{childList:true,attributes:true,attributeFilter:['class']});
 let tries=0;const timer=setInterval(()=>{install();if(document.getElementById('mb-students-open')||++tries>100)clearInterval(timer);},100);
 })();

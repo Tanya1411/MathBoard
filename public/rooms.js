@@ -847,9 +847,14 @@ function beginUnifiedLogin(allServices=false){
    teacherSigningIn=false;teacherGsiError='';teacherGsiHost=null;
    
    if(dialog?.open&&roomScreen==='auth'){note('');scheduleTeacherAuthClose();}
-   render();
+   render();afterSignIn();
   }catch(e){finishError(e);}
  },error_callback:()=>finishError(Error('Вхід скасовано або заблоковано браузером.'))});client.requestCode();}catch(e){finishError(e);}
+}
+// A tab cut off from a lasting board goes back to it as soon as the teacher has signed in right here.
+function afterSignIn(){
+ if(!teacherCutOff()||ownBoardClosed||!ownLasting()&&onceEnd())return;
+ returnToOwn().catch(e=>{const say=stoppedBox?.querySelector('p');if(say)say.textContent=e.message||'Не вдалося. Перевірте інтернет і спробуйте ще раз.'});
 }
 async function deleteTeacherData(){
  if(!teacherActive()||teacherSigningIn||teacherDeleting)return;
@@ -1245,7 +1250,7 @@ let ownBoardClosed=false;
 function personalToolbar(){
  const params=new URLSearchParams(location.search);
  // A shared board that was closed stays on the screen as a copy, and the teacher can start a new lesson from it.
- const closed=!session&&!joiningLasting&&(ownBoardClosed||teacherActive());
+ const closed=!session&&!joiningLasting&&(ownBoardClosed||teacherActive()||teacherCutOff());
  return !sharedCopyMode()&&!invitation()&&!codeLink()&&(!params.has('mbOnlineRoom')||closed)&&
   (!session||session.role==='owner'||(session.role!=='pending'&&!params.has('mbWorkspace')));
 }
@@ -1286,6 +1291,7 @@ function installRoomVideo(){
    if(!personalToolbar())return;
    // Personal video has a dedicated entry screen; no media or room is started here.
    document.body.classList.remove('mb1708-open');
+   if(teacherCutOff()&&!teacherActive())return open('auth');
    open('video');
    // A signed-in teacher only has to choose what pupils will see. With an empty board there is nothing to choose.
    if(teacherActive()&&!session&&!busy&&!q('[data-video-create]').hidden){
@@ -2240,7 +2246,8 @@ async function status(){
 function run(fn){return async()=>{if(busy)return;busy=true;render();try{await fn()}catch(e){note(e.message||'Помилка з’єднання.');if(e.limit)window.mbSupport?.offer(q('[data-status]'),e.message)}finally{busy=false;render()}}}
 function roomMenuRoute(request,{workspace=false,role='',invited=false,code=false,configured=true,personal=false}={}){
  if(personal&&!workspace&&!invited&&!code&&role!=='pending'&&(request==='video'||request==='auth'))return request;
- if(workspace&&role==='owner'&&request==='auth'&&configured&&!invited&&!code)return 'auth';
+ // Also in a tab of the teacher that has lost the board: signing in there leads back to it.
+ if(workspace&&(role==='owner'||!role&&personal)&&request==='auth'&&configured&&!invited&&!code)return 'auth';
  if(workspace||role&&role!=='owner')return 'active';
  if(invited||code)return role?'active':'join';
  if(!configured)return 'home';
@@ -2570,7 +2577,7 @@ window.mbRoomCards=()=>{
  const room=session.room;if(cardsKey.room===room)return Promise.resolve(cardsKey.key);
  return call('cards-mine',auth()).then(d=>{cardsKey={room,key:d.key};return d.key});
 };
-window.mbRoomAccess=()=>({role:session?.role||'',canEdit:session?.role==='owner'||canEdit,live:!stopped&&!conflicted});
+window.mbRoomAccess=()=>({cutOff:teacherCutOff(),role:session?.role||'',canEdit:session?.role==='owner'||canEdit,live:!stopped&&!conflicted});
 function roleLabel(r){return r==='pending'?'Очікує дозволу':r==='owner'?'Учитель':r==='editor'||r==='guest'?'Редактор':'Спостерігач'}
 function updatePolicy(d){if(!session||!d)return;if(session.role==='owner'){
   const needsFallback=!Number.isInteger(d.pendingCount);
@@ -2824,18 +2831,33 @@ function onceEnding(){return !stopped&&inWorkspace()&&session.role==='owner'&&!s
 // The note about a board can be missing: the tab is older than the notes, or the browser had no room for one.
 // Then the boards of the teacher's own pupils are asked, one by one, which of them lives at this address.
 const ownPupils=()=>(window.mbStudents?.pupils?.()||[]).filter(p=>p.board);
+// A tab of the teacher that has lost its shared board. Only the teacher's copy holds answers that pupils never receive.
+let teacherCopy=null;
+function teacherCutOff(){
+ if(!stopped||session||joiningLasting||!new URLSearchParams(location.search).has('mbOnlineRoom'))return false;
+ if(ownLasting()||onceEnd()||ownPupils().length)return true;
+ if(teacherCopy===null&&bridge())try{teacherCopy=JSON.parse(bridge().read()).pages.some(p=>p.some(o=>o.teacherOnly===true))}catch{}
+ return !!teacherCopy;
+}
 async function findOwn(){
  const room=new URLSearchParams(location.search).get('mbOnlineRoom');
+ // After a sign-in the list of pupils may still be on its way from Drive.
+ for(let i=0;!ownPupils().length&&i<32;i++)await new Promise(r=>setTimeout(r,250));
  for(const p of ownPupils())if((await openLasting(p.id)).room===room){rememberOwn(room,p.id,p.name);return {room,sid:p.id,label:p.name}}
  return null;
 }
-async function returnToOwn(){
+let leavingCopy=false,returning=null,returnedFull=false;
+function returnToOwn(){return returning||=reopenOwn().finally(()=>{returning=null})}
+async function reopenOwn(){
  let own=ownLasting();
- if(!teacherActive()){window.mbTeacher.signIn();throw Error('Увійдіть через Google, а потім ще раз натисніть «Повернутися на дошку».')}
+ if(!teacherActive()){window.mbTeacher.signIn();throw Error('Увійдіть через Google, і дошка відкриється сама.')}
  own||=await findOwn();
  if(!own)throw Error('Серед дошок ваших учнів цієї немає. Збережіть копію у файл, а потрібну дошку відкрийте через «Учні».');
  const d=await openLasting(own.sid);if(d.room!==own.room)throw Error('Ця дошка вже має іншу адресу. Відкрийте її через «Учні».');
- save({...d,endpoint:endpoint(),label:own.label,sid:own.sid});location.assign(boardURL(d));
+ // The lines drawn meanwhile stay in this browser, and the board then asks which version to keep.
+ window.mb97SaveBeforeReload?.();
+ if(!returnedFull&&bridge()?.kept?.()===false&&!window.mb78CloudBoard.blank()){returnedFull=true;throw Error('У браузері бракує місця для цієї копії. Якщо ви тут щось змінили, збережіть її у файл, а потім ще раз натисніть «Повернутися на дошку».')}
+ leavingCopy=true;save({...d,endpoint:endpoint(),label:own.label,sid:own.sid});location.assign(boardURL(d));
 }
 function writingStopped(){return conflicted&&session?.role!=='owner'}
 // What the server said when the board had no room for new writing; empty again after the next successful save.
@@ -2867,7 +2889,7 @@ function paintStopped(){
  update.onclick=act(async()=>{for(let i=0;syncBusy&&i<50;i++)await new Promise(r=>setTimeout(r,100));await reloadServer()});
  if(lost){
   // The list of pupils may load later than this message.
-  const offer=(tries=0)=>{update.hidden=!mine&&(!!end||!ownPupils().length);if(update.hidden&&!end&&update.isConnected&&tries<40)setTimeout(offer,250,tries+1)};
+  const offer=(tries=0)=>{update.hidden=!mine&&(!!end||!teacherCutOff());if(teacherCutOff()){paintTeacherMenuButton();installRoomVideo();window.dispatchEvent(new Event('mb-cut-off'))}if(update.hidden&&!end&&update.isConnected&&tries<40)setTimeout(offer,250,tries+1)};
   setTimeout(offer);update.hidden=!mine;update.onclick=act(returnToOwn);
  }
  if(kind==='ending')update.hidden=true;
@@ -3691,5 +3713,5 @@ function startStatusTimer(){if(timer!==null||!dialog?.open||document.visibilityS
   pollingStatus=true;try{await status()}finally{pollingStatus=false}
  },session?.openOnApproval||session?.role==='pending'?1500:dialog.hasAttribute('data-quick-access')?3000:10000);}
 function stopStatusTimer(){clearInterval(timer);timer=null;}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')startStatusTimer();else stopStatusTimer()});window.addEventListener('pagehide',()=>{stopStatusTimer();clearTimeout(syncTimer);syncTimer=null;syncDue=0});window.addEventListener('pageshow',e=>{if(e.persisted)scheduleSync(100)});window.addEventListener('beforeunload',e=>{if(inWorkspace()&&bridge()&&(baseline===null||canonical(boardNow())!==baseline)){e.preventDefault();e.returnValue=''}});window.addEventListener('pageshow',e=>{if(e.persisted)startStatusTimer()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')startStatusTimer();else stopStatusTimer()});window.addEventListener('pagehide',()=>{stopStatusTimer();clearTimeout(syncTimer);syncTimer=null;syncDue=0});window.addEventListener('pageshow',e=>{if(e.persisted)scheduleSync(100)});window.addEventListener('beforeunload',e=>{if(!leavingCopy&&inWorkspace()&&bridge()&&(baseline===null||canonical(boardNow())!==baseline)){e.preventDefault();e.returnValue=''}});window.addEventListener('pageshow',e=>{if(e.persisted)startStatusTimer()});
 })();
