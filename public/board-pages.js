@@ -622,16 +622,31 @@ window.mbExerciseTopicsOf=(raw,answers)=>{
 };
 // What a saved board tells about the lesson, for the summary for parents: `page` is the open page. Without it the lesson
 // is the last open page when later ones are still closed, or else the page on which the board was saved.
-window.mbLessonFacts=(raw,page=-1)=>{
- const d=JSON.parse(raw),plan=d.lessonV4?.pages||[],closed=i=>plan[i]?.access==='closed';
- if(!d.pages[page])page=d.pages.some((_,i)=>closed(i))?d.pages.findLastIndex((pg,i)=>!closed(i)&&pg.length):Number.isInteger(d.pi)&&d.pages[d.pi]?d.pi:0;
- if(page<0)return null;
+// `kept` are lessons put away after this one began, [{id, raw, after}] as the room gives them, the newest last. They take
+// their places among the pages, and the lesson is the later one of them and the page above; `past`: another lesson has
+// begun since, so the board no longer shows this one. `pick` is the key of the page that the teacher has chosen.
+window.mbLessonFacts=(raw,page=-1,{kept=[],past=false,pick=''}={})=>{
+ const d=JSON.parse(raw),plan=Array.from(d.pages,(_,i)=>d.lessonV4?.pages?.[i]),closed=i=>plan[i]?.access==='closed';
+ const keys=d.pages.map(pg=>pg.length?'p'+pg[0]._id:''),pages=d.pages.map((pg,i)=>({key:keys[i],title:plan[i]?.title||'Сторінка '+(i+1)})).filter(p=>p.key);
+ if(!d.pages[page]||kept.length&&closed(page))page=d.pages.some((_,i)=>closed(i))?d.pages.findLastIndex((pg,i)=>!closed(i)&&pg.length):Number.isInteger(d.pi)&&d.pages[d.pi]?d.pi:0;
+ if(kept.length){
+  const open=d.pages[page]?.length&&!past?d.pages[page]:null;
+  // The newest first, as if they came back to the board one by one (archiveRestore in room-worker/archive.mjs).
+  for(const l of kept.slice().reverse()){
+   const one=JSON.parse(l.raw),after=new Set(l.after),next=d.pages.findIndex(pg=>pg.some(o=>after.has(o._id))),at=next<0?d.pages.length:next;
+   d.pages.splice(at,0,one.pages[0]);plan.splice(at,0,one.lessonV4?.pages?.[0]);keys.splice(at,0,'a'+l.id);
+  }
+  page=d.pages.findLastIndex((pg,i)=>pg===open||keys[i].startsWith('a')&&!closed(i));
+ }
+ if(pick)page=keys.indexOf(pick);
+ if(page<0)return {key:'',pages,title:'',homework:'',stages:[],weak:[],results:[]};
  const title=i=>/^Сторінка \d+$/.test(plan[i]?.title||'')?'':plan[i]?.title||'';
  // A stage counts when pupils have seen it; a plain block has no such mark.
  const blocks=i=>(plan[i]?.blocks||[]).filter(b=>b&&typeof b.name==='string'&&(!b.stage||d.pages[i].some(o=>o.lessonStage===b.stage)&&!d.pages[i].some(o=>o.lessonStage===b.stage&&o.teacherOnly===b.stage)));
  let homework='';
  for(let i=page;i<d.pages.length&&!homework;i++){
-  if(closed(i))continue;
+  // Homework that is on the board now belongs to a later lesson.
+  if(closed(i)||past&&keys[page].startsWith('a')&&!keys[i].startsWith('a'))continue;
   const block=blocks(i).findLast(b=>isHomework(b.name));
   if(block||isHomework(title(i))&&d.pages[i].length)homework=[title(i),block?.name].filter((v,n,all)=>v&&all.indexOf(v)===n).join(', ');
  }
@@ -652,7 +667,7 @@ window.mbLessonFacts=(raw,page=-1)=>{
    if(states.includes('bad'))add('steps',false);else if(!states.includes('unknown'))add('steps',true);
   }
  }
- return {title:title(page),homework,stages,weak:[...weak],
+ return {key:keys[page],pages,title:title(page),homework,stages,weak:[...weak],
   results:[['tasks','Задачі на дошці: правильно'],['errors','«Знайди помилку»: знайдено'],['order','«Склади розв’язок»: правильно'],['steps','Розв’язання по рядках: без помилок']].filter(([k])=>count[k][1]).map(([k,text])=>text+' '+count[k][0]+' з '+count[k][1])};
 };
 // room-worker/handed.mjs has the same rule and the same keys.
