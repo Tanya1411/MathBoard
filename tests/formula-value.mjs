@@ -18,3 +18,19 @@ export function root(text){
  assert(near(f(5)-f(4),k),text);return -f(0)/k;
 }
 export function holds(text,x){const [l,r]=sides(text);return near(value(l,x-LETTERS.x),value(r,x-LETTERS.x))}
+// The numbers that solve a line with x: an equation of any kind, or several joined with «;». The ask may exclude some («x ≠ 1», «x > 0»).
+// Only multiples of 1/6 from −40 to 40 are looked at, so the exercises keep to such roots.
+export function solutions(text,ask=''){
+ const parts=text.split(';').map(sides),not=[...ask.matchAll(/x ≠ ([−\d]+)/g)].map(m=>+m[1].replace('−','-')),out=[];
+ for(let k=-240;k<=240;k++){
+  const x=k/6;if(not.includes(x)||/x > 0/.test(ask)&&x<=0)continue;
+  if(parts.some(([l,r])=>{const a=value(l,x-LETTERS.x),b=value(r,x-LETTERS.x);return Number.isFinite(a)&&Number.isFinite(b)&&near(a,b)}))out.push(k);
+ }
+ return out.join();
+}
+// Two lines say the same: equal solutions, and when there are none of this kind, both sides differ by the same factor everywhere.
+export function agreeing(a,b,ask){
+ const s=solutions(a,ask);if(s!==solutions(b,ask))return false;if(s)return true;
+ const gap=(t,x)=>{const [l,r]=sides(t);return value(l,x-LETTERS.x)-value(r,x-LETTERS.x)},k=gap(a,1)/gap(b,1);
+ return [2,3.5,-4].every(x=>near(gap(a,x),k*gap(b,x)));
+}
