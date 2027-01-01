@@ -381,6 +381,8 @@ window.mbLasting=Object.freeze({
  },
  // Who answered which exercise there: the first answers of each person, under the names they go by on that board.
  async answers(sid){const d=this.sid()===sid?auth():await openLasting(sid);return (await call('exercise-list',{room:d.room,token:d.token})).people},
+ // Which homework of that board every handed-in work is, [{key, ids}]; the teacher's grade is kept under such an id.
+ async handed(sid){const d=this.sid()===sid?auth():await openLasting(sid);return (await call('exercise-list',{room:d.room,token:d.token})).handed||[]},
  // The same with the exercises of lessons put away: they still tell which topics are weak.
  async work(sid){
   const saved=await this.read(sid);if(!saved)return null;

@@ -92,8 +92,9 @@ export function handedChange(s,member,action,d,raw,now,random,ownWrong){
  const wrong=pupil?{pupil,miss:mistakes(seen,work,ownWrong)}:others.length||s.people?.some(p=>p.sid)?{drop:others}:{miss:mistakes(seen,work)};
  // A second press changes nothing; it only repeats a message that may have been lost on the way.
  if(row&&!row.edited)return row.seen?{}:{push:{...about,row:news(s,row),...wrong}};
- const again=!!row;s.handed=(s.handed||[]).filter(h=>h!==row).slice(1-MAX_ROWS);
- row={id:random(),person:member.person,key:work.key,name:member.alias||member.label,work:word(work.name),title:word(work.title),at:now,...(again?{again}:{})};
+ // A result that the teacher gave the earlier version is still about this homework.
+ const again=!!row,was=row?[...row.was||[],row.id].slice(-5):[];s.handed=(s.handed||[]).filter(h=>h!==row).slice(1-MAX_ROWS);
+ row={id:random(),person:member.person,key:work.key,name:member.alias||member.label,work:word(work.name),title:word(work.title),at:now,...(again?{again,was}:{})};
  s.handed.push(row);return {push:{...about,row:news(s,row),...wrong}};
 }
 const news=(s,{id,person,key,name,work,title,at,again})=>{const photos=photosOf(s,person,key).map(p=>p.id);return {id,name,work,title,at,...(again?{again}:{}),...(photos.length?{photos}:{})}};

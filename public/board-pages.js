@@ -620,6 +620,27 @@ window.mbExerciseTopicsOf=(raw,answers)=>{
  }
  return topics;
 };
+// Everything on a page that the board itself can judge: `count` by kind of task and `topics` by title, both as [right, all].
+// `weak` also names the topics of wrong answers.
+window.mbPageResults=page=>{
+ const show=v=>{try{return new TextDecoder().decode(Uint8Array.from(atob(v),c=>c.charCodeAt(0)))}catch{return ''}};
+ const count={tasks:[0,0],errors:[0,0],order:[0,0],steps:[0,0]},topics={},weak=new Set(),add=(key,ok)=>{count[key][1]++;if(ok)count[key][0]++};
+ const learn=(topic,ok)=>{const row=topics[topic]??=[0,0];if(ok)row[0]++;else weak.add(topic);row[1]++};
+ for(const o of page){
+  const exercise=exerciseResult(o);if(exercise)learn(exercise.topic,exercise.ok);
+  if(o.mbTask&&o.mbTaskKey&&o.mbTaskReply){
+   const ok=window.mbTaskCheck?.check(o.mbTaskReply,show(o.mbTaskKey),String(o.text||'').replace(/^\d+\. /,''));if(typeof ok!=='boolean')continue;
+   add('tasks',ok);const topic=String(o.mbTaskRef||'').split('|')[1];if(topic)learn(topic,ok);
+  }else if(o.kind==='find-error'&&o.errorPicks?.length){const ex=window.mbFindError?.find(o.errorTask);if(ex)add('errors',window.mbFindError.solved(ex,o.errorPicks))}
+  else if(o.kind==='order-steps'&&o.orderChecked===true&&Array.isArray(o.orderRows)&&window.mbOrderSteps)add('order',window.mbOrderSteps.solved(o.orderRows));
+  else if(o.kind==='steps113'&&o.steps113?.rows?.length>1&&window.mbSteps){
+   const states=window.mbSteps.check(window.mbSteps.norm(o.steps113).rows).map(r=>r.s);
+   // A line the board cannot read is judged by the teacher.
+   if(states.includes('bad'))add('steps',false);else if(!states.includes('unknown'))add('steps',true);
+  }
+ }
+ return {count,topics,weak:[...weak]};
+};
 // What a saved board tells about the lesson, for the summary for parents: `page` is the open page. Without it the lesson
 // is the last open page when later ones are still closed, or else the page on which the board was saved.
 // `kept` are lessons put away after this one began, [{id, raw, after}] as the room gives them, the newest last. They take
@@ -651,27 +672,19 @@ window.mbLessonFacts=(raw,page=-1,{kept=[],past=false,pick=''}={})=>{
   if(block||isHomework(title(i))&&d.pages[i].length)homework=[title(i),block?.name].filter((v,n,all)=>v&&all.indexOf(v)===n).join(', ');
  }
  const stages=[...new Set(blocks(page).filter(b=>b.stage&&!isHomework(b.name)).map(b=>b.name.replace(/\s*\d+$/,'')))];
- const show=v=>{try{return new TextDecoder().decode(Uint8Array.from(atob(v),c=>c.charCodeAt(0)))}catch{return ''}};
- // Everything on the page that the board itself can judge: [what, right, all].
- const count={tasks:[0,0],errors:[0,0],order:[0,0],steps:[0,0]},weak=new Set(),add=(key,ok)=>{count[key][1]++;if(ok)count[key][0]++};
- for(const o of d.pages[page]){
-  const exercise=exerciseResult(o);if(exercise&&!exercise.ok)weak.add(exercise.topic);
-  if(o.mbTask&&o.mbTaskKey&&o.mbTaskReply){
-   const ok=window.mbTaskCheck?.check(o.mbTaskReply,show(o.mbTaskKey),String(o.text||'').replace(/^\d+\. /,''));if(typeof ok!=='boolean')continue;
-   add('tasks',ok);const topic=String(o.mbTaskRef||'').split('|')[1];if(!ok&&topic)weak.add(topic);
-  }else if(o.kind==='find-error'&&o.errorPicks?.length){const ex=window.mbFindError?.find(o.errorTask);if(ex)add('errors',window.mbFindError.solved(ex,o.errorPicks))}
-  else if(o.kind==='order-steps'&&o.orderChecked===true&&Array.isArray(o.orderRows)&&window.mbOrderSteps)add('order',window.mbOrderSteps.solved(o.orderRows));
-  else if(o.kind==='steps113'&&o.steps113?.rows?.length>1&&window.mbSteps){
-   const states=window.mbSteps.check(window.mbSteps.norm(o.steps113).rows).map(r=>r.s);
-   // A line the board cannot read is judged by the teacher.
-   if(states.includes('bad'))add('steps',false);else if(!states.includes('unknown'))add('steps',true);
-  }
- }
- return {key:keys[page],pages,title:title(page),homework,stages,weak:[...weak],
+ const {count,weak}=window.mbPageResults(d.pages[page]);
+ return {key:keys[page],pages,title:title(page),homework,stages,weak,
   results:[['tasks','Задачі на дошці: правильно'],['errors','«Знайди помилку»: знайдено'],['order','«Склади розв’язок»: правильно'],['steps','Розв’язання по рядках: без помилок']].filter(([k])=>count[k][1]).map(([k,text])=>text+' '+count[k][0]+' з '+count[k][1])};
 };
 // room-worker/handed.mjs has the same rule and the same keys.
 const workKey=(title,block)=>block?.stage?'s:'+block.stage:'n:'+title+'|'+(block?.name||'');
+// The objects of a page by homework, [{key, objects}]; what is not homework has an empty key.
+window.mbHomeworkParts=(page,meta)=>{
+ const title=meta?.title||'',parts=new Map([['',[]]]),blocks=(meta?.blocks||[]).filter(b=>b&&typeof b.name==='string'&&isHomework(b.name));
+ const inside=(o,b)=>b.stage?o.lessonStage===b.stage:o.a?.x>=b.x&&o.a.x<=b.x+b.w&&o.a.y>=b.y&&o.a.y<=b.y+b.h;
+ for(const o of page){const b=blocks.find(b=>inside(o,b)),key=b?workKey(title,b):isHomework(title)?workKey(title):'';if(!parts.has(key))parts.set(key,[]);parts.get(key).push(o)}
+ return [...parts].map(([key,objects])=>({key,objects}));
+};
 // «Здати» is there while the pupil is at the homework; the teacher is told at once.
 let sending=false;
 function paintHandIn(work,list){
