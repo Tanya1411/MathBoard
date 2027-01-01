@@ -62,9 +62,9 @@ def route(r):
     return r.continue_() if url.startswith((base, "blob:")) else r.abort()
 
 
-def member(browser, room, token, role, **options):
+def member(browser, room, token, role, label="Андрій", **options):
     ctx = browser.new_context(service_workers="block", locale="uk-UA", device_scale_factor=2 if SHOTS else 1, **options)
-    session = {"room": room["room"], "token": token, "role": role, "expires": room["expires"], "endpoint": API, "permanent": True, "label": "Андрій"}
+    session = {"room": room["room"], "token": token, "role": role, "expires": room["expires"], "endpoint": API, "permanent": True, "label": label}
     if role == "owner":
         session["invite"] = room["invite"]
         session["code"] = room["code"]
@@ -267,6 +267,63 @@ try:
         wait_for(lambda: thing(None, "find-error")["errorPicks"] == [], teacher)
         assert thing(None, "order-steps")["orderRows"][0] != 1 and not {"orderTouched", "orderMissed"} & set(thing(None, "order-steps"))
         print("PASS a corrected lesson keeps the answers, clearing starts them again", flush=True)
+        teacher.context.close()
+        phone.context.close()
+
+        # The board of a group: one answer on the exercise for everybody, and weak topics for each pupil.
+        room = call(action="lasting-open", teacherToken="fixture", sid="g1")
+        owner = {"room": room["room"], "token": room["token"]}
+        for o in opened["pages"][0]:
+            if o.get("kind") == "order-steps":
+                o.update(orderRows=[2, 3, 1], orderChecked=False)
+        call(action="board-write", base=call(action="board-read", **owner)["revision"], raw=json.dumps(opened), **owner)
+        phones = {}
+        for name in ("Марко", "Оля"):
+            kid = call(action="lasting-join", code=room["code"], name=name)
+            pending = next(m for m in call(action="status", **owner)["members"] if m["role"] == "pending")
+            call(action="role-set", id=pending["id"], role="editor", **owner)
+            phones[name] = member(browser, room, kid["token"], "editor", **small)
+        teacher = member(browser, room, room["token"], "owner", label="Група 8-А", viewport={"width": 1500, "height": 850})
+        today = teacher.evaluate("new Date().toLocaleDateString('sv')")
+        pupils = [{"id": "p1", "t": 1, "name": "Марко", "price": 0, "note": "", "board": True}, {"id": "p2", "t": 1, "name": "Оля", "price": 0, "note": ""},
+                  {"id": "g1", "t": 1, "name": "Група 8-А", "price": 0, "note": "", "board": True, "members": [{"sid": "p1", "from": today}, {"sid": "p2", "from": today}]}]
+        teacher.evaluate("([room,students])=>{localStorage.setItem('mb-own-lasting-v1',JSON.stringify([{room,sid:'g1',label:'Група 8-А'}]));localStorage.setItem('mathboard-students-v1:local',JSON.stringify({format:'MathBoard-students',version:1,students,lessons:[],payments:[]}))}", [room["room"], pupils])
+        teacher.reload(wait_until="domcontentloaded")
+        teacher.wait_for_function("window.mb19?.selectTool&&window.mbHomework&&/Збережено/.test(document.querySelector('#mb311-sync-badge')?.textContent)", timeout=20000)
+        for name, line, picks in (("Марко", 2, [2]), ("Оля", 1, [2, 1])):
+            page = phones[name]
+            wait_for(lambda: (thing(page, "find-error") or {}).get("errorPicks") == picks[:-1], page)
+            # The board does not move while it takes in a change from the room.
+            for _ in range(10):
+                page.evaluate("mbBoardPages.showBlock({x:0,y:1100,w:560,h:420})")
+                still(page)
+                spot = error_spot(page, line)
+                if 100 < spot[1] < 600:
+                    break
+            page.touchscreen.tap(*spot)
+            wait_for(lambda: thing(None, "find-error")["errorPicks"] == picks, page)
+        wait_for(lambda: thing(teacher, "find-error")["errorPicks"] == [2, 1], teacher)
+        teacher.click("#mb-topic-tasks-btn")
+        warm, choice, said = teacher.locator(".mbtt-warm"), teacher.locator("#mb-homework"), teacher.locator(".mbtt-status")
+        for name, count in (("Марко", 3), ("Марко", 6)):
+            warm.click()
+            choice.get_by_role("button", name="Оля").wait_for()
+            shot(teacher, "group-warmup-choice")
+            choice.get_by_role("button", name=name).click()
+            teacher.wait_for_function("n=>mbTaskBoard.view().tasks.length===n", arg=count)
+            assert "Марко: Раціональні дроби (0 з 1). Враховано вправи з дошки." in said.inner_text(), said.inner_text()
+        shot(teacher, "group-warmup")
+        warm.click()
+        choice.get_by_role("button", name="Оля").click()
+        choice.get_by_text("Оля: слабких тем немає").wait_for()
+        choice.locator("[data-close]").click()
+        # The pupil's own board takes the mistakes made in the group too.
+        mine = call(action="lasting-open", teacherToken="fixture", sid="p1")
+        teacher.evaluate("room=>{mbLasting={...mbLasting,sid:()=>'p1',name:()=>'Марко',read:async sid=>sid==='p1'?null:{raw:mb311RoomBoard.read()}}}", mine["room"])
+        warm.click()
+        choice.get_by_role("button", name="Лише вправи з цієї дошки").or_(said.get_by_text("Марко: Раціональні дроби (0 з 1)")).first.wait_for()
+        teacher.wait_for_function("mbTaskBoard.view().tasks.length===9")
+        print("PASS mistakes on the board of a group belong to the pupil who made them", flush=True)
         assert not errors, errors
         browser.close()
     print("Exercises on a lasting board: OK")

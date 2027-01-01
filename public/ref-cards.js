@@ -85,6 +85,7 @@ function pieces(c,tree,f,formula){
  }
  return {w:x,a,d,out};
 }
+const paint=(c,plan,x,base,f,formula)=>{for(const q of plan.out)formula.paint(c,q.part,x+q.x,base-q.lift,q.f)};
 const layouts=new Map();
 function layout(c,card,formula){
  if(layouts.has(card.id))return layouts.get(card.id);
@@ -187,6 +188,6 @@ function open(){
   view.width=w*k;view.height=h*k;const c=view.getContext('2d');c.scale(k,k);root.mb19.previewRefCard(c,button.dataset.card,w,h);
  }
 }
-const api={cards,find,parse,size,draw,open};
+const api={cards,find,parse,pieces,paint,size,draw,open};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.mbRefCards=api;
 })(typeof window==='object'?window:globalThis);

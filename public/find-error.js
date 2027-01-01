@@ -120,7 +120,9 @@ const exercises=[
  rows:['={6 · √3|√3 · √3}+√3','={6√3|9}+√3','={2√3|3}+√3'],bad:2,fix:'={6√3|3}+√3',
  why:'√3 · √3 = 3, а не 9. Тоді відповідь 3√3.'}
 ];
-const find=id=>exercises.find(e=>e.id===id)||null;
+// An exercise of the teacher comes whole instead of an id (own-exercise.js).
+const own=typeof module==='object'&&module.exports?require('./own-exercise.js'):root.mbOwnExercise;
+const find=id=>typeof id==='object'?own.exercise('error',id):exercises.find(e=>e.id===id)||null;
 // Lines tapped so far, in order, without anything a damaged file could bring.
 function picks(ex,value){return Array.isArray(value)?[...new Set(value)].filter(n=>Number.isInteger(n)&&n>=1&&n<=ex.rows.length):[]}
 const solved=(ex,value)=>picks(ex,value).includes(ex.bad);
@@ -136,7 +138,8 @@ const early=(ex,n)=>!ex.separate&&n>ex.bad;
 function message(ex,value){
  const last=picks(ex,value).at(-1);
  if(!last)return ex.separate?'Натисніть на хибну рівність.':'Натисніть на рядок, у якому зроблено помилку.';
- if(solved(ex,value))return (ex.separate?'Так, хибна рівність ':'Так, помилка в рядку ')+ex.bad+'. Правильно:';
+ if(solved(ex,value))return (ex.separate?'Так, хибна рівність ':'Так, помилка в рядку ')+ex.bad+(ex.fix?'. Правильно:':'.');
+ if(ex.own&&early(ex,last))return 'Помилка з’явилася раніше, ніж у рядку '+last+'.';
  if(ex.separate)return 'Рівність '+last+' правильна. Шукайте далі.';
  return early(ex,last)?'Рядок '+last+' випливає з попереднього. Помилка з’явилася раніше.':'У рядку '+last+' помилки немає. Шукайте далі.';
 }
@@ -151,30 +154,46 @@ function wrap(c,text,width){
  return lines;
 }
 const plans=new Map();
+// A long line of a teacher's exercise is drawn smaller, so that the exercise stays readable on a phone.
+const WIDE=720;
+function measureLine(c,ex,text,formula){
+ const tree=ex.own?own.tree(text):root.mbRefCards.parse(text),at=f=>({f,...root.mbRefCards.pieces(c,tree,f,formula)}),m=at(SIZE);
+ return ex.own&&m.w>WIDE?at(Math.max(12,SIZE*WIDE/m.w)):m;
+}
+const keep=(plans,id,plan)=>{if(plans.size>200)plans.clear();plans.set(id,plan);return plan};
+// The pencil of the teacher stands after the title of an own exercise.
+const pencilAt=(ex,plan,x,y)=>!!ex.own&&y>=0&&y<=HEAD&&x>=plan.title+4&&x<=plan.title+44;
+function pencil(c,ex,plan){
+ if(!ex.own)return;
+ c.save();c.beginPath();c.roundRect(plan.title+10,6,28,HEAD-12,7);c.fillStyle='#ffffff';c.fill();c.strokeStyle=NAME;c.lineWidth=1;c.stroke();
+ c.translate(plan.title+24,HEAD/2);c.rotate(Math.PI/4);c.lineWidth=1.5;c.lineJoin='round';c.beginPath();c.rect(-2.5,-8,5,11);c.moveTo(-2.5,3);c.lineTo(0,8);c.lineTo(2.5,3);c.moveTo(-2.5,-5);c.lineTo(2.5,-5);c.stroke();c.restore();
+}
 // The place for the explanation is kept from the start: the exercise does not jump when the mistake is found.
 function layout(c,ex,formula){
  if(plans.has(ex.id))return plans.get(ex.id);
- const measure=text=>{const tree=root.mbRefCards.parse(text);return {tree,...formula.measure(c,tree,SIZE)}};
- const given=ex.given&&measure(ex.given),rows=ex.rows.map(measure),fix=measure(ex.fix),left=PAD+2*MARK+12;
+ const measure=text=>measureLine(c,ex,text,formula);
+ const given=ex.given&&measure(ex.given),rows=ex.rows.map(measure),fix=ex.fix?measure(ex.fix):{w:0,a:0,d:-8},left=PAD+2*MARK+12;
  c.save();
- const w=Math.ceil(Math.max(440,left+Math.max(...rows.map(m=>m.w))+PAD+34,(given?.w||0)+2*PAD,fix.w+2*PAD));
+ c.font='bold 17'+SANS;const title=PAD+c.measureText('Знайди помилку').width;c.font='14'+SANS;
+ const w=Math.ceil(Math.max(440,ex.own?title+44+Math.max(AGAIN,c.measureText(ex.ask).width)+PAD+8:0,left+Math.max(...rows.map(m=>m.w))+PAD+34,(given?.w||0)+2*PAD,fix.w+2*PAD));
  let y=HEAD+8;
  if(given){given.base=y+given.a+4;y=given.base+given.d+10}
  const boxes=rows.map(m=>{const h=Math.max(2*MARK+8,m.a+m.d+12),box={y,h,m,base:y+(h+m.a-m.d)/2};y+=h+GAP;return box});
  c.font='15'+SANS;
- const why=wrap(c,ex.why,w-2*PAD),foot=y+4,fixBase=foot+26+fix.a;
+ const why=ex.why?wrap(c,ex.why,w-2*PAD):[],foot=y+4,fixBase=foot+26+fix.a;
  c.restore();
- const plan={w,h:Math.ceil(fixBase+fix.d+10+why.length*20+8),given,boxes,left,foot,fix,fixBase,why};
- plans.set(ex.id,plan);return plan;
+ const plan={w,h:Math.ceil(fixBase+fix.d+10+why.length*20+8),given,boxes,left,foot,fix,fixBase,why,title};
+ return keep(plans,ex.id,plan);
 }
 function size(c,id,formula){const ex=find(id);if(!ex)return null;const {w,h}=layout(c,ex,formula);return {w,h}}
 // The contents keep their shape and stand in the middle of the box.
 function fit(plan,x,y,w,h){const k=Math.min(w/plan.w,h/plan.h);return {k,x:x+(w-plan.w*k)/2,y:y+(h-plan.h*k)/2}}
 
 // Which line is under the point; `mark` tells that it is the round number of the line.
-function lineAt(c,id,box,p,formula,again=false){
+function lineAt(c,id,box,p,formula,again=false,teacher=false){
  const ex=find(id);if(!ex)return null;
  const plan=layout(c,ex,formula),f=fit(plan,box.x,box.y,box.w,box.h),x=(p.x-f.x)/f.k,y=(p.y-f.y)/f.k;
+ if(teacher&&pencilAt(ex,plan,x,y))return {n:-1,mark:true,edit:true};
  if(again&&y>=0&&y<=HEAD&&x>=plan.w-PAD-AGAIN&&x<=plan.w-PAD+6)return {n:0,mark:true};
  if(x<PAD-6||x>plan.w-PAD+6)return null;
  const i=plan.boxes.findIndex(b=>y>=b.y-GAP/2&&y<=b.y+b.h+GAP/2);
@@ -188,9 +207,10 @@ function draw(c,id,value,x,y,w,h,formula,again=false){
  if(plan){
   c.fillStyle='#e0ecff';c.fillRect(x,y,w,f.y-y+HEAD*f.k);
   c.translate(f.x,f.y);c.scale(f.k,f.k);
-  const put=(m,px,base,color)=>{c.fillStyle=c.strokeStyle=color;c.lineWidth=SIZE/16;formula.paint(c,m.tree,px,base,SIZE)};
+  const put=(m,px,base,color)=>{c.fillStyle=c.strokeStyle=color;c.lineWidth=m.f/16;root.mbRefCards.paint(c,m,px,base,m.f,formula)};
   const words=(text,px,base,color,font)=>{c.fillStyle=color;c.font=font+SANS;c.fillText(text,px,base)};
   words('Знайди помилку',PAD,25,NAME,'bold 17');
+  if(again)pencil(c,ex,plan);
   const tried=picks(ex,value),done=tried.includes(ex.bad);
   if(again&&tried.length){
    c.beginPath();c.roundRect(plan.w-PAD-AGAIN,6,AGAIN,HEAD-12,7);c.fillStyle='#ffffff';c.fill();c.strokeStyle=NAME;c.lineWidth=1;c.stroke();
@@ -210,14 +230,14 @@ function draw(c,id,value,x,y,w,h,formula,again=false){
    c.textAlign='left';put(b.m,plan.left,b.base,INK);
   });
   words(message(ex,value),PAD,plan.foot+15,done?GOOD:tried.length?INK:GREY,done||tried.length?'600 15':'15');
-  if(done){put(plan.fix,PAD,plan.fixBase,GOOD);plan.why.forEach((line,i)=>words(line,PAD,plan.fixBase+plan.fix.d+25+i*20,INK,'15'))}
+  if(done){if(ex.fix)put(plan.fix,PAD,plan.fixBase,GOOD);plan.why.forEach((line,i)=>words(line,PAD,plan.fixBase+plan.fix.d+25+i*20,INK,'15'))}
  }else{c.fillStyle=GREY;c.font='14'+SANS;c.textAlign='center';c.fillText('Оновіть сторінку, щоб побачити вправу',x+w/2,y+h/2,w-16)}
  c.restore();
  c.save();c.setLineDash([]);c.strokeStyle=LINE;c.lineWidth=1.4;c.beginPath();c.roundRect(x,y,w,h,r);c.stroke();c.restore();
 }
 
 /* Window with exercises, for the teacher. order-steps.js opens its own one with the same look. */
-function gallery({id,title,exercises,caption,add,preview}){
+function gallery({id,title,exercises,caption,add,preview,kind}){
 let dialog=null;
 function build(){
  if(!document.getElementById('mbfe-style')){
@@ -228,6 +248,7 @@ function build(){
 .mbfe-window h2{margin:0;font-size:18px}
 .mbfe-window h3{margin:14px 0 8px;font-size:15px}
 .mbfe-window header button{width:40px;height:40px;padding:0;border:0;background:none;color:inherit;font-size:24px;line-height:1;cursor:pointer}
+.mbfe-window .mbfe-own{height:44px;margin-top:8px;padding:0 16px;border:1px solid var(--accent);border-radius:10px;background:none;color:inherit;font:600 15px system-ui,sans-serif;cursor:pointer}
 .mbfe-window .mbfe-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:10px}
 .mbfe-window .mbfe-list button{display:grid;gap:6px;padding:8px;height:auto;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:inherit;font:13px/1.3 system-ui,sans-serif;text-align:left;cursor:pointer}
 .mbfe-window .mbfe-list button:is(:hover,:focus-visible){border-color:var(--accent)}
@@ -251,6 +272,8 @@ function build(){
   }
   dialog.append(title,list);
  }
+ const mine=document.createElement('button');mine.type='button';mine.className='mbfe-own';mine.textContent='+ Власна вправа';
+ mine.onclick=()=>{dialog.close();root.mbOwnExercise.open(kind)};dialog.querySelector('header').after(mine);
  document.body.append(dialog);
 }
 function open(){
@@ -264,8 +287,8 @@ function open(){
 }
 return open;
 }
-const open=gallery({id:'mb-find-error',title:'Знайди помилку',exercises,caption:ex=>(ex.separate?'Хибна рівність ':'Помилка в рядку ')+ex.bad,
+const open=gallery({id:'mb-find-error',title:'Знайди помилку',exercises,kind:'error',caption:ex=>(ex.separate?'Хибна рівність ':'Помилка в рядку ')+ex.bad,
  add:id=>root.mb19.addFindError(id),preview:(...args)=>root.mb19.previewFindError(...args)});
-const api={exercises,find,picks,pick,solved,result,message,size,lineAt,draw,open,gallery,wrap,fit};
+const api={exercises,find,picks,pick,solved,result,message,size,lineAt,draw,open,gallery,wrap,fit,measureLine,keep,pencil,pencilAt};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.mbFindError=api;
 })(typeof window==='object'?window:globalThis);

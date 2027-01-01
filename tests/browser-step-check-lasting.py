@@ -128,6 +128,10 @@ def write_line(page, words):
     page.press("#mb-steps input[type=text]", "Enter")
 
 
+def marks(page):
+    return page.evaluate("[...document.querySelectorAll('#mb-steps li')].map(n=>n.dataset.s).join(' ')")
+
+
 def stored():
     return json.loads(call(action="board-read", **owner)["raw"])
 
@@ -203,6 +207,42 @@ try:
         teacher.keyboard.press("Control+z")
         lines_are(again, [TASK, FIRST, "x=-3"])
         print("PASS updating keeps the lines, clearing removes them", flush=True)
+
+        # Roots, an inequality and a system, typed with the keys of the window on the locked page.
+        def key(name):
+            again.click(f'#mb-steps button[aria-label="{name}"]')
+
+        for name, task, typed, wanted, done in (
+            ("root", "√12+√27", [["2", "Квадратний корінь", "3", "→", "+3", "Квадратний корінь", "3"], "5√3", "√39"], "task ok ok bad", ""),
+            ("inequality", "x^2-5x+6>0", ["(x-2)(x-3)>0", ["x", "Менше", "2", "Або", "x", "Більше", "3"], "(-∞; 2)∪(3; +∞)"], "task ok ok ok", "Нерівність розв’язано"),
+            ("system", "x+y=5; xy=6", ["y=5-x; x(5-x)=6", "x^2-5x+6=0", "(2; 3); (3; 2)"], "task ok ok ok", "Систему розв’язано"),
+        ):
+            assert teacher.evaluate("expr=>mb19.saveSteps({_id:2},{rows:[{expr}],hide:false})", task)
+            lines_are(again, [task])
+            open_card(again)
+            again.wait_for_selector("#mb-steps[open]")
+            for line in typed:
+                if isinstance(line, str):
+                    write_line(again, line)
+                    continue
+                for part in line:
+                    if part == "→":
+                        again.keyboard.press("ArrowRight")
+                    elif len(part) > 2:
+                        key(part)
+                    else:
+                        again.keyboard.type(part)
+                again.click("#mb-steps [data-save]")
+            assert marks(again) == wanted, (name, marks(again))
+            assert done in again.inner_text("#mb-steps li:last-child")
+            again.fill("#mb-steps input[type=text]", typed[-1])
+            shot(again, f"phone-window-{name}")
+            again.fill("#mb-steps input[type=text]", "")
+            again.click('#mb-steps button[aria-label="Закрити"]')
+            lines_are(teacher, json.loads(again.evaluate("JSON.stringify(JSON.parse(mb311RoomBoard.read()).pages[0].find(o=>o.kind==='steps113').steps113.rows.map(r=>r.expr))")))
+            shot(again, f"phone-board-{name}")
+            shot(teacher, f"teacher-{name}")
+        print("PASS roots, inequalities and systems on a locked page", flush=True)
 
         # A card that the teacher locked itself is only to look at.
         call(action="lock-set", id=2, locked=True, base=call(action="board-read", **owner)["revision"], **owner)
