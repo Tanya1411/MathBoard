@@ -56,6 +56,7 @@ jobs:
       - run: node --check room-worker/pages.mjs
       - run: node --check room-worker/poll.mjs
       - run: node --check room-worker/handed.mjs
+      - run: node --check room-worker/exercises.mjs
       - name: Validate isolated preview build scripts
         run: |
           node --check scripts/livekit-preview-config.mjs
