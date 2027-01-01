@@ -131,8 +131,8 @@ def settled(page):
 
 
 def write(page, text):
-    page.fill("#mb-steps input[type=text]", text)
-    page.press("#mb-steps input[type=text]", "Enter")
+    page.fill("#mb-steps .mbf-field input >> nth=0", text)
+    page.press("#mb-steps .mbf-field input >> nth=0", "Enter")
 
 
 def marks(page):
@@ -155,7 +155,7 @@ try:
         teacher.click("text=Розв’язання по рядках >> visible=true")
         write(teacher, "(x^2-16")
         assert "дужки" in teacher.inner_text("#mb-steps [role=status]")
-        teacher.fill("#mb-steps input[type=text]", TASK)
+        teacher.fill("#mb-steps .mbf-field input >> nth=0", TASK)
         shot(teacher, "teacher-task")
         teacher.click("#mb-steps [data-save]")
         assert not teacher.locator("#mb-steps").is_visible()

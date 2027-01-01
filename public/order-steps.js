@@ -141,7 +141,9 @@ function layout(c,ex,formula){
  const top=given.base+given.d+10,foot=top+rows.reduce((s,r)=>s+r.h+GAP,0)+2;
  c.font='15'+SANS;const why=ex.why?wrap(c,ex.why,w-2*PAD):[];
  c.restore();
- const plan={w,h:Math.ceil(foot+FOOT+6+why.length*20+8),given,rows,left,top,foot,why,title:PAD+title};
+ // A line with a fraction is taller.
+ let deep=foot+FOOT-4;const whyBase=why.map(line=>{const extra=line.includes('/')?6:0;deep+=20+extra;const at=deep;deep+=extra;return at});
+ const plan={w,h:Math.ceil(deep+14),given,rows,left,top,foot,why,whyBase,title:PAD+title};
  return keep(plans,ex.id,plan);
 }
 function size(c,id,formula){const ex=find(id);if(!ex)return null;const {w,h}=layout(c,ex,formula);return {w,h}}
@@ -219,7 +221,7 @@ function draw(c,id,value,checked,{x,y,w,h},formula,again=false,drag=null){
    c.textAlign='center';words('Перевірити',PAD+CHECK/2,plan.foot+23.5,'#ffffff','600 16');c.textAlign='left';from+=CHECK+12;
   }
   words(message(rows,checked),from,plan.foot+23,done?GOOD:checked?INK:GREY,checked?'600 15':'14');
-  if(done)plan.why.forEach((text,i)=>words(text,PAD,plan.foot+FOOT+16+i*20,INK,'15'));
+  if(done)plan.why.forEach((text,i)=>words(text,PAD,plan.whyBase[i],INK,'15'));
   if(lift)line(drag.row,lift.y,true);
  }else{c.fillStyle=GREY;c.font='14'+SANS;c.textAlign='center';c.fillText('Оновіть сторінку, щоб побачити вправу',x+w/2,y+h/2,w-16)}
  c.restore();

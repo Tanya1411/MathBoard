@@ -362,7 +362,7 @@ function placeSteps(){
 narrow.addEventListener('change',()=>{if(launch)placeSteps()});
 function paintSteps(){
  const page=api.list()[api.page],blocks=page.closed&&window.mbPupil?[]:blocksOf(page),at=blocks.length?blockAt(blocks):-1,part=page.closed&&window.mbPupil?null:api.part();
- const count=side?.querySelector('span');if(count){count.hidden=!part;const text=part?part.at+1+'/'+part.of:'';if(count.textContent!==text){count.textContent=text;count.setAttribute('aria-label',part?'Частина '+(part.at+1)+' з '+part.of:'')}}
+ const count=side?.querySelector('span');if(count){count.dataset.counter='';count.hidden=!part;const text=part?part.at+1+'/'+part.of:'';if(count.textContent!==text){count.textContent=text;count.setAttribute('aria-label',part?'Частина '+(part.at+1)+' з '+part.of:'')}}
  for(const {b,delta,word} of steps){
   const next=blocks[at+delta],inside=!!part&&part.at+delta>=0&&part.at+delta<part.of;
   b.hidden=!blocks.length&&!part;b.style.display=b.hidden?'none':'';b.disabled=!next&&!inside;

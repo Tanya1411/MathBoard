@@ -905,7 +905,9 @@ function layout(c,value){
   l.k=Math.min(1,(w-left-PAD-34)/l.f.w);c.font='14'+SANS;
   l.notes=s.hide&&i?[]:[s.rows[i].reason,l.note].filter(Boolean).flatMap((t,k,all)=>wrap(c,t,w-left-PAD-10).map(line=>({line,own:t===s.rows[i].reason&&(k===0)&&(all.length>1||!l.note)})));
   const tall=(l.f.a+l.f.d)*l.k+12;
-  l.h=Math.max(2*MARK+8,tall)+l.notes.length*18+(l.notes.length?4:0);l.y=y;l.base=y+(Math.max(2*MARK+8,tall)+(l.f.a-l.f.d)*l.k)/2;l.mid=y+Math.max(2*MARK+8,tall)/2;l.under=y+Math.max(2*MARK+8,tall);
+  // A line with a fraction is taller.
+  let deep=-6;for(const n of l.notes){const extra=n.line.includes('/')?6:0;deep+=18+extra;n.y=deep;deep+=extra}
+  l.h=Math.max(2*MARK+8,tall)+(l.notes.length?deep+10:0);l.y=y;l.base=y+(Math.max(2*MARK+8,tall)+(l.f.a-l.f.d)*l.k)/2;l.mid=y+Math.max(2*MARK+8,tall)/2;l.under=y+Math.max(2*MARK+8,tall);
   y+=l.h+GAP;
  });
  c.restore();
@@ -935,7 +937,7 @@ function draw(c,value,x,y,w,h,button=false){
   words(String(i+1),PAD+4+MARK,l.mid+5.5,sign?'#ffffff':color,'bold 16','center');
   if(sign)words(sign,plan.w-PAD-18,l.mid+7,color,'bold 20','center');
   c.save();c.translate(plan.left,l.base);c.scale(l.k,l.k);c.fillStyle=c.strokeStyle=INK;paint(c,l.f,0,0,SIZE);c.restore();
-  l.notes.forEach((n,k)=>words(n.line,plan.left,l.under+12+k*18,n.own?GREY:color,'14'));
+  l.notes.forEach(n=>words(n.line,plan.left,l.under+n.y,n.own?GREY:color,'14'));
  });
  if(plan.done)words('✓ '+plan.done,PAD,plan.foot+24,GOOD,'600 15');
  if(button){
@@ -947,18 +949,15 @@ function draw(c,value,x,y,w,h,button=false){
 }
 
 /* Window: a new task, or the lines of a solution that stands on the board */
-let dialog=null,card=null,shown='',editing=-1,taskMode=false;
-const KEYS=[['дріб','Дріб'],['( )','Дужки'],['→','До наступних дужок'],['^','Степінь'],['x','x'],['+','Плюс'],['−','Мінус'],['·','Помножити'],[':','Поділити'],['=','Дорівнює'],['≠','Не дорівнює'],['або','Або'],
+let dialog=null,line=null,card=null,shown='',editing=-1,taskMode=false;
+const KEYS=[['дріб','Дріб'],['( )','Дужки'],['→','Далі: до знаменника, за дріб або до наступних дужок'],['^','Степінь'],['x','x'],['+','Плюс'],['−','Мінус'],['·','Помножити'],[':','Поділити'],['=','Дорівнює'],['≠','Не дорівнює'],['або','Або'],
  ['√','Квадратний корінь'],['| |','Модуль'],['<','Менше'],['>','Більше'],['≤','Менше або дорівнює'],['≥','Більше або дорівнює'],
  [';','Крапка з комою: між рівняннями системи, між числами'],['±','Плюс-мінус'],['∞','Нескінченність'],['∈','Належить'],['∪','Об’єднання проміжків'],['∅','Розв’язків немає']];
 const get=s=>dialog.querySelector(s);
 function press(key){
- const field=get('input'),a=field.selectionStart??field.value.length,b=field.selectionEnd??a,chosen=field.value.slice(a,b);
- if(key==='→'){const next=field.value.indexOf('(',b),end=next<0?field.value.length:next+1;field.focus();field.setSelectionRange(end,end);return}
- const text=key==='дріб'?'('+chosen+')/()':key==='( )'?'('+chosen+')':key==='√'?'√('+chosen+')':key==='| |'?'|'+chosen+'|':key===';'?'; ':key==='або'?' або ':key;
- field.setRangeText(text,a,b,'end');
- const at=key==='дріб'?a+(chosen?chosen.length+4:1):!chosen&&(key==='( )'||key==='| |')?a+1:!chosen&&key==='√'?a+2:a+text.length;
- field.focus();field.setSelectionRange(at,at);preview();
+ if(key==='дріб')line.fraction();else if(key==='→')line.next();
+ else if(key==='( )')line.insert('(',')');else if(key==='√')line.insert('√(',')');else if(key==='| |')line.insert('|','|');
+ else line.insert(key===';'?'; ':key==='або'?' або ':key);
 }
 function picture(view,tree,f=22){
  const k=Math.min(3,Math.max(2,root.devicePixelRatio||1)),c=view.getContext('2d'),plan=measure(c,tree,f),room=(view.parentElement.clientWidth||300)-8,z=Math.min(1,room/(plan.w+4));
@@ -971,15 +970,17 @@ const taskLine=()=>taskMode||editing===0;
 function understood(text){return taskLine()?prepare(text):read(text,(()=>{try{return prepare(steps().rows[0].expr)}catch{return null}})())}
 // Nothing is judged while the pupil types; the picture only shows how the board reads the line.
 function preview(){
- const text=get('input').value,view=get('.mbsc-look canvas'),note=get('[role=status]');view.hidden=true;note.textContent='';note.dataset.bad='';
+ const text=line.value,view=get('.mbsc-look canvas'),note=get('[role=status]');view.hidden=true;note.textContent='';note.dataset.bad='';
  if(!text.trim())return;
+ if(line.unfinished){note.textContent='Допишіть дріб.';return}
  try{const {tree}=understood(text);view.hidden=false;picture(view,tree,24)}catch(e){note.textContent=e.message}
 }
 function say(text){const note=get('[role=status]');note.textContent=text;note.dataset.bad='1'}
 function save(s){if(root.mb19.saveSteps(card,s))return true;say('Не вдалося зберегти: картку прибрали, закрили для змін або ви перейшли на іншу сторінку.');return false}
 function submit(){
- const field=get('input'),text=field.value.trim();
- try{understood(text)}catch(e){say(e.message);field.focus();return}
+ const text=line.value.trim();
+ if(line.unfinished){say('Допишіть дріб.');return}
+ try{understood(text)}catch(e){say(e.message);line.focus();return}
  if(taskMode){
   const made=root.mb19.addSteps({rows:[{expr:text}],hide:false});
   if(!made)return;
@@ -995,15 +996,15 @@ function submit(){
  edit(-1);get('.mbsc-rows').lastElementChild?.scrollIntoView({block:'nearest'});
 }
 function edit(i){
- editing=i;const field=get('input'),row=i<0?null:steps().rows[i];
- field.value=row?row.expr:'';
+ editing=i;const row=i<0?null:steps().rows[i];
+ line.value=row?row.expr:'';
  get('[data-save]').textContent=taskMode?'Поставити на дошку':i<0?'Додати рядок':'Зберегти рядок '+(i+1);
- get('[data-cancel]').hidden=i<0;get('label span').textContent=taskLine()?'Вираз, рівняння, нерівність або система':i<0?'Наступний рядок':'Рядок '+(i+1);
- field.placeholder=taskLine()?'наприклад, √48+√12 або 2x+y=5; x-y=1':'';
+ get('[data-cancel]').hidden=i<0;get('.mbsc-ask').textContent=line.label=taskLine()?'Вираз, рівняння, нерівність або система':i<0?'Наступний рядок':'Рядок '+(i+1);
+ line.placeholder=taskLine()?'наприклад, √48+√12 або 2x+y=5; x-y=1':'';
  // Simplifying an expression needs no ∞ or ±.
  const simple1=!taskLine()&&(()=>{try{return prepare(steps().rows[0].expr).type==='expr'}catch{return false}})();
  [...get('.mbsc-keys').children].forEach((b,k)=>{b.hidden=simple1&&k>=18});
- render();preview();field.focus();
+ render();preview();line.focus();
 }
 function render(){
  const list=get('.mbsc-rows');list.replaceChildren();get('.mbsc-hide').hidden=taskMode||!!root.mbPupil;
@@ -1047,9 +1048,10 @@ function build(){
 #mb-steps li[data-s=ok] i{color:#16a34a}#mb-steps li[data-s=bad] i{color:#dc2626}#mb-steps li:is([data-s=warn],[data-s=unknown]) i{color:#d97706}
 #mb-steps li[data-s=after]{opacity:.65}
 #mb-steps canvas{display:block;background:none!important}
-#mb-steps form label{display:block}
-#mb-steps label span{display:block;font-weight:600;margin-bottom:4px}
-#mb-steps input[type=text]{width:100%;height:46px;box-sizing:border-box;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:inherit;font:19px system-ui,sans-serif}
+#mb-steps .mbsc-ask{font-weight:600;margin-bottom:4px}
+#mb-steps .mbf-field{display:flex;width:100%;min-height:46px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:inherit}
+#mb-steps .mbf-field input{font:19px system-ui,sans-serif;color:inherit}#mb-steps .mbf-field.mbf-plain{height:46px}#mb-steps .mbf-field.mbf-plain input{padding:0}
+#mb-steps .mbf-field input:focus-visible{outline:none}#mb-steps .mbf-field:focus-within{outline:2px solid var(--accent);outline-offset:1px}
 #mb-steps .mbsc-look{min-height:44px;padding:6px 4px;box-sizing:border-box}
 #mb-steps [role=status]{margin:0;font-size:14px;color:var(--muted,#64748b)}#mb-steps [role=status][data-bad="1"]{color:#dc2626}
 #mb-steps .mbsc-keys{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:8px}
@@ -1060,12 +1062,13 @@ function build(){
 #mb-steps .mbsc-hide{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:14px}
 #mb-steps :focus-visible{outline:2px solid var(--accent);outline-offset:1px}`;
  document.head.append(style);
+ line=root.mbFractions.field({placeholder:'',maxLength:CHARS});
  dialog=document.createElement('dialog');dialog.id='mb-steps';dialog.setAttribute('aria-label','Розв’язання по рядках');
- dialog.innerHTML='<header><h2>Розв’язання по рядках</h2><button type="button" aria-label="Закрити">×</button></header><ol class="mbsc-rows"></ol><form><label><span></span><input type="text" maxlength="'+CHARS+'" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></label><div class="mbsc-look"><canvas hidden></canvas><p role="status"></p></div><div class="mbsc-keys"></div><footer><button type="submit" data-save></button><button type="button" data-cancel hidden>Не змінювати</button></footer></form><label class="mbsc-hide"><input type="checkbox"> Приховати рядки на дошці</label>';
+ dialog.innerHTML='<header><h2>Розв’язання по рядках</h2><button type="button" aria-label="Закрити">×</button></header><ol class="mbsc-rows"></ol><form><div class="mbsc-ask"></div><div class="mbsc-look"><canvas hidden></canvas><p role="status"></p></div><div class="mbsc-keys"></div><footer><button type="submit" data-save></button><button type="button" data-cancel hidden>Не змінювати</button></footer></form><label class="mbsc-hide"><input type="checkbox"> Приховати рядки на дошці</label>';
  for(const [key,title] of KEYS){const b=document.createElement('button');b.type='button';b.textContent=key;b.title=title;b.setAttribute('aria-label',title);b.onpointerdown=e=>e.preventDefault();b.onclick=()=>press(key);get('.mbsc-keys').append(b)}
  get('header button').onclick=()=>dialog.close();
  get('form').onsubmit=e=>{e.preventDefault();submit()};
- get('input').oninput=preview;get('[data-cancel]').onclick=()=>edit(-1);
+ get('.mbsc-ask').after(line.root);line.root.addEventListener('input',preview);get('[data-cancel]').onclick=()=>edit(-1);
  get('.mbsc-hide input').onchange=e=>{const s=steps();s.hide=e.target.checked;save(s)};
  dialog.addEventListener('keydown',e=>e.stopPropagation());
  dialog.addEventListener('close',()=>{card=null});

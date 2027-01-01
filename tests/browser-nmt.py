@@ -7,6 +7,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+import slash_check
 from room_api import request_json
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -59,6 +60,7 @@ try:
             ctx = browser.new_context(viewport={"width": width, "height": height}, has_touch=width < 500, is_mobile=width < 500, service_workers="block")
             ctx.set_default_timeout(8000)
             ctx.route("**/*", route)
+            ctx.add_init_script(slash_check.WATCH)
             ctx.on("weberror", lambda e: errors.append(str(e.error)))
             return ctx
 
@@ -75,6 +77,7 @@ try:
         home = board.locator("#mb-homework")
         home.locator("summary").click()
         assert home.locator("ol li").count() == 22
+        assert not slash_check.slashes(board), slash_check.slashes(board)[:8]
         first = home.locator("ol").inner_text()
         home.get_by_text("Інший варіант").click()
         assert home.locator("ol").inner_text() != first
@@ -97,6 +100,11 @@ try:
         tasks = exchange({"action": "homework-report", "teacherToken": "fixture", "id": work})["body"]["tasks"]
         cards = pupil.locator("main > section.card")
         assert cards.count() == 22
+        pupil.evaluate("document.querySelector('.reference').open=true")
+        assert pupil.locator(".reference mb-frac").count() > 15
+        assert not slash_check.slashes(pupil), slash_check.slashes(pupil)[:8]
+        shot(pupil, "nmt-reference")
+        pupil.evaluate("document.querySelector('.reference').open=false")
         assert pupil.evaluate("document.documentElement.scrollWidth<=innerWidth")
         shot(pupil, "nmt-pupil")
 

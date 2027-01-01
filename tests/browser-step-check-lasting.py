@@ -124,8 +124,8 @@ def open_card(page):
 
 
 def write_line(page, words):
-    page.fill("#mb-steps input[type=text]", words)
-    page.press("#mb-steps input[type=text]", "Enter")
+    page.fill("#mb-steps .mbf-field input >> nth=0", words)
+    page.press("#mb-steps .mbf-field input >> nth=0", "Enter")
 
 
 def marks(page):
@@ -235,9 +235,9 @@ try:
                 again.click("#mb-steps [data-save]")
             assert marks(again) == wanted, (name, marks(again))
             assert done in again.inner_text("#mb-steps li:last-child")
-            again.fill("#mb-steps input[type=text]", typed[-1])
+            again.fill("#mb-steps .mbf-field input >> nth=0", typed[-1])
             shot(again, f"phone-window-{name}")
-            again.fill("#mb-steps input[type=text]", "")
+            again.fill("#mb-steps .mbf-field input >> nth=0", "")
             again.click('#mb-steps button[aria-label="Закрити"]')
             lines_are(teacher, json.loads(again.evaluate("JSON.stringify(JSON.parse(mb311RoomBoard.read()).pages[0].find(o=>o.kind==='steps113').steps113.rows.map(r=>r.expr))")))
             shot(again, f"phone-board-{name}")
