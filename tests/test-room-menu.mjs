@@ -13,6 +13,7 @@ for(const screen of ['auth','video']){
  cases.push([screen,{personal:true,configured:false},screen],[screen,{personal:true,role:'pending'},'active'],
   [screen,{personal:true,invited:true},'join'],[screen,{personal:true,code:true},'join']);
 }
+cases.push(['auth',{personal:true,workspace:true},'auth'],['auth',{workspace:true},'active']);
 cases.push(['create',{personal:true,role:'editor'},'active'],['tasks',{personal:true,role:'viewer'},'active']);
 for(const [screen,state,expected] of cases)assert.equal(route(screen,state),expected);
 const h=src.slice(src.indexOf('dialog.innerHTML=\x60<header class="mb-room-head"'),src.indexOf('\x60;document.body.append(dialog);initRoomMenu();'));

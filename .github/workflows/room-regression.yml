@@ -128,6 +128,7 @@ jobs:
           tests/browser-live-lines.py
           tests/browser-fewer-questions.py
           tests/browser-lasting.py
+          tests/browser-temporary-board.py
           tests/browser-large-board.py
           tests/browser-video.py
           tests/browser-cloudflare-call.py
