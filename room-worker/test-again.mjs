@@ -78,8 +78,8 @@ assert.equal(waiting()[0].at,Date.parse('2026-12-31T17:00:00+02:00'));assert.ok(
 // The teacher's word is final in both directions.
 await call({action:'homework-mark',teacherToken,id:hw.id,pupil:me.pupil,task:0,ok:true});assert.deepEqual(waiting(),[]);
 await call({action:'homework-mark',teacherToken,id:hw.id,pupil:me.pupil,task:0,ok:false});
-// Copied by hand or sent to a group, the link tells nothing about the pupil.
-const group=await give({});assert.equal(group.url.search,'');await submit(await join(group),['1','2','3']);assert.equal(waiting().length,1);
+// Copied by hand, the link tells nothing about the pupil.
+const group=await give({});await submit(await join({id:group.id,url:new URL('https://x.example/')}),['1','2','3']);assert.equal(waiting().length,1);
 await submit(await join({id:group.id,url:new URL('https://x.example/?u=0123456789ab')},'Чужий'),['1','2','3']);assert.equal(waiting().length,1);
 // A second homework joins the same message once its own time has come.
 assert.deepEqual(await until('2027-01-01T16:59'),[]);
@@ -142,6 +142,66 @@ await say(4,'/start '+token((await call({action:'remind-link',teacherToken,sid:b
 assert.ok((await grade({[F]:[2,5]},{sid:b,work:'8'.repeat(64)})).again);await call({action:'homework-pupil-delete',teacherToken,key:'оля'});
 await call({action:'remind-plan',teacherToken,zone:'Europe/Kyiv',mark:'b'.repeat(64),sids:[b,a],lessons:[[0,time/MIN+9000,60],[1,time/MIN+9000,60,0]]});
 assert.equal((await grade({[F]:[2,5]},{sid:b,work:'9'.repeat(64)})).again,0);
+
+// Homework sent to a group: one link for everybody, and yet each chat gets back only the mistakes made from it.
+await until(time+2*HOUR);
+const g='group-1',ira='pupil-ira',oleh='pupil-oleh',connect=async(chat,sid)=>say(chat,'/start '+token((await call({action:'remind-link',teacherToken,sid})).url)),returned=()=>sent.filter(([,t])=>t.includes('🔁'));
+for(const chat of [11,12,13])await connect(chat,g);
+await call({action:'remind-plan',teacherToken,zone:'Europe/Kyiv',mark:'c'.repeat(64),sids:[g,ira,oleh],lessons:[[0,time/MIN+1500,60],[1,time/MIN+1500,60,0],[2,time/MIN+1500,60,0]]});
+{
+ const {id}=await call({action:'homework-create',teacherToken,title:'Групі',tasks},201);sent=[];assert.equal((await call({action:'remind-homework',teacherToken,sid:g,id,title:'Групі'})).sent,3);
+ const links=new Map(sent.map(([chat,t])=>[chat,{id,url:new URL(t.match(/https:\S+/)[0])}])),marks=[...links.values()].map(x=>x.url.searchParams.get('u'));
+ assert.equal(new Set(marks).size,3);assert.ok(marks.every(m=>/^g[a-f0-9]{12}$/.test(m)));
+ const before=waiting().length;
+ await submit(await join(links.get(11),'Іра'),['ні',tasks[1].answer,'4']);await submit(await join(links.get(12),'Олег'),[tasks[0].answer,'ні','4']);
+ await submit(await join(links.get(13),'Марко'),tasks.map(t=>t.answer));
+ // The link of Іра passed on to a classmate: the mistakes of the second work are nobody's.
+ const guest=await join(links.get(11),'Гість');await submit(guest,['ні','ні','ні']);await call({action:'homework-submit',...guest,answers:['ні','ні','ні'],from:marks[0]});
+ assert.deepEqual(waiting().slice(before).map(x=>[x.sid,x.chat,x.miss]),[[g,11,[squares]],[g,12,[powers+'|0']]]);
+ // The reminder before the lesson repeats the same personal link.
+ let out=await until(time+25*HOUR);
+ const again=out.filter(([,t])=>t.includes('⏰')&&t.includes('#'+id));assert.ok(again.length>=3);for(const [chat,t] of again)assert.ok(t.includes(links.get(chat).url.href),'the mark of this chat');
+ out=(await until(time+75*HOUR)).filter(([,t])=>t.includes('🔁'));
+ assert.deepEqual(out.map(([c])=>c).sort(),[11,12]);
+ for(const [chat,ref] of [[11,squares],[12,powers+'|0']]){
+  const url=new URL(out.find(([c])=>c===chat)[1].match(/https:\S+/)[0]),me=await join({id:url.hash.slice(1),url},'Учень '+chat),work=await call({action:'homework-open',...me});
+  assert.ok(work.tasks.every(t=>t.ref===ref),'only own mistakes');await submit(me,work.tasks.map(()=>'ні'));assert.equal(waiting().at(-1).chat,chat,'and they return again to the same chat');
+ }
+ // Who leaves the bot hears nothing more.
+ await say(11,'/stop');out=(await until(time+100*HOUR)).filter(([,t])=>t.includes('🔁'));assert.deepEqual(out.map(([c])=>c),[12]);
+}
+// More pupils than one alarm takes: everybody still gets a message, and only one.
+{
+ for(let chat=100;chat<125;chat++)await connect(chat,g);
+ const {id}=await call({action:'homework-create',teacherToken,title:'Класу',tasks},201);sent=[];await call({action:'remind-homework',teacherToken,sid:g,id,title:'Класу'});
+ for(const [chat,t] of [...sent])if(chat>=100)await submit(await join({id,url:new URL(t.match(/https:\S+/)[0])},'Учень '+chat),['ні',tasks[1].answer,'4']);
+ const out=(await until(time+100*HOUR)).filter(([c,t])=>c>=100&&t.includes('🔁'));
+ assert.equal(out.length,25);assert.equal(new Set(out.map(([c])=>c)).size,25);assert.deepEqual(waiting(),[]);
+}
+// The board of a group: the task keeps one answer for everybody, the mistakes belong to who typed them.
+{
+ await connect(21,ira);await connect(22,oleh);
+ const board=await call({action:'lasting-open',teacherToken,sid:g}),owner={room:board.room,token:board.token},one=await enter(board,'Іра'),two=await enter(board,'Олег'),three=await enter(board,'Хтось');
+ const read=who=>call({action:'board-read',...who}),people=async()=>(await call({action:'status',...owner})).people;
+ const put=async(who,fn)=>{const d=await read(who),b=JSON.parse(d.raw);fn(b.pages[0],b);await call({action:'board-write',...who,base:d.revision,raw:JSON.stringify(b)})};
+ const reply=(who,n,v)=>put(who,p=>{const o=p.find(o=>o._id===n);if(v)o.mbTaskReply=v;else delete o.mbTaskReply});
+ await call({action:'board-write',...owner,base:(await read(owner)).revision,raw:JSON.stringify({pi:0,pages:[four.map((t,i)=>onBoard(i+1,t,''))],imgs:{},lessonV4:{title:'',pages:[{title:'Урок 1',notes:'',blocks:[{name:'Домашнє завдання',x:0,y:0,w:9,h:9,stage:'h1'}]}]}})});
+ const id=async name=>(await people()).find(p=>p.name===name).id,pairs=[[await id('Іра'),ira],[await id('Олег'),oleh]];
+ await call({action:'person-match',...one,pairs},403);await call({action:'person-match',...owner,pairs:[[pairs[0][0],'bad sid!']]},400);
+ await call({action:'person-match',...owner,pairs});assert.equal((await people()).find(p=>p.name==='Іра').sid,ira);assert.ok(!JSON.stringify(await call({action:'status',...one})).includes(ira),'pupils do not see it');
+ // Іра: wrong in 1, put right by Олег; wrong in 2, corrected by herself. Олег: wrong in 3, typed over by Іра; wrong in 4, cleared by the teacher.
+ await reply(one,1,'ні');await reply(two,1,four[0].answer);await reply(one,2,'ні');await reply(one,2,four[1].answer);
+ await reply(two,3,'ні');await reply(one,3,four[2].answer);await reply(two,4,'ні');await reply(owner,4,'');
+ const submitAs=who=>call({action:'work-submit',...who,key:'s:h1'}),refs=()=>waiting().map(x=>[x.sid,x.chat,x.miss]);
+ await submitAs(one);assert.deepEqual(refs(),[[ira,undefined,['7|'+F+'|0']]]);
+ await submitAs(two);assert.deepEqual(refs(),[[ira,undefined,['7|'+F+'|0']],[oleh,undefined,['7|'+F+'|2']]],'the second pupil does not take away the mistakes of the first');
+ await reply(three,4,'ні');await submitAs(three);assert.equal(waiting().length,2,'nobody knows who this is');
+ const out=(await until(time+100*HOUR)).filter(([,t])=>t.includes('🔁'));
+ assert.deepEqual(out.map(([c])=>c).sort(),[21,22],'to each pupil, not to the chats of the group');
+ for(const [chat,ref] of [[21,'7|'+F+'|0'],[22,'7|'+F+'|2']]){const url=new URL(out.find(([c])=>c===chat)[1].match(/https:\S+/)[0]);assert.ok((await call({action:'homework-open',...await join({id:url.hash.slice(1),url},'Я')})).tasks.every(t=>t.ref===ref))}
+ // Taking the board away from a pupil takes the answers along.
+ const room=objects.get(board.room).storage.map;assert.ok(room.get('task-answers')[pairs[0][0]]);await call({action:'person-remove',...owner,id:pairs[0][0]});assert.ok(!room.get('task-answers')[pairs[0][0]]);
+}
 
 // Switched off, nothing is kept or sent; an older page does not change the choice. Leaving removes everything.
 await grade({[F]:[2,5]},{work:'1'.repeat(64)});assert.equal(waiting().length,1);assert.equal((await read()).again,true);

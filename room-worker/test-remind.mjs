@@ -108,7 +108,7 @@ await call({action:'remind-set',teacherToken,leads:[7],names:false},400);await c
 // Homework goes out at once and is repeated before the next lesson only.
 await plan2([[0,at('2027-01-05T16:00'),60],[0,at('2027-01-07T16:00'),60]]);
 assert.deepEqual(await call({action:'remind-homework',teacherToken,sid:a,id:mark('c'),title:'Теорема Піфагора'}),{sent:2,failed:0});
-assert.equal(sent[0][1],'📝 Домашнє завдання «Теорема Піфагора»: '+origin+'/homework.html#'+mark('c'));sent=[];
+assert.match(sent[0][1],new RegExp('^📝 Домашнє завдання «Теорема Піфагора»: '+origin+'/homework\\.html\\?u=g[a-f0-9]{12}#'+mark('c')+'$'));sent=[];
 assert.equal((await until('2027-01-05T15:00')).filter(([,x])=>x.includes('Піфагора')).length,2);
 assert.equal((await until('2027-01-07T15:00')).filter(([,x])=>x.includes('Піфагора')).length,0);
 

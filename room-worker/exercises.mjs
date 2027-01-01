@@ -2,7 +2,8 @@
 // so the room remembers the first answer of each person: a warm-up needs the weak topics of one pupil.
 // Only the answer is kept here. Which line is wrong and which topic it is, the teacher's page knows (public/board-pages.js).
 // Kept apart from the room's own record, which is written with every step: { person: { exercise: [answer, at, open] } }.
-const STORE='exercise-answers',MAX_EACH=200;
+import checker from '../public/task-check.js';
+const STORE='exercise-answers',TASKS='task-answers',MAX_EACH=200;
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 const KINDS={
  'find-error':{task:'errorTask',given:o=>o.errorPicks?.length>0,
@@ -43,11 +44,42 @@ export async function exercisesNoted(storage,member,before,after,now){
  const keys=Object.keys(rows);if(keys.length>MAX_EACH)for(const key of keys.sort((a,b)=>rows[a][1]-rows[b][1]).slice(0,keys.length-MAX_EACH))delete rows[key];
  return changed?{[STORE]:next}:{};
 }
+/* ---------- Ready tasks with a typed answer ---------- */
+// The task keeps one answer for everybody too. Here is whether the last answer typed by each person was right:
+// { person: { task: [right, at] } }. Homework handed in on the board of a group returns to a pupil only own mistakes.
+const show=v=>{try{return new TextDecoder().decode(Uint8Array.from(atob(v),c=>c.charCodeAt(0)))}catch{return ''}};
+const plain=o=>o.text.replace(/^\d+\. /,'');
+export const isTask=o=>!!o?.mbTask&&typeof o.text==='string'&&typeof o.mbTaskKey==='string';
+// Numbers of objects change when a lesson is updated from its file, the task itself does not.
+const taskKey=o=>[String(o.mbTaskRef||''),o.mbTaskKey.slice(0,80),plain(o).slice(0,80)].join('|');
+export const taskRight=o=>checker.check(o.mbTaskReply,show(o.mbTaskKey),plain(o));
+const typed=raw=>(raw.match(/"mbTaskReply":"(?:[^"\\]|\\.)*"/g)||[]).join();
+const replies=raw=>new Map(JSON.parse(raw).pages.flat().filter(isTask).map(o=>[o._id,o]));
+export async function tasksNoted(storage,member,before,after,now){
+ const owner=member.role==='owner';
+ if(!owner&&!member.person||typed(before)===typed(after))return {};
+ const all=await storage.get(TASKS)||{},was=replies(before);let changed=false;
+ for(const [id,o] of replies(after)){
+  const reply=typeof o.mbTaskReply==='string'?o.mbTaskReply:'';if(reply===(was.get(id)?.mbTaskReply||''))continue;
+  const key=taskKey(o);
+  // The teacher cleared the answer: everybody starts this task again.
+  if(owner){if(!reply)for(const rows of Object.values(all))if(rows[key]){delete rows[key];changed=true}continue}
+  const rows=all[member.person]||={};changed=true;
+  if(reply)rows[key]=[taskRight(o),now];else delete rows[key];
+ }
+ for(const rows of Object.values(all)){const keys=Object.keys(rows);if(keys.length>MAX_EACH)for(const key of keys.sort((a,b)=>rows[a][1]-rows[b][1]).slice(0,keys.length-MAX_EACH))delete rows[key]}
+ return changed?{[TASKS]:all}:{};
+}
+// Tells of a task whether the last answer of this person was wrong.
+export async function tasksWrong(storage,person){
+ const rows=(await storage.get(TASKS))?.[person]||{};return o=>isTask(o)&&rows[taskKey(o)]?.[0]===false;
+}
+
 // For the teacher: answers under the names that people go by on this board.
 export async function exerciseList(storage,s){
  const all=await storage.get(STORE)||{};
  return json({people:(s.people||[]).filter(p=>p.approved&&all[p.id]).map(p=>({name:p.name,answers:Object.fromEntries(Object.entries(all[p.id]).map(([key,[answer,at]])=>[key,[answer,at]]))}))});
 }
 export async function exercisesForget(storage,person){
- const all=await storage.get(STORE);if(all?.[person]){delete all[person];await storage.put(STORE,all)}
+ for(const store of [STORE,TASKS]){const all=await storage.get(store);if(all?.[person]){delete all[person];await storage.put(store,all)}}
 }

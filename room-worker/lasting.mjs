@@ -98,8 +98,15 @@ export function lastingWriting(s,member){
   if(member.writeDuring)x.writeDuring=member.writeDuring;else delete x.writeDuring;
  }
 }
+// Which entries of the teacher's list the people on the board of a group are. The teacher's page knows it by name; the room keeps
+// only the random numbers of the entries.
+export function lastingMatch(s,pairs){
+ if(!Array.isArray(pairs)||pairs.length>MAX_PEOPLE||!pairs.every(x=>Array.isArray(x)&&x.length===2&&typeof x[0]==='string'&&(x[1]===''||validSid(x[1]))))return false;
+ for(const [id,sid] of pairs){const p=s.people?.find(p=>p.id===id&&p.approved);if(p){if(sid)p.sid=sid;else delete p.sid}}
+ return true;
+}
 export const lastingRow=(s,m)=>{const p=m.role==='pending'&&s.people?.find(x=>x.id===m.person);return p?{identity:p.sub?p.email||'акаунт Google':'без Google'}:{}};
-export const lastingPeople=s=>({people:(s.people||[]).filter(p=>p.approved&&p.sub!==s.lasting.subject).map(p=>({id:p.id,name:p.name,google:!!p.sub}))});
+export const lastingPeople=s=>({people:(s.people||[]).filter(p=>p.approved&&p.sub!==s.lasting.subject).map(p=>({id:p.id,name:p.name,google:!!p.sub,...(p.sid?{sid:p.sid}:{})}))});
 
 /* ---------- Inside the teacher's storage object ---------- */
 export async function lastingStorage(storage,action,d){

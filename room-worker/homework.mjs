@@ -4,7 +4,7 @@
 import checker from '../public/task-check.js';
 import nmt from '../public/nmt-score.js';
 import {missOf} from './again.mjs';
-const DAY=86400000,LIFE=90*DAY,RESULT_LIFE=365*DAY,MAX_TASKS=30,MAX_PUPILS=60,MAX_WORKS=200,AGAIN_LIFE=14*DAY,MAX_AGAIN=60,MAX_SETS=60,MAX_RESULTS=3000;
+const DAY=86400000,LIFE=90*DAY,RESULT_LIFE=365*DAY,MAX_TASKS=30,MAX_PUPILS=60,MAX_WORKS=200,AGAIN_LIFE=14*DAY,MAX_AGAIN=400,MAX_SETS=60,MAX_RESULTS=3000;
 // Photos of a notebook: in the homework's own object, so they are deleted with it. Only the teacher and the pupil who sent one can read it.
 export const MAX_PHOTO=900000,MAX_PHOTOS=6;
 const MAX_PHOTO_SPACE=40*1024*1024;
@@ -26,7 +26,9 @@ const err=(message,status=400)=>json({error:message},status);
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
 const valid=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 // Set by the bot's link: which connected pupil opened it. Only the reminders of the teacher can tell who that is.
-const validFrom=v=>typeof v==='string'&&/^[a-f0-9]{12}$/.test(v);
+// A link sent to one chat of a group begins with «g». It may be passed on to a classmate, so only the first work is its own.
+const validFrom=v=>typeof v==='string'&&/^g?[a-f0-9]{12}$/.test(v);
+const fromOf=(v,works)=>validFrom(v)&&!(v.startsWith('g')&&works.some(w=>w.from===v))?{from:v}:{};
 const hash=async v=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v))),x=>x.toString(16).padStart(2,'0')).join('');
 const line=(v,max)=>typeof v==='string'?v.normalize('NFC').trim().replace(/[ \t]+/g,' ').slice(0,max):'';
 const pupilName=v=>{const name=line(v,40);return /^[\p{L}\p{N}][\p{L}\p{M}\p{N} .’ʼ'–-]*$/u.test(name)?name:''};
@@ -256,7 +258,7 @@ export async function homeworkStorage(storage,action,d,allow){
   const works=await rows(storage,'work:');
   if(works.some(w=>nameKey(w.name)===nameKey(name)))return err('Name taken',409);
   if(works.length>=MAX_PUPILS)return err('Homework is full',429);
-  const token=random(),work={id:random(),auth:await hash(token),name,joined:now,answers:cleanAnswers([],hw.tasks),...(validFrom(d.from)?{from:d.from}:{}),...(hw.exam?{until:now+EXAM}:{})};
+  const token=random(),work={id:random(),auth:await hash(token),name,joined:now,answers:cleanAnswers([],hw.tasks),...fromOf(d.from,works),...(hw.exam?{until:now+EXAM}:{})};
   await storage.put('work:'+work.id,work);if(hw.exam)await nextAlarm(storage,hw);return json({pupil:work.id,token,...open(work)});
  }
  let work=null;
@@ -279,7 +281,7 @@ export async function homeworkStorage(storage,action,d,allow){
   if(action==='homework-photo-read')return json({data:await storage.get('photo:'+d.photo)});
   work.photos=work.photos.filter(p=>p.id!==d.photo);await storage.put('work:'+work.id,work);await storage.delete('photo:'+d.photo);return json({deleted:true});
  }
- if(!work.from&&validFrom(d.from))work.from=d.from;
+ if(!work.from&&validFrom(d.from))Object.assign(work,fromOf(d.from,await rows(storage,'work:')));
  // An exam is handed in once; after its time only the answers saved before count.
  if(hw.exam&&work.submitted)return action==='homework-save'?err('Exam is over',409):json(open(work));
  const late=hw.exam&&now>=work.until+GRACE;
