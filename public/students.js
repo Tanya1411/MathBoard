@@ -605,13 +605,13 @@ function startSummary(l,sid='',old=null){
  const who=known.includes(sid)?sid:known[0],s=data.students.get(who);
  // The topic and the homework are the same for the whole group; the rest belongs to one pupil.
  const kept=old?{topic:old.topic,homework:old.homework}:{topic:l.topic||'',homework:''};
- summary={lesson:l,sid:who,sids:known,group,name:s.name,well:'',repeat:'',...kept,typed:new Set(old?['topic','homework'].filter(k=>old.typed.has(k)):l.topic?['topic']:[]),back:old?.back||view,note:''};
+ summary={lesson:l,sid:who,sids:known,group,name:s.name,well:'',repeat:'',...kept,pick:old?.pick||'',board:old?.board||null,typed:new Set(old?['topic','homework'].filter(k=>old.typed.has(k)):l.topic?['topic']:[]),back:old?.back||view,note:''};
  view='summary';render();dialog.querySelector('[data-st-body]').scrollTop=0;void fillSummary(summary);
 }
 async function fillSummary(now){
- const l=now.lesson,start=startOf(l),well=[],repeat=new Set(),homework=[];
+ const l=now.lesson,start=startOf(l),well=[],repeat=new Set(),homework=[],run=now.run=(now.run||0)+1;
  const show=()=>{
-  if(summary!==now)return;
+  if(summary!==now||now.run!==run)return;
   for(const [key,value] of [['topic',topic],['well',well.join('\n')],['repeat',[...repeat].join('\n')],['homework',homework.join('\n')]]){
    if(now.typed.has(key)||!value)continue;
    now[key]=value;const box=dialog?.querySelector('[data-part='+key+']');if(box&&view==='summary')box.value=value;
@@ -621,7 +621,19 @@ async function fillSummary(now){
  // The lasting board of this very pupil or group, whichever board is open now.
  const readBoard=async()=>{
   const here=boards()?.sid?.()===l.sid;if(!here&&!(boards()?.read&&signedIn()&&data.students.get(l.sid)?.board))return;
-  const saved=await boards().read(l.sid),facts=saved&&window.mbLessonFacts?.(saved.raw,saved.page);if(!facts)return;
+  const board=now.board||={saved:await boards().read(l.sid),lessons:[],whole:new Map()};if(!board.saved||!window.mbLessonFacts)return;
+  // A lesson put away since it began is still the lesson of this day.
+  const after=occurrences(data,l.date,addDays(l.date,60)).find(x=>x.sid===l.sid&&startOf(x)>start),until=after?startOf(after)-15*60000:Infinity;
+  let kept=[];board.failed=false;
+  try{
+   if(!board.read)Object.assign(board,await boards().archived(l.sid));
+   const rows=board.lessons.filter(r=>r.at>=start-15*60000&&r.at<until).slice(-8),picked=board.lessons.find(r=>'a'+r.id===now.pick);
+   if(picked&&!rows.includes(picked))rows.push(picked);
+   kept=await Promise.all(board.lessons.filter(r=>rows.includes(r)).map(async r=>{if(!board.whole.has(r.id))board.whole.set(r.id,{id:r.id,...await board.read(r.id)});return board.whole.get(r.id);}));
+  }catch(e){board.failed=true;console.warn('MathBoard summary:',e?.message);}
+  const facts=window.mbLessonFacts(board.saved.raw,board.saved.page,{kept,past:until<=Date.now(),pick:now.pick});
+  if(summary!==now||now.run!==run)return;
+  board.pages=facts.pages;board.key=facts.key;dialog?.querySelector('[data-lesson]')?.replaceWith(summaryLesson());
   topic=facts.title;if(facts.homework)homework.push('На дошці: '+facts.homework);
   if(facts.stages.length)well.unshift('На занятті: '+facts.stages.join(', ').toLocaleLowerCase('uk'));
   // On the board of a group nobody knows whose answers these are.
@@ -640,6 +652,19 @@ async function fillSummary(now){
    show();
   })().catch(fail),
   tools&&driveReady()&&loadSummaryPeople(now)]);
+}
+// Which lesson of the board the summary is about, also one that was put away. Another choice leaves the teacher's own words.
+function summaryLesson(){
+ const now=summary,{pages=[],lessons=[],key='',failed}=now.board||{},option=(value,text)=>h('option',{value,text}),box=h('div',{'data-lesson':true,hidden:!failed&&pages.length+lessons.length<2});
+ if(box.hidden)return box;
+ const pick=h('select',{onchange:()=>{
+  now.pick=pick.value;for(const [part] of PARTS)if(!now.typed.has(part)){now[part]='';const field=dialog.querySelector('[data-part='+part+']');if(field)field.value='';}
+  void fillSummary(now);
+ }},!key&&option('','Оберіть урок'),pages.length>0&&h('optgroup',{label:'На дошці'},pages.map(p=>option(p.key,p.title))),
+  lessons.length>0&&h('optgroup',{label:'Прибрані з дошки'},lessons.slice().reverse().map(r=>option('a'+r.id,r.title))));
+ pick.value=key;box.append(field('Урок на дошці',pick));
+ if(failed)box.append(h('small',{role:'status',text:'Прибрані уроки не завантажилися. Закрийте підсумок і відкрийте ще раз.'}));
+ return box;
 }
 async function loadSummaryPeople(now){
  try{await readReminders();now.failed=false;}catch{now.failed=true;}
@@ -680,7 +705,7 @@ function summaryView(){
  const now=summary,input=(key,label,node)=>{node.value=now[key];node.oninput=()=>{now[key]=node.value;now.typed.add(key);};return field(label,node);};
  return [h('div',{class:'st-form st-summary'},h('strong',{text:'Підсумок для батьків'}),h('small',{text:summaryDay(now.lesson)+', '+now.lesson.time+'. Перевірте текст: частину дошка заповнює сама.'}),
   now.group&&h('div',{class:'st-chips',role:'group','aria-label':'Про кого підсумок'},now.sids.map(id=>button(data.students.get(id).name,()=>{if(id!==now.sid)startSummary(now.lesson,id,now);},'st-chip',{'aria-pressed':String(id===now.sid)}))),
-  input('name','Ім’я в повідомленні',h('input',{maxlength:80,autocomplete:'off'})),
+  input('name','Ім’я в повідомленні',h('input',{maxlength:80,autocomplete:'off'})),summaryLesson(),
   PARTS.map(([key,label,,max])=>input(key,label,key==='topic'?h('input',{maxlength:max,autocomplete:'off','data-part':key}):h('textarea',{maxlength:max,rows:2,'data-part':key}))),
   summarySend())];
 }
@@ -903,7 +928,7 @@ function style(){
 #mb-students .st-danger{border-color:#dc6262}#mb-students .st-x{width:40px;padding:0;font-size:20px}
 #mb-students .st-link{min-height:24px;padding:0;border:0;text-decoration:underline;font-size:12px;color:var(--accent)}
 #mb-students input:not([type=checkbox]){width:100%;min-width:0;min-height:40px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:inherit;font:16px/1.2 system-ui,sans-serif}
-#mb-students textarea{width:100%;min-height:60px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:inherit;font:16px/1.4 system-ui,sans-serif;resize:vertical;field-sizing:content;max-height:240px}#mb-students textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}#mb-students label textarea{color:var(--ink)}#mb-students .st-summary label input{color:var(--ink)}#mb-students .st-send{display:grid;gap:8px}
+#mb-students textarea{width:100%;min-height:60px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:inherit;font:16px/1.4 system-ui,sans-serif;resize:vertical;field-sizing:content;max-height:240px}#mb-students textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}#mb-students label textarea{color:var(--ink)}#mb-students .st-summary label input{color:var(--ink)}#mb-students .st-summary select{width:100%;min-width:0;min-height:40px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:16px/1.2 system-ui,sans-serif}#mb-students .st-summary select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}#mb-students .st-send{display:grid;gap:8px}
 #mb-students label{display:grid;gap:4px;font-size:12px;color:var(--muted)}#mb-students label input{color:var(--ink)}
 #mb-students .st-check{display:flex;align-items:center;gap:9px;min-height:40px;font-size:14px;color:inherit}#mb-students .st-check input{width:20px;height:20px;margin:0;accent-color:var(--mm-focus,var(--accent))}
 #mb-students .st-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#mb-students .st-bar .st-main{margin-left:auto}

@@ -210,6 +210,44 @@ try:
         assert {k: other.locator(f"#mb-students [data-part={k}]").input_value() for k in values} == values
         other.close()
 
+        # The lesson is put away from the board: the summary is still about it, on that board and away from it.
+        state = exchange({"action": "board-read", **owner})["body"]
+        gone = exchange({"action": "archive-put", "pages": [0], "base": state["revision"], "packed": False, **owner})
+        assert gone["status"] == 200, gone
+        away = ctx.new_page()
+        ready(away)
+        drive(away)
+        ready(page)
+        drive(page)
+        for tab in (page, away):
+            tab.click("#mb-students-open")
+            tab.locator("#mb-students .st-lesson", has_text="Андрій").last.get_by_role("button", name="✓ Підсумок").click()
+            tab.wait_for_function("document.querySelector('[data-part=well]')?.value.includes('3 з 5')&&document.querySelector('[data-part=topic]').value")
+            assert {k: tab.locator(f"#mb-students [data-part={k}]").input_value() for k in values} == values
+            pick = tab.locator("#mb-students [data-lesson] select")
+            assert pick.evaluate("e=>[...e.querySelectorAll('optgroup')].map(g=>[g.label,...[...g.children].map(o=>o.textContent)])") == [["На дошці", "Квадрат суми"], ["Прибрані з дошки", "Різниця квадратів"]]
+            assert pick.evaluate("e=>e.selectedOptions[0].textContent") == "Різниця квадратів"
+        shot(page, "prybranyi-urok")
+
+        # Another lesson is chosen by hand: its own words come, what the teacher has written stays. And back again.
+        box.locator("[data-part=repeat]").fill("Моє")
+        pick = box.locator("[data-lesson] select")
+        pick.select_option(label="Квадрат суми")
+        page.wait_for_function("document.querySelector('[data-part=topic]').value==='Квадрат суми'&&document.querySelector('[data-part=well]').value.includes('3 з 5')")
+        assert [box.locator(f"[data-part={k}]").input_value() for k in ("well", "repeat", "homework")] == ["Домашнє: правильно 3 з 5", "Моє", ""]
+        pick.select_option(label="Різниця квадратів")
+        page.wait_for_function("document.querySelector('[data-part=topic]').value==='Різниця квадратів'&&document.querySelector('[data-part=well]').value.includes('3 з 5')")
+        assert [box.locator(f"[data-part={k}]").input_value() for k in ("well", "repeat", "homework")] == [values["well"], "Моє", values["homework"]]
+        away.close()
+
+        # Which lesson it is: old ones put away on the same day do not take the place of the one on the board.
+        found = page.evaluate("""()=>{
+          const t=n=>({_id:n,type:'text',text:'x',a:{x:0,y:0}}),board=(ids,names,closed=[])=>JSON.stringify({pi:0,pages:ids.map(n=>[t(n)]),lessonV4:{pages:names.map((title,i)=>({title,...(closed.includes(i)?{access:'closed'}:{})}))}});
+          const one=(id,n,title,after)=>({id,raw:board([n],[title]),after}),old=[one('o1',1,'Перший',[2,3,4]),one('o2',2,'Другий',[3,4])],today=one('o3',3,'Третій',[4]),rest=board([3,4],['Третій','Четвертий'],[1]);
+          const name=(...a)=>mbLessonFacts(...a).title;
+          return [name(rest,-1,{kept:old}),name(rest,0,{kept:old}),name(rest,1,{kept:old}),name(board([4],['Четвертий'],[0]),0,{kept:[...old,today]}),name(rest,0,{kept:old,past:true}),name(rest,0,{kept:old,pick:'ao1'}),name(rest,0),mbLessonFacts(board([4],['Четвертий'],[0])).key]}""")
+        assert found == ["Третій", "Третій", "Третій", "Третій", "Другий", "Перший", "Третій", ""], found
+
         # Another device, a phone: it knows that the summary has been sent, and everything fits.
         phone = context(360, 740).new_page()
         ready(phone)
