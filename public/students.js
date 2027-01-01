@@ -493,6 +493,41 @@ function cardsBox(s){
   h('summary',{text:'Картки формул: що знає, а що плутає'}),h('div',{class:'st-cards-body','data-cards':s.id},cardsBody(s)));
 }
 
+/* ---------- Map of progress ---------- */
+// One page about the pupil for the teacher and the parents; progress-map.js gathers and draws it.
+let shownMap=null;
+const mapOf=()=>boards()&&window.mbProgressMap&&window.mbHomework;
+function startMap(s){view='map';shownMap={sid:s.id,map:null,error:''};render();dialog.querySelector('[data-st-body]').scrollTop=0;if(signedIn())void fillMap(shownMap);}
+async function fillMap(now){
+ const s=data.students.get(now.sid),list=people(),show=()=>{if(shownMap===now&&view==='map')render();};
+ now.map=null;now.error='';show();
+ try{
+  const held=book().lessons.filter(l=>l.held&&l.parts.some(p=>p.sid===s.id)).length;
+  const map=await window.mbProgressMap.collect({id:s.id,name:s.name,board:s.board===true,held,twins:list.some(x=>x.id!==s.id&&x.name.toLocaleLowerCase('uk')===s.name.toLocaleLowerCase('uk')),
+   groups:list.filter(g=>g.board&&activeMembers(g,today()).includes(s.id)).map(g=>({id:g.id,name:g.name}))});
+  now.map=map;
+ }catch(e){console.warn('MathBoard progress map:',e?.message);now.error='Не вдалося скласти карту. Спробуйте ще раз.';}
+ show();
+}
+function mapView(){
+ const now=shownMap,s=data.students.get(now.sid),back=button('Назад',()=>{view='people';shownMap=null;render();});
+ if(!s||s.del)return [h('p',{class:'st-empty',text:'Цього учня вже немає у списку.'}),back];
+ if(!signedIn())return [h('p',{class:'st-empty',text:'Карта складається з постійної дошки й домашніх учня. Щоб побачити її, увійдіть через Google.'}),h('div',{class:'st-row st-actions'},button('Увійти через Google',()=>withTeacher(()=>{open();openStudent=s.id;startMap(s);}),'st-main'),back)];
+ const again=()=>void fillMap(now);
+ if(!now.map)return [h('p',{class:'st-empty',role:'status',text:now.error||'Складаємо карту: '+s.name+'…'}),h('div',{class:'st-row st-actions'},now.error&&button('Спробувати ще раз',again,'st-main'),back)];
+ // A phone hands the picture to Telegram or Viber itself; elsewhere it is saved as a file.
+ const phone=matchMedia('(pointer:coarse)').matches&&!!navigator.canShare?.({files:[new File(['x'],'x.png',{type:'image/png'})]});
+ const save=button(phone?'Надіслати картинку':'Зберегти картинку',async()=>{
+  save.disabled=true;
+  try{
+   const file=await window.mbProgressMap.picture(now.map);
+   if(phone)await navigator.share({files:[file]});
+   else{const url=URL.createObjectURL(file),a=h('a',{href:url,download:file.name});a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+  }catch(e){if(e?.name!=='AbortError')await window.mbDialogs.alert('Не вдалося зберегти картинку. Спробуйте ще раз.');}finally{save.disabled=false;}
+ },'st-main',{title:'Та сама карта однією картинкою, щоб показати батькам'});
+ return [h('div',{class:'st-row st-actions'},back,save,button('Оновити',again)),window.mbProgressMap.view(h,now.map)];
+}
+
 function paintRemindTab(){
  // The tab appears once the owner of the site has connected a bot.
  const tab=dialog?.querySelector('[data-st-tab=remind]');if(tab)tab.hidden=!remind?.bot||remind.bot.problem==='missing';
@@ -734,7 +769,7 @@ function studentDetails(s,b){
  const when=h('input',{type:'date',value:today(),required:true,'aria-label':'Дата оплати'});
  const paid=alive(data,'payments').filter(x=>x.sid===s.id).sort((x,y)=>x.date<y.date?1:x.date>y.date?-1:y.t-x.t);
  return h('div',{class:'st-details'},
-  boards()&&linkRow(s),cardsOf()&&cardsBox(s),
+  boards()&&linkRow(s),!grouped&&mapOf()&&button('Карта прогресу',()=>startMap(s),'st-main st-map',{'aria-label':'Карта прогресу: '+s.name}),cardsOf()&&cardsBox(s),
   (!grouped||p.debt>0)&&h('form',{class:'st-pay',onsubmit:e=>{e.preventDefault();change(d=>put(d,'payments',{id:uid(),sid:s.id,date:when.value,amount:Number(amount.value),lid:''}));render();}},amount,when,h('button',{type:'submit',class:'st-main',text:'Записати оплату'}),payReminder(s,p.debt)),
   h('div',{class:'st-row'},h('span',{text:next?'Наступне заняття: '+dayTitle(next.date)+', '+next.time:'Занять не заплановано'}),button('+ Заняття',()=>startLesson(today(),s.id))),
   !grouped&&held&&h('div',{class:'st-row'},h('span',{text:'Останнє заняття: '+dayTitle(held.date)+', '+held.time}),summaryButton(held,'',s.id)),
@@ -830,9 +865,9 @@ function paintSync(){
 }
 function render(){
  if(!dialog?.open)return;
- for(const b of dialog.querySelectorAll('[data-st-tab]'))b.setAttribute('aria-pressed',String(b.dataset.stTab===(['people','remind'].includes(view)?view:'week')));
+ for(const b of dialog.querySelectorAll('[data-st-tab]'))b.setAttribute('aria-pressed',String(b.dataset.stTab===(['people','remind'].includes(view)?view:view==='map'?'people':'week')));
  const body=dialog.querySelector('[data-st-body]'),scroll=body.scrollTop;
- body.replaceChildren(...(view==='form'?formView():view==='summary'?summaryView():view==='people'?peopleView():view==='remind'?remindView():weekView()).flat());
+ body.replaceChildren(...(view==='form'?formView():view==='summary'?summaryView():view==='map'?mapView():view==='people'?peopleView():view==='remind'?remindView():weekView()).flat());
  if(view!=='form')body.scrollTop=scroll;paintSync();
 }
 // A background sync must not wipe what the teacher is typing.
@@ -894,6 +929,7 @@ function style(){
 #mb-students .st-remind-me>span{display:grid}#mb-students .st-remind-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px}#mb-students .st-remind-row .st-name{flex:1 1 140px}#mb-students .st-remind-row input{flex:1 1 100%}
 #mb-students .st-details{display:grid;gap:12px;padding:12px;border-top:1px solid var(--line)}#mb-students .st-details>.st-danger{justify-self:start}
 #mb-students .st-members{position:relative;z-index:1;justify-content:flex-start;pointer-events:none}#mb-students .st-members>*{pointer-events:auto;max-width:100%;text-align:left;overflow-wrap:anywhere}
+#mb-students .st-map{justify-self:start}
 #mb-students .st-group{display:grid;gap:8px}#mb-students .st-group summary{padding:9px 0;cursor:pointer;font-weight:600}#mb-students .st-group>*+*{margin-top:8px}#mb-students div.st-group>*+*{margin-top:0}
 #mb-students .st-card-box>summary{padding:9px 0;cursor:pointer;font-weight:600}
 #mb-students .st-cards-body,#mb-students .st-cards{display:grid;gap:10px}#mb-students .st-cards{padding-top:10px;border-top:1px solid var(--line)}
@@ -905,7 +941,7 @@ function style(){
 #mb-students .st-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
 #mb-students .st-history{list-style:none;margin:0;padding:0;max-height:180px;overflow:auto}#mb-students .st-history li{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line)}#mb-students .st-history .st-x{margin-left:auto;border:0}
 #mb-students .st-form{display:grid;gap:12px;width:100%;max-width:620px;margin:0 auto}#mb-students .st-form>strong{font-size:17px}#mb-students .st-empty{margin:8px 0;color:var(--muted)}
-@media(max-width:900px){#mb-students .st-week{grid-template-columns:1fr;gap:6px}}
+@media(max-width:900px){#mb-students .st-week{grid-template-columns:1fr;gap:6px}}${window.mbProgressMap?.CSS||''}
 @media(max-width:600px){#mb-students .st-head{gap:5px;padding:10px 8px}#mb-students .st-head button:not(.st-x){padding:6px 7px;font-size:13px}#mb-students .st-head .st-x{flex:none}#mb-students{width:100vw;height:100dvh;border:0;border-radius:0}#mb-students .st-stats{grid-template-columns:1fr 1fr}#mb-students .st-new .st-main{flex:1 1 100%}}
 `}));
 }

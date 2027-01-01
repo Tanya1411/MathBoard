@@ -161,19 +161,20 @@ const WARM='mb-warmup-pupils-v1',ALONE='*';
 const warmMemory=()=>{try{return JSON.parse(localStorage.getItem(WARM))||{}}catch{return {}}};
 const plainName=v=>v.trim().toLocaleLowerCase('uk');
 // The board of a group: whose answers are there, and what they say about each pupil by name.
+async function groupTopics(sid){
+ const people=await window.mbLasting.answers(sid);if(!people.length)return {names:[],of:()=>({})};
+ const saved=await window.mbLasting.work(sid),by=new Map();
+ // One pupil may be there twice, from two devices: the newest answer to an exercise counts.
+ for(const {name,answers} of people){
+  const p=by.get(plainName(name))||{name,answers:{}};by.set(plainName(name),p);
+  for(const [key,row] of Object.entries(answers))if(!p.answers[key]||p.answers[key][1]<row[1])p.answers[key]=row;
+ }
+ const topics=new Map([...by].map(([key,p])=>[key,saved?window.mbExerciseTopicsOf(saved.raw,p.answers):{}]));
+ return {names:[...by].filter(([key])=>Object.keys(topics.get(key)).length).map(([,p])=>p.name),of:name=>topics.get(plainName(name))||{}};
+}
 // Without the board the other results are still worth a warm-up, so a failure gives nothing.
 async function groupBoard(sid){
- try{
-  const people=await window.mbLasting.answers(sid);if(!people.length)return {names:[],of:()=>({})};
-  const saved=await window.mbLasting.work(sid),by=new Map();
-  // One pupil may be there twice, from two devices: the newest answer to an exercise counts.
-  for(const {name,answers} of people){
-   const p=by.get(plainName(name))||{name,answers:{}};by.set(plainName(name),p);
-   for(const [key,row] of Object.entries(answers))if(!p.answers[key]||p.answers[key][1]<row[1])p.answers[key]=row;
-  }
-  const topics=new Map([...by].map(([key,p])=>[key,saved?window.mbExerciseTopicsOf(saved.raw,p.answers):{}]));
-  return {names:[...by].filter(([key])=>Object.keys(topics.get(key)).length).map(([,p])=>p.name),of:name=>topics.get(plainName(name))||{}};
- }catch(e){console.warn('MathBoard warm-up:',e?.message);return {names:[],of:()=>({})}}
+ try{return await groupTopics(sid)}catch(e){console.warn('MathBoard warm-up:',e?.message);return {names:[],of:()=>({})}}
 }
 // The open board when it belongs to a group: made of pupils in «Учні», or simply answered by several people.
 async function groupHere(){
@@ -222,9 +223,12 @@ async function warmup(key='',alone=false,who=''){
   if(box?.open)box.close();
  }catch(e){say();fail(e)}
 }
+const rowOf=(rows,name)=>rows.find(r=>r.key===warmMemory()[name])||rows.find(r=>r.key===plainName(name));
+// For the map of progress: all results of a pupil.
+async function progress(name){const p=rowOf((await call('list')).pupils,name);return {topics:p?.topics||{},works:p?.works||[]}}
 // For the summary of a lesson: what the pupil has handed in since the last one, weak topics and homework given meanwhile.
 async function results({name,since,from,to}){
- const {pupils:rows,works}=await call('list'),p=rows.find(r=>r.key===warmMemory()[name])||rows.find(r=>r.key===name.trim().toLocaleLowerCase('uk'));
+ const {pupils:rows,works}=await call('list'),p=rowOf(rows,name);
  return {done:p?p.works.filter(w=>w.at>=since).reverse():[],weak:p?window.mbTopicTasks.warmup(p.topics).weak.map(w=>w.title):[],given:works.filter(w=>w.created>=from&&w.created<to).map(w=>w.title)};
 }
 function topicBars(topics){
@@ -344,5 +348,5 @@ const css=`
 #mb-homework .mbh-note:empty{display:none}
 #mb-homework .mbh-note{color:var(--ink);font-weight:600}
 #mb-homework :focus-visible{outline:2px solid var(--accent);outline-offset:2px}`;
-window.mbHomework={open:()=>open('works'),create,exam,warmup,grade,results,topicSelect};
+window.mbHomework={open:()=>open('works'),create,exam,warmup,grade,results,progress,groupTopics,topicSelect};
 })();

@@ -389,6 +389,11 @@ window.mbLasting=Object.freeze({
    b.pages.push(exercises.filter(o=>!here.has(o._id)));return {...saved,raw:JSON.stringify(b)};
   }catch{return saved}
  },
+ // Lessons put away from that board, for the summary for parents: what there is, and any of them whole.
+ async archived(sid){
+  const d=this.sid()===sid?auth():await openLasting(sid),ask=(action,extra)=>call(action,{room:d.room,token:d.token,...extra});
+  return {lessons:(await ask('archive-list')).lessons,read:id=>ask('archive-read',{id})};
+ },
  // Files made from this board carry the same name.
  name:()=>inWorkspace()&&session?.role==='owner'&&session.permanent&&session.label||'',
  // bring: the storage key of the personal board whose pages join this one.
