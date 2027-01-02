@@ -2657,6 +2657,9 @@ window.mbRoomReplay=Object.freeze({
 // Past lessons of a lasting board: put away to the room's archive and brought back, each in one step with the board.
 const archiveWords={'Linked pages':'Ця сторінка пов’язана з об’єктами іншої сторінки, тому прибрати її окремо не можна.','Lesson on board':'Цей урок уже є на дошці.','Lesson too large':'На дошці замало місця для цього уроку. Спершу приберіть інший.','Archive full':'Архів заповнено. Збережіть старі уроки у файл і видаліть їх з архіву.','Lesson unavailable':'Цього уроку в архіві вже немає.','Invalid room request':'Архів ще не працює на сервері. Спробуйте за кілька хвилин.'};
 async function archiveCall(action,extra={}){try{return noteStore(await call(action,{...auth(),...extra}))}catch(e){if(archiveWords[e.error])e.message=archiveWords[e.error];throw e}}
+// A lesson was held when its stages took time, the pupil wrote there or handed its homework in. An opened page alone says nothing.
+const heldLesson=(page,meta,title)=>page.some(o=>o.studentWork===true)||Array.isArray(meta.taught)&&meta.taught.some(r=>Object.values(r?.t||{}).reduce((n,v)=>n+(Number(v)||0),0)>=180)
+ ||[...handedKeys].some(k=>k.startsWith('n:'+title+'|')||k.startsWith('s:')&&meta.blocks?.some(b=>b?.stage&&k==='s:'+b.stage));
 const archivePages=raw=>{const d=JSON.parse(raw);return d.pages.map((page,i)=>({key:page[0]?._id||0,page,meta:d.lessonV4?.pages?.[i]||{}}))};
 async function archiveMove(action,extra){
  const old=session,until=Date.now()+20000;let wait=0;
@@ -2681,7 +2684,7 @@ window.mbRoomArchive=Object.freeze({
  board(){
   if(baseline===null)return null;const bytes=v=>new Blob([typeof v==='string'?v:JSON.stringify(v)]).size;
   return {used:bytes(canonical(boardNow())),limit:roomStore?.board||2*1024*1024,pages:archivePages(baseline).map(({key,page,meta},i)=>{
-   const title=meta.title||'Сторінка '+(i+1);return {key,title,size:bytes(page),closed:meta.access==='closed',waiting:!!handed?.some(h=>h.title===title||h.work===title)}})};
+   const title=meta.title||'Сторінка '+(i+1);return {key,title,size:bytes(page)+bytes(meta),closed:meta.access==='closed',waiting:!!handed?.some(h=>h.title===title||h.work===title),held:heldLesson(page,meta,title)}})};
  },
  list:async()=>(await archiveCall('archive-list')).lessons,
  read:id=>archiveCall('archive-read',{id}),
@@ -2908,11 +2911,38 @@ async function reopenOwn(){
 function writingStopped(){return conflicted&&session?.role!=='owner'}
 // What the server said when the board had no room for new writing; empty again after the next successful save.
 let stoppedBox=null,stoppedHidden='',boardFull='';
+// A lasting board says ahead of time that its room is running out. At the first level it speaks when the board opens or gets new pages,
+// not in the middle of writing. A hidden message stays away until the next level, or until the board has had room again.
+const spaceKey='mb-board-space-v1',spaceLevels=[.8,.95];
+let spaceOf=null;
+const hiddenSpace=()=>{try{const v=JSON.parse(localStorage.getItem(spaceKey));return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch{return {}}};
+function hideSpace(level){try{const v=hiddenSpace();delete v[session.room];if(level)v[session.room]=level;localStorage.setItem(spaceKey,JSON.stringify(Object.fromEntries(Object.entries(v).slice(-200))))}catch{/* It will be said once more. */}}
+function spaceEnding(){
+ if(baseline===null||session?.role!=='owner'||!session.permanent||stopped||conflicted||!inWorkspace()||!window.mbLessonArchive?.available())return 0;
+ const room=session.room,was=spaceOf?.room===room?spaceOf:null;
+ if(was?.raw!==baseline){
+  const part=new Blob([baseline]).size/(roomStore?.board||2*1024*1024),level=spaceLevels.filter(x=>part>=x).length;
+  // A lesson adds more than a hundredth of the board at once, a line never does.
+  spaceOf={room,raw:baseline,part,due:!was||level!==1||part-was.part>.01?level:Math.min(was.due,level)};
+  if((hiddenSpace()[room]||0)>level)hideSpace(level);
+ }
+ return spaceOf.due>(hiddenSpace()[room]||0)?spaceOf.due:0;
+}
+// Pages that would not fit are refused at once: added, they would stay on this device only.
+window.mbRoomSpace=Object.freeze({check(before,after){
+ if(!inWorkspace()||!roomStore)return;
+ // A photo is kept beside the board, which holds only its short name.
+ const size=v=>new Blob([v.replace(/"data:image\/[^"]*"/g,'"'+'x'.repeat(70)+'"')]).size,was=size(before),now=size(after),limit=roomStore.board;
+ if(now<=limit||now<=was)return;
+ const mb=n=>(n/1048576).toLocaleString('uk-UA',{maximumFractionDigits:2})+' МБ';
+ throw Object.assign(Error('На дошці вільно '+mb(Math.max(0,limit-was))+', а нові сторінки займають '+mb(now-was)+'. '+(window.mbLessonArchive?.available()?'Спершу приберіть пройдені уроки.':'Додайте менше сторінок.')),{space:true});
+}});
 function paintStopped(){
  // Without a session this tab is only a local copy, though it looks like the shared board.
- const lost=stopped&&!session&&!joiningLasting,kind=lost?'lost':conflicted&&!stopped&&inWorkspace()?'differs':boardFull&&!stopped&&inWorkspace()?'full':onceEnding()?'ending':'';
+ const lost=stopped&&!session&&!joiningLasting,kind=lost?'lost':conflicted&&!stopped&&inWorkspace()?'differs':boardFull&&!stopped&&inWorkspace()?'full':onceEnding()?'ending':spaceEnding()?'space':'';
  if(stoppedHidden!==kind)stoppedHidden='';
  if(stoppedBox?.dataset.kind!==kind){stoppedBox?.remove();stoppedBox=null}
+ if(kind==='space'&&stoppedBox&&stoppedBox.mbRaw!==baseline){stoppedBox.mbRaw=baseline;stoppedBox.firstChild.textContent=window.mbLessonArchive.ending()}
  if(!kind||stoppedBox||stoppedHidden)return;
  const mine=lost?ownLasting():null,owner=session?.role==='owner',make=(tag,text)=>{const el=document.createElement(tag);if(text)el.textContent=text;return el};
  stoppedBox=make('section');stoppedBox.id='mb-room-stopped';stoppedBox.dataset.kind=kind;stoppedBox.setAttribute('role','alert');
@@ -2922,8 +2952,14 @@ function paintStopped(){
  if(kind==='ending')say.textContent='Ця дошка тимчасова й зникне о '+new Date(session.expires).toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit'})+'. Щоб записи лишилися у вас, збережіть копію у файл.';
  if(kind==='full'){
   say.textContent=owner?boardFull:'Дошка заповнена, тому нові записи не зберігаються. Скажіть про це вчителю.';
-  stoppedBox.append(say);if(owner&&window.mbLessonArchive?.available()){const tidy=make('button','Прибрати пройдені уроки');tidy.type='button';tidy.onclick=()=>window.mbLessonArchive.open();stoppedBox.append(tidy)}if(owner)window.mbSupport?.offer(stoppedBox,boardFull);
+  stoppedBox.append(say);if(owner&&window.mbLessonArchive?.available()){const tidy=make('button','Прибрати пройдені уроки');tidy.type='button';tidy.onclick=()=>window.mbLessonArchive.open({past:true});stoppedBox.append(tidy)}if(owner)window.mbSupport?.offer(stoppedBox,boardFull);
   document.getElementById('wrap').append(stoppedBox);return;
+ }
+ if(kind==='space'){
+  const row=make('div'),tidy=make('button','Прибрати пройдені уроки'),hide=make('button','Сховати');
+  stoppedBox.setAttribute('role','status');stoppedBox.mbRaw=baseline;say.textContent=window.mbLessonArchive.ending();tidy.type=hide.type='button';tidy.dataset.update='';hide.dataset.hide='';
+  tidy.onclick=()=>window.mbLessonArchive.open({past:true});hide.onclick=()=>{hideSpace(spaceOf.due);paintStopped()};
+  row.append(tidy,hide);stoppedBox.append(say,row);document.getElementById('wrap').append(stoppedBox);return;
  }
  const update=make('button',lost?'Повернутися на дошку':owner?'Відкрити спільну дошку':'Відкрити дошку вчителя'),keep=make('button','Зберегти мою копію у файл');
  update.type=keep.type='button';update.dataset.update='';
@@ -3324,6 +3360,7 @@ function installParticipantStyle(){
  /* While the teacher shows the screen, the course of an open vote stays hidden from the pupils. */
  body:has(#mb-livekit-panel[data-starting-share],#mb-livekit-panel [data-share][aria-pressed="true"]) #mb-room-poll[data-open] :is(i,[data-tally]){visibility:hidden}
  #mb-room-stopped{position:absolute;z-index:60;top:10px;left:50%;transform:translateX(-50%);width:max-content;max-width:min(560px,calc(100% - 20px));box-sizing:border-box;padding:12px 14px;background:var(--panel,#fff);color:var(--ink,#151525);border:1px solid var(--line,#8f98a4);border-left:4px solid #efc336;border-radius:11px;box-shadow:0 6px 22px #070a1c55;font:600 15px/1.4 system-ui}
+ body:is(.lesson-presenting,.mb939-classroom,.mb128-student-mode) #mb-room-stopped[data-kind=space],body:has(#mb-livekit-panel[data-starting-share],#mb-livekit-panel [data-share][aria-pressed="true"]) #mb-room-stopped[data-kind=space]{display:none}
  #mb-room-stopped p{margin:0 0 10px}#mb-room-stopped div{display:flex;flex-wrap:wrap;gap:8px}
  #mb-room-stopped button{min-height:42px;padding:8px 13px;border:1px solid var(--line,#8f98a4);border-radius:9px;background:transparent;color:inherit;font:inherit;cursor:pointer}
  #mb-room-stopped [data-update]{background:var(--mm-fill,#654db5);border-color:var(--mm-fill,#654db5);color:#fff}#mb-room-stopped button:disabled{opacity:.6}#mb-room-stopped [hidden]{display:none}

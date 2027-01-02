@@ -2466,7 +2466,7 @@ cv.addEventListener('dblclick',function(e){if(tool==='formula')return;var h=hit(
    if(way==='update'){const n=window.mb336Packages.updateLesson(raw);msg.textContent='Завдання оновлено, сторінок: '+n+'. Повернути попередні: Ctrl+Z або «Скасувати».';window.mbRoomTouch?.();return}
    if(way==='append')msg.textContent='Додано сторінок: '+window.mb336Packages.appendLesson(raw)+'.';
    else if(mbLoadLesson(raw,true)){window.mbBoardPages?.showFirst();msg.textContent='Урок відкрито'}
-  }catch(e){if(ticket===mb617LessonRead)mbFileError(e instanceof SyntaxError?'Файл JSON пошкоджений або має інший формат.':'Не вдалося відкрити файл. '+e.message)}
+  }catch(e){if(ticket!==mb617LessonRead)return;if(e.space&&window.mbLessonArchive?.available()){void window.mbLessonArchive.refused(e.message);return}mbFileError(e instanceof SyntaxError?'Файл JSON пошкоджений або має інший формат.':'Не вдалося відкрити файл. '+e.message)}
  }
 (function(){
  var $=function(i){return document.getElementById(i)},wr=wrap;
@@ -5250,7 +5250,7 @@ function appendLesson(raw,intoEmpty=false){
  const merged=JSON.stringify(base);
  if(!mbOnlineBoard&&size336(merged)>15*1024*1024)throw Error('Разом урок перевищує 15 МіБ.');
  const kept=full();
- try{restore(merged);commitHist()}catch(e){restore(kept);throw e}
+ try{const was=mbOnlineBoard?full(true):'';restore(merged);if(mbOnlineBoard)window.mbRoomSpace?.check(was,full(true));commitHist()}catch(e){restore(kept);throw e}
  window.mathboardRefreshPageStrip?.();window.mathboardRefreshInspector?.();window.dispatchEvent(new Event('mb-pages'));window.mbBoardPages?.showFirst();
  return extra.pages.length;
 }
@@ -5378,7 +5378,7 @@ function updateLesson(raw){
  base.pi=Math.max(0,base.pages.indexOf(here));
  const merged=JSON.stringify(base),kept=full();mbValidateLesson(merged);
  if(!mbOnlineBoard&&size336(merged)>15*1024*1024)throw Error('Разом урок перевищує 15 МіБ.');
- try{restore(merged);commitHist()}catch(e){restore(kept);throw e}
+ try{const was=mbOnlineBoard?full(true):'';restore(merged);if(mbOnlineBoard)window.mbRoomSpace?.check(was,full(true));commitHist()}catch(e){restore(kept);throw e}
  window.mathboardRefreshPageStrip?.();window.mathboardRefreshInspector?.();window.dispatchEvent(new Event('mb-pages'));
  return extra.pages.length;
 }
