@@ -106,7 +106,7 @@ export function lastingMatch(s,pairs){
  return true;
 }
 export const lastingRow=(s,m)=>{const p=m.role==='pending'&&s.people?.find(x=>x.id===m.person);return p?{identity:p.sub?p.email||'акаунт Google':'без Google'}:{}};
-export const lastingPeople=s=>({people:(s.people||[]).filter(p=>p.approved&&p.sub!==s.lasting.subject).map(p=>({id:p.id,name:p.name,google:!!p.sub,...(p.sid?{sid:p.sid}:{})}))});
+export const lastingPeople=(s,mayWrite)=>({people:(s.people||[]).filter(p=>p.approved&&p.sub!==s.lasting.subject).map(p=>({id:p.id,name:p.name,google:!!p.sub,canEdit:mayWrite(s,p),...(p.sid?{sid:p.sid}:{})}))});
 
 /* ---------- Inside the teacher's storage object ---------- */
 export async function lastingStorage(storage,action,d){
