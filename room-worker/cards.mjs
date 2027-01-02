@@ -31,6 +31,14 @@ export async function cardsRequest(d,teacher,inside){
  }));
  return json({rows});
 }
+// For the bot: the key of a pupil's own progress and how many cards are due today. Null when there is nothing to repeat.
+// Of several rows the one behind the personal link is meant, because the message opens the same link.
+export async function cardsToday(subject,sid,inside){
+ const list=await inside(account(subject),'cards-list',{sid});if(!list.ok)throw Error('Cards unavailable');
+ const row=(await list.json()).rows.find(r=>r.main);if(!row)return null;
+ const kept=await inside(holder(row.key),'cards-key-read');if(kept.status===404)return null;if(!kept.ok)throw Error('Cards unavailable');
+ const count=cards.daily((await kept.json()).cards).length;return count?{key:row.key,count}:null;
+}
 // Repeated on every opening, so an interrupted creation is completed by the next one.
 async function open(subject,who,inside){
  const row=await inside(account(subject),'cards-open',who);if(!row.ok)return row;

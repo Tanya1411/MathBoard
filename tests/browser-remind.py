@@ -247,6 +247,24 @@ try:
         page.locator("#mb-action-dialog").get_by_text("Залиште хоча б один").wait_for()
         page.locator("#mb-action-dialog").get_by_role("button").last.click()
 
+        # Flash cards every day: off at first, then at an hour of the teacher's choice.
+        cards = box.get_by_label("Картки щодня")
+        assert not cards.is_checked() and box.get_by_label("О котрій надсилати картки").count() == 0
+        cards.check()
+        hour = box.get_by_label("О котрій надсилати картки")
+        hour.wait_for()
+        assert hour.input_value() == "16"
+        hour.select_option("18")
+        for _ in range(40):
+            if '"daily":18' in telegram()["stored"]:
+                break
+            page.wait_for_timeout(200)
+        assert '"daily":18' in telegram()["stored"]
+        page.wait_for_timeout(1000)
+        assert hour.input_value() == "18"
+        assert "false" not in box.inner_text()
+        shot(page, "kartky-shchodnia")
+
         # Names are sent after an explicit choice and disappear with it.
         names = box.get_by_label("Писати мені імена учнів")
         names.check()
@@ -415,6 +433,7 @@ try:
         small = phone.locator("#mb-students")
         small.get_by_role("button", name="Нагадування", exact=True).click()
         small.get_by_text("✓ Підключено: 1").wait_for()
+        small.get_by_label("О котрій надсилати картки").scroll_into_view_if_needed()
         shot(phone, "telefon")
         ask("19:00", 5)
         small.get_by_role("button", name="Розклад").click()
