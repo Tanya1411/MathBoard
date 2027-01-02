@@ -6,13 +6,15 @@
 // Parents have a link of their own: it brings only the teacher's summary of a lesson. The text is passed on, never
 // stored; the server keeps the time of the last lesson that was summed up.
 // A few days after homework with mistakes the pupil gets similar tasks; until then only the kinds of tasks are kept.
+// If the teacher wants it, the bot sends a few flash cards every day to those who confuse formulas.
 import {homeworkAgain} from './homework.mjs';
 import {AGAIN_DAYS,AGAIN_HOUR,againTasks,againTitle,withGrade} from './again.mjs';
+import {cardsToday} from './cards.mjs';
 export const REMIND_ACTIONS=['remind-read','remind-set','remind-plan','remind-link','remind-unlink','remind-pay','remind-homework','remind-summary','remind-off','remind-answer','remind-moved'];
 export const remindBodyLimit=action=>action==='remind-plan'?90000:action==='remind-summary'?8000:2048;
 const MINUTE=60000,HOUR=60*MINUTE,LEADS=[1440,180,60,15];
 const MAX_LINKS=300,MAX_CHATS=40,MAX_LESSONS=1500,MAX_TEACHERS=30,HOURLY=300,BATCH=40;
-const MAX_MOVES=100,HOURLY_ASKS=10,MAX_WAITING=300,MAX_TRIES=5,MOVE_DAYS=14,AGAIN_BATCH=10,FIRST_START=8*60,LAST_START=21*60,START_STEP=30;
+const MAX_MOVES=100,HOURLY_ASKS=10,MAX_WAITING=300,MAX_TRIES=5,MOVE_DAYS=14,AGAIN_BATCH=10,CARDS_BATCH=20,FIRST_START=8*60,LAST_START=21*60,START_STEP=30;
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 const err=(message,status=400)=>json({error:message},status);
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
@@ -95,8 +97,8 @@ export async function remindRequest(d,env,teacher,hookURL){
  const home=account(teacher);
  if(action==='remind-off')return await remindWipe(env,teacher)?json({off:true}):err('Reminders not removed',503);
  if(action==='remind-set'){
-  if(!Array.isArray(d.leads)||!d.leads.length||!d.leads.every(x=>LEADS.includes(x))||typeof d.names!=='boolean'||[d.moves,d.again].some(x=>x!==undefined&&typeof x!=='boolean'))return err('Invalid settings');
-  return inside(env,home,action,{subject:teacher,leads:LEADS.filter(x=>d.leads.includes(x)),names:d.names,moves:d.moves,again:d.again});
+  if(!Array.isArray(d.leads)||!d.leads.length||!d.leads.every(x=>LEADS.includes(x))||typeof d.names!=='boolean'||[d.moves,d.again].some(x=>x!==undefined&&typeof x!=='boolean')||d.daily!==undefined&&d.daily!==0&&!whole(d.daily,7,21))return err('Invalid settings');
+  return inside(env,home,action,{subject:teacher,leads:LEADS.filter(x=>d.leads.includes(x)),names:d.names,moves:d.moves,again:d.again,daily:d.daily});
  }
  if(action==='remind-plan'){const plan=cleanPlan(d);return plan?inside(env,home,action,{subject:teacher,...plan}):err('Invalid plan')}
  if(action==='remind-answer')return validMove(d.id)&&typeof d.yes==='boolean'?answerMove(env,teacher,d.id,d.yes):err('Invalid answer');
@@ -352,7 +354,8 @@ const emptyPlan={zone:'Europe/Kyiv',mark:'',sids:[],lessons:[],names:{}};
 function nextFire(state,plan){let next=0;for(const [,at] of plan.lessons)for(const lead of state.leads){const t=(at-lead)*MINUTE;if(t>state.cursor&&(!next||t<next))next=t}return next}
 // Messages that Telegram has not taken yet are tried again, whatever the teacher changes meanwhile.
 async function schedule(storage,state,plan,retry=MINUTE){
- const next=nextFire(state,plan),soon=(await storage.get('remind-out'))?.length?Date.now()+retry:0,again=(await storage.get('remind-again')||[]).map(x=>x.at);
+ const next=nextFire(state,plan),soon=(await storage.get('remind-out'))?.length?Date.now()+retry:0,again=[...await storage.get('remind-again')||[],...await storage.get('remind-cards')||[]].map(x=>x.at);
+ if(state.daily)again.push(state.dailyAt);
  const at=Math.min(next||Infinity,soon||Infinity,...again);
  if(at<Infinity)await storage.setAlarm(at);else await storage.deleteAlarm();
 }
@@ -373,9 +376,9 @@ export async function remindStorage(storage,action,d){
  // The teacher's own object.
  const now=Date.now(),state=await storage.get('remind'),key=keyOf(d);
  if(action==='remind-read'){
-  if(!state)return json({active:false,leads:fresh('').leads,names:false,moves:true,again:true,me:false,links:{},parents:{},requests:[],mark:''});
+  if(!state)return json({active:false,leads:fresh('').leads,names:false,moves:true,again:true,daily:0,me:false,links:{},parents:{},requests:[],mark:''});
   const plan=await storage.get('remind-plan')||emptyPlan,me=await storage.get('me');
-  return json({active:true,leads:state.leads,names:state.names,moves:state.moves!==false,again:state.again!==false,requests:await readMoves(storage,now),me:!!me?.chats.length,links:Object.fromEntries([...await links(storage)].map(([sid,l])=>[sid,l.chats.length])),parents:Object.fromEntries([...await links(storage,'parent:')].map(([sid,l])=>[sid,{n:l.chats.length,told:l.told||0}])),mark:plan.mark});
+  return json({active:true,leads:state.leads,names:state.names,moves:state.moves!==false,again:state.again!==false,daily:state.daily||0,requests:await readMoves(storage,now),me:!!me?.chats.length,links:Object.fromEntries([...await links(storage)].map(([sid,l])=>[sid,l.chats.length])),parents:Object.fromEntries([...await links(storage,'parent:')].map(([sid,l])=>[sid,{n:l.chats.length,told:l.told||0}])),mark:plan.mark});
  }
  if(['remind-lessons','remind-move-ask','remind-move-answer','remind-moved'].includes(action))return moveStorage(storage,action,d,now);
  if(action==='remind-again')return againStore(storage,state,d,now);
@@ -383,6 +386,8 @@ export async function remindStorage(storage,action,d){
  if(action==='remind-set'){
   const next={...state||fresh(d.subject),leads:d.leads,names:d.names,...(d.moves===undefined?{}:{moves:d.moves}),...(d.again===undefined?{}:{again:d.again})},plan=await storage.get('remind-plan')||emptyPlan;
   if(!d.names)plan.names={};
+  // Zero means off. An unchanged hour keeps its moment, which the alarm may be just about to handle.
+  if(d.daily!==undefined&&d.daily!==(state?.daily||0)){next.daily=d.daily;next.dailyAt=nextAt(now,plan.zone,d.daily);if(!d.daily)await storage.delete('remind-cards')}
   if(next.again===false)await storage.delete('remind-again');
   await storage.put({remind:next,'remind-plan':plan});await schedule(storage,next,plan);return json({saved:true});
  }
@@ -394,6 +399,7 @@ export async function remindStorage(storage,action,d){
   if(moves.length)await storage.put('remind-moves',moves.filter(m=>m.yes||plan.lessons.some(l=>l[1]===m.at&&plan.sids[l[0]]===m.sid&&ownerOf(plan,l)===m.gid)));
   // A new schedule never brings back moments that have passed, except those the alarm is just about to handle.
   const next={...state,cursor:Math.max(state.cursor,now-2*MINUTE)};
+  if(next.daily&&plan.zone!==(await storage.get('remind-plan'))?.zone)next.dailyAt=nextAt(now,plan.zone,next.daily);
   await storage.put({remind:next,'remind-plan':plan});await schedule(storage,next,plan);
   return json({saved:true});
  }
@@ -465,10 +471,12 @@ async function collect(storage,state,now){
 }
 /* ---------- Mistakes that come back ---------- */
 // The evening some days later, by the teacher's clock.
-function againAt(now,zone){
- const noon=Date.parse(shiftDay(local(now,zone).day,AGAIN_DAYS)+'T12:00:00Z'),l=local(noon,zone);
- return noon-(Date.parse(l.day+'T'+l.time+':00Z')-Date.parse(shiftDay(local(now,zone).day,AGAIN_DAYS)+'T'+AGAIN_HOUR+':00:00Z'));
+const againAt=(now,zone)=>momentOf(shiftDay(local(now,zone).day,AGAIN_DAYS),AGAIN_HOUR,zone);
+function momentOf(day,hour,zone){
+ const noon=Date.parse(day+'T12:00:00Z'),l=local(noon,zone);
+ return noon-(Date.parse(l.day+'T'+l.time+':00Z')-Date.parse(day+'T'+String(hour).padStart(2,'0')+':00:00Z'));
 }
+function nextAt(now,zone,hour){const day=local(now,zone).day,at=momentOf(day,hour,zone);return at>now?at:momentOf(shiftDay(day,1),hour,zone)}
 async function againStore(storage,state,d,now){
  const waiting=await storage.get('remind-again')||[],save=async list=>{await storage.put('remind-again',list);await schedule(storage,state,await storage.get('remind-plan')||emptyPlan)};
  if(!state)return json({at:0});
@@ -525,9 +533,48 @@ async function againAlarm(storage,env,lock){
   for(const chat of gone)await inside(env,chatObject(chat),'remind-chat-drop',{subject:g.subject,sid:g.sid});
  }
 }
+/* ---------- Flash cards of the day ---------- */
+// The link of a group serves many pupils, but the progress behind it is of one: groups get nothing here.
+async function cardsAlarm(storage,env,lock){
+ // As with mistakes, every attempt is counted and the next one planned before anything is sent.
+ const due=await lock(async()=>{
+  let state=await storage.get('remind'),queue=await storage.get('remind-cards')||[];const now=Date.now();if(!state?.daily)return [];
+  const plan=await storage.get('remind-plan')||emptyPlan,all=await links(storage);
+  if(state.dailyAt<=now){
+   const groups=new Set(plan.lessons.filter(l=>l[3]!==undefined).map(l=>plan.sids[l[3]]));
+   queue=[...all].filter(([sid])=>!groups.has(sid)).flatMap(([sid,l])=>l.chats.map(chat=>({sid,chat,at:now,tries:0})));
+   state={...state,dailyAt:nextAt(now,plan.zone,state.daily)};
+  }else if(!queue.some(x=>x.at<=now))return [];
+  const batch=[],keep=[];
+  for(const x of queue){
+   if(x.at>now||batch.length>=CARDS_BATCH){keep.push(x);continue}
+   if(x.tries>=MAX_TRIES||!all.get(x.sid)?.chats.includes(x.chat))continue;
+   batch.push(x);keep.push({...x,tries:x.tries+1,at:now+10*MINUTE});
+  }
+  await storage.put({remind:state,'remind-cards':keep});await schedule(storage,state,plan);
+  return batch.map(x=>({...x,subject:state.subject}));
+ });
+ if(!due.length)return;
+ const found=new Map();
+ await Promise.all([...new Set(due.map(x=>x.sid))].map(async sid=>{try{found.set(sid,await cardsToday(due[0].subject,sid,(id,action,data)=>inside(env,id,action,data)))}catch{}}));
+ const since=Math.floor(Date.now()/MINUTE),results=await Promise.all(due.map(async x=>{
+  if(!found.has(x.sid))return 'retry';const today=found.get(x.sid);if(!today)return 'nothing';
+  const n=today.count,word=n===1?'картка':n<5?'картки':'карток';
+  return send(env,x.chat,'🃏 '+n+' '+word+' на сьогодні. Спершу формули, у яких були помилки.\n'+siteOf(env)+'/kartky.html#u='+today.key+'&day='+since);
+ }));
+ const is=(x,y)=>x.sid===y.sid&&x.chat===y.chat,finished=due.filter((_,i)=>results[i]!=='retry'),gone=due.filter((_,i)=>results[i]==='gone');
+ await lock(async()=>{
+  const state=await storage.get('remind');if(!state)return;
+  for(const x of gone){const row=await storage.get('link:'+x.sid);if(row)await storage.put('link:'+x.sid,{...row,chats:row.chats.filter(c=>c!==x.chat)})}
+  const rest=(await storage.get('remind-cards')||[]).filter(x=>!finished.some(y=>is(x,y)));
+  if(rest.length)await storage.put('remind-cards',rest);else await storage.delete('remind-cards');
+  await schedule(storage,state,await storage.get('remind-plan')||emptyPlan);
+ });
+ for(const x of gone)await inside(env,chatObject(x.chat),'remind-chat-drop',{subject:x.subject,sid:x.sid});
+}
 export async function remindAlarm(storage,env,lock){
  if(!await lessonAlarm(storage,env,lock))return false;
- await againAlarm(storage,env,lock);return true;
+ await againAlarm(storage,env,lock);await cardsAlarm(storage,env,lock);return true;
 }
 // Sending happens outside of the lock, because Telegram may answer slowly.
 async function lessonAlarm(storage,env,lock){
