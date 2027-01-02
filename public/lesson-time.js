@@ -155,7 +155,7 @@ function paintDialog(){
  const all=fresh(i,list),r=all.find(x=>x.at===shown.at)||all.at(-1),on=!!live&&!!r&&r.at===live.rec.at,c=r&&compare(stagesOf(page),r);
  const others=list.flatMap((p,k)=>{const x=k===i?null:fresh(k,list).at(-1);return x?[[p.title,compare(stagesOf(p),x)]]:[]});
  const mark=JSON.stringify([page.title,all.map(x=>x.at),r?.at,on,on&&live.rec.cur,c,others]);if(mark===drawn)return;drawn=mark;
- ui.title.textContent=page.title;ui.none.hidden=!!r;ui.copy.hidden=ui.table.hidden=ui.sum.hidden=!r;ui.end.hidden=!on;ui.pick.hidden=all.length<2;ui.day.hidden=!r||all.length>1;ui.plan.hidden=!r;
+ ui.title.textContent=page.title;ui.none.hidden=!!r;ui.copy.hidden=ui.table.hidden=ui.sum.hidden=!r;ui.end.hidden=!on;ui.next.hidden=!r||on||!root.mbNextLesson;ui.pick.hidden=all.length<2;ui.day.hidden=!r||all.length>1;ui.plan.hidden=!r;
  ui.others.hidden=!others.length;ui.others.lastChild.replaceChildren(...others.map(([t,x])=>$('li',{},$('span',{textContent:t}),$('span',{textContent:x.fact+' хв'+(x.plan===null?'':', план '+x.plan)}))));
  if(!r)return;
  ui.day.textContent=when(r.at);ui.pick.replaceChildren(...all.slice().reverse().map(x=>$('option',{value:x.at,textContent:when(x.at),selected:x===r})));
@@ -172,15 +172,16 @@ function make(){
  style();
  ui={title:$('p',{className:'sub'}),day:$('p',{className:'sub'}),pick:$('select',{ariaLabel:'Дата уроку',onchange:()=>{shown.at=Number(ui.pick.value);paintDialog()}}),sum:$('p',{className:'sum'}),plan:$('p'),rows:$('tbody'),
   none:$('p',{textContent:'Час ще не записано. Він рахується сам від першого етапу, який ви відкриєте учневі.'}),
-  end:$('button',{type:'button',className:'main',textContent:'Завершити урок',onclick:()=>{if(live){shown.at=live.rec.at;count();finish(true);ui.copy.focus()}}}),
+  end:$('button',{type:'button',className:'main',textContent:'Завершити урок',onclick:()=>{if(live){shown.at=live.rec.at;count();finish(true);(ui.next.hidden?ui.copy:ui.next).focus()}}}),
   copy:$('button',{type:'button',textContent:'Скопіювати',onclick:async()=>{
    let ok=true;try{await navigator.clipboard.writeText(ui.text)}catch{ok=false}
    ui.copy.textContent=ok?'✓ Скопійовано':'Не вдалося скопіювати';setTimeout(()=>{ui.copy.textContent='Скопіювати'},2000);
   }})};
  ui.table=$('table',{},$('thead',{},$('tr',{},...['Етап','План','Факт','Різниця'].map(t=>$('th',{scope:'col',textContent:t})))),ui.rows);
+ ui.next=$('button',{type:'button',textContent:'План наступного уроку',onclick:()=>{const of=shown.key;dialog.close();root.mbNextLesson?.open(of)}});
  ui.others=$('details',{},$('summary',{textContent:'Інші уроки на дошці'}),$('ul'));
  dialog=$('dialog',{id:'mb-lesson-time'},$('header',{},$('h2',{textContent:'План і факт'}),$('button',{type:'button',textContent:'×',ariaLabel:'Закрити',onclick:()=>dialog.close()})),
-  ui.title,ui.day,ui.pick,ui.none,ui.sum,ui.plan,ui.table,$('div',{className:'foot'},ui.end,ui.copy),ui.others);
+  ui.title,ui.day,ui.pick,ui.none,ui.sum,ui.plan,ui.table,$('div',{className:'foot'},ui.end,ui.next,ui.copy),ui.others);
  dialog.setAttribute('aria-label','План і факт');dialog.addEventListener('keydown',e=>e.stopPropagation());
  document.body.append(dialog);
 }
@@ -203,6 +204,8 @@ for(const type of ['pointerdown','pointermove','wheel','keydown'])root.addEventL
 root.addEventListener('mb-pages',install);root.addEventListener('pagehide',()=>{if(live&&active)count();note()});
 setInterval(step,STEP);
 root.mbLessonTime=Object.freeze({begin,open,paint,...pure,
+ // When the lesson of a page was held last; what was opened only for a moment is no lesson.
+ last:i=>fresh(i,api.list()).filter(r=>total(r)>=SHORT).at(-1)?.end||0,
  // The state before a stage opens, and back to it when that was a mistake.
  mark:()=>({key:live?.key||0,cur:live?.rec.cur||'',old:records(api.page)}),
  undo(was){
