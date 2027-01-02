@@ -39,7 +39,7 @@ jobs:
         run: |
           set -euo pipefail
           core=$(node -e 'const s=require("node:fs").readFileSync("public/board.html","utf8"); const m=s.match(/src="\.\/(board-core-v\d+\.js)"/); if(!m) process.exit(1); console.log(m[1]);')
-          for file in "$core" room-images.js figure-sketch.js ref-cards.js textbook.js own-exercise.js find-error.js order-steps.js step-check.js flash-cards.js solid-combos.js board-video.js topic-tasks.js nmt-score.js nmt-variant.js task-check.js fraction-field.js task-panel.js board-pages.js lesson-archive.js limits.js notebook-photos.js homework.js homework-page.js rooms.js progress-map.js students.js lesson-recorder.js voice-gate.js lesson-replay.js rooms-config.js livekit-video.js realtime-peer.js direct-peer.js action-dialogs.js google-config.js google-drive.js google-workspace.js site.js sw.js; do
+          for file in "$core" room-images.js figure-sketch.js ref-cards.js textbook.js own-exercise.js find-error.js order-steps.js step-check.js flash-cards.js solid-combos.js board-video.js topic-tasks.js nmt-score.js nmt-variant.js task-check.js fraction-field.js task-panel.js board-pages.js lesson-archive.js board-check.js limits.js notebook-photos.js homework.js homework-page.js rooms.js progress-map.js students.js lesson-recorder.js voice-gate.js lesson-replay.js rooms-config.js livekit-video.js realtime-peer.js direct-peer.js action-dialogs.js google-config.js google-drive.js google-workspace.js site.js sw.js; do
             node --check "public/$file"
           done
       - run: node --check room-worker/worker.mjs
@@ -162,6 +162,7 @@ jobs:
           tests/browser-lesson-stages.py
           tests/browser-hand-in.py
           tests/browser-lesson-archive.py
+          tests/browser-board-check.py
           tests/browser-same-board.py
           tests/browser-nmt.py
           tests/browser-demo-ruler.py
