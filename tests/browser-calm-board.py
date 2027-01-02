@@ -133,6 +133,8 @@ try:
         assert page.locator("#mb19-quick-dock [aria-label='Лазерна указка'],#mb19-quick-dock [data-dtool=laser]").first.is_visible() and not curtain.is_visible()
         more.click()
         assert curtain.is_visible()
+        # The stamps come first: they are used the most.
+        assert page.evaluate("[...document.querySelectorAll('#mb19-quick-dock button')].find(b=>b.checkVisibility()).getAttribute('aria-label')") == "Штампи"
         page.evaluate("window.onbeforeunload=null")
         ready(page, page.reload)
         assert curtain.is_visible()
