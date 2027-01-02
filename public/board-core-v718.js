@@ -15383,7 +15383,7 @@ window.mb311RoomBoard={
  lockPositions(ids){const set=new Set(ids),r=cv.getBoundingClientRect(),out=[];if(!W||!H)return out;for(const it of items){if(!set.has(it._id)||layerHidden(it))continue;try{const b=bbox(it);if(!b||!b.every(Number.isFinite))continue;const q=worldToScreen({x:b[2],y:b[1]});const x=q.x*r.width/W,y=q.y*r.height/H;if(x>=0&&y>=0&&x<r.width&&y<r.height)out.push({id:it._id,x:Math.min(x,r.width-20),y:Math.max(0,y-22)})}catch{}}return out},
  cursorView(){const r=cv.getBoundingClientRect();return {page:pi,left:r.left,top:r.top,width:r.width,height:r.height}},
  cursorProject(p){const r=cv.getBoundingClientRect();if(!W||!H||p.page!==pi)return null;const q=worldToScreen(p);return {x:q.x*r.width/W,y:q.y*r.height/H}},
- idle(){return !window.mb645Drag?.active?.()&&!geoConstructionState&&!LK&&!odrag&&!cur&&!drag&&!panDrag&&!idrag&&!rdrag&&!edrag&&!cdrag&&!pdrag&&!kdrag&&!fdrag&&!adrag&&!tp&&!mbRecoveryBlocked&&!mb67Conflict&&!document.querySelector('dialog[open]:not(#mb310-rooms):not(#mb-replay):not(#mb-steps):not(#mb-own-exercise):not(#mb-archive):not(#mb-lesson-time):not(#mb-check), [contenteditable="true"]:focus')&&!document.activeElement?.matches(':is(input,textarea,select):not(#mb-replay *):not(#mb-steps *):not(#mb-own-exercise *):not(#mb-archive *):not(#mb-lesson-time *)')&&!document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom')},
+ idle(){return !window.mb645Drag?.active?.()&&!geoConstructionState&&!LK&&!odrag&&!cur&&!drag&&!panDrag&&!idrag&&!rdrag&&!edrag&&!cdrag&&!pdrag&&!kdrag&&!fdrag&&!adrag&&!tp&&!mbRecoveryBlocked&&!mb67Conflict&&!document.querySelector('dialog[open]:not(#mb310-rooms):not(#mb-replay):not(#mb-steps):not(#mb-own-exercise):not(#mb-archive):not(#mb-lesson-time):not(#mb-check):not(#mb-next-lesson), [contenteditable="true"]:focus')&&!document.activeElement?.matches(':is(input,textarea,select):not(#mb-replay *):not(#mb-steps *):not(#mb-own-exercise *):not(#mb-archive *):not(#mb-lesson-time *):not(#mb-next-lesson *)')&&!document.body.matches('.mb128-student-mode,.lesson-presenting,.mb939-classroom')},
  read(){return full()},
  pageClosed(i=pi){return mbPageClosed(i)},
  // Writing on this page that a pupil's eraser leaves alone.
@@ -15592,17 +15592,25 @@ window.mbBoardPages={
   this.changed();msg.textContent=stage?'Етап «'+stage.name+'» закрито. Учень побачить його, коли ви відкриєте.':'Учень цього не бачить. Коли буде потрібно, натисніть «Показати учневі».';return true;
  },
  // Puts objects of this page into an open stage that pupils see: a new one, or `stage` when it is there already.
- // Answers hidden from pupils stay hidden and belong to the stage from now on.
- gatherOpen(list,name,stage){
+ // Answers hidden from pupils stay hidden and belong to the stage from now on. `first`: the lesson begins with the new stage, planned for these minutes.
+ gatherOpen(list,name,stage,first=0){
   if(!this.owner())return false;
   commitText();clearTimeout(htm);commitHist();mbBoardV3.ensureLessonPages();
   const set=items.filter(o=>list.includes(o)),key=stage||mbGroupId();if(!set.length||!set.some(o=>!o.teacherOnly||mbIsStage(o.teacherOnly)))return false;
   for(const o of set){if(o.teacherOnly&&mbIsStage(o.teacherOnly))delete o.teacherOnly;o.lessonStage=key}
-  const m=mbPageMeta();if(!stage)m.blocks=[...this.blocks(pi,m).map(mbPlainBlock),{name,x:0,y:0,w:1,h:1,stage:key}];m.blocks=this.blocks(pi,m).map(mbPlainBlock);
+  const m=mbPageMeta();if(!stage){const old=this.blocks(pi,m).map(mbPlainBlock),made={name,x:0,y:0,w:1,h:1,stage:key,...(first?{minutes:first}:{})};m.blocks=first?[made,...old]:[...old,made]}m.blocks=this.blocks(pi,m).map(mbPlainBlock);
   // Pupils work with it from now on, so on a shared board undo must not take it away.
   if(mbOnlineBoard){mbForgetSteps();mbBoardV3.persistLessonMeta()}else{redo=[];commitHist()}
   sel=null;v917Group?.clear();this.changed();return true;
  },
+ // Brings the empty place below all work to the screen.
+ showBelow(){
+  if(mb619PointerBusy())return false;
+  const all=items.flatMap(o=>{let b;try{b=bbox(o)}catch{}return b&&b.every(Number.isFinite)?[b]:[]});if(!all.length)return true;
+  const left=Math.min(...all.map(b=>b[0])),low=Math.max(...all.map(b=>b[3]));return mb619ApplyView({z:1,x:20-left,y:-low-60});
+ },
+ // Ready tasks of this page that stand in no stage.
+ looseTasks(){return items.filter(o=>o.mbTask&&!o.lessonStage)},
  closeStage(block){return this.hide(items.filter(o=>o.lessonStage===block.stage),block)},
  // Opens a stage to pupils and brings it to the screen, theirs too, unless all of it is already there.
  openStage(block){
@@ -15848,10 +15856,13 @@ window.mbBoardPages={
    done:[...u.set].some(o=>!o.teacherOnly&&(o.studentWork===true||MB_INK.has(o.type)||b.stage&&!o.lessonStage)||!!mbAnswerOf(o)?.given(o))}));
  }
  const api=window.mbBoardPages,good=b=>typeof b?.name==='string'&&[b.x,b.y,b.w,b.h].every(Number.isFinite);
- // [{name, spare, units:[{id, n, name, done}]}] of the open page; `spare` stages are not expected to be finished.
- api.unfinished=function(){
-  if(!this.owner())return [];
-  return this.blocks(pi,mbPageMeta()||{}).filter(b=>good(b)&&!HOME.test(b.name)&&!TEACHING.test(b.name)).map(b=>({name:b.name,key:b.stage||b.name,spare:SPARE.test(b.name),units:unitsOf(b)})).filter(g=>g.units.length).map(g=>{for(const u of g.units)u.group=g;return g});
+ // [{name, spare, closed, units:[{id, n, name, done}]}] of a page, the open one by itself; `spare` stages are not expected to be finished.
+ api.unfinished=function(at=pi){
+  // Only reading, so an open window, where owner() says no, is no obstacle.
+  if(window.mbPupil||!pages[at])return [];
+  // Places are measured on the open page only, so another one takes its seat for the moment of reading.
+  if(at!==pi){const was=[pi,items];try{pi=at;items=pages[at];return this.unfinished()}finally{[pi,items]=was}}
+  return this.blocks(pi,mbPageMeta()||{}).filter(b=>good(b)&&!HOME.test(b.name)&&!TEACHING.test(b.name)).map(b=>({name:b.name,key:b.stage||b.name,spare:SPARE.test(b.name),closed:!!b.closed,units:unitsOf(b)})).filter(g=>g.units.length).map(g=>{for(const u of g.units)u.group=g;return g});
  };
  // Takes lines out of a text, with the looks of their letters. Empty lines stay in their place, so nothing under them moves.
  const clearLines=(o,from,to)=>{
