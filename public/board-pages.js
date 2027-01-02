@@ -324,6 +324,8 @@ function toggleCarry(){
  if(carry){closeCarry();return}
  closeMenu();carry=$('section',{id:'mb-carry'});carry.dataset.page=api.page;carry.setAttribute('aria-label','Невиконане в домашнє');wrap.append(carry);paintCarryList();carry.querySelector('.main')?.focus({preventScroll:true});
 }
+// For the plan of the next lesson: the same list, opened from there.
+window.mbCarryOpen=()=>{if(!carry)toggleCarry()};
 const examples=n=>n+(n%10===1&&n%100!==11?' приклад':n%10>1&&n%10<5&&(n%100<12||n%100>14)?' приклади':' прикладів');
 function paintCarryList(){
  if(!carry)return;if(carry.dataset.page!==String(api.page)||!api.owner()){closeCarry();return}
@@ -750,6 +752,11 @@ window.mbLessonFacts=(raw,page=-1,{kept=[],past=false,pick=''}={})=>{
 };
 // room-worker/handed.mjs has the same rule and the same keys.
 const workKey=(title,block)=>block?.stage?'s:'+block.stage:'n:'+title+'|'+(block?.name||'');
+// Every homework on the board in the order of pages, [{key, page, title, name, stage, closed}]; a page closed to pupils hides its homework.
+window.mbHomeworkGiven=()=>api.list().flatMap((p,page)=>{
+ const row=(name,block)=>({key:workKey(p.title,block),page,title:p.title,name,stage:block?.stage||block?.name||'',closed:p.closed||!!block?.closed}),list=p.blocks.filter(b=>b&&typeof b.name==='string'&&isHomework(b.name)).map(b=>row(b.name,b));
+ return list.length||!isHomework(p.title)||!p.objects?list:[row(p.title)];
+});
 // The objects of a page by homework, [{key, objects}]; what is not homework has an empty key.
 window.mbHomeworkParts=(page,meta)=>{
  const title=meta?.title||'',parts=new Map([['',[]]]),blocks=(meta?.blocks||[]).filter(b=>b&&typeof b.name==='string'&&isHomework(b.name));
