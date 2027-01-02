@@ -2694,6 +2694,48 @@ window.mbRoomArchive=Object.freeze({
  }),
  async restore(id){const d=await archiveMove('archive-restore',()=>({id}));if(d&&revision===d.revision)bridge().goPage(d.page)}
 });
+// «Перевірка перед уроком» (board-check.js): what is true right now. The server is asked anew, so an old «Збережено» cannot mislead.
+async function readyFacts(){
+ const facts={signedUntil:teacherActive()?teacherLoginSession.expires:0,drive:!!window.mbSharedDrive?.ready?.(),board:'',saved:false,pupils:[]},old=session;
+ if(!inWorkspace()||stopped){
+  facts.board=!new URLSearchParams(location.search).has('mbOnlineRoom')?'personal':'lost';
+  facts.back=facts.board==='lost'&&(!!ownLasting()||!onceEnd());return facts;
+ }
+ Object.assign(facts,{name:session.label||'',lasting:!!session.permanent,until:session.permanent?0:session.expires});
+ if(conflicted)return {...facts,board:'differs'};
+ const left=()=>session!==old||!inWorkspace()||stopped;
+ let d;
+ try{
+  if(navigator.onLine===false)throw Error('offline');
+  d=await call('status',auth());
+  // Saved means that the server holds the version on this screen.
+  for(const until=Date.now()+6000;!left()&&!conflicted;){
+   if(baseline!==null&&canonical(boardNow())===baseline){
+    const known=revision,seen=await call('board-read',{...auth(),known,packed:true});
+    if(seen.revision===known&&baseline!==null&&canonical(boardNow())===baseline){facts.saved=true;break}
+   }
+   if(boardFull||Date.now()>until)break;
+   requestSync();await new Promise(r=>setTimeout(r,300));
+  }
+ }catch(e){
+  if(left())return readyFacts();
+  // A board that is gone is noticed by the usual exchange, which then says so.
+  requestSync();return {...facts,board:e.code===403||e.code===410?'refused':'offline'};
+ }
+ if(left())return readyFacts();
+ if(conflicted)return {...facts,board:'differs'};
+ const people=new Map(),demo=d.mode==='demo';
+ for(const m of d.members||[])if(m.role!=='owner'){
+  const id=seatOwner(m),p=people.get(id)||{name:m.alias||m.label,online:false,write:false,waiting:false};
+  p.online||=m.online;p.write||=m.canEdit===true;p.waiting||=m.role==='pending';people.set(id,p);
+ }
+ for(const p of d.people||[])if(!people.has(p.id))people.set(p.id,{name:p.name,online:false,write:p.canEdit??!demo,waiting:false});
+ return {...facts,board:'on',full:boardFull,demo,pupils:[...people.values()]};
+}
+window.mbRoomReady=Object.freeze({
+ available:()=>!sharedCopyMode()&&(inWorkspace()?session.role==='owner':!new URLSearchParams(location.search).has('mbOnlineRoom')?!session||session.role==='owner':teacherCutOff()),
+ facts:readyFacts,back:returnToOwn,update:reloadServer,write:()=>chooseLessonMode('practice'),access:()=>open('access')
+});
 function heldByTeacher(){return roomMode==='demo'&&!roamAllowed}
 function boardPlace(){return {page:bridge().cursorView().page,view:currentBoardView(),size:bridge().screenSize?.()}}
 // A pupil who may write turns pages and zooms freely; that is noticed by the place and not by every possible gesture.
