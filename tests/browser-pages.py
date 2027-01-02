@@ -300,7 +300,7 @@ try:
         last.scroll_into_view_if_needed()
         shot(teacher, "bahato-blokiv")
         down = teacher.evaluate("document.querySelector('#mb-page-menu .list').scrollTop")
-        assert down > 0 and teacher.evaluate(seen_all) == [True] * 5
+        assert down > 0 and teacher.evaluate(seen_all) == [True] * 6
         # A repaint with nothing new leaves the buttons alone, so a press under way is not lost.
         teacher.evaluate("()=>{window.keptRow=[...document.querySelectorAll('#mb-page-menu .go')].at(-1);window.dispatchEvent(new Event('mb-pages'))}")
         teacher.wait_for_timeout(200)
