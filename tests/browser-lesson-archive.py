@@ -164,7 +164,7 @@ def here(page):
 
 
 def write_all(pages, plan):
-    call(action="board-write", base=call(action="board-read", **owner)["revision"], raw=json.dumps({"pi": 0, "pages": pages, "lessonV4": {"title": "", "grade": "", "goal": "", "pages": plan}}), **owner)
+    call(action="board-write", base=call(action="board-read", **owner)["revision"], raw=json.dumps({"pi": 0, "pages": pages, "lessonV4": {"title": "", "grade": "", "goal": "", "pages": plan}}, ensure_ascii=False), **owner)
 
 
 try:
@@ -296,6 +296,78 @@ try:
         full.wait_for(state="detached")
         assert here(teacher) == "Тема 3"
         print("PASS a full board gets room, and the line that waited is saved", flush=True)
+        teacher.context.close()
+
+        # Ahead of time: the board says how much room is left, knows the lessons that were held, and refuses a file that would not fit.
+        room = call(action="lasting-open", teacherToken="fixture", sid="s3")
+        owner = {"room": room["room"], "token": room["token"]}
+        lesson = lambda n, per: [text(n * 100 + k + 1, 3000, 3000 + k * 60, words) for k in range(per)]
+        names = [f"Урок {n}" for n in range(1, 10)]
+        pages = [lesson(n, 28) for n in range(1, 10)]
+        for n in (0, 1, 2, 4):
+            pages[n].append({"_id": 90000 + n, "type": "pen", "pts": [{"x": 60, "y": 300}, {"x": 160, "y": 330}], "color": "#172033", "size": 3, "studentWork": True})
+        plan = [{"title": name, "notes": "", **({"access": "closed"} if n > 5 else {})} for n, name in enumerate(names)]
+        # Lesson 4 was only opened; the time of its stages says that lesson 6 was held.
+        plan[5]["blocks"] = [{"name": "Разом", "stage": "st6", "x": 0, "y": 0, "w": 900, "h": 700}]
+        plan[5]["taught"] = [{"at": 1, "end": 2, "cur": "st6", "t": {"st6": 1800}, "done": 1}]
+        write_all(pages, plan)
+        teacher = member(browser, room, room["token"], "owner", viewport={"width": 1400, "height": 850})
+        teacher.wait_for_timeout(1200)
+        assert teacher.locator("#mb-room-stopped").count() == 0
+        teacher.click("#mb18-lesson-btn")
+        assert re.search(r"Вільно \d+ %", teacher.locator("#mb-archive-open").inner_text())
+        shot(teacher, "menu")
+        teacher.keyboard.press("Escape")
+
+        def add(n, per, name):
+            extra = {"pi": 0, "pages": [lesson(n, per)], "imgs": {}, "lessonV4": {"title": "", "grade": "", "goal": "", "pages": [{"title": name, "notes": ""}]}}
+            return teacher.evaluate("raw=>{void mb54Board.openFiles([new File([raw],'urok.json',{type:'application/json'})])}", json.dumps(extra, ensure_ascii=False))
+
+        add(30, 28, "Урок 10")
+        teacher.locator("#mb-action-dialog").get_by_role("button", name="Додати в кінець").click()
+        notice = teacher.locator("#mb-room-stopped[data-kind=space]")
+        notice.wait_for()
+        assert re.search(r"вільно \d+ % \(0,\d+ МБ\), приблизно на \d урок", notice.inner_text()), notice.inner_text()
+        wait_for(lambda: len(titles()) == 10, teacher)
+        shot(teacher, "notice")
+        if SHOTS:
+            small = member(browser, room, room["token"], "owner", viewport={"width": 390, "height": 780}, has_touch=True, is_mobile=True)
+            small.locator("#mb-room-stopped[data-kind=space]").wait_for()
+            shot(small, "notice-phone")
+            small.get_by_role("button", name="Прибрати пройдені уроки").click()
+            shot(small, "past-phone")
+            small.context.close()
+        # Hidden once, it does not come back when the board is opened again.
+        notice.get_by_role("button", name="Сховати").click()
+        notice.wait_for(state="detached")
+        teacher.reload(wait_until="domcontentloaded")
+        teacher.wait_for_function("window.mb19?.selectTool&&/Збережено/.test(document.querySelector('#mb311-sync-badge')?.textContent)", timeout=20000)
+        teacher.wait_for_timeout(1000)
+        assert notice.count() == 0
+        # A file that does not fit leaves the board as it was and leads to the lessons that may leave.
+        before = teacher.evaluate("mb311RoomBoard.read()")
+        add(50, 90, "Завеликий")
+        teacher.locator("#mb-action-dialog").get_by_role("button", name="Додати в кінець").click()
+        agree(teacher, "На дошці вільно 0,", "приберіть пройдені уроки")
+        box = teacher.locator("#mb-archive[open]")
+        box.wait_for()
+        assert len(json.loads(teacher.evaluate("mb311RoomBoard.read()"))["pages"]) == len(json.loads(before)["pages"]) == 10
+        ticked = lambda: box.locator("li:has(input:checked) .mba-name").evaluate_all("list=>list.map(x=>x.firstChild.textContent)")
+        page_now = here(teacher)
+        # Not the last lesson held, not one only opened, not the page on the screen.
+        assert ticked() == [n for n in ("Урок 1", "Урок 2", "Урок 3", "Урок 5") if n != page_now], (ticked(), page_now)
+        shot(teacher, "past")
+        box.get_by_label(ticked()[0]).first.uncheck()
+        box.get_by_role("button", name="Вибрати пройдені").click()
+        gone = ticked()
+        box.get_by_role("button", name="Прибрати з дошки").click()
+        agree(teacher, "Прибрати уроки")
+        wait_for(lambda: not set(gone) & set(titles()), teacher)
+        box.get_by_role("button", name="Закрити").click()
+        add(50, 90, "Завеликий")
+        teacher.locator("#mb-action-dialog").get_by_role("button", name="Додати в кінець").click()
+        wait_for(lambda: titles()[-1] == "Завеликий", teacher)
+        print("PASS the board warns ahead of time and refuses what would not fit", flush=True)
         assert not errors, errors
         browser.close()
     print("Past lessons: OK")

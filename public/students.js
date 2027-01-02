@@ -550,9 +550,13 @@ function remindView(){
   h('div',{class:'st-row'},button('Увійти через Google',()=>withDrive(()=>{open();view='remind';render();void loadRemindView();}),'st-main'))];
  if(remindAccount!==account||!remind?.leads.length)return [h('p',{class:'st-empty',text:remindError?'Немає зв’язку із сервером.':'Завантаження…'}),remindError&&button('Спробувати ще раз',()=>{remindError='';void loadRemindView();})].filter(Boolean);
  if(!remind.bot.name)return [h('p',{class:'st-empty',text:remind.bot.problem==='invalid'?'Telegram не приймає ключ бота. Перевірте секрет TELEGRAM_BOT_TOKEN у Cloudflare.':'Telegram зараз не відповідає. Спробуйте за хвилину.'}),remindButton('Спробувати ще раз',reloadReminders)];
- const save=async change=>{const next={leads:remind.leads,names:remind.names,moves:remind.moves,again:remind.again,...change};await remindCall('set',next);await reloadReminders();};
+ const save=async change=>{const next={leads:remind.leads,names:remind.names,moves:remind.moves,again:remind.again,...(remind.daily===undefined?{}:{daily:remind.daily}),...change};await remindCall('set',next);await reloadReminders();};
  const toggle=key=>{const box=h('input',{type:'checkbox',checked:remind[key]});
   box.onchange=async()=>{box.disabled=true;try{await save({[key]:box.checked});}catch(e){box.checked=!box.checked;await remindFail(e);}finally{box.disabled=false;}};return box;};
+ // Flash cards every day: the hour is shown only when they are on.
+ const dailySet=async(box,daily,undo)=>{box.disabled=true;try{await save({daily});}catch(e){undo();await remindFail(e);}finally{box.disabled=false;}};
+ const daily=h('input',{type:'checkbox',checked:!!remind.daily,onchange:()=>void dailySet(daily,daily.checked?16:0,()=>{daily.checked=!daily.checked;})});
+ const hour=remind.daily>0&&h('select',{'aria-label':'О котрій надсилати картки',onchange:()=>void dailySet(hour,Number(hour.value),()=>{hour.value=remind.daily;})},Array.from({length:15},(_,i)=>h('option',{value:i+7,text:(i+7)+':00',selected:i+7===remind.daily})));
  const list=people();
  return [
   h('div',{class:'st-row st-remind-me'},h('span',{},h('b',{text:'Мої нагадування'}),h('small',{text:remind.me?'Telegram підключено':'Бот писатиме вам перед заняттями'})),
@@ -569,6 +573,8 @@ function remindView(){
   h('label',{class:'st-check'},toggle('moves'),h('span',{text:'Учні й батьки можуть попросити перенести заняття'})),
   h('label',{class:'st-check'},toggle('again'),h('span',{text:'Повертати помилки: через 3 дні після домашнього бот надсилає учневі 2–3 схожі задачі, у групі — кожному за його помилками'})),
   remind.again&&list.some(s=>activeMembers(s,today()).length)&&h('small',{text:'Щоб учень групи отримував задачі й після роботи на дошці групи, надішліть йому його власне посилання на бота. Ім’я на дошці має бути таке саме, як тут.'}),
+  remind.daily!==undefined&&h('div',{class:'st-row'},h('label',{class:'st-check'},daily,h('span',{text:'Картки щодня: бот надсилає учневі 5 карток, спершу формули, у яких він помиляється'})),hour),
+  hour&&h('small',{text:'Отримує кожен підключений учень, який помилявся в картках за особистим посиланням або на своїй постійній дошці. Група карток не отримує. Коли всі формули вивчено, бот мовчить.'}),
   h('label',{class:'st-check'},toggle('names'),h('span',{text:'Писати мені імена учнів (тоді їх зберігатиме й сервер дошки)'})),
   h('strong',{text:'Учні та батьки'}),
   h('small',{text:'Надішліть учневі його посилання. Він відкриє його в Telegram і натисне «Почати». Те саме посилання підходить усій групі. За посиланням для батьків приходять лише підсумки занять.'}),
@@ -583,7 +589,7 @@ function remindView(){
     remind.parents&&parentLink(s),parentsOf(s.id).n>0&&remindButton('Від’єднати батьків: '+parentsOf(s.id).n,async()=>{if(!await window.mbDialogs.confirm('Від’єднати батьків: «'+s.name+'»? Їхнє посилання теж перестане діяти.'))return;await remindCall('unlink',{sid:s.id,parent:true});await reloadReminders();},'',{'aria-label':'Від’єднати батьків: '+s.name}),field);
   })):h('p',{class:'st-empty',text:'Спершу додайте учня у вкладці «Учні та оплати».'}),
   h('div',{class:'st-row st-actions'},remindButton('Оновити',reloadReminders),remind.active&&remindButton('Вимкнути всі нагадування',async()=>{
-   if(!await window.mbDialogs.confirm('Вимкнути нагадування для вас і всіх учнів? Щоб увімкнути їх знову, доведеться надіслати нові посилання.'))return;await remindCall('off');await reloadReminders();},'st-danger'))];
+   if(!await window.mbDialogs.confirm('Вимкнути нагадування для вас і всіх учнів? Щоб увімкнути їх знову, доведеться надіслати нові посилання.'))return;await remindCall('off');await reloadReminders();},'st-danger'))].filter(Boolean);
 }
 async function loadRemindView(){
  if(signedIn()&&driveReady()){try{await readReminders();}catch(e){remindError=e?.message||'error';}}
@@ -930,7 +936,7 @@ function style(){
 #mb-students input:not([type=checkbox]){width:100%;min-width:0;min-height:40px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:inherit;font:16px/1.2 system-ui,sans-serif}
 #mb-students textarea{width:100%;min-height:60px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:inherit;font:16px/1.4 system-ui,sans-serif;resize:vertical;field-sizing:content;max-height:240px}#mb-students textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}#mb-students label textarea{color:var(--ink)}#mb-students .st-summary label input{color:var(--ink)}#mb-students .st-summary select{width:100%;min-width:0;min-height:40px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:16px/1.2 system-ui,sans-serif}#mb-students .st-summary select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}#mb-students .st-send{display:grid;gap:8px}
 #mb-students label{display:grid;gap:4px;font-size:12px;color:var(--muted)}#mb-students label input{color:var(--ink)}
-#mb-students .st-check{display:flex;align-items:center;gap:9px;min-height:40px;font-size:14px;color:inherit}#mb-students .st-check input{width:20px;height:20px;margin:0;accent-color:var(--mm-focus,var(--accent))}
+#mb-students .st-check{display:flex;align-items:center;gap:9px;min-height:40px;font-size:14px;color:inherit}#mb-students .st-check input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--mm-focus,var(--accent))}
 #mb-students .st-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#mb-students .st-bar .st-main{margin-left:auto}
 #mb-students .st-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;flex:1 0 auto}
 #mb-students .st-day{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);border-radius:10px;padding:8px;min-width:0}#mb-students .st-today{border-color:var(--accent)}
