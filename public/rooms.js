@@ -3431,6 +3431,8 @@ function nearPlace(p,page,view){
  const x=shared(p.view,view,'x','w'),y=shared(p.view,view,'y','h');
  return x*y>=.25*Math.min(p.view.w*p.view.h,view.w*view.h);
 }
+// Is any pupil on this board now? The record of time begins with them (lesson-time.js).
+window.mbRoomPupils=()=>inWorkspace()&&session.role==='owner'?places.size:0;
 function placeAway(id){
  const p=places.get(id);
  return p&&!nearPlace(p,bridge().cursorView().page,currentBoardView())?p:null;

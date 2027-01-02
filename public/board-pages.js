@@ -51,6 +51,7 @@ document.head.append($('style',{textContent:`
 #mb-stages+#wrap#wrap{margin-top:5px!important}
 html body.mb-lk-docked #mb-stages{margin-left:var(--lk-offset)}html body.mb-rm-docked #mb-stages{margin-left:var(--rm-left)}
 #mb-stages .turn{padding:3px 5px}#mb-stages .turn:disabled{opacity:.3;cursor:default}#mb-stages .turn[hidden],#mb-stages .again[hidden]{display:none}
+#mb-stages .time{margin-left:auto;font-variant-numeric:tabular-nums}#mb-stages .time[hidden]{display:none}#mb-stages .time:not([hidden])~:is(.answers,.again){margin-left:0!important}
 #mb-stages .again{box-shadow:inset 0 0 0 1px var(--accent)}#mb-stages .again{margin-left:auto}#mb-stages .answers{margin-left:auto;background:var(--mm-fill,#654db5);color:#fff}#mb-stages .answers[hidden]{display:none}#mb-stages .answers:not([hidden])~.again{margin-left:0}
 #mb-stages .list{position:relative;display:flex;gap:4px;min-width:0;overflow-x:auto;overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-x}#mb-stages .list::-webkit-scrollbar{display:none}
 #mb-stages button{flex:none;display:flex;align-items:center;gap:6px;max-width:240px;min-height:28px;box-sizing:border-box;padding:3px 11px;border:0;border-radius:7px;background:none;color:inherit;font:inherit;cursor:pointer;touch-action:pan-x;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -129,8 +130,8 @@ function paintStages(page){
  if(moving)return;
  if(naming&&naming.page!==api.page)naming=null;
  if(!tabs){
-  const list=$('div',{className:'list'}),answers=$('button',{type:'button',className:'answers',hidden:true}),again=$('button',{type:'button',className:'again',hidden:true});
-  tabs=$('div',{id:'mb-stages'},list,turnButton(list,-1),turnButton(list,1),answers,again);tabs.prepend(tabs.children[1]);
+  const list=$('div',{className:'list'}),time=$('button',{type:'button',className:'time',hidden:true}),answers=$('button',{type:'button',className:'answers',hidden:true}),again=$('button',{type:'button',className:'again',hidden:true});
+  tabs=$('div',{id:'mb-stages'},list,turnButton(list,-1),turnButton(list,1),time,answers,again);time.onclick=()=>window.mbLessonTime?.open();tabs.prepend(tabs.children[1]);
   tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Етапи уроку');wrap.before(tabs);
   again.onclick=()=>{const u=undo;undo=null;paintAgain();if(u&&u.page===api.page)u.back()};
   answers.onclick=()=>showAnswers(new Set(answers.keys));
@@ -156,7 +157,7 @@ function paintStages(page){
   b.title=what+'. Подвійне натискання змінює назву, перетягування змінює порядок';b.setAttribute('aria-label',what+': '+block.name);
  });
  if(moved)showTab(row,row.querySelector('[data-next]'));
- paintAgain();paintTurns();
+ paintAgain();window.mbLessonTime?.paint();paintTurns();
 }
 const rowOf=el=>el.querySelector('.list');
 // Arrows at both ends of the row while some names do not fit. On a phone a finger scrolls it.
@@ -247,7 +248,7 @@ function nameField(block){
 }
 function pickStage(stage){
  const block=blocksOf(api.list()[api.page]).find(b=>b.stage===stage);if(!block)return;
- if(block.closed&&api.shared)setStage(block,true);else{if(undo){undo=null;paintAgain()}showBlock(block,false);/* On a personal board nothing is opened for anybody: going to a stage is how its time begins. */if(!api.shared)window.mb169?.follow(stage)}
+ if(block.closed&&api.shared)setStage(block,true);else{if(undo){undo=null;paintAgain()}showBlock(block,false);/* On a personal board nothing is opened for anybody: going to a stage is how its time begins. */if(!api.shared){window.mb169?.follow(stage);if(window.mb169?.get().running!=null)window.mbLessonTime?.begin(stage)}}
 }
 // Pupils see nothing of a board that has lost its room, so nothing may say that they do.
 function cutOff(){
@@ -256,14 +257,14 @@ function cutOff(){
 }
 function setStage(block,open){
  if(open&&cutOff())return;
- const before=api.view(),was=lastStage.get(api.page),plan=window.mb169?.get().plan.stages,timed=plan?.[window.mb169.get().index]?.key;
+ const before=api.view(),was=lastStage.get(api.page),clock=window.mbLessonTime?.mark(),plan=window.mb169?.get().plan.stages,timed=plan?.[window.mb169.get().index]?.key;
  if(!(open?api.openStage(block):api.closeStage(block)))return;
- undo=null;
+ undo=null;if(open&&api.shared)window.mbLessonTime?.begin(block.stage);
  if(open&&api.shared){
   const after=JSON.stringify(api.view()),{stage,name}=block,find=()=>blocksOf(api.list()[api.page]).find(b=>b.stage===stage);
   undo={page:api.page,title:'Закрити знову: '+name,over:()=>find()?.closed!==false,back(){
    const now=find();if(!now||!api.closeStage(now))return;
-   lastStage.set(api.page,was);lastBlock.delete(api.page);if(timed)window.mb169.follow(timed);
+   lastStage.set(api.page,was);lastBlock.delete(api.page);if(timed)window.mb169.follow(timed);window.mbLessonTime?.undo(clock);
    // Both screens return to where they were, unless the teacher has already moved the board.
    if(JSON.stringify(api.view())===after)api.backTo(before);
    api.say('Етап «'+name+'» знову закрито.');window.mbRoomTouch?.();
@@ -345,6 +346,8 @@ function stageAt(blocks){
  if(last&&seen&&inside(last.x+last.w/2,last.y+last.h/2,seen))return last;
  return v&&stages.find(b=>inside(v.x,v.y,b))||last||(api.shared?stages.at(-1):null);
 }
+// For the record of time: the open stage in front of the teacher.
+window.mbStageNow=()=>{const page=api.list()[api.page];return page?stageAt(blocksOf(page))?.stage||'':''};
 function stepBlock(delta){
  // On a phone a step goes through the parts of what is shown, and only then to the next block. The parts are the teacher's own view, so the pupil stays with the teacher.
  if(api.stepPart(delta)){window.mbRoomSamePlace?.();return}
