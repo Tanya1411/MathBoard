@@ -51,8 +51,8 @@ document.head.append($('style',{textContent:`
 #mb-stages+#wrap#wrap{margin-top:5px!important}
 html body.mb-lk-docked #mb-stages{margin-left:var(--lk-offset)}html body.mb-rm-docked #mb-stages{margin-left:var(--rm-left)}
 #mb-stages .turn{padding:3px 5px}#mb-stages .turn:disabled{opacity:.3;cursor:default}#mb-stages .turn[hidden],#mb-stages .again[hidden]{display:none}
-#mb-stages .time{margin-left:auto;font-variant-numeric:tabular-nums}#mb-stages .time[hidden]{display:none}#mb-stages .time:not([hidden])~:is(.answers,.again){margin-left:0!important}
-#mb-stages .again{box-shadow:inset 0 0 0 1px var(--accent)}#mb-stages .again{margin-left:auto}#mb-stages .answers{margin-left:auto;background:var(--mm-fill,#654db5);color:#fff}#mb-stages .answers[hidden]{display:none}#mb-stages .answers:not([hidden])~.again{margin-left:0}
+#mb-stages .time{margin-left:auto;font-variant-numeric:tabular-nums}#mb-stages .time[hidden]{display:none}#mb-stages .time:not([hidden])~:is(.answers,.carry,.again){margin-left:0!important}
+#mb-stages .again{box-shadow:inset 0 0 0 1px var(--accent)}#mb-stages .again{margin-left:auto}#mb-stages .answers{margin-left:auto;background:var(--mm-fill,#654db5);color:#fff}#mb-stages .answers[hidden]{display:none}#mb-stages .carry{margin-left:auto;box-shadow:inset 0 0 0 1px var(--accent)}#mb-stages .carry[hidden]{display:none}#mb-stages :is(.answers,.carry):not([hidden])~:is(.carry,.again){margin-left:0}
 #mb-stages .list{position:relative;display:flex;gap:4px;min-width:0;overflow-x:auto;overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-x}#mb-stages .list::-webkit-scrollbar{display:none}
 #mb-stages button{flex:none;display:flex;align-items:center;gap:6px;max-width:240px;min-height:28px;box-sizing:border-box;padding:3px 11px;border:0;border-radius:7px;background:none;color:inherit;font:inherit;cursor:pointer;touch-action:pan-x;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #mb-stages button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#mb-stages svg{flex:none;width:15px;height:15px}
@@ -65,8 +65,8 @@ html body.mb-lk-docked #mb-stages{margin-left:var(--lk-offset)}html body.mb-rm-d
 #mb-make-stage{position:absolute;left:0;top:0;z-index:18;min-height:40px;padding:6px 14px;border:0;border-radius:10px;background:var(--mm-fill,#654db5);color:#fff;box-shadow:0 5px 18px #0003;font:700 14px system-ui,sans-serif;white-space:nowrap;cursor:pointer;touch-action:manipulation}
 #mb-page-menu .small[aria-pressed=false]{background:var(--mm-fill,#654db5);color:#fff}
 #mb-page-shut{position:absolute;z-index:16;inset:0;box-sizing:border-box;border:5px solid #7c63d1;border-radius:inherit;pointer-events:none}
-body:is(.lesson-presenting,.mb939-classroom,.mb128-student-mode) :is(#mb-page-state,#mb-page-shut,#mb-stages,#mb-page-menu,#mb-block-steps,.mb-page-lock){display:none!important}
-body:has(#mb-page-menu) :is(#mb-room-access,#mb311-sync-badge,#mb-room-places,#mb-room-participant){visibility:hidden}
+body:is(.lesson-presenting,.mb939-classroom,.mb128-student-mode) :is(#mb-page-state,#mb-page-shut,#mb-stages,#mb-page-menu,#mb-carry,#mb-block-steps,.mb-page-lock){display:none!important}
+body:has(#mb-page-menu,#mb-carry) :is(#mb-room-access,#mb311-sync-badge,#mb-room-places,#mb-room-participant){visibility:hidden}
 #mb-page-menu .go[aria-current]{border-color:var(--accent);color:var(--accent)}
 #mb-block-steps{position:absolute;z-index:18;right:6px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:6px}
 #mb-block-steps button{display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);box-shadow:0 3px 12px #0003;cursor:pointer}
@@ -79,6 +79,16 @@ body:has(#mb-page-menu) :is(#mb-room-access,#mb311-sync-badge,#mb-room-places,#m
 #mb-teacher-only .left button{left:auto;right:-2px}
 @media(pointer:coarse){#mb-teacher-only button{min-height:40px}}
 #mb-teacher-only button[hidden]{display:none}#mb-teacher-only .sign button{inset:50% auto auto calc(100% + 4px);transform:translateY(-50%);width:34px;min-height:34px;padding:0;justify-content:center}#mb-teacher-only .sign.left button{inset:50% calc(100% + 4px) auto auto}#mb-teacher-only .sign button span{display:none}
+#mb-carry{position:absolute;z-index:27;right:12px;bottom:70px;width:min(380px,calc(100% - 24px));max-height:calc(100% - 90px);display:flex;flex-direction:column;box-sizing:border-box;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);box-shadow:0 10px 30px #0004;font:14px/1.4 system-ui,sans-serif}
+#mb-carry h3{margin:0;font-size:15px}#mb-carry p{margin:4px 0 8px;color:var(--muted);font-size:13px}
+#mb-carry header{display:flex;align-items:center;justify-content:space-between;gap:8px}#mb-carry header button{display:grid;place-items:center;flex:none;width:38px;height:38px;padding:0;border:0;border-radius:9px;background:none;color:inherit;cursor:pointer}
+#mb-carry .list{flex:0 1 auto;min-height:0;overflow:auto}#mb-carry .part{display:flex;align-items:center;gap:10px;margin:0 0 8px}#mb-carry .part>span{flex:0 0 42%;font-weight:600;overflow-wrap:anywhere}
+#mb-carry .part>div{display:flex;flex:1;flex-wrap:wrap;gap:6px}#mb-carry summary{min-height:36px;display:flex;align-items:center;cursor:pointer;color:var(--muted);font-weight:600}#mb-carry summary::before{content:'▸';margin-right:6px}#mb-carry details[open] summary::before{content:'▾'}
+#mb-carry .pick{min-width:42px;min-height:38px;padding:4px 12px;border:1px solid var(--line);border-radius:9px;background:none;color:inherit;font:600 14px system-ui,sans-serif;cursor:pointer}
+#mb-carry .pick[aria-pressed=true]{border-color:transparent;background:var(--mm-fill,#654db5);color:#fff}
+#mb-carry .main{flex:none;width:100%;min-height:42px;margin-top:6px;border:0;border-radius:9px;background:var(--mm-fill,#654db5);color:#fff;font:700 14px system-ui,sans-serif;cursor:pointer}#mb-carry .main:disabled{opacity:.5;cursor:default}
+#mb-carry :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:700px){#mb-carry{right:6px;bottom:54px}}@media(max-height:480px){#mb-carry{bottom:60px;max-height:calc(100% - 66px)}}@media(max-width:480px){#mb-carry{bottom:98px;max-height:calc(100% - 110px)}}
 @media(max-width:700px){#mb-stages{margin:3px 3px 0}#mb-stages+#wrap#wrap{margin-top:3px!important}#mb-stages .list button{max-width:60vw}#mb-teacher-only button{max-width:46vw}#mb-teacher-only button span{overflow:hidden;text-overflow:ellipsis}#mb-page-menu{right:6px;bottom:54px}#mb-page-state button{padding:6px 9px;white-space:nowrap}#mb-page-state{left:8px;transform:none;gap:6px;max-width:calc(100% - 66px)}}
 @media(max-height:480px){#mb-page-menu{bottom:60px;max-height:calc(100% - 66px)}}
 @media(max-width:480px){#mb-page-menu{bottom:98px}#mb-page-state{font-size:12px}}
@@ -130,11 +140,11 @@ function paintStages(page){
  if(moving)return;
  if(naming&&naming.page!==api.page)naming=null;
  if(!tabs){
-  const list=$('div',{className:'list'}),time=$('button',{type:'button',className:'time',hidden:true}),answers=$('button',{type:'button',className:'answers',hidden:true}),again=$('button',{type:'button',className:'again',hidden:true});
-  tabs=$('div',{id:'mb-stages'},list,turnButton(list,-1),turnButton(list,1),time,answers,again);time.onclick=()=>window.mbLessonTime?.open();tabs.prepend(tabs.children[1]);
+  const list=$('div',{className:'list'}),time=$('button',{type:'button',className:'time',hidden:true}),answers=$('button',{type:'button',className:'answers',hidden:true}),carry=$('button',{type:'button',className:'carry',hidden:true}),again=$('button',{type:'button',className:'again',hidden:true});
+  tabs=$('div',{id:'mb-stages'},list,turnButton(list,-1),turnButton(list,1),time,answers,carry,again);time.onclick=()=>window.mbLessonTime?.open();tabs.prepend(tabs.children[1]);
   tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Етапи уроку');wrap.before(tabs);
   again.onclick=()=>{const u=undo;undo=null;paintAgain();if(u&&u.page===api.page)u.back()};
-  answers.onclick=()=>showAnswers(new Set(answers.keys));
+  answers.onclick=()=>showAnswers(new Set(answers.keys));carry.onclick=()=>toggleCarry();
   list.onscroll=paintTurns;new ResizeObserver(paintTurns).observe(list);
   // A mouse has only one wheel, and the row has only one way to go.
   list.addEventListener('wheel',e=>{if(e.ctrlKey||Math.abs(e.deltaX)>Math.abs(e.deltaY)||list.scrollWidth<=list.clientWidth)return;e.preventDefault();list.scrollLeft+=e.deltaMode?e.deltaY*24:e.deltaY},{passive:false});
@@ -294,6 +304,60 @@ window.mbToHomework=list=>{
 };
 // Nothing to do for answers alone or for tasks that are there already.
 window.mbToHomework.can=list=>{const old=homeStage();return list.some(o=>!o.studentWork&&(!old||o.lessonStage!==old.stage))&&list.some(o=>!o.teacherOnly||o.teacherOnly===o.lessonStage)};
+// «Не встигли»: at the end of the lesson the examples nobody has written at go to the homework together. The teacher sees the list
+// first, because an example solved aloud or in the notebook leaves no trace on the board.
+let carry=null,carrySeen={at:0,timer:0,some:false,page:-1};const chosenHome=new Map();
+const waitingHome=u=>!u.done&&!u.group.spare,goesHome=u=>chosenHome.get(u.id)??waitingHome(u);
+// The button stands in the row while the lesson is at its homework. The board repaints often, so it looks for examples at most twice a second.
+function paintCarry(block){
+ const b=tabs?.querySelector('.carry');if(!b)return;
+ const at=!!block&&isHomework(block.name);
+ if(at&&(carrySeen.page!==api.page||performance.now()-carrySeen.at>500)){
+  clearTimeout(carrySeen.timer);carrySeen={at:performance.now(),timer:0,page:api.page,some:api.unfinished().some(g=>g.units.some(waitingHome))};
+ }else if(at&&!carrySeen.timer)carrySeen.timer=setTimeout(()=>{carrySeen.timer=0;refresh()},600);
+ const hidden=!at||!carrySeen.some;
+ if(b.hidden!==hidden){b.hidden=hidden;paintTurns();const row=rowOf(tabs),tab=[...row.children].find(t=>t.dataset.stage===block?.stage);if(tab&&!hidden)requestAnimationFrame(()=>showTab(row,tab))}
+ const text=narrow.matches?'+ Решта':'Додати невиконане';if(b.textContent!==text){b.textContent=text;b.title='Перенести в домашнє приклади, до яких не дійшли на уроці';b.setAttribute('aria-label',b.title)}
+}
+function closeCarry(){if(!carry)return;carry.remove();carry=null;chosenHome.clear()}
+function toggleCarry(){
+ if(carry){closeCarry();return}
+ closeMenu();carry=$('section',{id:'mb-carry'});carry.dataset.page=api.page;carry.setAttribute('aria-label','Невиконане в домашнє');wrap.append(carry);paintCarryList();carry.querySelector('.main')?.focus({preventScroll:true});
+}
+const examples=n=>n+(n%10===1&&n%100!==11?' приклад':n%10>1&&n%10<5&&(n%100<12||n%100>14)?' приклади':' прикладів');
+function paintCarryList(){
+ if(!carry)return;if(carry.dataset.page!==String(api.page)||!api.owner()){closeCarry();return}
+ const groups=api.unfinished(),now=JSON.stringify([groups.map(g=>[g.name,g.spare,g.units.map(u=>[u.id,u.name,u.done,goesHome(u)])])]);if(carry.mbKey===now)return;carry.mbKey=now;
+ const open=carry.querySelector('details')?.open,scrolled=carry.querySelector('.list')?.scrollTop||0,focus=carry.contains(document.activeElement)?document.activeElement.dataset.id:null;
+ const shut=$('button',{type:'button',innerHTML:icon(CROSS),title:'Закрити',onclick:closeCarry});shut.setAttribute('aria-label','Закрити');
+ const row=g=>$('div',{className:'part'},$('span',{textContent:g.name}),$('div',{},...g.units.map(u=>{
+  const on=goesHome(u),b=$('button',{type:'button',className:'pick',textContent:(u.done?'✓ ':'')+(u.name||'№ '+u.n),title:u.done?'Тут уже є записи':'Записів немає'});
+  b.dataset.id=u.id;b.setAttribute('aria-pressed',String(on));b.setAttribute('aria-label',g.name+', '+(u.name||'№ '+u.n)+(u.done?', уже є записи':''));
+  b.onclick=()=>{chosenHome.set(u.id,!goesHome(u));paintCarryList()};return b;
+ })));
+ const list=$('div',{className:'list'},...groups.filter(g=>!g.spare).map(row)),spare=groups.filter(g=>g.spare);
+ if(spare.length){const more=$('details',{open:!!open},$('summary',{textContent:'Розминка й запас'}),...spare.map(row));list.append(more)}
+ const picked=groups.flatMap(g=>g.units).filter(goesHome),main=$('button',{type:'button',className:'main',disabled:!picked.length,textContent:picked.length?'Перенести '+examples(picked.length):'Оберіть приклади'});
+ main.onclick=carryHome;
+ carry.replaceChildren($('header',{},$('h3',{textContent:'Невиконане в домашнє'}),shut),
+  $('p',{textContent:groups.length?'Позначено приклади без записів. ✓ означає, що там уже писали.':'На цій сторінці немає прикладів для перенесення.'}),list,main);
+ list.scrollTop=scrolled;if(focus)[...carry.querySelectorAll('.pick')].find(b=>b.dataset.id===focus)?.focus({preventScroll:true});
+}
+function carryHome(){
+ if(cutOff())return;
+ const ids=new Set(api.unfinished().flatMap(g=>g.units).filter(goesHome).map(u=>u.id)),blocks=blocksOf(api.list()[api.page]),old=homeStage();if(!ids.size)return;
+ if(!old&&blocks.length>=MOST){api.say('На сторінці може бути до '+MOST+' блоків.');return}
+ const taken=new Set(blocks.map(b=>b.name)),base=NAMES.at(-1);let name=base;for(let n=2;taken.has(name);n++)name=base+' '+n;
+ const page=api.page,done=api.takeHome(ids,name,old?.stage);if(!done){api.say('Завершіть поточну дію та спробуйте ще раз.');return}
+ closeCarry();carrySeen.at=0;
+ // On a personal board Ctrl+Z does the same.
+ if(api.shared)undo={page,word:'Повернути в урок',title:'Повернути приклади з домашнього в урок',over:()=>false,back(){
+  if(done.back()){api.say('Приклади знову на своїх місцях.');window.mbRoomTouch?.()}else api.say('Повернути вже не можна: домашнє змінилося.');
+ }};
+ const block=blocksOf(api.list()[page]).find(b=>b.stage===done.stage);if(block)api.showBlock(block);if(block&&!done.closed)lastStage.set(page,done.stage);
+ paintAgain();
+ api.say('У домашнє перенесено: '+examples(done.count)+'.'+(done.closed?' Етап «'+(block?.name||name)+'» ще закритий: відкрийте його для учня.':''));window.mbRoomTouch?.();
+}
 // Objects just selected together become the next stage with one tap.
 function paintGather(){
  const p=api.picked();
@@ -371,7 +435,7 @@ function paintSteps(){
   b.hidden=!blocks.length&&!part;b.style.display=b.hidden?'none':'';b.disabled=!next&&!inside;
   const label=inside?(delta<0?'Попередня':'Наступна')+' частина: '+(part.at+1+delta)+' з '+part.of:word+' блок'+(next?': '+next.name:'');if(b.title!==label){b.title=label;b.setAttribute('aria-label',label)}
  }
- const now=tabs&&stageAt(blocks)?.stage;paintAnswers(now);if(pageRow&&window.mbPupil){const list=api.list();paintHandIn(homework(list),list)}
+ const now=tabs&&stageAt(blocks)?.stage;paintAnswers(now);paintCarry(blocks.find(b=>b.stage===now));if(pageRow&&window.mbPupil){const list=api.list();paintHandIn(homework(list),list)}
  if(tabs)for(const b of rowOf(tabs).children){if(b.dataset.stage===now)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')}
  menu?.querySelectorAll('.go').forEach((b,k)=>{if(k===at)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')});
 }
@@ -526,6 +590,9 @@ function paintMenu(){
    const clear=$('button',{type:'button',textContent:'Очистити роботу учня'});clear.dataset.all='';clear.dataset.clear='';
    clear.onclick=async()=>{if(await api.clearPupilWork())window.mbRoomTouch?.()};menu.append(clear);
   }
+  if(blocks.some(b=>!isHomework(b.name))){
+   const rest=$('button',{type:'button',textContent:'Невиконане в домашнє'});rest.dataset.all='';rest.dataset.carry='';rest.onclick=toggleCarry;menu.append(rest);
+  }
   if(page.objects&&window.mbLessonArchive?.available()){
    const away=$('button',{type:'button',textContent:'Прибрати пройдений урок'});away.dataset.all='';away.dataset.away='';
    away.onclick=()=>{closeMenu();void window.mbLessonArchive.putOpen()};menu.append(away);
@@ -548,10 +615,12 @@ function paintMenu(){
 }
 function toggleMenu(){
  if(menu){closeMenu();return}
- menu=$('section',{id:'mb-page-menu'});wrap.append(menu);launch.setAttribute('aria-expanded','true');paintMenu();
+ closeCarry(); menu=$('section',{id:'mb-page-menu'});wrap.append(menu);launch.setAttribute('aria-expanded','true');paintMenu();
 }
 document.addEventListener('pointerdown',e=>{if(menu&&!menu.contains(e.target)&&!launch?.contains(e.target)&&(window.mbPupil||e.target.closest?.('canvas,dialog,.bar')))closeMenu()},true);
+document.addEventListener('pointerdown',e=>{if(carry&&!carry.contains(e.target)&&e.target.closest?.('canvas,dialog,.bar'))closeCarry()},true);
 document.addEventListener('pointerdown',e=>{if(naming&&e.target.closest?.('canvas'))document.activeElement?.blur()},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&carry&&!e.defaultPrevented){closeCarry();tabs?.querySelector('.carry:not([hidden])')?.focus({preventScroll:true})}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&menu&&!e.defaultPrevented){closeMenu();launch?.focus({preventScroll:true})}});
 
 // The same row as on a personal board. There it holds the teacher's boards, here the pages of the shared one.
@@ -787,7 +856,7 @@ function paint(){
   launch.hidden=!owner&&(page.closed||!blocksOf(page).length);launch.style.display=launch.hidden?'none':'';
   if(launch.title!==label){launch.title=label;launch.setAttribute('aria-label',label)}
  }
- paintPageTabs(list);paintState(page);paintStages(page);paintCards(list);paintMenu();paintHidden();paintGather();if(launch)paintSteps();
+ paintPageTabs(list);paintState(page);paintStages(page);paintCards(list);paintMenu();paintCarryList();paintHidden();paintGather();if(launch)paintSteps();
 }
 const refresh=()=>{if(!queued)queued=requestAnimationFrame(paint)};
 window.addEventListener('mb-pages',refresh);

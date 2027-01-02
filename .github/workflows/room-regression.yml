@@ -159,7 +159,7 @@ jobs:
           tests/browser-poll.py
           tests/browser-places.py
           tests/browser-pages.py
-          tests/browser-lesson-stages.py
+          tests/browser-lesson-stages.py tests/browser-take-home.py
           tests/browser-hand-in.py
           tests/browser-lesson-archive.py
           tests/browser-lesson-time.py
