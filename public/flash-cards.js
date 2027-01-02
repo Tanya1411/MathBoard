@@ -4,7 +4,7 @@
 (function(root){
 'use strict';
 const lib=typeof module==='object'&&module.exports?require('./ref-cards.js'):root.mbRefCards;
-const MEMORY='mb-flash-cards-v1',ROUND=12,KNOWN=3;
+const MEMORY='mb-flash-cards-v1',ROUND=12,DAILY=5,KNOWN=3;
 // How many turns later a card returns: after a mistake, then after each right answer.
 const GAPS=[3,5,10,20];
 
@@ -89,8 +89,23 @@ function overview(raw){
   return out;
  })};
 }
+/* The few cards of one day, from the same records. First the formulas that had mistakes and are not known yet, the worst
+   and the longest forgotten ones before the others; then practised ones that waited longest. Nothing new is asked, and
+   without such mistakes there is nothing to send. Only one side of a formula is taken, because it gives the other away.
+   Answers since `since` belong to this very set, so a page that is opened again goes on. */
+function daily(raw,since=Infinity){
+ const got=records(raw,Infinity),formulaOf=id=>id.replace(/^r:/,''),used=new Set(),rows=[];
+ for(const card of all){
+  const r=got[card.id];if(!r||r[0]<0)continue;
+  if(r[2]>=since)used.add(formulaOf(card.id));else rows.push({card,level:r[0],at:r[2],weak:r[0]<KNOWN&&r[4]>0});
+ }
+ if(!used.size&&!rows.some(row=>row.weak))return [];
+ const out=[];rows.sort((a,b)=>b.weak-a.weak||(a.weak?a.level-b.level:0)||a.at-b.at);
+ for(const {card} of rows){const id=formulaOf(card.id);if(used.size>=DAILY)break;if(!used.has(id)){used.add(id);out.push(card)}}
+ return out;
+}
 const learned=(deck,state)=>deck.filter(card=>state.cards[card.id]?.level===KNOWN).length;
-const api={topics,decks,fresh,clean,next,answer,restart,learned,records,merge,pack,adopt,overview,ROUND};
+const api={topics,decks,fresh,clean,next,answer,restart,learned,records,merge,pack,adopt,overview,daily,ROUND};
 if(typeof module==='object'&&module.exports){module.exports=api;return}
 
 const $=(tag,props={},...children)=>{const el=Object.assign(document.createElement(tag),props);el.append(...children.filter(Boolean));return el};
@@ -149,6 +164,7 @@ const css=`
 .mbfc .mbfc-main{border-color:var(--mm-fill,var(--accent));background:var(--mm-fill,var(--accent));color:var(--on,#fff)}
 .mbfc .mbfc-end{display:grid;gap:12px}
 .mbfc .mbfc-end ul{display:grid;gap:8px;margin:0;padding:12px;border-radius:12px;background:#fff;color:#15803d;list-style:none;font:500 clamp(17px,4.8vw,22px)/1.35 Cambria,"Times New Roman",serif}
+.mbfc [hidden]{display:none!important}
 .mbfc .mbfc-link{border:0;background:none;color:var(--accent);font-weight:500}
 .mbfc :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 @keyframes mbfc-in{from{opacity:0}}
@@ -169,11 +185,13 @@ async function exchange(key,cards,leaving){
 }
 let unmount=()=>{};
 const style=()=>{if(!document.getElementById('mb-flash-cards-style'))document.head.append($('style',{id:'mb-flash-cards-style',textContent:css}))};
-function mount(place,{close,share,topic:asked,key='',unsaved=false}={}){
+function mount(place,{close,share,topic:asked,key='',unsaved=false,day=0}={}){
  unmount();style();
  // Each link has its own memory: brothers and sisters, or the teacher, may open theirs in the same browser.
  const memory=key?MEMORY+':'+key.slice(0,16):MEMORY;
  let state=fresh(),turned=false,way='direct',topic='short-multiplication',shown=0,wrong=new Map();
+ // The cards of the day from the bot are chosen once, after the progress of other devices has come.
+ let round=null,choosing=!!(key&&day);
  try{const raw=JSON.parse(localStorage.getItem(memory));state=clean(raw);if(raw?.way==='reverse')way='reverse';if(Object.hasOwn(topics,raw?.topic))topic=raw.topic}catch{}
  if(Object.hasOwn(topics,asked||''))topic=asked;
  const keep=()=>{try{localStorage.setItem(memory,JSON.stringify({...state,way,topic}))}catch{}};
@@ -199,11 +217,12 @@ function mount(place,{close,share,topic:asked,key='',unsaved=false}={}){
   try{
    const cards=await exchange(key,pack(state),leaving);
    state=adopt(state,cards);keep();tell('Ваш поступ бачить учитель.');
+   if(choosing)return startDay();
    // Until the first card is turned, the progress from another device may choose a better one.
-   if(!shown&&!turned&&view.isConnected)ask(body.contains(document.activeElement));
+   if(!round&&!shown&&!turned&&view.isConnected)ask(body.contains(document.activeElement));
   }catch(e){
-   if(e.code===404){dead=true;tell('Це посилання вже не діє: учитель не бачить поступу. Попросіть нове.')}
-   else{dirty=true;tell('Немає зв’язку. Поступ збережено тут і буде надіслано пізніше.')}
+   if(e.code===404){dead=true;tell('Це посилання вже не діє: учитель не бачить поступу. Попросіть нове.');if(choosing)leaveDay()}
+   else{dirty=true;tell('Немає зв’язку. Поступ збережено тут і буде надіслано пізніше.');if(choosing&&daily(pack(state),day).length)startDay()}
   }finally{running=false;if(dirty&&!dead&&view.isConnected)timer=setTimeout(sync,15000)}
  }
  const changed=()=>{keep();if(key){dirty=true;clearTimeout(timer);timer=setTimeout(sync,2500)}};
@@ -218,7 +237,9 @@ function mount(place,{close,share,topic:asked,key='',unsaved=false}={}){
   link.onclick=async()=>{const url=share+'#'+topic;try{await navigator.clipboard.writeText(url);said.textContent='Посилання скопійовано. Учень відкриє картки «'+topics[topic]+'» без входу на дошку.'}catch{said.textContent=url}};
   view.append(link,said);
  }
- function tally(){count.textContent='Картка '+(shown+1)+' з '+ROUND+' · добре знаю '+learned(deck(),state)+' з '+deck().length}
+ function tally(){if(round){count.textContent='Картки на сьогодні: '+(shown+1)+' з '+round.length;return}count.textContent='Картка '+(shown+1)+' з '+ROUND+' · добре знаю '+learned(deck(),state)+' з '+deck().length}
+ function startDay(){choosing=false;round=daily(pack(state),day);if(round.length)ask();else finishDay()}
+ function leaveDay(){choosing=false;round=null;subjects.hidden=ways.hidden=false;start()}
  function start(){
   shown=0;wrong=new Map();
   for(const b of ways.children)b.setAttribute('aria-pressed',String(b.dataset.way===way));
@@ -226,28 +247,37 @@ function mount(place,{close,share,topic:asked,key='',unsaved=false}={}){
   ask();
  }
  function ask(focus=false){
-  turned=false;const card=next(deck(),state);tally();
-  const side=$('button',{type:'button',className:'mbfc-card'},way==='direct'?$('span',{className:'mbfc-name',textContent:card.name}):null,formula(card.front+'=','mbfc-front'),$('small',{textContent:'Пригадайте й натисніть, щоб перевернути'}));
+  turned=false;const card=round?round[shown]:next(deck(),state);tally();
+  const side=$('button',{type:'button',className:'mbfc-card'},!card.id.startsWith('r:')?$('span',{className:'mbfc-name',textContent:card.name}):null,formula(card.front+'=','mbfc-front'),$('small',{textContent:'Пригадайте й натисніть, щоб перевернути'}));
   side.onclick=()=>turn(card);body.replaceChildren(side);if(focus)side.focus({preventScroll:true});
  }
  function turn(card){
   turned=true;
   const side=$('div',{className:'mbfc-card turned',tabIndex:-1},$('span',{className:'mbfc-name',textContent:card.name}),formula(card.front+'=','mbfc-front'),formula(card.back,'mbfc-back'));
-  const mark=right=>{state=answer(state,card.id,right);changed();if(!right)wrong.set(card.id,card);shown++;if(shown<ROUND)ask(true);else finish()};
+  const mark=right=>{state=answer(state,card.id,right);changed();if(!right)wrong.set(card.id,card);shown++;if(shown<(round?round.length:ROUND))ask(true);else if(round)finishDay();else finish()};
   const marks=$('div',{className:'mbfc-marks'},$('button',{type:'button',className:'mbfc-no',textContent:'Була помилка',onclick:()=>mark(false)}),$('button',{type:'button',className:'mbfc-yes',textContent:'Правильно',onclick:()=>mark(true)}));
   body.replaceChildren(side,marks);side.focus({preventScroll:true});
+ }
+ const mistakes=()=>wrong.size?$('ul',{},...[...wrong.values()].map(card=>$('li',{},formula(card.front+'='+card.back,'')))):null;
+ function finishDay(){
+  count.textContent='На сьогодні все';
+  const more=$('button',{type:'button',className:'mbfc-main',textContent:'Вчити далі',onclick:()=>{leaveDay();body.querySelector('button').focus({preventScroll:true})}});
+  body.replaceChildren($('div',{className:'mbfc-end'},$('p',{textContent:!shown?'Ці картки ви вже повторили.':wrong.size?'Ці формули варто повторити. Вони ще повернуться:':'Усі відповіді правильні!'}),mistakes(),more));
+  if(shown)more.focus({preventScroll:true});
  }
  function finish(){
   const done=learned(deck(),state),all=deck().length;count.textContent='Добре знаю '+done+' з '+all;
   const again=$('button',{type:'button',className:'mbfc-main',textContent:'Ще '+ROUND+' карток',onclick:()=>{start();body.querySelector('button').focus({preventScroll:true})}});
   body.replaceChildren($('div',{className:'mbfc-end'},
    $('p',{textContent:wrong.size?'Ці формули варто повторити. Вони повертатимуться частіше:':'Усі відповіді правильні!'}),
-   wrong.size?$('ul',{},...[...wrong.values()].map(card=>$('li',{},formula(card.front+'='+card.back,'')))):null,
+   mistakes(),
    again,close?$('button',{type:'button',textContent:'Закрити',onclick:close}):null,
    $('button',{type:'button',className:'mbfc-link',textContent:'Почати з нуля',onclick:()=>{state=restart(state,deck());changed();start()}})));
   again.focus({preventScroll:true});
  }
- place.replaceChildren(view);start();if(key)void sync();
+ place.replaceChildren(view);
+ if(choosing){subjects.hidden=ways.hidden=true;count.textContent='Картки на сьогодні';body.replaceChildren($('p',{textContent:'Завантаження…'}))}else start();
+ if(key)void sync();
 }
 
 let dialog=null;
@@ -273,6 +303,6 @@ async function open(){
  dialog.querySelector('.mbfc-card').focus({preventScroll:true});
 }
 root.mbFlashCards={...api,mount,open,formula(text){style();return formula(text,'mbfc')}};
-const page=document.getElementById('mb-flash-page');if(page){// kartky.html#fractions opens a topic, kartky.html#u=<key> is the personal link of a pupil.
-const show=()=>{const at=new URLSearchParams(location.hash.slice(1).replace(/^([a-z-]+)(?=&|$)/,'topic=$1')),key=at.get('u');mount(page,{topic:at.get('topic'),key:valid(key)?key:''})};show();root.addEventListener('hashchange',show)}
+const page=document.getElementById('mb-flash-page');if(page){// kartky.html#fractions opens a topic, kartky.html#u=<key> is the personal link of a pupil; &day=<minute> of the bot adds the cards of that day.
+const show=()=>{const at=new URLSearchParams(location.hash.slice(1).replace(/^([a-z-]+)(?=&|$)/,'topic=$1')),key=at.get('u'),day=/^\d{1,9}$/.test(at.get('day')||'')?at.get('day')*60000:0;mount(page,{topic:at.get('topic'),key:valid(key)?key:'',day})};show();root.addEventListener('hashchange',show)}
 })(typeof window==='object'?window:globalThis);

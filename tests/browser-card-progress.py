@@ -152,6 +152,31 @@ try:
         box.locator("summary").first.evaluate("e => e.scrollIntoView()")
         shot(page, "postup-u-vchytelia")
 
+        # The bot's message opens five cards of the day, also on a phone that has never seen them: mistakes first.
+        day = plain.evaluate("Math.ceil(Date.now() / 60000)")
+        fresh = context(browser, 360, 740).new_page()
+        offline.add("cards-sync")
+        fresh.goto(f"{link}&day={day}")
+        fresh.get_by_text("Поступ збережено тут").wait_for()
+        assert fresh.locator(".mbfc-card").count() == 0, "nothing is chosen before the progress is known"
+        offline.clear()
+        fresh.evaluate("dispatchEvent(new Event('online'))")
+        fresh.wait_for_selector(".mbfc-card")
+        total = int(fresh.inner_text(".mbfc-count").split(" з ")[1])
+        assert 2 <= total <= 5 and fresh.inner_text(".mbfc-count").startswith("Картки на сьогодні: 1 з"), total
+        assert not fresh.locator(".mbfc-topics").is_visible() and not fresh.locator(".mbfc-ways").is_visible()
+        shot(fresh, "kartky-na-sohodni")
+        asked = [turn(fresh, lambda name: False)] + [turn(fresh, lambda name: True) for _ in range(total - 1)]
+        assert asked[0] == "Квадрат різниці" and len(set(asked)) == total, asked
+        fresh.get_by_text("На сьогодні все").wait_for()
+        assert fresh.locator(".mbfc-end li").count() == 1
+        shot(fresh, "na-sohodni-vse")
+        fresh.get_by_role("button", name="Вчити далі").click()
+        assert "Картка 1 з 12" in fresh.inner_text(".mbfc-count") and fresh.locator(".mbfc-topics").is_visible()
+        fresh.close()
+        plain.reload()
+        plain.wait_for_selector(SEEN)
+
         # The roots come to the teacher as well.
         plain.click("[data-topic=roots]")
         for _ in range(6):
