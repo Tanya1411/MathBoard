@@ -15745,6 +15745,208 @@ window.mbBoardPages={
  card(i){return document.querySelectorAll('.page-cards>.page-card')[i]||null},
  say(text){msg.textContent=text}
 };
+// «Не встигли, то додому»: the examples of the stages of this page, and their way to the homework at the end of the lesson.
+// In a lesson the numbers of several examples often stand in one text («1.», empty lines, «3.»), with the words of the task above them,
+// so an example is a cell: from its number to the next one below and to the next column. Everything in the cell goes together,
+// also what the pupil wrote there.
+{
+ const HOME=/^\s*(домашн|дз(?![а-яіїєґ]))/i,TEACHING=/^\s*(правил|зразок|зразки|теорі|поясненн|нова тема)/i,SPARE=/^\s*(розминк|ще приклад|додатков|запас|знайди помилку|склади розв|перевір себе)/i;
+ const NUMBER=/^\s*\d{1,2}[.)](?=\s|$)/,BARE=/^\s*\d{1,2}[.)]\s*$/;
+ const extent=o=>{
+  let b=null;try{b=o.type==='eraser'?null:bbox(o)}catch{}
+  if(!b&&o.pts?.length)b=[Math.min(...o.pts.map(p=>p.x)),Math.min(...o.pts.map(p=>p.y)),Math.max(...o.pts.map(p=>p.x)),Math.max(...o.pts.map(p=>p.y))];
+  return b&&b.every(Number.isFinite)?b:null;
+ };
+ const holds=(c,x,y)=>x>=c.x&&x<c.x+c.w&&y>=c.y&&y<c.y+c.h,inCell=(c,b)=>!!b&&holds(c,(b[0]+b[2])/2,(b[1]+b[3])/2);
+ // Where each line of a text begins, counted from the top of the text. Nothing for a text whose lines are broken by its width.
+ const lineTops=o=>{
+  if(Number.isFinite(o.mb698Width)||o.mb306Metric)return null;
+  let y=0;const out=[];
+  if(mb698Styled(o))for(const r of mb698Layout(ctx,o).rows){out.push(y);y+=r.h}
+  else{const f=tst(o);for(const l of String(o.text||'').split('\n')){out.push(y);y+=nh(pTok(l),f)+f*.35+6}}
+  TSP='';TFF=FF;return out;
+ };
+ const ruling=o=>{
+  if(o.type!=='line'||!o.a||!o.b||o.studentWork)return false;
+  const dx=Math.abs(o.a.x-o.b.x),dy=Math.abs(o.a.y-o.b.y);return Math.min(dx,dy)<=Math.max(dx,dy)*.02&&(Math.max(dx,dy)<20||Math.max(dx,dy)>300);
+ };
+ // The numbers of the examples in a stage: {o, x, top, n, from, to} — `from` and `to` are the lines of the text that belong to the example.
+ function numbersOf(own){
+  const found=[],many=[],words=[];
+  for(const o of own){
+   if(o.type==='model'&&mbAnswerOf(o)){const b=extent(o);if(b)found.push({o,x:b[0],top:b[1],n:'',name:o.layerName||'Вправа'});continue}
+   if(o.type!=='text')continue;
+   const lines=String(o.text||'').split('\n'),at=lines.flatMap((l,i)=>NUMBER.test(l)?[i]:[]);if(!at.length||TEACHING.test(lines[0]))continue;
+   const b=extent(o);if(!b)continue;
+   const n=i=>lines[i].match(/\d+/)[0],bare=at.filter(i=>BARE.test(lines[i]));
+   if(!bare.length&&at.length===1&&!at[0]){found.push({o,x:b[0],top:b[1],n:n(0)});continue}
+   const tops=lineTops(o);if(!tops)continue;
+   const y=b[1],list=bare.length?bare:at;
+   list.forEach((i,k)=>{
+    // The words of the task stand above the number, at most two empty lines away.
+    let end=i-1;while(end>=0&&i-end<=2&&!lines[end].trim())end--;
+    let from=i;if(end>=0&&lines[end].trim()&&!NUMBER.test(lines[end])&&(bare.length||!k)){from=end;while(from>0&&lines[from-1].trim()&&!NUMBER.test(lines[from-1]))from--}
+    const a={o,x:b[0],top:y+tops[from],at:y+tops[i],n:n(i),from,line:i,to:bare.length?i+1:list[k+1]??lines.length};
+    if(from<i)words.push({a,text:lines.slice(from,end+1).join('\n'),top:a.top});
+    (bare.length?found:many).push(a);
+   });
+  }
+  const list=(found.length?found:many).sort((a,b)=>a.n-b.n||a.top-b.top||a.x-b.x);
+  // Words written once above everything are the task of every example, so they stay with those that stay.
+  const one=words.filter(w=>list.includes(w.a));
+  if(one.length===1&&list.length>1&&list.every(a=>a===one[0].a||a.o.type==='text'&&!a.o.mbTask&&(a.at??a.top)>one[0].top)){
+   const first=one[0].a,words={o:first.o,from:first.from,text:one[0].text,above:first.at-first.top};for(const a of list)if(a.line!==undefined){a.words={...words};if(a===first){a.from=a.line;a.top=a.at}}
+  }
+  return list;
+ }
+ const loose=(o,b)=>b.stage?!o.lessonStage&&!mbIsStage(o.teacherOnly):!o.lessonStage;
+ function unitsOf(b){
+  const own=items.filter(o=>o.studentWork!==true&&!MB_INK.has(o.type)&&(b.stage?o.lessonStage===b.stage:!o.lessonStage&&inCell(b,extent(o))));
+  const task=own.filter(o=>!o.teacherOnly||o.teacherOnly===b.stage),list=numbersOf(task),byId=new Map(items.map(o=>[o._id,o])),all=new Set(items);
+  const texts=new Set(list.filter(a=>a.line!==undefined).map(a=>a.o)),columns=[...new Set(list.map(a=>a.x))].sort((p,q)=>p-q);
+  const near=items.filter(o=>o.type!=='eraser'&&!texts.has(o)&&!ruling(o)&&(own.includes(o)||loose(o,b))).map(o=>({o,box:extent(o)})).filter(q=>q.box);
+  const whole=()=>{
+   if(b.taken)return []; // Its examples have gone to the homework, and only the heading is left.
+   const title=task.find(o=>o.type==='text'&&String(o.text||'').trim().startsWith(b.name.replace(/\s*(\d+|\(.*\))\s*$/,'')));
+   const body=own.filter(o=>o!==title);if(!body.some(o=>!ruling(o)&&(o.type!=='text'||!TEACHING.test(o.text))))return [];
+   return [{id:'s'+(b.stage||b.name),n:'',name:'усе',cell:{x:b.x,y:b.y,w:b.w,h:b.h},set:new Set([...body,...near.filter(q=>q.o!==title&&inCell(b,q.box)).map(q=>q.o)])}];
+  };
+  let units=list.map(a=>{
+   const right=columns.find(x=>x>a.x+60)??Math.max(b.x+b.w,a.x+300),below=list.filter(q=>q!==a&&Math.abs(q.x-a.x)<=60&&q.top>a.top+5).map(q=>q.top);
+   const cell={x:a.x-15,y:a.top-14,w:right-a.x,h:Math.min(...below,b.y+b.h)-a.top};
+   return {id:a.o._id+':'+a.n,n:a.n,name:a.name||'',a,cell,set:new Set(a.line===undefined?[a.o]:[])};
+  });
+  if(units.some(u=>u.cell.h<20))units=[];
+  const taken=new Set(units.flatMap(u=>[...u.set]));
+  for(const q of near){if(taken.has(q.o))continue;const u=units.find(u=>inCell(u.cell,q.box));if(u){u.set.add(q.o);taken.add(q.o)}}
+  // What cannot be drawn without another object goes only together with it.
+  if(!units.length)units=whole();
+  for(let pass=0;pass<2;pass++){
+   const where=new Map();let torn=false;
+   for(const u of units){
+    for(let grew=true;grew;){
+     grew=false;
+     for(const o of items)if(!u.set.has(o)&&mbLeansOn(o,u.set,byId).size){u.set.add(o);grew=true}
+     for(const o of [...u.set])for(const q of mbLeansOn(o,all,byId))if(q!==o&&!u.set.has(q)){u.set.add(q);grew=true}
+    }
+    for(const o of u.set){if(where.has(o)||texts.has(o)&&u.a)torn=true;where.set(o,u)}
+   }
+   if(!torn||pass||!units[0]?.a)break;
+   units=whole();
+  }
+  return units.filter(u=>![...u.set].some(o=>mb65Locked(o))&&!(u.a&&mb65Locked(u.a.o))&&(u.set.size||u.a)).map(u=>({...u,
+   done:[...u.set].some(o=>!o.teacherOnly&&(o.studentWork===true||MB_INK.has(o.type)||b.stage&&!o.lessonStage)||!!mbAnswerOf(o)?.given(o))}));
+ }
+ const api=window.mbBoardPages,good=b=>typeof b?.name==='string'&&[b.x,b.y,b.w,b.h].every(Number.isFinite);
+ // [{name, spare, units:[{id, n, name, done}]}] of the open page; `spare` stages are not expected to be finished.
+ api.unfinished=function(){
+  if(!this.owner())return [];
+  return this.blocks(pi,mbPageMeta()||{}).filter(b=>good(b)&&!HOME.test(b.name)&&!TEACHING.test(b.name)).map(b=>({name:b.name,key:b.stage||b.name,spare:SPARE.test(b.name),units:unitsOf(b)})).filter(g=>g.units.length).map(g=>{for(const u of g.units)u.group=g;return g});
+ };
+ // Takes lines out of a text, with the looks of their letters. Empty lines stay in their place, so nothing under them moves.
+ const clearLines=(o,from,to)=>{
+  const lines=o.text.split('\n'),styles=o.mb698Styles,left=[];let at=0;
+  lines.forEach((l,i)=>{if(styles&&(i<from||i>=to))left.push(...Array.from(l,(_,k)=>styles[at+k]??null));if(styles&&i<lines.length-1)left.push(styles[at+l.length]??null);at+=l.length+1});
+  o.text=lines.map((l,i)=>i>=from&&i<to?'':l).join('\n');if(styles)o.mb698Styles=left;
+ };
+ const renumber=(o,n)=>{
+  const m=String(o.text).match(/\d+/);if(!m)return;const old=m[0],s=o.mb698Styles;
+  o.text=o.text.slice(0,m.index)+n+o.text.slice(m.index+old.length);
+  if(s)o.mb698Styles=[...s.slice(0,m.index),...Array.from(String(n),()=>s[m.index]??null),...s.slice(m.index+old.length)];
+ };
+ const own=o=>!(['pt','seg','func'].includes(o.type)||o.face||o.mb693GuideOwner||o.mb944);
+ const GAP=30,LOOK={color:'#17597a',size:2,b:1,i:0,u:0,s:0,fs:30,ff:'px "Trebuchet MS",sans-serif'};
+ // Moves the chosen examples to the homework `stage`, or to a new one called `name`, into the free place to the right of what is there:
+ // the homework stays one stage and nothing else on the page moves. Returns {count, stage, closed, back} or null.
+ api.takeHome=function(ids,name,stage){
+  if(!this.owner()||mb619PointerBusy())return null;
+  commitText();clearTimeout(htm);commitHist();mbBoardV3.ensureLessonPages();
+  const chosen=this.unfinished().flatMap(g=>g.units).filter(u=>ids.has(u.id)),m=mbPageMeta();if(!chosen.length)return null;
+  const old=stage&&this.blocks(pi,m).find(b=>b.stage===stage&&good(b)),key=old?stage:mbGroupId(),shut=!!old?.closed,S=mb695TextSpec(),step=S?S.g*Math.ceil(30/S.g):30;
+  const up=v=>Math.ceil(v/step)*step,page=items,all=items.filter(o=>!layerHidden(o)).map(extent).filter(Boolean),most=Math.max(560,old?old.h-80:0);
+  let top,left;
+  if(old){
+   top=up(old.y+20);left=up(old.x+old.w+30);
+   const band=top+most+200;for(let moved=true;moved;){moved=false;for(const b of all)if(b[1]<band&&b[3]>old.y&&b[2]>left-GAP&&b[2]-b[0]<6000){left=up(b[2]+GAP+1);moved=true}}
+  }else{top=up(Math.max(0,...all.map(b=>b[3]))+120);left=up(Math.min(30,...this.blocks(pi,m).filter(good).map(b=>b.x+30)))}
+  // An example takes what is in it and some room to write, not the whole width of the lesson. The number of columns is the one
+  // that leaves the homework largest on a screen.
+  const size=u=>{
+   const c=u.cell,far=[...u.set,...(u.a?.line!==undefined?[]:u.a?[u.a.o]:[])].filter(o=>inCell(c,extent(o))).map(extent).reduce((a,b)=>[Math.max(a[0],b[2]-c.x),Math.max(a[1],b[3]-c.y)],[0,0]),above=u.a?.words?u.a.words.above:0;
+   return {w:up(Math.max(far[0]+GAP,Math.min(c.w,570))),h:up(Math.max(far[1]+GAP,Math.min(c.h,240))+above)};
+  };
+  const sizes=new Map(chosen.map(u=>[u,size(u)])),pack=tall=>{
+   const out=[];for(const u of chosen){const s=sizes.get(u),col=out.at(-1);if(!col||col.h+s.h>tall)out.push({w:s.w,h:s.h,units:[u]});else{col.units.push(u);col.h+=s.h;col.w=Math.max(col.w,s.w)}}
+   return {out,z:Math.min(1340/(out.reduce((n,q)=>n+q.w+GAP,0)+(old?old.w:0)),480/Math.max(old?old.h:0,2*step+Math.max(...out.map(q=>q.h))))};
+  };
+  let best=null;for(let tall=Math.max(...[...sizes.values()].map(s=>s.h)),end=[...sizes.values()].reduce((n,s)=>n+s.h,0);tall<=end;tall+=step){const p=pack(tall);if(!best||p.z>best.z+.001)best=p}
+  const starts=new Set(best.out.slice(1).map(q=>q.units[0]));
+  const added=[],moved=[],texts=new Map(),cells=[],mark=shut?{lessonStage:key,teacherOnly:key}:{lessonStage:key};
+  const add=(o,after)=>{o={...o,_id:mbRoomNextId()};if(after)items.splice(items.indexOf(after)+1,0,o);else items.push(o);added.push(o._id);return o};
+  const keep=o=>{if(!texts.has(o))texts.set(o,{text:o.text,styles:o.mb698Styles,at:items.indexOf(o)})};
+  let number=old?Math.max(0,...numbersOf(items.filter(o=>o.lessonStage===key&&!o.studentWork)).map(a=>+a.n||0)):0,x=left,y=top+2*step,wide=0,low=y;
+  for(const u of chosen){
+   const a=u.a,c=u.cell,above=a?.words?a.words.above:0,{w,h}=sizes.get(u),was=u.set;
+   if(starts.has(u)){x=up(x+wide+GAP);y=top+2*step;wide=0}
+   const dx=Math.round((x-c.x-15)/step)*step,dy=Math.round((y+above-c.y)/step)*step,cell={x:c.x+dx,y:c.y+dy,w,h:h-above};
+   const ink=new Set([...was].filter(o=>MB_INK.has(o.type)));
+   for(const o of items.filter(o=>o.type==='eraser'&&o.pts?.length&&ink.size)){
+    if(o.pts.every(p=>holds(c,p.x,p.y))){was.add(o);continue}
+    if(!o.pts.some(p=>holds(c,p.x,p.y)))continue;
+    // An eraser that went over several examples works in both places, and only on the writing that came along.
+    const {_id,...rest}=o;add({...rest,pts:o.pts.map(p=>({...p,x:p.x+dx,y:p.y+dy})),keepInkIds:items.filter(q=>MB_INK.has(q.type)&&q.type!=='eraser'&&!ink.has(q)).map(q=>q._id)},o);
+   }
+   for(const o of was){
+    moved.push([o._id,own(o)?dx:0,own(o)?dy:0,o.lessonStage,o.teacherOnly]);if(own(o))move(o,dx,dy);
+    if(o.studentWork===true){if(shut)o.teacherOnly=key;continue}
+    o.lessonStage=key;if(shut){if(!o.teacherOnly||mbIsStage(o.teacherOnly))o.teacherOnly=key}else if(mbIsStage(o.teacherOnly))delete o.teacherOnly;
+   }
+   if(a?.n&&!a.o.mbTask){
+    number++;
+    if(a.line===undefined){keep(a.o);renumber(a.o,number)}
+    else{
+     const src=a.o,lines=src.text.split('\n'),start=lines.slice(0,a.from).join('\n').length+(a.from?1:0),text=lines.slice(a.from,a.to).join('\n'),{_id,boardGroup,lessonStage,teacherOnly,...look}=src;
+     const made=add({...look,...mark,a:{x:src.a.x+dx,y:src.a.y+a.top-extent(src)[1]+dy},text,...(src.mb698Styles?{mb698Styles:src.mb698Styles.slice(start,start+text.length)}:{})});
+     // The number is in the last line of the words of the task.
+     const head=lines.slice(a.from,a.line).join('\n').length+(a.line>a.from?1:0),part={text:made.text.slice(head),mb698Styles:made.mb698Styles?.slice(head)};renumber(part,number);
+     made.text=made.text.slice(0,head)+part.text;if(made.mb698Styles)made.mb698Styles=[...made.mb698Styles.slice(0,head),...part.mb698Styles];
+     if(a.words){const w=a.words,src=w.o,from=src.text.split('\n').slice(0,w.from).join('\n').length+(w.from?1:0),{_id,boardGroup,lessonStage,teacherOnly,...look}=src;
+      w.made={...look,...mark,a:{x:a.o.a.x+dx,y:made.a.y-w.above},text:w.text,...(src.mb698Styles?{mb698Styles:src.mb698Styles.slice(from,from+w.text.length)}:{})}}
+    }
+   }
+   cells.push({cell,dx,dy});wide=Math.max(wide,w);y+=h;low=Math.max(low,y-GAP);
+  }
+  // The texts are cut only now: until here the lines of each example were counted in the whole text.
+  for(const u of chosen)if(u.a?.line!==undefined){keep(u.a.o);clearLines(u.a.o,u.a.from,u.a.to);if(u.a.words){keep(u.a.words.o);add(u.a.words.made)}}
+  for(const o of new Set(chosen.map(u=>u.a?.words?.o).filter(Boolean))){
+   // The words above all examples go when none of them is left.
+   const u=chosen.find(u=>u.a?.words?.o===o);
+   if(u.group.units.every(q=>ids.has(q.id)))clearLines(o,u.a.words.from,u.a.words.from+u.a.words.text.split('\n').length);
+  }
+  for(const o of texts.keys())if(!o.text.trim()){const i=items.indexOf(o);texts.get(o).gone=o;items.splice(i,1)}
+  add({type:'text',...LOOK,...mark,a:{x:left,y:top},text:old?'Не встигли на уроці':name});
+  add({type:'line',...mark,a:{x:x+wide-12,y:low},b:{x:x+wide,y:low},color:'#c9d6de',size:1,dash:false});
+  const from=new Set(chosen.map(u=>u.group.key)),marked=[];for(const b of m.blocks||[])if(from.has(b?.stage||b?.name)&&!b.taken){b.taken=true;marked.push(b.stage||b.name)}
+  if(!old)m.blocks=[...this.blocks(pi,m).map(mbPlainBlock),{name,x:0,y:0,w:1,h:1,stage:key}];
+  if(Array.isArray(m.blocks))m.blocks=this.blocks(pi,m).map(mbPlainBlock);
+  const settle=()=>{if(mbOnlineBoard){mbForgetSteps();mbBoardV3.persistLessonMeta()}else{redo=[];commitHist()}sel=null;v917Group?.clear();this.changed()};
+  settle();
+  const back=()=>{
+   if(pages[pi]!==items||!this.owner()||mb619PointerBusy())return false;
+   commitText();commitHist();
+   const now=new Map(items.map(o=>[o._id,o])),known=new Set([...moved.map(r=>r[0]),...added]);if(!moved.every(([id])=>!now.has(id)||now.get(id).lessonStage===key||now.get(id).studentWork===true))return false;
+   // What was written at the new place since then comes back with its example.
+   for(const o of items)if(!known.has(o._id)&&own(o)&&(o.studentWork===true||MB_INK.has(o.type))){const q=cells.find(q=>inCell(q.cell,extent(o)));if(q)move(o,-q.dx,-q.dy)}
+   for(const [id,dx,dy,was,hid] of moved){const o=now.get(id);if(!o)continue;if(own(o))move(o,-dx,-dy);if(was===undefined)delete o.lessonStage;else o.lessonStage=was;if(hid===undefined)delete o.teacherOnly;else o.teacherOnly=hid}
+   const drop=new Set(added);pages[pi]=items=items.filter(o=>!drop.has(o._id));
+   for(const [o,t] of texts){const q=now.get(o._id)||t.gone;if(!q)continue;if(!now.has(q._id))items.splice(Math.min(t.at,items.length),0,q);q.text=t.text;if(t.styles)q.mb698Styles=t.styles}
+   const meta=mbPageMeta();if(!old&&Array.isArray(meta?.blocks))meta.blocks=meta.blocks.filter(b=>b?.stage!==key);
+   for(const b of meta?.blocks||[])if(marked.includes(b?.stage||b?.name))delete b.taken;
+   settle();return true;
+  };
+  return page===items?{count:chosen.length,stage:key,closed:shut,back}:null;
+ };
+}
 {const paint=draw;draw=function(){const r=paint.apply(this,arguments);if(!NOUI)window.mbBoardPagesDrawn?.();return r}}
 const mbShowPageBlocks=showPage;showPage=function(n){const before=items,result=mbShowPageBlocks.apply(this,arguments);if(items!==before)window.mbBoardPages.showFirst();return result};
 // Videos lie above the canvas; public/board-video.js looks after their players.

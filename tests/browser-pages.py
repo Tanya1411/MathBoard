@@ -295,7 +295,7 @@ try:
         teacher.wait_for_function("document.querySelectorAll('#mb-page-menu .go').length===14")
         seen_all = """()=>[...document.querySelectorAll('#mb-page-menu label,#mb-page-menu [data-all],#mb-page-menu [data-add]')].map(b=>{const r=b.getBoundingClientRect();
           return r.height>0&&b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))})"""
-        assert teacher.evaluate(seen_all) == [True] * 5, teacher.evaluate(seen_all)
+        assert teacher.evaluate(seen_all) == [True] * 6, teacher.evaluate(seen_all)
         last = teacher.locator("#mb-page-menu .go").last
         last.scroll_into_view_if_needed()
         shot(teacher, "bahato-blokiv")
