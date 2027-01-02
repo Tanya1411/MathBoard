@@ -36,7 +36,7 @@ const sticker=text=>stickers[[...text].reduce((n,c)=>(n*31+c.codePointAt(0))>>>0
 const stars=n=>'★'.repeat(n)+'☆'.repeat(3-n);
 
 const signs=['√','²','³','−','°','π',';','≤','≥','<','>','∞'];
-function taskCard(task,i,value,onInput){
+function taskCard(task,i,value,onInput,again=true){
  const input=fractions.field({label:'Відповідь до задачі '+(i+1),value}),fraction=fractions.button(()=>input);
  const keys=$('div',{className:'keys',hidden:true},fraction,...signs.map(s=>{const b=$('button',{type:'button',textContent:s});b.onpointerdown=e=>e.preventDefault();b.onclick=()=>input.insert(s);return b}));
  const badge=$('p',{className:'badge',hidden:true}),hint=$('p',{className:'hint',hidden:true},...fractions.draw(task.hint||''));badge.setAttribute('role','status');
@@ -45,7 +45,7 @@ function taskCard(task,i,value,onInput){
  input.root.addEventListener('focusin',()=>{for(const k of document.querySelectorAll('.keys'))k.hidden=k!==keys});
  input.root.addEventListener('input',()=>{setMark('');onInput(input.value)});
  function setMark(m){
-  const [kind,text]=m===true?['ok','✓ Правильно']:m===false?['bad','✗ Поки що неправильно. Спробуйте ще раз.']:m===null?['wait',input.value.trim()?'Учитель перевірить цю відповідь':'Учитель перевірить за фото']:['',''];
+  const [kind,text]=m===true?['ok','✓ Правильно']:m===false?['bad',again?'✗ Поки що неправильно. Спробуйте ще раз.':'✗ Неправильно']:m===null?['wait',input.value.trim()?'Учитель перевірить цю відповідь':'Учитель перевірить за фото']:['',''];
   card.dataset.mark=kind;badge.className='badge '+kind;badge.textContent=text;badge.hidden=!text;
  }
  return {card,input,setMark};
@@ -119,7 +119,7 @@ function pupil(id){
  function join(d){
   const name=$('input',{maxLength:40,placeholder:'Наприклад, Оля К.',autocomplete:'off'}),status=$('p',{className:'soft'});status.setAttribute('role','status');name.setAttribute('aria-label','Ваше ім’я');
   const go=$('button',{className:'main',textContent:'Почати'});
-  const form=$('form',{className:'card'},d.exam?$('p',{textContent:plural(d.count,'завдання','завдання','завдань')+' на '+d.minutes+' хвилин, як на НМТ. Час піде, щойно ви натиснете «Почати», і зупинити його не можна. Коли він вийде, робота здасться сама. Фото чернетки можна додати й після цього.'}):null,$('h2',{textContent:'Як вас звати?'}),$('p',{className:'soft',textContent:(d.exam?'':plural(d.tasks.length,'задача','задачі','задач')+'. ')+'Ім’я побачить лише вчитель. Можна вписати псевдонім, про який ви домовилися.'}),name,go,status);
+  const form=$('form',{className:'card'},d.exam?$('p',{textContent:plural(d.count,'завдання','завдання','завдань')+' на '+d.minutes+' хвилин, як на НМТ. Час піде, щойно ви натиснете «Почати», і зупинити його не можна. Коли він вийде, робота здасться сама. Фото чернетки можна додати й після цього.'}):null,d.test?$('p',{textContent:'Це контрольна. Здати її можна лише раз, підказок немає. Результат ви побачите, щойно здасте.'}):null,$('h2',{textContent:'Як вас звати?'}),$('p',{className:'soft',textContent:(d.exam?'':plural(d.test?d.count:d.tasks.length,'задача','задачі','задач')+'. ')+'Ім’я побачить лише вчитель. Можна вписати псевдонім, про який ви домовилися.'}),name,go,status);
   form.onsubmit=async e=>{e.preventDefault();if(!name.value.trim())return name.focus();go.disabled=true;status.textContent='';
    try{const joined=await call('join',{id,name:name.value,from});me={pupil:joined.pupil,token:joined.token};keep();begin(joined)}
    catch(x){status.textContent=x.code===409?'Таке ім’я вже є в цій роботі. Додайте першу літеру прізвища.':x.code===400?'Використайте літери, цифри, пробіл, крапку, апостроф чи дефіс.':x.message}
@@ -179,12 +179,12 @@ function pupil(id){
   const answers=d.answers.slice();
   // Text typed without a connection is newer than the server's copy.
   if(Array.isArray(me.draft)&&me.draft.length===answers.length)me.draft.forEach((v,i)=>{answers[i]=v});
-  const count=$('span'),status=$('p',{className:'soft'}),result=$('div',{hidden:true}),submit=$('button',{type:'button',className:'main'});status.setAttribute('role','status');
+  const who=$('p',{className:'soft'}),count=$('span'),status=$('p',{className:'soft'}),result=$('div',{hidden:true}),submit=$('button',{type:'button',className:'main'});status.setAttribute('role','status');
   let timer=0,sending=Promise.resolve();
-  const paint=()=>{count.textContent='Виконано '+answers.filter(v=>v.trim()).length+' з '+answers.length;submit.textContent=d.tries?'Здати ще раз':'Здати'};
+  const paint=()=>{who.textContent=d.name+(d.test?', варіант '+d.variant:'')+(d.test&&d.submitted?'.':', відповіді зберігаються самі.');count.textContent='Виконано '+answers.filter(v=>v.trim()).length+' з '+answers.length;submit.textContent=d.tries?'Здати ще раз':'Здати';if(d.test&&d.submitted){submit.hidden=true;for(const c of cards)c.input.readOnly=true;count.textContent='Здано'}};
   const save=()=>{clearTimeout(timer);const sent=answers.slice();
    sending=sending.then(()=>call('save',{id,pupil:me.pupil,token:me.token,answers:sent})).then(()=>{if(sent.every((v,i)=>v===answers[i])){delete me.draft;keep();status.textContent='Збережено'}},e=>{status.textContent=e.code===0?'Немає зв’язку. Відповіді збережено на цьому пристрої.':e.message})};
-  const cards=d.tasks.map((t,i)=>taskCard(t,i,answers[i],v=>{answers[i]=v;me.draft=answers.slice();keep();paint();status.textContent='';clearTimeout(timer);timer=setTimeout(save,1500)}));
+  const cards=d.tasks.map((t,i)=>taskCard(t,i,answers[i],v=>{answers[i]=v;me.draft=answers.slice();keep();paint();status.textContent='';delete submit.dataset.sure;clearTimeout(timer);timer=setTimeout(save,1500)},!d.test));
   const photos=window.mbNotebook.card(d.photos||[],askPhoto,()=>!!d.submitted);
   const marks=()=>cards.forEach((c,i)=>c.setMark(d.submitted&&d.sent[i]===answers[i].trim()?d.marks[i]:''));
   const prize=()=>{
@@ -192,19 +192,20 @@ function pupil(id){
    const right=d.marks.filter(m=>m===true).length,wait=d.marks.filter(m=>m===null).length,n=starsFor(right,d.tasks.length),wrong=d.tasks.filter((t,i)=>d.marks[i]!==true&&d.marks[i]!==null&&t.ref&&lib.similar(t.ref,t.text));
    const star=$('p',{className:'stars',textContent:stars(n)});star.setAttribute('role','img');star.setAttribute('aria-label','Зірок: '+n+' з 3');
    result.replaceChildren($('section',{className:'card prize'},n>1?$('p',{className:'sticker',textContent:sticker(d.title+d.name)}):null,star,$('h2',{textContent:'Правильно '+right+' з '+d.tasks.length}),
-    $('p',{className:'soft',textContent:'Роботу здано, учитель її бачить.'+(wait?' '+plural(wait,'відповідь','відповіді','відповідей')+' перевірить учитель.':'')+(right<d.tasks.length-wait?' Можна виправити помилки й здати ще раз.':'')}),
+    $('p',{className:'soft',textContent:'Роботу здано, учитель її бачить.'+(wait?' '+plural(wait,'відповідь','відповіді','відповідей')+' перевірить учитель.':'')+(!d.test&&right<d.tasks.length-wait?' Можна виправити помилки й здати ще раз.':'')}),
     wrong.length?$('button',{type:'button',textContent:'Потренуватися на схожих',onclick:()=>practice(wrong,view)}):null));
   };
   submit.onclick=async()=>{
    const missing=answers.findIndex((v,i)=>!v.trim()||cards[i].input.unfinished);
-   if(missing>=0&&submit.dataset.sure!=='1'){submit.dataset.sure='1';status.textContent='Задача '+(missing+1)+(cards[missing].input.unfinished?': дріб не дописано.':' без відповіді.')+' Натисніть ще раз, щоб здати так.';cards[missing].input.focus();return}
+   if(missing>=0&&submit.dataset.sure!=='1'){submit.dataset.sure='1';status.textContent='Задача '+(missing+1)+(cards[missing].input.unfinished?': дріб не дописано.':' без відповіді.')+(d.test?' Здати можна лише раз.':'')+' Натисніть ще раз, щоб здати так.';cards[missing].input.focus();return}
+   if(d.test&&submit.dataset.sure!=='1'){submit.dataset.sure='1';submit.textContent='Так, здати';status.textContent='Здати можна лише раз.';return}
    delete submit.dataset.sure;clearTimeout(timer);submit.disabled=true;status.textContent='Надсилаємо…';
    try{await sending;if(!await photos.ready()){status.textContent='Не всі фото надіслано. Надішліть їх ще раз або приберіть.';photos.card.scrollIntoView({block:'center',behavior:'smooth'});return}
-    d=await call('submit',{id,pupil:me.pupil,token:me.token,answers,from});delete me.draft;keep();marks();prize();paint();status.textContent='Здано';result.scrollIntoView({block:'start',behavior:'smooth'})}
+    d=await call('submit',{id,pupil:me.pupil,token:me.token,answers,from});delete me.draft;keep();marks();prize();paint();status.textContent=d.test?'':'Здано';result.scrollIntoView({block:'start',behavior:'smooth'})}
    catch(e){status.textContent=e.code===404?'Цієї роботи вже немає. '+gone:e.message}
    finally{submit.disabled=false}
   };
-  const view=()=>show($('p',{className:'soft',textContent:d.name+', відповіді зберігаються самі.'}),result,...cards.map(c=>c.card),photos.card,$('div',{className:'bottom'},$('div',{},$('span',{},count,status),submit)));
+  const view=()=>show(who,result,...cards.map(c=>c.card),photos.card,$('div',{className:'bottom'},$('div',{},$('span',{},count,status),submit)));
   paint();marks();prize();view();
   if(me.draft)save();
   addEventListener('online',()=>{if(me.draft)save()});

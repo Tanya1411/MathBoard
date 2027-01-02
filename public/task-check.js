@@ -61,6 +61,8 @@ function kind(answer){
  return 'expression';
 }
 const numbersIn=text=>(text.replace(/[a-z]_?\d+(?= ?=)|(?<=[a-z])[₀-₉]/g,'').match(/-?\d+(?:\.\d+)?(?:\/\d+)?/g)||[]).map(number);
+// Whether a square of a whole number can still be taken out of the root.
+const square=n=>{for(let i=2;i*i<=n;i++)if(n%(i*i)===0)return true;return Number(n)<2};
 function sameList(a,b,ordered){
  if(a.length!==b.length||!a.length)return false;
  const x=[...a],y=[...b];if(!ordered){x.sort((p,q)=>p-q);y.sort((p,q)=>p-q)}
@@ -87,6 +89,8 @@ function check(typed,answer,question=''){
   return a.length===b.length&&b.every(x=>a.some(y=>sameList(x,y,true)));
  }
  if(how==='numbers'){
+  // √48 or √36 is the task itself, and 2√12 is a root not taken out to the end.
+  if(/Винесіть|Спростіть|Обчисліть|Звільніться/.test(question)&&(given.match(/(?<=√\(?)\d+(?![\d.])/g)||[]).some(square))return false;
   const a=list(given).map(number),b=list(strip(right)).map(number);
   return a.every(Number.isFinite)&&sameList(a,b,false);
  }

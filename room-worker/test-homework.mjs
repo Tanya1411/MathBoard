@@ -54,6 +54,30 @@ assert.equal(list.works[0].wait,0);assert.deepEqual(list.pupils[0].topics,{'Др
 assert.deepEqual((await call({action:'homework-submit',...me,answers:['0,75','3','бо вертикальні']})).marks,[true,false,true],'manual mark stays with the same answer');
 assert.deepEqual((await call({action:'homework-submit',...me,answers:['0,75','3','не знаю']})).marks,[true,false,null],'manual mark goes with a changed answer');
 assert.equal((await call({action:'homework-list',teacherToken:other})).works.length,0,'teachers are separate');
+// A test in variants: one link, tasks after the name, handed in once, marked by the key of the pupil's own variant.
+{
+ const one=(a,b)=>[{text:`Обчисліть: ${a} + ${b}`,answer:String(a+b),hint:'Додайте.',topic:'Тест',ref:'К|a8-semestr|6'},{text:`Обчисліть: √${a*a}`,answer:String(a),topic:'Тест'}];
+ const variants=[one(2,3),one(4,7)],body={action:'homework-create',teacherToken,title:'Контрольна'};
+ for(const bad of [[],[variants[0]],[variants[0],variants[1].slice(1)],Array(5).fill(variants[0]),'x'])await call({...body,variants:bad},400);
+ const {id:test}=await call({...body,variants},201),closed=await call({action:'homework-open',id:test});
+ assert.equal(closed.count,2);assert(!('tasks' in closed)&&!/Обчисліть/.test(JSON.stringify(closed)),'tasks are hidden before the name');
+ const pupils=[];for(const name of ['Аня','Богдан','Віра'])pupils.push(await call({action:'homework-join',id:test,name}));
+ assert.deepEqual(pupils.map(p=>p.variant),[1,2,1]);assert(!/Додайте|"ref"|"answer"/.test(JSON.stringify(pupils)));
+ const two={id:test,pupil:pupils[1].pupil,token:pupils[1].token};
+ assert.equal(pupils[1].tasks[0].text,'Обчисліть: 4 + 7');
+ await call({action:'homework-save',...two,answers:['5','']});
+ assert.deepEqual((await call({action:'homework-open',...two})).marks,[]);
+ const done=await call({action:'homework-submit',...two,answers:['11','√16']});
+ assert.deepEqual(done.marks,[true,false],'an unsolved root is not an answer');assert(done.tasks[0].ref);
+ assert.deepEqual((await call({action:'homework-submit',...two,answers:['11','4']})).marks,[true,false],'handed in once');
+ await call({action:'homework-save',...two,answers:['11','4']},409);
+ const r=await call({action:'homework-report',teacherToken,id:test});
+ assert.equal(r.variants.length,2);assert.equal(r.works.find(w=>w.name==='Богдан').variant,1);
+ assert.deepEqual((await call({action:'homework-mark',teacherToken,id:test,pupil:pupils[1].pupil,task:1,ok:true})).marks,[true,true]);
+ const l=await call({action:'homework-list',teacherToken});
+ assert.equal(l.works.find(w=>w.id===test).variants,2);assert.deepEqual(l.pupils.find(p=>p.name==='Богдан').topics,{'Тест':[2,2]});
+ await call({action:'homework-delete',teacherToken,id:test});await call({action:'homework-pupil-delete',teacherToken,key:'богдан'});
+}
 // Saved sets.
 const set=await call({action:'homework-set-save',teacherToken,title:'Мій набір',tasks},201);
 assert.equal((await call({action:'homework-set-read',teacherToken,set:set.id})).tasks[1].answer,'x = −3; x = 3');

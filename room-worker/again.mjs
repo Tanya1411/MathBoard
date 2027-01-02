@@ -3,7 +3,8 @@
 import lib from '../public/topic-tasks.js';
 export const AGAIN_DAYS=3,AGAIN_HOUR=17;
 const MOST=3;
-const topicOf=ref=>{const cut=String(ref).lastIndexOf('|'),i=ref.slice(cut+1),t=lib.topics.find(t=>t.key===ref.slice(0,cut));return /^\d+$/.test(i)&&t?.make[i]?t:null};
+// A type of a ready test belongs to a topic of the library, and goes by its title.
+const topicOf=ref=>{const cut=String(ref).lastIndexOf('|'),i=ref.slice(cut+1),t=[...lib.topics,...lib.tests].find(t=>t.key===ref.slice(0,cut));return /^\d+$/.test(i)&&t?.make[i]?t.of?{...t,title:t.of[i]}:t:null};
 // '' when nothing similar can be made.
 export const missOf=task=>topicOf(task.ref||'')?task.ref:lib.topics.some(t=>t.title===task.topic)?task.topic:'';
 // The teacher grades by topics. Exact tasks that the board has already found stay, unless their topic is graded without mistakes.

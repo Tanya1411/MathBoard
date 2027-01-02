@@ -4,12 +4,13 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const module={exports:{}};
 vm.runInNewContext(readFileSync(new URL('../public/topic-tasks.js',import.meta.url),'utf8'),{module,Math});
-const {topics,sections,generate,warmup}=module.exports;
+const {topics,sections,generate,warmup,tests,variants,similar}=module.exports;
+import checker from '../public/task-check.js';
 let seed=20261224;
 const source=()=>{seed=(seed*1664525+1013904223)%4294967296;return seed/4294967296};
 const digits='⁰¹²³⁴⁵⁶⁷⁸⁹';
 const js=t=>t.replace(/(\d) (?=\d+\/)/g,'$1+').replace(/−/g,'-').replace(/(\d),(\d)/g,'$1.$2').replace(/ · /g,'*').replace(/ : /g,'/')
- .replace(/√\((.*)\)/g,'Math.sqrt($1)').replace(/√(\d+)/g,'Math.sqrt($1)').replace(/\|([^|]+)\|/g,'Math.abs($1)')
+ .replace(/√\((.*)\)/g,'Math.sqrt($1)').replace(/√(\d+(?:\.\d+)?)/g,'Math.sqrt($1)').replace(/\|([^|]+)\|/g,'Math.abs($1)')
  .replace(/([)\dxy])([⁻⁰¹²³⁴⁵⁶⁷⁸⁹]+)/g,(_,b,p)=>b+'**('+[...p].map(c=>c==='⁻'?'-':digits.indexOf(c)).join('')+')')
  .replace(/(\d)(Math|[x(])/g,'$1*$2').replace(/([x)])\(/g,'$1*(').replace(/(^|[-+(= ])-(\d+|x)\*\*/g,'$1-1*$2**');
 const evaluate=(t,x=0)=>Function('x','return '+js(t))(x);
@@ -42,6 +43,29 @@ for(const topic of topics)for(let round=0;round<250;round++)for(const {text,answ
  }
 }
 assert(sums>5000&&equations>4000,`${sums} ${equations}`);
+// Ready tests: every key is accepted by the checker and, where the board can count, recomputed; the task itself is not an answer.
+const same=(a,b)=>{for(const x of [1.37,2.91,-1.73,4.19])if(!near(evaluate(a,x),evaluate(b,x)))return false;return true};
+const letters=v=>v.replace(/[ab]/g,'x').replace(/ : /g,')/(').replace(/ · /g,')*('),whole=v=>'(('+letters(v)+'))';
+for(const t of tests){
+ assert.equal(t.make.length,12);assert(t.of.every(title=>topics.some(x=>x.title===title)));
+ let roots=0,values=0;
+ for(let round=0;round<400;round++)for(const {text,answer,ref,topic} of generate(t,source)){
+  const at=text+' => '+answer;
+  assert(!/undefined|NaN|Infinity|null|true|false|\+ −|− −|(^|[^\d,])1[xyab]/.test(text+' | '+answer),at);
+  assert.equal(checker.check(answer,answer,text),true,at);assert.equal(similar(ref).topic,topic);
+  const task=text.split(': ')[1]||'';
+  if(/^(Розкладіть|Скоротіть|Виконайте|Спростіть|Винесіть|Звільніться)/.test(text)){
+   const shown=text.slice(text.indexOf(': ')+2);assert(same(whole(shown),letters(answer)),at);assert.notEqual(checker.check(shown,answer,text),true,at);values++;
+  }else if(/^Обчисліть/.test(text)){assert(near(evaluate(task),evaluate(answer)),at);values++}
+  else if(/^Розв’яжіть/.test(text))for(const root of answer.replace(/^x = /,'').split('; ')){
+   const x=evaluate(root),[l,r]=task.split(' = ');assert(near(evaluate('('+l.replace(/√x/,'Math.sqrt(x)')+')',x),evaluate(r,x)),at);roots++}
+ }
+ assert(roots>=400&&values>=400,t.title+' '+roots+' '+values);
+ const sets=variants(generate(t,source),4,source);
+ for(let i=0;i<12;i++){assert.equal(new Set(sets.map(v=>v[i].text)).size,4);assert.equal(new Set(sets.map(v=>v[i].ref)).size,1)}
+}
+// A task without a generator stays the same in every variant.
+assert.equal(new Set(variants([{text:'Своя',answer:'1'}],3,source).map(v=>v[0].text)).size,1);
 // Warm-up: three to five different tasks, only from known topics below 80 %, the weakest first.
 const plainOf=v=>JSON.parse(JSON.stringify(v));
 for(let round=0;round<200;round++)for(const [progress,count,first] of [

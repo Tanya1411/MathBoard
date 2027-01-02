@@ -4,7 +4,7 @@
 import checker from '../public/task-check.js';
 import nmt from '../public/nmt-score.js';
 import {missOf} from './again.mjs';
-const DAY=86400000,LIFE=90*DAY,RESULT_LIFE=365*DAY,MAX_TASKS=30,MAX_PUPILS=60,MAX_WORKS=200,AGAIN_LIFE=14*DAY,MAX_AGAIN=400,MAX_SETS=60,MAX_RESULTS=3000;
+const DAY=86400000,MAX_VARIANTS=4,MAX_TYPES=15,LIFE=90*DAY,RESULT_LIFE=365*DAY,MAX_TASKS=30,MAX_PUPILS=60,MAX_WORKS=200,AGAIN_LIFE=14*DAY,MAX_AGAIN=400,MAX_SETS=60,MAX_RESULTS=3000;
 // Photos of a notebook: in the homework's own object, so they are deleted with it. Only the teacher and the pupil who sent one can read it.
 export const MAX_PHOTO=900000,MAX_PHOTOS=6;
 const MAX_PHOTO_SPACE=40*1024*1024;
@@ -78,6 +78,14 @@ function cleanExam(list){
  if(tasks.reduce((n,t)=>n+nmt.worth(t.kind),0)!==nmt.total)throw Error('Invalid exam');
  return tasks;
 }
+// A test: every variant has the same number of tasks in the same order of types.
+function cleanVariants(list){
+ if(!Array.isArray(list)||list.length<2||list.length>MAX_VARIANTS)throw Error('Invalid variants');
+ const out=list.map(cleanTasks);if(out[0].length>MAX_TYPES||out.some(v=>v.length!==out[0].length))throw Error('Invalid variants');
+ return out;
+}
+// The tasks that this pupil has. Everybody has the same ones, unless it is a test in variants.
+const tasksOf=(hw,work)=>hw.variants?hw.variants[work.variant]:hw.tasks;
 const cleanAnswers=(list,tasks)=>tasks.map((t,i)=>{const v=line(Array.isArray(list)?list[i]:'',120);return t.kind?nmt.clean(t.kind,v):v});
 const pointsOf=(hw,work)=>hw.tasks.map((t,i)=>nmt.points(t.kind,t.answer,work.sent?.[i]));
 // true, false, null when only a person can judge, '' without an answer.
@@ -87,11 +95,11 @@ function mark(task,typed){
  if(task.kind)return nmt.points(task.kind,task.answer,typed)===nmt.worth(task.kind);
  return checker.check(typed,task.answer,task.text);
 }
-const marksOf=(hw,work)=>hw.tasks.map((_,i)=>typeof work.manual?.[i]==='boolean'?work.manual[i]:work.marks?.[i]===undefined?'':work.marks[i]);
+const marksOf=(hw,work)=>tasksOf(hw,work).map((_,i)=>typeof work.manual?.[i]==='boolean'?work.manual[i]:work.marks?.[i]===undefined?'':work.marks[i]);
 // A mistake counts even if it was corrected on the next try; an empty answer only while it stays empty.
 function missesOf(hw,work){
  const marks=marksOf(hw,work);
- return [...new Set(hw.tasks.filter((_,i)=>marks[i]===''||work.missed?.includes(i)).map(missOf).filter(Boolean))];
+ return [...new Set(tasksOf(hw,work).filter((_,i)=>marks[i]===''||work.missed?.includes(i)).map(missOf).filter(Boolean))];
 }
 function resultOf(hw,work){
  const marks=marksOf(hw,work),topics={},at={id:hw.id,title:hw.title,name:work.name,key:nameKey(work.name),at:work.submitted,...(work.from?{again:{id:work.id,from:work.from,miss:missesOf(hw,work)}}:{})};
@@ -101,8 +109,8 @@ function resultOf(hw,work){
   return {...at,exam:true,right:points.reduce((n,p)=>n+p,0),wait:0,total:nmt.total,topics};
  }
  // What still waits for the teacher is neither right nor wrong.
- hw.tasks.forEach((t,i)=>{if(marks[i]===null)return;const name=t.topic||'Інші задачі',row=topics[name]??=[0,0];if(marks[i]===true)row[0]++;row[1]++});
- return {...at,right:marks.filter(m=>m===true).length,wait:marks.filter(m=>m===null).length,total:hw.tasks.length,topics};
+ tasksOf(hw,work).forEach((t,i)=>{if(marks[i]===null)return;const name=t.topic||'Інші задачі',row=topics[name]??=[0,0];if(marks[i]===true)row[0]++;row[1]++});
+ return {...at,right:marks.filter(m=>m===true).length,wait:marks.filter(m=>m===null).length,total:marks.length,topics};
 }
 const stub=(env,id)=>env.ROOMS.get(env.ROOMS.idFromName(id));
 const inside=(env,id,action,data)=>stub(env,id).fetch('https://room.internal/'+action,{method:'POST',body:JSON.stringify(data)});
@@ -119,13 +127,13 @@ export async function homeworkRequest(d,env,teacher,plan){
  if(['homework-list','homework-set-read','homework-set-delete'].includes(action))return inside(env,account,action,{set:d.set});
  if(action==='homework-create'||action==='homework-set-save'){
   const exam=d.exam===true&&action==='homework-create';
-  let tasks;try{tasks=exam?cleanExam(d.tasks):cleanTasks(d.tasks)}catch{return err('Invalid tasks')}
+  let tasks,variants;try{if(!exam&&d.variants!==undefined&&action==='homework-create')[tasks]=variants=cleanVariants(d.variants);else tasks=exam?cleanExam(d.tasks):cleanTasks(d.tasks)}catch{return err('Invalid tasks')}
   const title=line(d.title,80)||'Домашня робота',id=random(),now=Date.now();
   if(action==='homework-set-save')return inside(env,account,action,{id,title,tasks,at:now});
   // The list goes first: its limit is checked there, and an unlisted homework could not be deleted.
-  const row={id,title,count:tasks.length,created:now,expires:now+LIFE,...(exam?{exam}:{})};
+  const row={id,title,count:tasks.length,created:now,expires:now+LIFE,...(exam?{exam}:{}),...(variants?{variants:variants.length}:{})};
   const what=exam?'exam':'homework',taken=await plan.take(env,teacher,what);if(taken.refusal)return taken.refusal;
-  const listed=await inside(env,account,'homework-row',row),made=listed.ok?await inside(env,'homework:'+id,'homework-store',{...row,owner:teacher,tasks}):listed;
+  const listed=await inside(env,account,'homework-row',row),made=listed.ok?await inside(env,'homework:'+id,'homework-store',{...row,owner:teacher,...(variants?{variants}:{tasks})}):listed;
   if(made.ok)return json({...row,...(taken.left===undefined?{}:{left:taken.left})},201);
   await plan.give(env,teacher,what);return made;
  }
@@ -214,7 +222,7 @@ async function nextAlarm(storage,hw){
  await storage.setAlarm(Math.min(hw.expires,...ends));
 }
 // With photos an empty field means «solved in the notebook», and that is for the teacher to judge. In an exam only the answers count.
-function handIn(hw,work,at){work.sent=work.answers.slice();work.marks=hw.tasks.map((t,i)=>{const m=mark(t,work.sent[i]);return m===''&&work.photos?.length&&!hw.exam?null:m});work.submitted=at;work.tries=(work.tries||0)+1;missed(work,work.marks.flatMap((m,i)=>m===false?[i]:[]))}
+function handIn(hw,work,at){work.sent=work.answers.slice();work.marks=tasksOf(hw,work).map((t,i)=>{const m=mark(t,work.sent[i]);return m===''&&work.photos?.length&&!hw.exam?null:m});work.submitted=at;work.tries=(work.tries||0)+1;missed(work,work.marks.flatMap((m,i)=>m===false?[i]:[]))}
 function missed(work,add,gone=-1){work.missed=[...new Set([...work.missed||[],...add])].filter(i=>i!==gone)}
 const photoIds=work=>(work.photos||[]).map(p=>p.id);
 const rows=async(storage,prefix)=>[...(await storage.list({prefix})).values()];
@@ -227,7 +235,7 @@ export async function homeworkStorage(storage,action,d,allow){
  const now=Date.now();let hw=await storage.get('homework');
  if(action==='homework-store'){
   if(hw)return err('Homework exists',409);
-  await storage.setAlarm(d.expires);await storage.put('homework',{id:d.id,title:d.title,owner:d.owner,created:d.created,expires:d.expires,tasks:d.tasks,...(d.exam?{exam:true}:{})});return json({created:true},201);
+  await storage.setAlarm(d.expires);await storage.put('homework',{id:d.id,title:d.title,owner:d.owner,created:d.created,expires:d.expires,...(d.variants?{variants:d.variants}:{tasks:d.tasks}),...(d.exam?{exam:true}:{})});return json({created:true},201);
  }
  if(!hw||now>=hw.expires)return err('Homework unavailable',404);
  if(['homework-report','homework-mark','homework-delete','homework-work-delete'].includes(action)){
@@ -235,10 +243,10 @@ export async function homeworkStorage(storage,action,d,allow){
   const works=await rows(storage,'work:');
   if(action==='homework-delete'){await storage.deleteAll();await storage.deleteAlarm();return json({deleted:true})}
   if(action==='homework-work-delete'){const own=works.filter(w=>nameKey(w.name)===d.key);for(const w of own){await storage.delete('work:'+w.id);for(const p of photoIds(w))await storage.delete('photo:'+p)}return json({deleted:true,works:own.map(w=>w.id)})}
-  if(action==='homework-report')return json({id:hw.id,title:hw.title,created:hw.created,expires:hw.expires,tasks:hw.tasks,...(hw.exam?{exam:true}:{}),
-   works:works.sort((a,b)=>a.name.localeCompare(b.name,'uk')).map(w=>({id:w.id,name:w.name,submitted:w.submitted||0,tries:w.tries||0,answers:w.submitted?w.sent:[],marks:w.submitted?marksOf(hw,w):[],photos:w.submitted?photoIds(w):[],...(hw.exam?{points:w.submitted?pointsOf(hw,w):[],until:w.until}:{}),filled:w.answers.filter(Boolean).length}))});
+  if(action==='homework-report')return json({id:hw.id,title:hw.title,created:hw.created,expires:hw.expires,...(hw.variants?{tasks:hw.variants[0],variants:hw.variants}:{tasks:hw.tasks}),...(hw.exam?{exam:true}:{}),
+   works:works.sort((a,b)=>a.name.localeCompare(b.name,'uk')).map(w=>({id:w.id,name:w.name,...(hw.variants?{variant:w.variant}:{}),submitted:w.submitted||0,tries:w.tries||0,answers:w.submitted?w.sent:[],marks:w.submitted?marksOf(hw,w):[],photos:w.submitted?photoIds(w):[],...(hw.exam?{points:w.submitted?pointsOf(hw,w):[],until:w.until}:{}),filled:w.answers.filter(Boolean).length}))});
   const work=works.find(w=>w.id===d.pupil);
-  if(hw.exam||!work?.submitted||!Number.isInteger(d.task)||!hw.tasks[d.task]||typeof d.ok!=='boolean')return err('Invalid mark');
+  if(hw.exam||!work?.submitted||!Number.isInteger(d.task)||!tasksOf(hw,work)[d.task]||typeof d.ok!=='boolean')return err('Invalid mark');
   work.manual={...work.manual,[d.task]:d.ok};missed(work,d.ok?[]:[d.task],d.ok?d.task:-1);await storage.put('work:'+work.id,work);
   return json({marks:marksOf(hw,work),push:{owner:hw.owner,...resultOf(hw,work)}});
  }
@@ -251,7 +259,11 @@ export async function homeworkStorage(storage,action,d,allow){
  const openExam=work=>({id:hw.id,title:hw.title,expires:hw.expires,exam:true,count:hw.tasks.length,minutes:nmt.minutes,
   ...(work?{tasks:hw.tasks.map(({text,fig,kind,options,rows,ref})=>({text,kind,...(options?{options}:{}),...(rows?{rows}:{}),...(fig?{fig}:{}),...(ref&&work.submitted?{ref}:{})})),
    name:work.name,answers:work.answers,submitted:work.submitted||0,tries:work.tries||0,sent:work.sent||[],left:Math.max(0,work.until-now),marks:work.submitted?marksOf(hw,work):[],points:work.submitted?pointsOf(hw,work):[],photos:photoIds(work)}:{})});
- const open=work=>hw.exam?openExam(work):({id:hw.id,title:hw.title,expires:hw.expires,tasks:hw.tasks.map(({text,hint,fig,ref})=>({text,hint,...(fig?{fig}:{}),...(ref?{ref}:{})})),
+ // A test shows its tasks after the name is given, and hints and marks only when it is handed in.
+ const openTest=work=>({id:hw.id,title:hw.title,expires:hw.expires,test:true,count:hw.variants[0].length,
+  ...(work?{variant:work.variant+1,tasks:tasksOf(hw,work).map(({text,fig,ref})=>({text,...(fig?{fig}:{}),...(ref&&work.submitted?{ref}:{})})),
+   name:work.name,answers:work.answers,submitted:work.submitted||0,tries:work.tries||0,sent:work.sent||[],marks:work.submitted?marksOf(hw,work):[],photos:photoIds(work)}:{})});
+ const open=work=>hw.exam?openExam(work):hw.variants?openTest(work):({id:hw.id,title:hw.title,expires:hw.expires,tasks:hw.tasks.map(({text,hint,fig,ref})=>({text,hint,...(fig?{fig}:{}),...(ref?{ref}:{})})),
   ...(work?{name:work.name,answers:work.answers,submitted:work.submitted||0,tries:work.tries||0,sent:work.sent||[],marks:work.submitted?marksOf(hw,work):[],photos:photoIds(work)}:{})});
  if(!allow(valid(d.pupil)?d.pupil:'guest'))return err('Too many requests',429);
  if(action==='homework-join'){
@@ -259,7 +271,9 @@ export async function homeworkStorage(storage,action,d,allow){
   const works=await rows(storage,'work:');
   if(works.some(w=>nameKey(w.name)===nameKey(name)))return err('Name taken',409);
   if(works.length>=MAX_PUPILS)return err('Homework is full',429);
-  const token=random(),work={id:random(),auth:await hash(token),name,joined:now,answers:cleanAnswers([],hw.tasks),...fromOf(d.from,works),...(hw.exam?{until:now+EXAM}:{})};
+  // The variant that fewest pupils have, so that neighbours in the list write different ones.
+  const taken=hw.variants?.map((_,v)=>works.filter(w=>w.variant===v).length),variant=taken?{variant:taken.indexOf(Math.min(...taken))}:{};
+  const token=random(),work={id:random(),auth:await hash(token),name,joined:now,...variant,answers:cleanAnswers([],tasksOf(hw,variant)),...fromOf(d.from,works),...(hw.exam?{until:now+EXAM}:{})};
   await storage.put('work:'+work.id,work);if(hw.exam)await nextAlarm(storage,hw);return json({pupil:work.id,token,...open(work)});
  }
  let work=null;
@@ -284,10 +298,11 @@ export async function homeworkStorage(storage,action,d,allow){
  }
  if(!work.from&&validFrom(d.from))Object.assign(work,fromOf(d.from,await rows(storage,'work:')));
  // An exam is handed in once; after its time only the answers saved before count.
- if(hw.exam&&work.submitted)return action==='homework-save'?err('Exam is over',409):json(open(work));
+ // So is a test.
+ if((hw.exam||hw.variants)&&work.submitted)return action==='homework-save'?err('Exam is over',409):json(open(work));
  const late=hw.exam&&now>=work.until+GRACE;
  if(late&&action==='homework-save')return err('Exam is over',409);
- if(!late)work.answers=cleanAnswers(d.answers,hw.tasks);
+ if(!late)work.answers=cleanAnswers(d.answers,tasksOf(hw,work));
  if(action==='homework-save'){await storage.put('work:'+work.id,work);return json({saved:true})}
  // Handing in: a changed answer loses the teacher's manual mark. So does an empty one that was refused, once there is a new photo.
  const before=work.sent||[];
