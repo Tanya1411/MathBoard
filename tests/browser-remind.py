@@ -433,7 +433,8 @@ try:
         small = phone.locator("#mb-students")
         small.get_by_role("button", name="Нагадування", exact=True).click()
         small.get_by_text("✓ Підключено: 1").wait_for()
-        small.get_by_label("О котрій надсилати картки").scroll_into_view_if_needed()
+        # The list is drawn again when the answer of the server comes, so the field is found anew and scrolled at once.
+        small.get_by_label("О котрій надсилати картки").evaluate("e=>e.scrollIntoView({block:'nearest'})")
         shot(phone, "telefon")
         ask("19:00", 5)
         small.get_by_role("button", name="Розклад").click()

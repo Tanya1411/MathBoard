@@ -129,7 +129,7 @@ function show(fresh=true){
  const cards=tasks.map(t=>card(t,!!words||!!topic?.topics));
  if(!words&&mine)cards.push(ownForm());
  if(!words&&grade==='НМТ'&&window.mbHomework?.exam)cards.unshift($('button',{type:'button',className:'mbtt-exam',textContent:'Пробний НМТ: 22 завдання, 60 хвилин',onclick:()=>window.mbHomework.exam()}));
- if(!words&&!mine&&grade!=='НМТ'&&window.mbHomework?.warmup)cards.unshift(warmButton());
+ if(!words&&!mine&&grade!=='НМТ'&&window.mbHomework?.warmup)cards.unshift(warmButton(),$('button',{type:'button',className:'mbtt-test',textContent:'Контрольна за варіантами',title:'Ті самі типи задач, інші числа й ключ до кожного варіанта',onclick:()=>window.mbHomework.test([],topic?.topics?'':topic?.key)}));
  if(!tasks.length)cards.unshift($('p',{textContent:words?'Нічого не знайдено. Спробуйте одне слово, наприклад «конус».':mine?'Тут будуть ваші задачі та ті, які ви позначите зірочкою.':'У цій темі немає задач такого рівня. Оберіть інший рівень.'}));
  panel.querySelector('.mbtt-list').replaceChildren(...cards);
  paintBasket();
@@ -140,7 +140,7 @@ function build(){
   +'<div class="mbtt-grades mbtt-tabs" role="group" aria-label="Які задачі показати">'+tabs.map(([id,name,label])=>'<button type="button" data-tab="'+id+'" aria-label="'+label+'" title="'+label+'">'+(name||icon(icons.star))+'</button>').join('')+'</div>'
   +'<div class="mbtt-grades mbtt-classes" role="group" aria-label="Клас">'+classes.map(g=>'<button type="button" data-grade="'+g+'" aria-label="'+g+' клас">'+g+'</button>').join('')+'</div>'
   +'<div class="mbtt-pick"><select data-topic aria-label="Тема"></select><select data-level aria-label="Складність"><option value="0">Усі рівні</option><option value="1">Легкі</option><option value="2">Середні</option><option value="3">Важкі</option></select></div>'
-  +'<div class="mbtt-list"></div><p class="mbtt-status" role="status"></p><div class="mbtt-basket" hidden><button type="button"></button></div>'
+  +'<div class="mbtt-list"></div><p class="mbtt-status" role="status"></p><div class="mbtt-basket" hidden><button type="button"></button><button type="button" data-test>Контрольна за варіантами</button></div>'
   +'<footer><button type="button" data-more>Інші задачі</button><button type="button" data-homework>Домашні</button><label><input type="checkbox"> Відповіді</label></footer>';
  panel.querySelector('[data-close]').onclick=()=>toggle(false);
  const find=panel.querySelector('[type=search]');let timer;
@@ -154,6 +154,7 @@ function build(){
  panel.querySelector('[data-homework]').onclick=()=>window.mbHomework?.open();
  panel.querySelector('footer input').onchange=e=>panel.classList.toggle('answers',e.target.checked);
  panel.querySelector('.mbtt-basket button').onclick=()=>window.mbHomework?.create(basket.slice(),()=>{basket=[];show(false)});
+ panel.querySelector('[data-test]').onclick=()=>window.mbHomework?.test(basket.slice());
  panel.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape')toggle(false)});
  for(const type of ['pointerdown','wheel','paste'])panel.addEventListener(type,e=>e.stopPropagation(),{passive:true});
  document.body.append(panel);
@@ -308,7 +309,8 @@ const css=`
 #mb-topic-tasks .mbtt-reply .mbf-button{flex:none;width:36px;padding:0;display:grid;place-items:center}
 #mb-topic-tasks .mbtt-own textarea{resize:vertical;padding:8px 10px}
 #mb-topic-tasks :is(.mbtt-basket button,.mbtt-exam){flex:none;width:100%;background:var(--mm-fill,var(--accent));border-color:var(--mm-fill,var(--accent));color:#fff;font-weight:700}
-#mb-topic-tasks .mbtt-warm{flex:none;width:100%;border-color:var(--accent);font-weight:600}
+#mb-topic-tasks :is(.mbtt-warm,.mbtt-test){flex:none;width:100%;border-color:var(--accent);font-weight:600}
+#mb-topic-tasks .mbtt-basket [data-test]{margin-top:6px;background:var(--bg);color:inherit}
 #mb-topic-tasks label{display:flex;align-items:center;gap:6px;min-height:36px;cursor:pointer}
 #mb-topic-tasks :focus-visible,#mb-task-bars :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 #mb-task-bars{position:absolute;z-index:17;overflow:hidden;pointer-events:none;font:14px/1.35 system-ui,sans-serif}

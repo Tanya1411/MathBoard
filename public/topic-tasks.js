@@ -763,12 +763,56 @@ const pictures={
 };
 const values=text=>(text.match(/\d+(?:,\d+)?/g)||[]).map(v=>Number(v.replace(',','.')));
 
+// Tests in several variants: the types of tasks stay, the numbers change. The first three repeat the summary lessons of algebra 8.
+// A type is [title of the topic it belongs to, level with a hint, generator].
+const root2=[2,3,5,6,7];
+const tests=[
+['a8-semestr','Алгебра 8, 1 семестр (урок 10)',[
+ ['Розкладання на множники','1Винесіть за дужки спільний множник, число і x.',()=>{const k=int(2,9),b=int(2,9);return [`Розкладіть на множники: ${k}x² + ${k*b}x`,`${k}x(x + ${b})`]}],
+ ['Раціональні дроби','1Знаменник не може дорівнювати нулю.',()=>{const a=int(2,12);return [`При якому значенні x вираз x/(x − ${a}) не має змісту?`,a]}],
+ ['Раціональні дроби','1Скоротіть числа, а показники степенів відніміть.',()=>{const [n,d]=pick([[3,2],[2,3],[5,2],[4,3],[3,4],[5,3],[5,4]]),g=int(2,5),k=int(2,4),r=int(2,4);return [`Скоротіть дріб: ${g*n}a${sup(k+r)}/(${g*d}a${sup(k)})`,`${n}a${sup(r)}/${d}`]}],
+ ['Раціональні дроби','1Знаменники однакові: відніміть чисельники.',()=>{const b=int(2,9),r=int(2,9);return [`Виконайте віднімання: ${b+r}/x − ${b}/x`,`${r}/x`]}],
+ ['Раціональні дроби','1Зведіть дроби до спільного знаменника.',()=>{const [p,q]=pick([[2,3],[2,5],[3,4],[3,5],[4,5],[2,7],[3,7],[5,6]]);return [`Виконайте додавання: a/${p} + a/${q}`,`${p+q}a/${p*q}`]}],
+ ['Раціональні дроби','2Запишіть під однією рискою і скоротіть.',()=>{const a=pick([2,4,5]),b=pick([3,7]),t=int(2,4);return [`Виконайте множення: ${a}x/${b*t} · ${t}/x²`,`${a}/(${b}x)`]}],
+ ['Степінь із цілим показником','2Мінус у показнику перевертає число, а нульовий степінь дорівнює 1.',()=>{const b=int(2,9);return [`Обчисліть: ${b}⁻² + ${b}⁰`,`${b*b+1}/${b*b}`]}],
+ ['Степінь із цілим показником','1Основи однакові: додайте показники.',()=>{const m=int(2,6),r=int(2,9);return [`Спростіть вираз: b${sup(-m)} · b${sup(m+r)}`,'b'+sup(r)]}],
+ ['Степінь із цілим показником','2Перший множник має бути від 1 до 10.',()=>{let m;do m=int(11,98);while(m%10===0);return [`Запишіть число ${num(m/1e4)} у стандартному вигляді.`,`${num(m/10)} · 10⁻³`]}],
+ ['Раціональні дроби','1Підставте значення x у формулу.',()=>{const x=int(2,8),q=int(2,9);return [`Функцію задано формулою y = ${x*q}/x. Знайдіть y, якщо x = −${x}.`,num(-q)]}],
+ ['Раціональні дроби','2Чисельник дорівнює нулю, а знаменник ні.',()=>{const a=int(3,12);return [`Розв’яжіть рівняння: (x² − ${a*a})/(x − ${a}) = 0`,'x = −'+a]}],
+ ['Раціональні дроби','2Помножте на перевернутий дріб і розкладіть різницю квадратів.',()=>{const a=int(2,9),k=int(3,7),t=int(2,3);return [`Виконайте ділення: (x² − ${a*a})/${k*t} : (x + ${a})/${k}`,`(x − ${a})/${t}`]}]]],
+['a8-koreni','Алгебра 8, квадратні корені (урок 19)',[
+ ['Квадратні корені','1Обчисліть кожен корінь окремо.',()=>{const a=int(3,12),b=int(2,9);return [`Обчисліть: √${a*a} + √${num(b*b/100)}`,num(a+b/10)]}],
+ ['Квадратні корені','1Піднесіть до квадрата кожен множник.',()=>{const a=int(2,7),m=pick([2,3,5,7]);return [`Обчисліть: (${a}√${m})²`,a*a*m]}],
+ ['Квадратні корені','1Вираз під коренем не може бути від’ємним.',()=>{const a=int(2,15);return [`Знайдіть найменше значення x, при якому вираз √(x − ${a}) має зміст.`,a]}],
+ ['Квадратні корені','1Підставте значення x у формулу.',()=>{const a=int(4,12);return [`Функцію задано формулою y = x². Знайдіть y, якщо x = −${a}.`,a*a]}],
+ ['Квадратні корені','1Рівняння має два протилежні корені.',()=>{const n=int(11,19);return [`Розв’яжіть рівняння: x² = ${n*n}`,roots(-n,n)]}],
+ ['Квадратні корені','1Піднесіть обидві частини до квадрата.',()=>{const n=int(7,15);return [`Розв’яжіть рівняння: √x = ${n}`,'x = '+n*n]}],
+ ['Квадратні корені','2Між якими квадратами цілих чисел стоїть це число?',()=>{const k=int(4,10),n=k*k+int(2,2*k-1);return [`Запишіть два сусідні цілі числа, між якими лежить √${n}.`,`${k} і ${k+1}`]}],
+ ['Квадратні корені','2Запишіть добуток під одним коренем.',()=>{const m=pick([2,3,5]),[p,q]=pick([[1,2],[1,3],[1,4],[2,3],[3,2],[3,1],[4,1]]);return [`Обчисліть: √${m*p*p} · √${m*q*q}`,m*p*q]}],
+ ['Квадратні корені','2Знайдіть дільник, який є квадратом цілого числа.',()=>{const k=int(2,7),m=pick(root2);return [`Винесіть множник з-під знака кореня: √${k*k*m}`,k+'√'+m]}],
+ ['Квадратні корені','2Спершу винесіть множник з-під кожного кореня.',()=>{const m=pick([2,3,5]),b=int(2,4),r=int(1,4);return [`Спростіть вираз: √${(b+r)**2*m} − √${b*b*m}`,surd(r*r*m)]}],
+ ['Квадратні корені','2Помножте чисельник і знаменник на цей корінь.',()=>{const a=pick(root2),k=int(2,9);return [`Звільніться від ірраціональності в знаменнику: ${a*k}/√${a}`,`${k}√${a}`]}],
+ ['Квадратні корені','2Внесіть множник під знак кореня.',()=>{const a=int(2,6),m=pick([3,5,7]),s=a*a*m;let n;do n=s+nonzero(-3,3);while(Number.isInteger(Math.sqrt(n)));return [`Яке з чисел більше: ${a}√${m} чи √${n}?`,n>s?'√'+n:`${a}√${m}`]}]]],
+['a8-rivniannia','Алгебра 8, квадратні рівняння (урок 29)',[
+ ['Квадратні рівняння','1Перенесіть число і поділіть на коефіцієнт.',()=>{const a=int(2,6),r=int(2,7);return [`Розв’яжіть рівняння: ${a}x² − ${a*r*r} = 0`,roots(-r,r)]}],
+ ['Квадратні рівняння','1Винесіть x за дужки.',()=>{const b=int(3,12);return [`Розв’яжіть рівняння: x² − ${b}x = 0`,roots(0,b)]}],
+ ['Квадратні рівняння','1D = b² − 4ac.',()=>{const [p,q]=pair(1,8);return [`Знайдіть дискримінант рівняння ${poly(1,q-p,-p*q)} = 0.`,(p+q)**2]}],
+ ['Квадратні рівняння','2Знайдіть дискримінант, не забудьте поділити на 2a.',()=>{let r,s;do{r=nonzero(-4,4);s=int(-3,2)*2+1}while(r*s>0);return [`Розв’яжіть рівняння: ${poly(2,-2*r-s,r*s)} = 0`,2*r<s?num(r)+'; '+frac(s,2):frac(s,2)+'; '+num(r)]}],
+ ['Квадратні рівняння','2Перенесіть усе в ліву частину.',()=>{const [p,q]=pair(2,9);return [`Розв’яжіть рівняння: x² + ${p*q} = ${p+q}x`,roots(p,q)]}],
+ ['Теорема Вієта','1Сума коренів −b, добуток c.',()=>{const b=int(3,11),c=int(2,9);return [`Не розв’язуючи рівняння x² + ${b}x − ${c} = 0, знайдіть суму і добуток його коренів.`,`сума −${b}; добуток −${c}`]}],
+ ['Теорема Вієта','2Коефіцієнт біля x: сума коренів із протилежним знаком.',()=>{const [p,q]=pair(2,9);return [`Складіть зведене квадратне рівняння з коренями −${p} і ${q}.`,poly(1,p-q,-p*q)+' = 0']}],
+ ['Квадратні рівняння','2Корені мають різні знаки.',()=>{const [p,q]=pair(2,9);return [`Розв’яжіть рівняння: ${poly(1,p-q,-p*q)} = 0`,roots(-p,q)]}],
+ ['Квадратні рівняння','2Розкладіть чисельник на множники.',()=>{const [a,b]=pair(1,8);return [`Скоротіть дріб: (${poly(1,a+b,a*b)})/(x + ${a})`,'x + '+b]}],
+ ['Квадратні рівняння','3Замініть x² на t. Від’ємне t не підходить.',()=>{let r,m;do{r=int(2,4);m=int(1,9)}while(m===r*r);return [`Розв’яжіть рівняння: ${poly(1,0,m-r*r,0,-r*r*m)} = 0`,roots(-r,r)]}],
+ ['Квадратні рівняння','3Чисельник дорівнює нулю, а знаменник ні.',()=>{const [a,b]=pair(2,8);return [`Розв’яжіть рівняння: (${poly(1,b-a,-a*b)})/(x − ${a}) = 0`,'x = −'+b]}],
+ ['Квадратні рівняння','3Позначте менше число x, тоді більше x + 1.',()=>{const n=int(7,19);return [`Добуток двох послідовних натуральних чисел дорівнює ${n*(n+1)}. Знайдіть ці числа.`,`${n} і ${n+1}`]}]]]
+].map(([id,title,types])=>({id,title,key:'К|'+id,make:types.map(t=>t[2]),hints:types.map(t=>t[1]),of:types.map(t=>t[0])}));
 for(const t of topics){t.key=t.grade+'|'+t.title;t.hints=hints[t.key];}
-const byKey=new Map(topics.map(t=>[t.key,t]));
+const byKey=new Map([...topics,...tests].map(t=>[t.key,t]));
 // `ref` names the generator, so that a similar task can be made later.
 function one(topic,i){
  const [text,answer]=topic.make[i]().map(String),ref=topic.key+'|'+i,hint=topic.hints[i],draw=pictures[ref];
- return {text,answer,ref,level:Number(hint[0]),hint:hint.slice(1),topic:topic.title,...(draw?{fig:done(draw(values(text)))}:{})};
+ return {text,answer,ref,level:Number(hint[0]),hint:hint.slice(1),topic:topic.of?.[i]||topic.title,...(draw?{fig:done(draw(values(text)))}:{})};
 }
 function seeded(source,make){const before=random;if(source)random=source;try{return make()}finally{random=before}}
 const shuffled=list=>{const a=[...list];for(let i=a.length-1;i>0;i--){const j=int(0,i);[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -790,6 +834,20 @@ function similar(ref,not='',source){
  const cut=String(ref).lastIndexOf('|'),topic=byKey.get(ref.slice(0,cut)),i=Number(ref.slice(cut+1));
  if(!topic||!topic.make[i])return null;
  return seeded(source,()=>{let task;for(let n=0;n<20;n++){task=one(topic,i);if(task.text!==not)break}return task});
+}
+// Variants of a test from its first one: [[task, …], …]. The same place has the same type with other numbers, and a form as close
+// as possible: a minus or a missing term would make one variant harder. A task without `ref` cannot be changed and stays as it is.
+const form=text=>text.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g,'ⁿ').replace(/\d+(?:,\d+)?/g,'0').replace(/ [−+] /g,' ± ');
+function variants(tasks,count,source){
+ return seeded(source,()=>{
+  const out=Array.from({length:count},()=>[]),used=new Set(tasks.map(t=>t.text));
+  for(const t of tasks)for(let v=0;v<count;v++){
+   let best=v?null:t;
+   if(v&&t.ref)for(let n=0;n<60;n++){const s=similar(t.ref);if(!s)break;if(used.has(s.text))continue;if(form(s.text)===form(t.text)){best=s;break}best??=s}
+   best??=t;used.add(best.text);out[v].push(best);
+  }
+  return out;
+ });
 }
 // A warm-up from the results of homework, { topic title: [right, total] }: one task for each of the weakest topics,
 // or three to four tasks when only one or two are weak. Easy tasks go first, the hardest only when nothing else is left.
@@ -845,6 +903,6 @@ const sections=[
 });
 // Building blocks for the mock НМТ in nmt-variant.js.
 const tools={int,pick,pair,nonzero,gcd,num,neg,frac,sup,sub,surd,sum,poly,point,triple,shuffled,seeded,picture,done,cone,plural};
-const api={topics,sets,sections,generate,similar,warmup,search,tools};
+const api={topics,tests,variants,sets,sections,generate,similar,warmup,search,tools};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.mbTopicTasks=api;
 })(typeof window==='object'?window:globalThis);

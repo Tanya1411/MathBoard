@@ -155,7 +155,7 @@ jobs:
           tests/browser-flash-cards.py tests/browser-card-progress.py
           tests/browser-solid-combos.py
           tests/browser-constructions.py
-          tests/browser-homework.py tests/browser-limits.py
+          tests/browser-homework.py tests/browser-test-variants.py tests/browser-limits.py
           tests/browser-poll.py
           tests/browser-places.py
           tests/browser-pages.py
